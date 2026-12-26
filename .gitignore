@@ -1,0 +1,8 @@
+node_modules/
+dist/
+girdi/
+çıktı/
+raf/
+understick.json
+.DS_Store
+Thumbs.db
