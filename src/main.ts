@@ -33,6 +33,7 @@ import {
   drawMerchantCraft,
   drawMonsterCraft,
   drawSlotPlaceholder,
+  drawSpellIcon,
   drawTitleGateScene,
   HudIconKind,
   setSessionPotionShapes,
@@ -350,6 +351,7 @@ let galePushOrigin: Point | null = null;
 let lockedWeaponId: number | null = null;
 let lockedEnemyId: number | null = null;
 let castTickTimer = 0;
+let spellBeltCycleSlot = 0;
 
 const ELEMENT_META: Record<MagicElement, { label: string; color: string }> = {
   fire:  { label: 'Ateş', color: '#ff8a3d' },
@@ -713,13 +715,19 @@ function renderQuickBelt(): void {
       const cv = document.createElement('canvas');
       cv.width = 68;
       cv.height = 68;
-      drawItemIcon(cv.getContext('2d')!, learnedSpell.visual, 68, -1, null, undefined, learnedSpell.bookTier);
+      drawSpellIcon(cv.getContext('2d')!, learnedSpell.spellId, learnedSpell.spellElement, 68);
       btn.appendChild(cv);
+      const cdLeft = engine.getSpellCooldown(learnedSpell.spellId);
       const mpCost = engine.getSpellEffectiveMpCost(learnedSpell);
       const badge = document.createElement('span');
       badge.className = 'q-cnt';
-      badge.style.color = engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86';
-      badge.textContent = `${mpCost}M`;
+      if (cdLeft > 0) {
+        badge.style.color = '#ff7a92';
+        badge.textContent = `${cdLeft}T`;
+      } else {
+        badge.style.color = engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86';
+        badge.textContent = `${mpCost}M`;
+      }
       btn.appendChild(badge);
       continue;
     }
@@ -1225,6 +1233,67 @@ window.addEventListener('pointerup', (e) => {
       syncHUD();
       return;
     }
+    // PC Quick-Use Shortcut: Ctrl + Left Click in Inventory immediately learns books, eats food, drinks potions, reads scrolls, equips/activates artifacts!
+    if (e.ctrlKey || e.metaKey) {
+      const it = ds.item;
+      const eqSlot = engine.getEquippedSlotOf(it.id);
+      if (it.kind === 'spellbook') {
+        if (engine.learnSpellbook(it.id)) {
+          flushEventsAndSyncUI();
+          if (bagOverlay.classList.contains('show')) renderBag();
+        } else {
+          syncHUD();
+        }
+        return;
+      }
+      if (it.kind === 'food' || it.kind === 'potion') {
+        if (engine.useItem(it.id)) {
+          flushEventsAndSyncUI();
+          if (bagOverlay.classList.contains('show')) renderBag();
+        } else {
+          syncHUD();
+        }
+        return;
+      }
+      if (it.kind === 'scroll') {
+        handleReadScroll(it.id, true);
+        return;
+      }
+      if (it.kind === 'whetstone') {
+        openForgeModal({ mode: 'weapon', whetstoneId: it.id, label: it.name });
+        return;
+      }
+      if (it.kind === 'armorkit') {
+        openForgeModal({ mode: 'armor', armorKitId: it.id, label: it.name });
+        return;
+      }
+      if (it.kind === 'artifact') {
+        if (eqSlot) {
+          if (engine.useItem(it.id)) {
+            closeItemPopup();
+            bagOverlay.classList.remove('show');
+            flushEventsAndSyncUI();
+          } else {
+            syncHUD();
+          }
+        } else {
+          engine.equipItem(it.id);
+          flushEventsAndSyncUI();
+          renderBag();
+        }
+        return;
+      }
+      if (it.kind === 'weapon' || it.kind === 'head' || it.kind === 'body' || it.kind === 'boots' || it.kind === 'trinket') {
+        if (eqSlot) {
+          if (engine.unequipSlot(eqSlot)) sfx.equipGear();
+        } else {
+          engine.equipItem(it.id);
+        }
+        flushEventsAndSyncUI();
+        renderBag();
+        return;
+      }
+    }
     // Normal short tap -> open Item Pop-up!
     openItemPopup(ds.item.id);
     return;
@@ -1434,13 +1503,13 @@ function makeVisualSlot(
 function makeLearnedSpellSlot(sp: LearnedSpell): HTMLElement {
   const el = document.createElement('div');
   el.className = 'slot art-slot';
-  el.title = sp.name;
+  el.title = `${sp.name} (Ctrl+Tık: Kemere sırayla ekle)`;
   el.style.background = 'linear-gradient(180deg, #131c30 0%, #0b101d 100%)';
 
   const cv = document.createElement('canvas');
   cv.width = 88;
   cv.height = 88;
-  drawItemIcon(cv.getContext('2d')!, sp.visual, 88, -1, null, undefined, sp.bookTier);
+  drawSpellIcon(cv.getContext('2d')!, sp.spellId, sp.spellElement, 88);
   el.appendChild(cv);
 
   const mpCost = engine.getSpellEffectiveMpCost(sp);
@@ -1450,7 +1519,7 @@ function makeLearnedSpellSlot(sp: LearnedSpell): HTMLElement {
   tag.textContent = `${mpCost} MP`;
   el.appendChild(tag);
 
-  el.addEventListener('click', () => {
+  el.addEventListener('click', (ev) => {
     if (assignTargetBeltSlot !== null) {
       const { page, slot } = assignTargetBeltSlot;
       engine.assignQuickSlot(page, slot, sp.id);
@@ -1460,6 +1529,18 @@ function makeLearnedSpellSlot(sp: LearnedSpell): HTMLElement {
       assignTargetBeltSlot = null;
       bagAssignHint.classList.remove('show');
       bagOverlay.classList.remove('show');
+      syncHUD();
+      return;
+    }
+    // PC Quick-Belt Cycle: Ctrl + Left Click assigns spells sequentially to slots 1 -> 2 -> 3 -> 4 -> 1!
+    if (ev.ctrlKey || ev.metaKey) {
+      const activeP = engine.state.hero.activeQuickPage;
+      const targetPage: QuickBeltPageIndex = activeP === 2 ? 0 : activeP;
+      const slot = (spellBeltCycleSlot % 4) as 0 | 1 | 2 | 3;
+      spellBeltCycleSlot = (slot + 1) % 4;
+      engine.assignQuickSlot(targetPage, slot, sp.id);
+      sfx.equipGear();
+      engine.addLog(`${sp.name} → Kemer S${targetPage + 1} Slot ${slot + 1} atandı.`, 'good');
       syncHUD();
       return;
     }
@@ -1973,7 +2054,7 @@ function renderLearnedSpellPopup(sp: LearnedSpell): void {
   icoBox.style.background = 'linear-gradient(180deg, #131c30 0%, #0b101d 100%)';
   const cv = document.createElement('canvas');
   cv.width = 100; cv.height = 100; cv.style.width = '50px'; cv.style.height = '50px';
-  drawItemIcon(cv.getContext('2d')!, sp.visual, 100, -1, null, undefined, sp.bookTier);
+  drawSpellIcon(cv.getContext('2d')!, sp.spellId, sp.spellElement, 100);
   icoBox.appendChild(cv);
 
   const txt = document.createElement('div');
@@ -2458,9 +2539,8 @@ const STARTER_ELEMENTS: Array<{ el: MagicElement; label: string; spell: string; 
 
 function renderStarterPicker(): void {
   starterList.innerHTML = '';
-  const groups: Array<{ cat: 'weapon' | 'armor' | 'magic'; title: string }> = [
+  const groups: Array<{ cat: 'weapon' | 'magic'; title: string }> = [
     { cat: 'weapon', title: 'Silahlar (Bronz)' },
-    { cat: 'armor',  title: 'Hafif / Zayıf Zırhlar' },
     { cat: 'magic',  title: 'Element Büyü Kitabı' },
   ];
   for (const g of groups) {
@@ -3406,24 +3486,26 @@ function handleTapTile(tile: Point): void {
     const spObj = engine.getLearnedSpellById(sid);
     if (spObj?.spellId === 'gale_force') {
       if (galePushOrigin === null) {
-        if (tile.x === h0.x && tile.y === h0.y) {
-          clearRangedLock();
-          renderQuickBelt();
-          return;
-        }
-        const en = engine.getEnemiesAt(tile.x, tile.y).find((e) => !engine.isHeroAlly(e));
-        if (!en || Math.hypot(tile.x - h0.x, tile.y - h0.y) > (spObj.range ?? 7) + 0.5) {
-          engine.addLog('Güçlü İttirme için menzil içinde bir rakip seç!', 'warn');
+        const isSelf = tile.x === h0.x && tile.y === h0.y;
+        const unit = isSelf ? null : engine.getEnemiesAt(tile.x, tile.y)[0];
+        if (!isSelf && (!unit || !engine.isVisible(tile.x, tile.y) || Math.hypot(tile.x - h0.x, tile.y - h0.y) > (spObj.range ?? 7) + 0.5)) {
+          engine.addLog('Güçlü İttirme için görünür bir düşman, dostun veya kendini seç!', 'warn');
           syncHUD();
           return;
         }
         galePushOrigin = { x: tile.x, y: tile.y };
         if (renderer.aimPreview) renderer.aimPreview.pushOrigin = galePushOrigin;
         sfx.searchPing();
-        rangedAimText.textContent = `Güçlü İttirme (${en.name}): İtmek istediğin yöne dokun! (Aynı kare = senden uzağa)`;
+        const tgtName = isSelf ? 'Kendin' : unit!.name;
+        rangedAimText.textContent = `Güçlü İttirme (${tgtName}): İtmek istediğin yöne dokun!`;
         return;
       } else {
         const orig = galePushOrigin;
+        if (tile.x === orig.x && tile.y === orig.y && orig.x === h0.x && orig.y === h0.y) {
+          clearRangedLock();
+          renderQuickBelt();
+          return;
+        }
         const pdx = tile.x === orig.x && tile.y === orig.y ? Math.sign(orig.x - h0.x) : Math.sign(tile.x - orig.x);
         const pdy = tile.x === orig.x && tile.y === orig.y ? Math.sign(orig.y - h0.y) : Math.sign(tile.y - orig.y);
         const res = engine.castSpellAtTile(sid, orig.x, orig.y, { dx: pdx, dy: pdy });
@@ -4045,7 +4127,12 @@ function enterSpellAimMode(spell: Item | LearnedSpell): void {
   spellAimItemId = spell.id;
   const maxR = spell.range ?? 4;
   const elemMeta = ELEMENT_META[spell.spellElement];
-  const allowSelf = spell.spellElement === 'light' || spId === 'cyclone_vortex' || spId === 'magma_ground' || spId === 'summon_servants';
+  const allowSelf =
+    spell.spellElement === 'light' ||
+    spId === 'cyclone_vortex' ||
+    spId === 'magma_ground' ||
+    spId === 'summon_servants' ||
+    spId === 'gale_force';
   renderer.aimPreview = {
     range: maxR,
     color: elemMeta.color,
@@ -4068,7 +4155,7 @@ function enterSpellAimMode(spell: Item | LearnedSpell): void {
     renderer.lockedTargetId = null;
     sfx.searchPing();
     rangedAimText.textContent = spId === 'gale_force'
-      ? `${spName} (${mpCost} MP): Önce itmek istediğin rakibi seç`
+      ? `${spName} (${mpCost} MP): Düşman, kendi dostun veya kendini seç`
       : `${spName} (${mpCost} MP): Haritada hedef kare/yön seç`;
   }
   rangedAimBanner.classList.add('show');
@@ -4362,7 +4449,7 @@ window.addEventListener('pointermove', (e) => {
         it.bookTier ?? 1, engine.getIdentifiedScrollEffect(it)
       );
     } else if (sp) {
-      drawItemIcon(gCtx, sp.visual, 92, -1, null, undefined, sp.bookTier);
+      drawSpellIcon(gCtx, sp.spellId, sp.spellElement, 92);
     }
     dragGhost.classList.add('show');
   }

@@ -7371,7 +7371,7 @@
       spellElement: "air",
       name: "F\u0131rt\u0131na M\xFChr\xFC",
       spellName: "G\xFC\xE7l\xFC \u0130ttirme",
-      desc: "7 kare menzilden se\xE7ilen hedefi diledi\u011Fin y\xF6ne 4 kare boyunca hava bas\u0131nc\u0131yla f\u0131rlat\u0131r. Duvara veya d\xFC\u015Fmana \xE7arp\u0131nca a\u011F\u0131r Ezme hasar\u0131 vurur ve 2 tur \u015Ea\u015Fk\u0131n b\u0131rak\u0131r.",
+      desc: "7 kare menzilden bir d\xFC\u015Fman\u0131, dostunu veya kendini diledi\u011Fin y\xF6ne 4 kare iter. Hasar\u0131 itildi\u011Fi yerde vurur; engele/d\xFC\u015Fmana \xE7arparsa a\u011F\u0131r Ezme hasar\u0131 ve 2 tur \u015Ea\u015Fk\u0131nl\u0131k verir (dostlar hasar almaz, kendini itip d\xFC\u015Fmana \xE7arparsan hasar al\u0131rs\u0131n).",
       dmg: 6,
       mpCost: 10,
       range: 7,
@@ -7957,12 +7957,6 @@
     { id: "fist", category: "weapon", label: "Sava\u015F Mu\u015Ftas\u0131", sub: "3\u20135 Ezme \xB7 Z\u0131rh Delme \xB7 4 Y\xFCk", visual: "fist_knuckle", quality: -3 },
     { id: "bow", category: "weapon", label: "Avc\u0131 Yay\u0131", sub: "1\u20133 Delme \xB7 Menzil 4 \xB7 3 Y\xFCk", visual: "bow", quality: -3 },
     { id: "staff", category: "weapon", label: "\xC7\u0131rak Asas\u0131", sub: "2\u20135 Ezme \xB7 +1 Zeka \xB7 +1 MP/vuru\u015F", visual: "staff", quality: -3 },
-    // Zayıf Başlangıç Zırhları (Bronz -3 / Hafif)
-    { id: "chain_body", category: "armor", label: "Zincir Z\u0131rh", sub: "1 Koruma \xB7 5 Y\xFCk (Bronz)", visual: "body_chain", quality: -3 },
-    { id: "chain_helm", category: "armor", label: "Zincir Mi\u011Ffer", sub: "1 Koruma \xB7 2 Y\xFCk (Bronz)", visual: "helm_chain", quality: -3 },
-    { id: "chain_boots", category: "armor", label: "Zincir \xC7izme", sub: "1 Koruma \xB7 2 Y\xFCk (Bronz)", visual: "boots_chain", quality: -3 },
-    { id: "traveler_body", category: "armor", label: "Gezgin Pelerini", sub: "3 Koruma \xB7 +%3 Ka\xE7\u0131nma \xB7 6 Y\xFCk", visual: "tunic", quality: -3 },
-    { id: "traveler_boots", category: "armor", label: "Gezgin \xC7izmesi", sub: "1 Koruma \xB7 +%8 Ka\xE7\u0131nma \xB7 3 Y\xFCk", visual: "leather", quality: -3 },
     // Büyü Kitabı (Element seçilebilir!)
     { id: "spellbook", category: "magic", label: "Element B\xFCy\xFC Kitab\u0131", sub: "7 elementten birini se\xE7erek ba\u015Fla", visual: "tome_fire", quality: -1 }
   ];
@@ -11254,9 +11248,48 @@
     }
     isHeroInLightZone() {
       const h = this.state.hero;
-      return (this.state.floor.lightZones ?? []).some(
-        (z) => h.x >= z.cx - 1 && h.x <= z.cx + 2 && h.y >= z.cy - 1 && h.y <= z.cy + 2
+      const f = this.state.floor;
+      return (f.lightZones ?? []).some(
+        (z) => h.x >= z.cx - 1 && h.x <= z.cx + 2 && h.y >= z.cy - 1 && h.y <= z.cy + 2 && hasLineOfSight(f, z.cx, z.cy, h.x, h.y)
       );
+    }
+    /** Prevents diagonal clipping between two touching solid walls/doors. */
+    canPassStep(fromX, fromY, toX, toY) {
+      const t = this.getTile(toX, toY);
+      if (!isWalkableTile(t) || t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */) return false;
+      const dx = toX - fromX;
+      const dy = toY - fromY;
+      if (dx !== 0 && dy !== 0) {
+        const tA = this.getTile(fromX + dx, fromY);
+        const tB = this.getTile(fromX, fromY + dy);
+        const aSolid = !isWalkableTile(tA) || tA === 4 /* DoorClosed */ || tA === 22 /* DoorFrozen */;
+        const bSolid = !isWalkableTile(tB) || tB === 4 /* DoorClosed */ || tB === 22 /* DoorFrozen */;
+        if (aSolid && bSolid) return false;
+      }
+      return true;
+    }
+    /** Computes which of the 5 Tsunami perpendicular lanes (-2..+2) are unobstructed sideways from center start tile. */
+    computeInitialTsunamiLanes(startX, startY, dirX, dirY) {
+      const f = this.state.floor;
+      const perpX = -dirY;
+      const perpY = dirX;
+      const lanes = [false, false, false, false, false];
+      const isOpen = (x, y) => {
+        if (x < 1 || y < 1 || x >= f.width - 1 || y >= f.height - 1) return false;
+        const t = this.getTile(x, y);
+        return isWalkableTile(t) && t !== 4 /* DoorClosed */ && t !== 22 /* DoorFrozen */;
+      };
+      if (!isOpen(startX, startY)) return lanes;
+      lanes[2] = true;
+      for (let i = 1; i <= 2; i++) {
+        if (!isOpen(startX + perpX * i, startY + perpY * i)) break;
+        lanes[i + 2] = true;
+      }
+      for (let i = -1; i >= -2; i--) {
+        if (!isOpen(startX + perpX * i, startY + perpY * i)) break;
+        lanes[i + 2] = true;
+      }
+      return lanes;
     }
     getSpellCooldown(spellId) {
       return Math.max(0, this.state.hero.spellCooldowns?.[spellId] ?? 0);
@@ -13988,10 +14021,35 @@
       const inBounds = (x, y) => x >= 0 && y >= 0 && x < f.width && y < f.height;
       const out = [];
       if (spellId === "fireball" || spellId === "magma_ground") {
+        let cx = gx, cy = gy;
+        if (spellId === "fireball") {
+          const line = this.traceLineTiles(h.x, h.y, gx, gy);
+          let px = h.x, py = h.y;
+          for (const pt of line) {
+            const t = this.getTile(pt.x, pt.y);
+            if (t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */) {
+              cx = pt.x;
+              cy = pt.y;
+              break;
+            }
+            if (!isWalkableTile(t)) {
+              cx = px;
+              cy = py;
+              break;
+            }
+            cx = pt.x;
+            cy = pt.y;
+            if (this.getEnemiesAt(pt.x, pt.y).some((e) => !this.isHeroAlly(e))) break;
+            px = pt.x;
+            py = pt.y;
+          }
+        }
         for (let dy = -1; dy <= 1; dy++) {
           for (let dx = -1; dx <= 1; dx++) {
-            const x = gx + dx, y = gy + dy;
-            if (inBounds(x, y) && isWalkableTile(this.getTile(x, y))) out.push({ x, y });
+            const x = cx + dx, y = cy + dy;
+            if (inBounds(x, y) && isWalkableTile(this.getTile(x, y)) && hasLineOfSight(f, cx, cy, x, y)) {
+              out.push({ x, y });
+            }
           }
         }
         return out;
@@ -14000,7 +14058,9 @@
         for (let dy = -1; dy <= 2; dy++) {
           for (let dx = -1; dx <= 2; dx++) {
             const x = gx + dx, y = gy + dy;
-            if (inBounds(x, y) && isWalkableTile(this.getTile(x, y))) out.push({ x, y });
+            if (inBounds(x, y) && isWalkableTile(this.getTile(x, y)) && hasLineOfSight(f, gx, gy, x, y)) {
+              out.push({ x, y });
+            }
           }
         }
         return out;
@@ -14014,10 +14074,10 @@
         const perpY = dirX;
         const sx = h.x + dirX;
         const sy = h.y + dirY;
+        const lanes = this.computeInitialTsunamiLanes(sx, sy, dirX, dirY);
         for (let i = -2; i <= 2; i++) {
-          const x = sx + perpX * i;
-          const y = sy + perpY * i;
-          if (inBounds(x, y) && isWalkableTile(this.getTile(x, y))) out.push({ x, y });
+          if (!lanes[i + 2]) continue;
+          out.push({ x: sx + perpX * i, y: sy + perpY * i });
         }
         return out;
       }
@@ -14025,13 +14085,14 @@
         const ddx = Math.sign(gx - h.x);
         const ddy = Math.sign(gy - h.y);
         if (ddx === 0 && ddy === 0) return [{ x: h.x, y: h.y }];
+        let px = h.x, py = h.y;
         for (let step = 1; step <= 4; step++) {
           const x = h.x + ddx * step;
           const y = h.y + ddy * step;
-          if (!inBounds(x, y)) break;
-          const t = this.getTile(x, y);
-          if (!isWalkableTile(t) || t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */) break;
+          if (!inBounds(x, y) || !this.canPassStep(px, py, x, y)) break;
           out.push({ x, y });
+          px = x;
+          py = y;
         }
         return out;
       }
@@ -14204,6 +14265,7 @@
             if (tx < 1 || ty < 1 || tx >= f.width - 1 || ty >= f.height - 1) continue;
             const t = this.getTile(tx, ty);
             if (!isWalkableTile(t) || t === 7 /* StairsDown */ || t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */) continue;
+            if (!hasLineOfSight(f, cast.targetX, cast.targetY, tx, ty)) continue;
             if (isWaterMaterial(t)) {
               this.setTile(tx, ty, 33 /* LavaSteamed */);
               this.emit({ type: "steam_hiss", phase: "hero", x: tx, y: ty, text: "BUHAR!" });
@@ -14257,15 +14319,23 @@
         if (!f.tsunamis) f.tsunamis = [];
         const dirX = cast.dirX ?? 1;
         const dirY = cast.dirY ?? 0;
+        const startX = h.x + dirX;
+        const startY = h.y + dirY;
+        const activeLanes = this.computeInitialTsunamiLanes(startX, startY, dirX, dirY);
+        if (!activeLanes.some(Boolean)) {
+          this.addLog("\xD6n\xFCndeki duvar Tsunami dalgas\u0131n\u0131 engelledi!", "warn");
+          return;
+        }
         const wave = {
           id: this.state.nextEntityId++,
-          frontX: h.x + dirX,
-          frontY: h.y + dirY,
+          frontX: startX,
+          frontY: startY,
           dirX,
           dirY,
           turnsRemaining: 5,
           dmg: baseDmg,
-          hitEnemyIds: []
+          hitEnemyIds: [],
+          activeLanes
         };
         f.tsunamis.push(wave);
         this.applyTsunamiBand(wave);
@@ -14288,7 +14358,7 @@
             this.setTile(pt.x, pt.y, 2 /* Floor */);
             this.setDecal(pt.x, pt.y, "ice_shards");
             this.emit({ type: "ice_shatter", phase: "hero", x: pt.x, y: pt.y, text: "PAR\xC7ALANDI!" });
-          } else if (!isWalkableTile(t) || t === 4 /* DoorClosed */) {
+          } else if (!this.canPassStep(prevX, prevY, pt.x, pt.y)) {
             landX = prevX;
             landY = prevY;
             break;
@@ -14469,6 +14539,7 @@
             const rx = zone.cx + dx;
             const ry = zone.cy + dy;
             if (rx < 0 || ry < 0 || rx >= f.width || ry >= f.height) continue;
+            if (!hasLineOfSight(f, zone.cx, zone.cy, rx, ry)) continue;
             const rt = this.getTile(rx, ry);
             if (rt === 16 /* SecretDoor */) {
               this.setTile(rx, ry, 4 /* DoorClosed */);
@@ -14591,6 +14662,7 @@
             if (sx < 1 || sy < 1 || sx >= f.width - 1 || sy >= f.height - 1) continue;
             const t = this.getTile(sx, sy);
             if (!isWalkableTile(t) || t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */ || this.getEnemyAt(sx, sy)) continue;
+            if (!hasLineOfSight(f, cx, cy, sx, sy)) continue;
             candidates.push({ x: sx, y: sy, dist: Math.hypot(sx - cx, sy - cy) });
           }
         }
@@ -14614,18 +14686,29 @@
         return;
       }
     }
-    /** Executes 1 Tsunami wave band hit + wetting + lava cooling across its 5×2 footprint. */
+    /** Executes 1 Tsunami wave band hit + wetting + lava cooling across active unobstructed lanes! */
     applyTsunamiBand(wave) {
       const f = this.state.floor;
       const perpX = -wave.dirY;
       const perpY = wave.dirX;
+      if (!wave.activeLanes || wave.activeLanes.length !== 5) {
+        wave.activeLanes = [true, true, true, true, true];
+      }
       const waveTiles = [];
-      for (let depthOff = 0; depthOff <= 1; depthOff++) {
-        const bx = wave.frontX - wave.dirX * depthOff;
-        const by = wave.frontY - wave.dirY * depthOff;
-        for (let i = -2; i <= 2; i++) {
-          const tx = bx + perpX * i;
-          const ty = by + perpY * i;
+      for (let i = -2; i <= 2; i++) {
+        const idx = i + 2;
+        if (!wave.activeLanes[idx]) continue;
+        const fx = wave.frontX + perpX * i;
+        const fy = wave.frontY + perpY * i;
+        const outOfBounds = fx < 1 || fy < 1 || fx >= f.width - 1 || fy >= f.height - 1;
+        const ft = outOfBounds ? 1 /* Wall */ : this.getTile(fx, fy);
+        if (outOfBounds || !isWalkableTile(ft) || ft === 4 /* DoorClosed */ || ft === 22 /* DoorFrozen */) {
+          wave.activeLanes[idx] = false;
+          continue;
+        }
+        for (let depthOff = 0; depthOff <= 1; depthOff++) {
+          const tx = fx - wave.dirX * depthOff;
+          const ty = fy - wave.dirY * depthOff;
           if (tx < 1 || ty < 1 || tx >= f.width - 1 || ty >= f.height - 1) continue;
           const t = this.getTile(tx, ty);
           if (!isWalkableTile(t) || t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */) continue;
@@ -14653,17 +14736,23 @@
         this.emit({ type: "tsunami_surge", phase: "hero", x: wave.frontX, y: wave.frontY, targetX: wave.frontX + wave.dirX, targetY: wave.frontY + wave.dirY, element: "water", areaTiles: waveTiles });
       }
     }
-    /** Pulls enemies inside a 4×4 Vortex toward center (allowing center stacking!) and slows the 4-tile outer ring. */
+    /** Pulls enemies inside a 4×4 Vortex toward center (LOS-blocked by walls!) and slows the 4-tile outer ring. */
     applyVortexPull(vortex) {
       const h = this.state.hero;
+      const f = this.state.floor;
       const pullTiles = [];
       for (let dy = -1; dy <= 2; dy++) {
         for (let dx = -1; dx <= 2; dx++) {
-          pullTiles.push({ x: vortex.cx + dx, y: vortex.cy + dy });
+          const px = vortex.cx + dx;
+          const py = vortex.cy + dy;
+          if (isWalkableTile(this.getTile(px, py)) && hasLineOfSight(f, vortex.cx, vortex.cy, px, py)) {
+            pullTiles.push({ x: px, y: py });
+          }
         }
       }
       for (const en of this.state.enemies) {
         if (en.hp <= 0 || this.isHeroAlly(en) || en.kind === "dummy" || en.isBoss) continue;
+        if (!hasLineOfSight(f, vortex.cx, vortex.cy, en.x, en.y)) continue;
         const dist = Math.hypot(en.x - vortex.cx, en.y - vortex.cy);
         const in4x4 = en.x >= vortex.cx - 1 && en.x <= vortex.cx + 2 && en.y >= vortex.cy - 1 && en.y <= vortex.cy + 2;
         if (in4x4) {
@@ -14672,8 +14761,7 @@
             if (en.x === vortex.cx && en.y === vortex.cy) break;
             const nx = en.x + Math.sign(vortex.cx - en.x);
             const ny = en.y + Math.sign(vortex.cy - en.y);
-            const nt = this.getTile(nx, ny);
-            if (!isWalkableTile(nt) || nt === 4 /* DoorClosed */ || nt === 22 /* DoorFrozen */) break;
+            if (!this.canPassStep(en.x, en.y, nx, ny)) break;
             if (nx === h.x && ny === h.y) break;
             if ((nx !== vortex.cx || ny !== vortex.cy) && this.getEnemyAt(nx, ny)) break;
             en.x = nx;
@@ -14796,13 +14884,33 @@
       }
       const elem = spell.spellElement;
       const maxR = spell.range ?? 4;
-      if (!spell.selfCast && gx === h.x && gy === h.y && elem !== "light" && spell.spellId !== "cyclone_vortex" && spell.spellId !== "magma_ground" && spell.spellId !== "summon_servants") {
+      const allowSelfTarget = spell.selfCast || elem === "light" || spell.spellId === "cyclone_vortex" || spell.spellId === "magma_ground" || spell.spellId === "summon_servants" || spell.spellId === "gale_force";
+      if (!allowSelfTarget && gx === h.x && gy === h.y) {
         this.addLog("Bu b\xFCy\xFCy\xFC kendi \xFCzerine atamazs\u0131n \u2014 bir hedef kare se\xE7!", "warn");
         return { cast: false, hitEnemyId: null };
       }
       if (!spell.selfCast && Math.hypot(gx - h.x, gy - h.y) > maxR + 0.5) {
         this.addLog(`Menzil d\u0131\u015F\u0131! (${spell.name} menzili: ${maxR} kare)`, "warn");
         return { cast: false, hitEnemyId: null };
+      }
+      if (!spell.selfCast && (gx !== h.x || gy !== h.y)) {
+        const f = this.state.floor;
+        const tDest = this.getTile(gx, gy);
+        const isDirectional = spell.spellId === "tsunami" || spell.spellId === "solar_flash" || spell.spellId === "thunder_dash";
+        if (!isDirectional) {
+          if (!this.isVisible(gx, gy)) {
+            this.addLog("G\xF6rmedi\u011Fin bir kareye b\xFCy\xFC yapamazs\u0131n!", "warn");
+            return { cast: false, hitEnemyId: null };
+          }
+          if (!hasLineOfSight(f, h.x, h.y, gx, gy)) {
+            this.addLog("Duvar veya engel g\xF6r\xFC\u015F hatt\u0131n\u0131 kapat\u0131yor \u2014 arkas\u0131na b\xFCy\xFC yapamazs\u0131n!", "warn");
+            return { cast: false, hitEnemyId: null };
+          }
+          if (tDest === 0 /* Void */ || tDest === 1 /* Wall */ || tDest === 16 /* SecretDoor */ || tDest === 6 /* Pillar */) {
+            this.addLog("Kat\u0131 bir duvar\u0131n veya s\xFCtunun i\xE7ine b\xFCy\xFC yapamazs\u0131n!", "warn");
+            return { cast: false, hitEnemyId: null };
+          }
+        }
       }
       const startCooldown = () => {
         if (spell.cooldown > 0) {
@@ -14862,8 +14970,32 @@
         return { cast: true, hitEnemyId: null };
       }
       if (spell.spellId === "fireball") {
+        const f = this.state.floor;
+        let cx = gx;
+        let cy = gy;
+        const line = this.traceLineTiles(h.x, h.y, gx, gy);
+        let prevX = h.x;
+        let prevY = h.y;
+        for (const pt of line) {
+          const lt = this.getTile(pt.x, pt.y);
+          if (lt === 4 /* DoorClosed */ || lt === 22 /* DoorFrozen */) {
+            cx = pt.x;
+            cy = pt.y;
+            break;
+          }
+          if (!isWalkableTile(lt)) {
+            cx = prevX;
+            cy = prevY;
+            break;
+          }
+          cx = pt.x;
+          cy = pt.y;
+          if (this.getEnemiesAt(pt.x, pt.y).some((e) => !this.isHeroAlly(e))) break;
+          prevX = pt.x;
+          prevY = pt.y;
+        }
         h.mp = Math.max(0, h.mp - mpCost);
-        if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
+        if (cx !== h.x) h.facing = cx > h.x ? 1 : -1;
         h.lastCastElement = "fire";
         startCooldown();
         const dmgBase = this.getSpellScaledDmg(learned ?? this.getItemById(spellIdOrItemId));
@@ -14872,10 +15004,11 @@
         let firstSurvivor = null;
         for (let dy = -1; dy <= 1; dy++) {
           for (let dx = -1; dx <= 1; dx++) {
-            const tx = gx + dx;
-            const ty = gy + dy;
+            const tx = cx + dx;
+            const ty = cy + dy;
             const t = this.getTile(tx, ty);
             if (!isWalkableTile(t) && t !== 4 /* DoorClosed */ && t !== 22 /* DoorFrozen */) continue;
+            if (!hasLineOfSight(f, cx, cy, tx, ty)) continue;
             blastTiles.push({ x: tx, y: ty });
             if (isWaterMaterial(t)) {
               this.emit({ type: "steam_hiss", phase: "hero", x: tx, y: ty });
@@ -14902,76 +15035,149 @@
             }
           }
         }
-        this.emit({ type: "fireball_blast", phase: "hero", fromX: h.x, fromY: h.y, x: gx, y: gy, targetX: gx, targetY: gy, element: "fire", areaTiles: blastTiles, text: "ALEV TOPU!" });
-        this.emitNoise(gx, gy, 8);
+        this.emit({ type: "fireball_blast", phase: "hero", fromX: h.x, fromY: h.y, x: cx, y: cy, targetX: cx, targetY: cy, element: "fire", areaTiles: blastTiles, text: "ALEV TOPU!" });
+        this.emitNoise(cx, cy, 8);
         this.addLog(`Alev Topu 3\xD73 alanda patlad\u0131 (${hitCount} hedef vuruldu ve tutu\u015Ftu)!`, "memory");
         this.endHeroTurn(hitCount > 0);
         return { cast: true, hitEnemyId: firstSurvivor };
       }
       if (spell.spellId === "gale_force") {
-        const targets = this.getEnemiesAt(gx, gy).filter((e) => !this.isHeroAlly(e));
-        if (targets.length === 0) {
-          this.addLog("G\xFC\xE7l\xFC \u0130ttirme i\xE7in bir rakip se\xE7melisin!", "warn");
+        const pushingSelf = gx === h.x && gy === h.y;
+        const anyTarget = pushingSelf ? null : this.getEnemiesAt(gx, gy)[0];
+        if (!pushingSelf && !anyTarget) {
+          this.addLog("G\xFC\xE7l\xFC \u0130ttirme i\xE7in bir d\xFC\u015Fman, kendi dostun veya kendini se\xE7melisin!", "warn");
           return { cast: false, hitEnemyId: null };
         }
+        const pdx = pushDir && (pushDir.dx !== 0 || pushDir.dy !== 0) ? Math.sign(pushDir.dx) : pushingSelf ? h.facing ?? 1 : Math.sign(gx - h.x) || (h.facing ?? 1);
+        const pdy = pushDir && (pushDir.dx !== 0 || pushDir.dy !== 0) ? Math.sign(pushDir.dy) : pushingSelf ? 0 : Math.sign(gy - h.y);
         h.mp = Math.max(0, h.mp - mpCost);
-        if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
+        if (pdx !== 0) h.facing = pdx > 0 ? 1 : -1;
         h.lastCastElement = "air";
         startCooldown();
-        const target = targets[0];
-        const pdx = pushDir && (pushDir.dx !== 0 || pushDir.dy !== 0) ? Math.sign(pushDir.dx) : Math.sign(target.x - h.x) || (h.facing ?? 1);
-        const pdy = pushDir && (pushDir.dx !== 0 || pushDir.dy !== 0) ? Math.sign(pushDir.dy) : Math.sign(target.y - h.y);
+        if (pushingSelf) {
+          const startX2 = h.x;
+          const startY2 = h.y;
+          let hitFoe;
+          for (let step = 0; step < 4; step++) {
+            const nx = h.x + pdx;
+            const ny = h.y + pdy;
+            const foe = this.getEnemiesAt(nx, ny)[0];
+            if (foe) {
+              hitFoe = foe;
+              break;
+            }
+            if (!this.canPassStep(h.x, h.y, nx, ny)) break;
+            h.x = nx;
+            h.y = ny;
+            const nt = this.getTile(nx, ny);
+            if (nt === 9 /* Grass */) this.setTile(nx, ny, 19 /* GrassTrampled */);
+          }
+          this.refreshVisionAndEchoes();
+          if (hitFoe && !this.isHeroAlly(hitFoe)) {
+            this.crackShell(hitFoe);
+            const cAff = getAffinity(hitFoe, "crush");
+            const cDmg = Math.max(1, Math.round(7 * cAff * (1 + this.getHeroStats().magicPowerPct / 200)));
+            hitFoe.hp -= cDmg;
+            hitFoe.hitFlash = 1;
+            const ctrl = this.computeControlSpell(2, hitFoe);
+            if (ctrl.landed) hitFoe.confusedTurns = Math.max(hitFoe.confusedTurns ?? 0, ctrl.turns);
+            this.emit({ type: "damage", phase: "hero", target: "enemy", x: hitFoe.x, y: hitFoe.y, actorId: hitFoe.id, enemyKind: hitFoe.kind, value: cDmg, text: `\xC7ARPMA -${cDmg} \xB7 \u015EA\u015EIRDI!` });
+            if (hitFoe.kind !== "dummy" && hitFoe.hp <= 0) this.onEnemyKilled(hitFoe, "wall");
+            this.applyPhysicalDamageToHero(5, "crush", `${hitFoe.name} \xC7arpmas\u0131`, true);
+            this.addLog(`Kendini f\u0131rlat\u0131p ${hitFoe.name} ile \xE7arp\u0131\u015Ft\u0131n (rakip -${cDmg} & \u015Ea\u015Fk\u0131n, sen de \xE7arpma hasar\u0131 ald\u0131n)!`, "warn");
+          } else {
+            this.addLog("Hava bas\u0131nc\u0131yla kendini ileri f\u0131rlatt\u0131n!", "memory");
+          }
+          this.emit({ type: "gale_push", phase: "hero", fromX: startX2, fromY: startY2, x: h.x, y: h.y, targetX: h.x, targetY: h.y, element: "air", value: 0, text: "KEND\u0130N\u0130 \u0130TT\u0130N!" });
+          this.emitNoise(h.x, h.y, 5);
+          this.endHeroTurn(!!hitFoe);
+          return { cast: true, hitEnemyId: null };
+        }
+        const target = anyTarget;
+        const pushingAlly = this.isHeroAlly(target);
         const startX = target.x;
         const startY = target.y;
-        const baseBlast = this.getSpellScaledDmg(learned ?? this.getItemById(spellIdOrItemId));
-        const res0 = this.applyElementalSpellDamage(target, baseBlast, "air", spell.name);
-        let slammed = false;
+        let slammedWall = false;
         let collidedEnemy;
-        if (!res0.killed && target.kind !== "dummy" && !target.isBoss) {
+        let collidedHero = false;
+        if (target.kind !== "dummy" && !target.isBoss) {
           for (let step = 0; step < 4; step++) {
             const nx = target.x + pdx;
             const ny = target.y + pdy;
-            const nt = this.getTile(nx, ny);
+            if (nx === h.x && ny === h.y) {
+              collidedHero = true;
+              break;
+            }
             const blocker = this.getEnemiesAt(nx, ny).find((e) => e.id !== target.id);
-            const blocked = !isWalkableTile(nt) || nt === 4 /* DoorClosed */ || nt === 22 /* DoorFrozen */ || !!blocker || nx === h.x && ny === h.y;
-            if (blocked) {
-              slammed = true;
+            if (blocker) {
               collidedEnemy = blocker;
+              break;
+            }
+            if (!this.canPassStep(target.x, target.y, nx, ny)) {
+              slammedWall = true;
               break;
             }
             target.x = nx;
             target.y = ny;
+            const nt = this.getTile(nx, ny);
             if (nt === 9 /* Grass */) this.setTile(nx, ny, 19 /* GrassTrampled */);
             if (nt === 10 /* TrapHidden */ || nt === 11 /* TrapRevealed */) {
               this.setTile(nx, ny, 12 /* TrapTriggered */);
-              target.hp -= 4;
-              this.emit({ type: "trap", phase: "hero", x: nx, y: ny, value: 4, text: "TUZAK -4!" });
+              if (!pushingAlly) {
+                target.hp -= 4;
+                this.emit({ type: "trap", phase: "hero", x: nx, y: ny, value: 4, text: "TUZAK -4!" });
+              }
               break;
             }
           }
         }
-        let slamDmg = 0;
-        if (slammed && target.hp > 0) {
-          this.crackShell(target);
-          const crushAff = getAffinity(target, "crush");
-          this.recordDiscoveredAffinity(target.kind, "crush", crushAff);
-          slamDmg = Math.max(1, Math.round(7 * crushAff * (1 + this.getHeroStats().magicPowerPct / 200)));
-          target.hp -= slamDmg;
-          target.hitFlash = 1;
-          const ctrl = this.computeControlSpell(2, target);
-          if (ctrl.landed) target.confusedTurns = Math.max(target.confusedTurns ?? 0, ctrl.turns);
-          if (target.kind !== "dummy" && target.hp <= 0) this.onEnemyKilled(target, "wall");
-          if (collidedEnemy && collidedEnemy.hp > 0) {
+        const slammed = slammedWall || !!collidedEnemy || collidedHero;
+        if (pushingAlly) {
+          if (collidedEnemy && !this.isHeroAlly(collidedEnemy) && collidedEnemy.hp > 0) {
             this.crackShell(collidedEnemy);
             const cAff = getAffinity(collidedEnemy, "crush");
-            const cDmg = Math.max(1, Math.round(7 * cAff));
+            const cDmg = Math.max(1, Math.round(8 * cAff * (1 + this.getHeroStats().magicPowerPct / 200)));
             collidedEnemy.hp -= cDmg;
             collidedEnemy.hitFlash = 1;
             const cCtrl = this.computeControlSpell(2, collidedEnemy);
             if (cCtrl.landed) collidedEnemy.confusedTurns = Math.max(collidedEnemy.confusedTurns ?? 0, cCtrl.turns);
             this.emit({ type: "damage", phase: "hero", target: "enemy", x: collidedEnemy.x, y: collidedEnemy.y, actorId: collidedEnemy.id, enemyKind: collidedEnemy.kind, value: cDmg, text: `\xC7ARPMA -${cDmg} \xB7 \u015EA\u015EIRDI!` });
             if (collidedEnemy.kind !== "dummy" && collidedEnemy.hp <= 0) this.onEnemyKilled(collidedEnemy, "wall");
+            this.addLog(`${target.name} hasar almadan f\u0131rlat\u0131l\u0131p ${collidedEnemy.name} d\xFC\u015Fman\u0131na \xE7arpt\u0131 (-${cDmg} & 2t \u015Ea\u015Fk\u0131n)!`, "memory");
+          } else {
+            this.addLog(`${target.name} hava bas\u0131nc\u0131yla hasars\u0131z ta\u015F\u0131nd\u0131!`, "memory");
           }
+          this.emit({ type: "gale_push", phase: "hero", fromX: startX, fromY: startY, x: target.x, y: target.y, targetX: target.x, targetY: target.y, actorId: target.id, enemyKind: target.kind, element: "air", value: 0, text: "DOST \u0130T\u0130LD\u0130!" });
+          this.emitNoise(target.x, target.y, 6);
+          this.endHeroTurn(!!collidedEnemy);
+          return { cast: true, hitEnemyId: null };
+        }
+        const baseBlast = this.getSpellScaledDmg(learned ?? this.getItemById(spellIdOrItemId));
+        let combinedDmg = baseBlast;
+        if (slammed) {
+          this.crackShell(target);
+          const crushAff = getAffinity(target, "crush");
+          this.recordDiscoveredAffinity(target.kind, "crush", crushAff);
+          combinedDmg += Math.max(1, Math.round(7 * crushAff * (1 + this.getHeroStats().magicPowerPct / 200)));
+        }
+        const resEnd = this.applyElementalSpellDamage(target, combinedDmg, "air", spell.name);
+        if (slammed && !resEnd.killed && target.hp > 0) {
+          const ctrl = this.computeControlSpell(2, target);
+          if (ctrl.landed) target.confusedTurns = Math.max(target.confusedTurns ?? 0, ctrl.turns);
+        }
+        if (collidedEnemy && collidedEnemy.hp > 0 && !this.isHeroAlly(collidedEnemy)) {
+          this.crackShell(collidedEnemy);
+          const cAff = getAffinity(collidedEnemy, "crush");
+          const cDmg = Math.max(1, Math.round(7 * cAff * (1 + this.getHeroStats().magicPowerPct / 200)));
+          collidedEnemy.hp -= cDmg;
+          collidedEnemy.hitFlash = 1;
+          const cCtrl = this.computeControlSpell(2, collidedEnemy);
+          if (cCtrl.landed) collidedEnemy.confusedTurns = Math.max(collidedEnemy.confusedTurns ?? 0, cCtrl.turns);
+          this.emit({ type: "damage", phase: "hero", target: "enemy", x: collidedEnemy.x, y: collidedEnemy.y, actorId: collidedEnemy.id, enemyKind: collidedEnemy.kind, value: cDmg, text: `\xC7ARPMA -${cDmg} \xB7 \u015EA\u015EIRDI!` });
+          if (collidedEnemy.kind !== "dummy" && collidedEnemy.hp <= 0) this.onEnemyKilled(collidedEnemy, "wall");
+        }
+        if (collidedHero) {
+          this.applyPhysicalDamageToHero(5, "crush", `${target.name} \xC7arpmas\u0131`, true);
         }
         this.emit({
           type: "gale_push",
@@ -14985,18 +15191,19 @@
           actorId: target.id,
           enemyKind: target.kind,
           element: "air",
-          value: res0.dmg + slamDmg,
-          text: slammed ? `\xC7ARPMA -${res0.dmg + slamDmg} \xB7 \u015EA\u015EIRDI!` : `SAVRULDU -${res0.dmg}`
+          value: resEnd.dmg,
+          text: slammed ? `\xC7ARPMA -${resEnd.dmg} \xB7 \u015EA\u015EIRDI!` : `SAVRULDU -${resEnd.dmg}`
         });
         this.emitNoise(target.x, target.y, 7);
         this.addLog(
-          slammed ? `G\xFC\xE7l\xFC \u0130ttirme ${target.name} d\xFC\u015Fman\u0131n\u0131 f\u0131rlat\u0131p \xE7arpt\u0131rd\u0131 (-${res0.dmg + slamDmg} & 2 tur \u015Ea\u015Fk\u0131n)!` : `G\xFC\xE7l\xFC \u0130ttirme ${target.name} d\xFC\u015Fman\u0131n\u0131 hava bas\u0131nc\u0131yla savurdu (-${res0.dmg})!`,
+          slammed ? `G\xFC\xE7l\xFC \u0130ttirme ${target.name} d\xFC\u015Fman\u0131n\u0131 savurup \xE7arpt\u0131rd\u0131 (-${resEnd.dmg} & 2 tur \u015Ea\u015Fk\u0131n)!` : `G\xFC\xE7l\xFC \u0130ttirme ${target.name} d\xFC\u015Fman\u0131n\u0131 hava bas\u0131nc\u0131yla savurdu (-${resEnd.dmg})!`,
           "memory"
         );
         this.endHeroTurn(true);
         return { cast: true, hitEnemyId: target.hp > 0 ? target.id : null };
       }
       if (spell.spellId === "chain_lightning") {
+        const f = this.state.floor;
         const primary = this.getEnemiesAt(gx, gy).find((e) => !this.isHeroAlly(e));
         h.mp = Math.max(0, h.mp - mpCost);
         if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
@@ -15015,7 +15222,9 @@
         const maxTargets = 3;
         while (hitList.length < maxTargets) {
           const jumpRange = isWaterMaterial(this.getTile(cur.x, cur.y)) ? 4.2 : 3.2;
-          const next = this.state.enemies.filter((e) => e.hp > 0 && !this.isHeroAlly(e) && !hitList.includes(e) && Math.hypot(e.x - cur.x, e.y - cur.y) <= jumpRange).sort((a, b) => Math.hypot(a.x - cur.x, a.y - cur.y) - Math.hypot(b.x - cur.x, b.y - cur.y))[0];
+          const next = this.state.enemies.filter(
+            (e) => e.hp > 0 && !this.isHeroAlly(e) && !hitList.includes(e) && Math.hypot(e.x - cur.x, e.y - cur.y) <= jumpRange && hasLineOfSight(f, cur.x, cur.y, e.x, e.y)
+          ).sort((a, b) => Math.hypot(a.x - cur.x, a.y - cur.y) - Math.hypot(b.x - cur.x, b.y - cur.y))[0];
           if (!next) break;
           hitList.push(next);
           cur = next;
@@ -17134,7 +17343,9 @@
           wv.frontY += wv.dirY;
           if (wv.frontX < 1 || wv.frontY < 1 || wv.frontX >= f.width - 1 || wv.frontY >= f.height - 1) continue;
           this.applyTsunamiBand(wv);
-          nextWaves2.push(wv);
+          if (wv.activeLanes && wv.activeLanes.some(Boolean)) {
+            nextWaves2.push(wv);
+          }
         }
         f.tsunamis = nextWaves2;
       }
@@ -17159,7 +17370,7 @@
           if (lz.turnsRemaining <= 0) continue;
           for (const en of [...this.state.enemies]) {
             if (en.hp <= 0 || this.isHeroAlly(en) || !isUndeadOrSpirit(en.kind)) continue;
-            if (en.x >= lz.cx - 1 && en.x <= lz.cx + 2 && en.y >= lz.cy - 1 && en.y <= lz.cy + 2) {
+            if (en.x >= lz.cx - 1 && en.x <= lz.cx + 2 && en.y >= lz.cy - 1 && en.y <= lz.cy + 2 && hasLineOfSight(f, lz.cx, lz.cy, en.x, en.y)) {
               const rawL = randInt2(4, 5);
               const res = this.applyElementalSpellDamage(en, rawL, "light", "Kutsal Ayd\u0131nl\u0131k");
               if (res.landed && this.isVisible(en.x, en.y)) {
@@ -22124,7 +22335,7 @@
           ctx.fill();
           ctx.stroke();
         } else if (head === "wizard") {
-          fillGradRect(ctx, 36, 23 + br, 28, 21, "#3b2b24", "#221712", 9);
+          fillGradRect(ctx, 36, 23 + br, 28, 21, "#edc095", "#b8825a", 9);
           ctx.stroke();
           fillGradRect(ctx, 20, 21 + br, 60, 9, "#3d3799", "#1b1752", 5);
           ctx.stroke();
@@ -22168,15 +22379,28 @@
           ctx.fillRect(35, 15 + br, 30, 6);
           ctx.strokeRect(35, 15 + br, 30, 6);
         } else if (head === "head_day") {
-          fillGradRect(ctx, 35, 20 + br, 30, 24, "#3b2b24", "#221712", 10);
+          fillGradRect(ctx, 35, 20 + br, 30, 24, "#f2c49b", "#b8825a", 10);
           ctx.stroke();
           ctx.fillStyle = "#ffe078";
           ctx.fillRect(33, 16 + br, 34, 6);
           ctx.strokeRect(33, 16 + br, 34, 6);
         } else if (gear.head === null) {
-          fillGradRect(ctx, 35, 18 + br, 30, 26, "#4a352c", "#261a14", 11);
-          ctx.stroke();
           ctx.fillStyle = "#d9a479";
+          ctx.beginPath();
+          ctx.arc(34.5, 31 + br, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(65.5, 31 + br, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          fillGradRect(ctx, 35, 18 + br, 30, 26, "#f5caa2", "#bf8a60", 12);
+          ctx.stroke();
+          ctx.fillStyle = "rgba(255, 236, 214, 0.45)";
+          ctx.beginPath();
+          ctx.ellipse(46, 23.5 + br, 6, 2.6, -0.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#c99369";
           ctx.fillRect(43, 41 + br, 14, 4);
         } else {
           const hg = ctx.createRadialGradient(50, 22 + br, 4, 50, 29 + br, 23);
@@ -32901,6 +33125,568 @@
     }
     ctx.restore();
   }
+  function drawSpellIcon(ctx, spellId, element, size = 64) {
+    ctx.save();
+    ctx.clearRect(0, 0, size, size);
+    ctx.scale(size / 48, size / 48);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    const INK = "#090b12";
+    const bgMap = {
+      fire: ["rgba(255, 118, 42, 0.34)", "rgba(60, 14, 8, 0.12)"],
+      water: ["rgba(72, 202, 255, 0.34)", "rgba(10, 34, 64, 0.12)"],
+      earth: ["rgba(212, 163, 89, 0.32)", "rgba(46, 30, 14, 0.12)"],
+      air: ["rgba(142, 245, 212, 0.30)", "rgba(12, 48, 44, 0.12)"],
+      electric: ["rgba(94, 230, 255, 0.36)", "rgba(18, 28, 78, 0.14)"],
+      light: ["rgba(255, 232, 133, 0.36)", "rgba(72, 52, 12, 0.12)"],
+      dark: ["rgba(182, 120, 255, 0.36)", "rgba(34, 12, 62, 0.14)"]
+    };
+    const [bgIn, bgOut] = bgMap[element] ?? bgMap.fire;
+    const rg = ctx.createRadialGradient(24, 24, 3, 24, 24, 22);
+    rg.addColorStop(0, bgIn);
+    rg.addColorStop(1, bgOut);
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.arc(24, 24, 21, 0, Math.PI * 2);
+    ctx.fill();
+    const outline = (w = 2.4) => {
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = w;
+      ctx.stroke();
+    };
+    switch (spellId) {
+      // ================= ATEŞ (FIRE) =================
+      case "fire_bolt": {
+        const g = ctx.createLinearGradient(8, 38, 40, 8);
+        g.addColorStop(0, "#c42718");
+        g.addColorStop(0.55, "#ff7b24");
+        g.addColorStop(1, "#fff29c");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(40, 8);
+        ctx.quadraticCurveTo(34, 24, 24, 30);
+        ctx.lineTo(10, 40);
+        ctx.lineTo(15, 27);
+        ctx.quadraticCurveTo(18, 16, 40, 8);
+        ctx.closePath();
+        ctx.fill();
+        outline(2.3);
+        ctx.fillStyle = "#fff9cc";
+        ctx.beginPath();
+        ctx.moveTo(35, 12);
+        ctx.lineTo(25, 24);
+        ctx.lineTo(22, 21);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      }
+      case "fireball": {
+        ctx.fillStyle = "#d9381e";
+        ctx.beginPath();
+        for (let i = 0; i < 12; i++) {
+          const a = i / 12 * Math.PI * 2 - Math.PI / 2;
+          const r = i % 2 === 0 ? 19.5 : 13.5;
+          const px = 24 + Math.cos(a) * r;
+          const py = 24 + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        outline(2.3);
+        const fg = ctx.createRadialGradient(22, 22, 2, 24, 24, 13);
+        fg.addColorStop(0, "#ffffff");
+        fg.addColorStop(0.45, "#ffe066");
+        fg.addColorStop(1, "#ff681f");
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(24, 24, 12, 0, Math.PI * 2);
+        ctx.fill();
+        outline(1.8);
+        break;
+      }
+      case "magma_ground": {
+        ctx.fillStyle = "#33221c";
+        ctx.beginPath();
+        ctx.roundRect(7, 13, 34, 25, 6);
+        ctx.fill();
+        outline(2.5);
+        ctx.strokeStyle = "#ff621a";
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(11, 20);
+        ctx.lineTo(23, 25);
+        ctx.lineTo(37, 19);
+        ctx.moveTo(23, 25);
+        ctx.lineTo(18, 35);
+        ctx.moveTo(23, 25);
+        ctx.lineTo(32, 34);
+        ctx.stroke();
+        ctx.strokeStyle = "#ffe570";
+        ctx.lineWidth = 1.9;
+        ctx.stroke();
+        ctx.fillStyle = "#ff9c36";
+        ctx.beginPath();
+        ctx.arc(17, 10, 2.5, 0, Math.PI * 2);
+        ctx.arc(31, 9, 2, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      // ================= SU (WATER) =================
+      case "frost_needle": {
+        const g = ctx.createLinearGradient(10, 38, 38, 10);
+        g.addColorStop(0, "#1e78c8");
+        g.addColorStop(0.55, "#7ef0ff");
+        g.addColorStop(1, "#ffffff");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(40, 8);
+        ctx.lineTo(27, 29);
+        ctx.lineTo(19, 31);
+        ctx.lineTo(9, 39);
+        ctx.lineTo(17, 29);
+        ctx.lineTo(19, 21);
+        ctx.closePath();
+        ctx.fill();
+        outline(2.3);
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(35, 13);
+        ctx.lineTo(21, 27);
+        ctx.stroke();
+        break;
+      }
+      case "water_prison": {
+        const bg = ctx.createRadialGradient(19, 18, 3, 24, 24, 17);
+        bg.addColorStop(0, "#e8fcff");
+        bg.addColorStop(0.55, "#4cc4ff");
+        bg.addColorStop(1, "#125ba8");
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(24, 24, 16.5, 0, Math.PI * 2);
+        ctx.fill();
+        outline(2.5);
+        ctx.fillStyle = "rgba(10, 26, 54, 0.72)";
+        ctx.beginPath();
+        ctx.arc(24, 19, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(19, 24, 10, 10, 4);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(24, 24, 12.5, -2.5, -1.6);
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(33, 30, 2, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case "tsunami": {
+        const wg = ctx.createLinearGradient(8, 38, 38, 10);
+        wg.addColorStop(0, "#0e4585");
+        wg.addColorStop(0.6, "#2fa8eb");
+        wg.addColorStop(1, "#d8f8ff");
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.moveTo(6, 38);
+        ctx.quadraticCurveTo(10, 11, 28, 10);
+        ctx.quadraticCurveTo(38, 10, 39, 19);
+        ctx.quadraticCurveTo(34, 15, 29, 19);
+        ctx.quadraticCurveTo(25, 24, 34, 29);
+        ctx.lineTo(42, 38);
+        ctx.closePath();
+        ctx.fill();
+        outline(2.5);
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(15, 21);
+        ctx.quadraticCurveTo(24, 11, 35, 15);
+        ctx.stroke();
+        break;
+      }
+      // ================= TOPRAK (EARTH) =================
+      case "stone_snare": {
+        const spikes = [[9, 39, 16, 17], [17, 39, 24, 8], [26, 39, 33, 18]];
+        for (const [x0, y0, tx, ty] of spikes) {
+          ctx.fillStyle = "#8c785c";
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(tx, ty);
+          ctx.lineTo(x0 + 13, y0);
+          ctx.closePath();
+          ctx.fill();
+          outline(2.2);
+          ctx.fillStyle = "#ccb694";
+          ctx.beginPath();
+          ctx.moveTo(tx, ty + 2);
+          ctx.lineTo(tx + 2, y0 - 2);
+          ctx.lineTo(x0 + 3, y0 - 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+        break;
+      }
+      case "boulder_kick": {
+        ctx.strokeStyle = "#ffe082";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(6, 16);
+        ctx.lineTo(16, 16);
+        ctx.moveTo(4, 24);
+        ctx.lineTo(13, 24);
+        ctx.moveTo(7, 32);
+        ctx.lineTo(16, 32);
+        ctx.stroke();
+        const rg2 = ctx.createRadialGradient(26, 19, 3, 29, 24, 15);
+        rg2.addColorStop(0, "#c7b395");
+        rg2.addColorStop(0.65, "#7a6953");
+        rg2.addColorStop(1, "#3d3328");
+        ctx.fillStyle = rg2;
+        ctx.beginPath();
+        ctx.moveTo(16, 26);
+        ctx.lineTo(20, 13);
+        ctx.lineTo(32, 10);
+        ctx.lineTo(41, 19);
+        ctx.lineTo(39, 33);
+        ctx.lineTo(26, 37);
+        ctx.closePath();
+        ctx.fill();
+        outline(2.5);
+        ctx.strokeStyle = "#2a221a";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(24, 16);
+        ctx.lineTo(29, 24);
+        ctx.lineTo(36, 22);
+        ctx.moveTo(29, 24);
+        ctx.lineTo(27, 32);
+        ctx.stroke();
+        break;
+      }
+      case "golem_form": {
+        ctx.fillStyle = "#6e6152";
+        ctx.beginPath();
+        ctx.roundRect(7, 25, 34, 15, 5);
+        ctx.fill();
+        outline(2.4);
+        ctx.fillStyle = "#9c8c78";
+        ctx.beginPath();
+        ctx.roundRect(14, 9, 20, 19, 5);
+        ctx.fill();
+        outline(2.4);
+        ctx.fillStyle = "#181410";
+        ctx.fillRect(17, 16, 14, 5);
+        ctx.fillStyle = "#ffcf5c";
+        ctx.fillRect(19, 17.5, 4, 2.5);
+        ctx.fillRect(25, 17.5, 4, 2.5);
+        ctx.fillStyle = "#ffcf5c";
+        ctx.beginPath();
+        ctx.moveTo(24, 28);
+        ctx.lineTo(28, 33);
+        ctx.lineTo(24, 38);
+        ctx.lineTo(20, 33);
+        ctx.closePath();
+        ctx.fill();
+        outline(1.6);
+        break;
+      }
+      // ================= HAVA (AIR) =================
+      case "wind_blast": {
+        ctx.strokeStyle = "#6cf0cc";
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.arc(19, 24, 13, -1.1, 1.1);
+        ctx.stroke();
+        ctx.strokeStyle = "#d4fff3";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(25, 24, 11, -1, 1);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(8, 19);
+        ctx.lineTo(22, 19);
+        ctx.moveTo(10, 29);
+        ctx.lineTo(24, 29);
+        ctx.stroke();
+        break;
+      }
+      case "cyclone_vortex": {
+        const rings = [[13, 15, 4.8], [19, 11.5, 4], [25, 8.2, 3.2], [31, 5.5, 2.4], [37, 3.2, 1.8]];
+        for (const [ry, rx, ryH] of rings) {
+          ctx.strokeStyle = "#8ef5d4";
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.ellipse(24, ry, rx, ryH, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.ellipse(24, ry, rx * 0.78, ryH * 0.72, 0, 0.4, Math.PI * 1.4);
+          ctx.stroke();
+        }
+        break;
+      }
+      case "gale_force": {
+        ctx.fillStyle = "#5ee8c4";
+        ctx.beginPath();
+        ctx.moveTo(41, 24);
+        ctx.lineTo(24, 10);
+        ctx.lineTo(24, 17);
+        ctx.lineTo(8, 17);
+        ctx.lineTo(8, 31);
+        ctx.lineTo(24, 31);
+        ctx.lineTo(24, 38);
+        ctx.closePath();
+        ctx.fill();
+        outline(2.4);
+        ctx.strokeStyle = "#e8fff9";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(12, 24);
+        ctx.lineTo(34, 24);
+        ctx.stroke();
+        break;
+      }
+      // ================= ELEKTRİK (ELECTRIC) =================
+      case "chain_lightning": {
+        ctx.strokeStyle = "#3dc8ff";
+        ctx.lineWidth = 5.2;
+        ctx.beginPath();
+        ctx.moveTo(9, 13);
+        ctx.lineTo(21, 22);
+        ctx.lineTo(38, 14);
+        ctx.moveTo(21, 22);
+        ctx.lineTo(35, 36);
+        ctx.stroke();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(9, 13);
+        ctx.lineTo(21, 22);
+        ctx.lineTo(38, 14);
+        ctx.moveTo(21, 22);
+        ctx.lineTo(35, 36);
+        ctx.stroke();
+        for (const [nx, ny] of [[9, 13], [21, 22], [38, 14], [35, 36]]) {
+          ctx.fillStyle = "#ffe866";
+          ctx.beginPath();
+          ctx.arc(nx, ny, 3.4, 0, Math.PI * 2);
+          ctx.fill();
+          outline(1.4);
+        }
+        break;
+      }
+      case "shock_imbue": {
+        ctx.fillStyle = "#b8cce0";
+        ctx.beginPath();
+        ctx.moveTo(37, 9);
+        ctx.lineTo(39, 14);
+        ctx.lineTo(21, 32);
+        ctx.lineTo(16, 27);
+        ctx.closePath();
+        ctx.fill();
+        outline(2.2);
+        ctx.fillStyle = "#734c18";
+        ctx.beginPath();
+        ctx.moveTo(17, 29);
+        ctx.lineTo(11, 35);
+        ctx.lineTo(13, 37);
+        ctx.lineTo(19, 31);
+        ctx.closePath();
+        ctx.fill();
+        outline(2);
+        ctx.strokeStyle = "#5ee6ff";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(16, 22);
+        ctx.lineTo(24, 20);
+        ctx.lineTo(21, 28);
+        ctx.lineTo(32, 22);
+        ctx.lineTo(33, 12);
+        ctx.stroke();
+        ctx.strokeStyle = "#fff599";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        break;
+      }
+      case "thunder_dash": {
+        ctx.strokeStyle = "#5ee6ff";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(6, 17);
+        ctx.lineTo(18, 17);
+        ctx.moveTo(5, 25);
+        ctx.lineTo(16, 25);
+        ctx.moveTo(7, 33);
+        ctx.lineTo(19, 33);
+        ctx.stroke();
+        ctx.fillStyle = "#ffe866";
+        ctx.beginPath();
+        ctx.moveTo(31, 7);
+        ctx.lineTo(18, 24);
+        ctx.lineTo(26, 24);
+        ctx.lineTo(21, 41);
+        ctx.lineTo(38, 21);
+        ctx.lineTo(29, 21);
+        ctx.closePath();
+        ctx.fill();
+        outline(2.3);
+        break;
+      }
+      // ================= AYDINLIK (LIGHT) =================
+      case "dawn_seal": {
+        ctx.fillStyle = "#ffd852";
+        ctx.beginPath();
+        for (let i = 0; i < 16; i++) {
+          const a = i / 16 * Math.PI * 2 - Math.PI / 2;
+          const r = i % 2 === 0 ? 18 : 7.5;
+          const px = 24 + Math.cos(a) * r;
+          const py = 24 + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        outline(2.1);
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(24, 24, 5, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case "radiant_sanctum": {
+        const sg = ctx.createLinearGradient(24, 6, 24, 38);
+        sg.addColorStop(0, "rgba(255, 252, 210, 0.95)");
+        sg.addColorStop(1, "rgba(255, 206, 72, 0.25)");
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.moveTo(15, 7);
+        ctx.lineTo(33, 7);
+        ctx.lineTo(39, 35);
+        ctx.lineTo(9, 35);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#ffe570";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(24, 35, 16, 6.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(24, 20, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case "solar_flash": {
+        const cg = ctx.createLinearGradient(9, 24, 42, 24);
+        cg.addColorStop(0, "#ffffff");
+        cg.addColorStop(0.55, "#ffe875");
+        cg.addColorStop(1, "rgba(255, 210, 64, 0.18)");
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.moveTo(11, 24);
+        ctx.lineTo(41, 8);
+        ctx.lineTo(41, 40);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#ffd852";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(11, 24);
+        ctx.lineTo(41, 8);
+        ctx.moveTo(11, 24);
+        ctx.lineTo(41, 40);
+        ctx.moveTo(11, 24);
+        ctx.lineTo(42, 24);
+        ctx.stroke();
+        ctx.fillStyle = "#fffce0";
+        ctx.beginPath();
+        ctx.arc(11, 24, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        outline(2.1);
+        break;
+      }
+      // ================= KARANLIK (DARK) =================
+      case "soul_drain": {
+        ctx.strokeStyle = "#b878ff";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(10, 12);
+        ctx.quadraticCurveTo(18, 22, 24, 24);
+        ctx.moveTo(38, 13);
+        ctx.quadraticCurveTo(30, 22, 24, 24);
+        ctx.moveTo(12, 36);
+        ctx.quadraticCurveTo(19, 28, 24, 24);
+        ctx.stroke();
+        const dg = ctx.createRadialGradient(24, 24, 2, 24, 24, 11);
+        dg.addColorStop(0, "#ffd4ff");
+        dg.addColorStop(0.5, "#9d4edd");
+        dg.addColorStop(1, "#260a47");
+        ctx.fillStyle = dg;
+        ctx.beginPath();
+        ctx.arc(24, 24, 10, 0, Math.PI * 2);
+        ctx.fill();
+        outline(2.3);
+        break;
+      }
+      case "dominate": {
+        ctx.fillStyle = "#5c22a6";
+        ctx.beginPath();
+        ctx.moveTo(6, 24);
+        ctx.quadraticCurveTo(24, 8, 42, 24);
+        ctx.quadraticCurveTo(24, 40, 6, 24);
+        ctx.closePath();
+        ctx.fill();
+        outline(2.5);
+        ctx.fillStyle = "#e5b8ff";
+        ctx.beginPath();
+        ctx.arc(24, 24, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        outline(2);
+        ctx.fillStyle = "#18052e";
+        ctx.beginPath();
+        ctx.ellipse(24, 24, 2.8, 6.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(21.5, 21.5, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case "summon_servants": {
+        const drawShade = (ox, oy, sc) => {
+          ctx.save();
+          ctx.translate(ox, oy);
+          ctx.scale(sc, sc);
+          ctx.fillStyle = "#331459";
+          ctx.beginPath();
+          ctx.arc(0, -6, 7.5, Math.PI, 0);
+          ctx.lineTo(9, 11);
+          ctx.lineTo(-9, 11);
+          ctx.closePath();
+          ctx.fill();
+          outline(2.2 / sc);
+          ctx.fillStyle = "#e5b8ff";
+          ctx.fillRect(-4.2, -6.5, 3, 2.2);
+          ctx.fillRect(1.2, -6.5, 3, 2.2);
+          ctx.restore();
+        };
+        drawShade(16, 25, 0.92);
+        drawShade(31, 28, 1);
+        break;
+      }
+      default: {
+        drawGlintStar(ctx, 24, 24, 15, "#ffe885");
+        break;
+      }
+    }
+    ctx.restore();
+  }
 
   // src/render/tone.ts
   function isStonePixel(r, g, b) {
@@ -35063,6 +35849,7 @@
             if (f.visible[ty * f.width + tx] !== 1) continue;
             const tl = f.tiles[ty * f.width + tx];
             if (tl === 0 /* Void */ || tl === 1 /* Wall */ || tl === 16 /* SecretDoor */ || tl === 6 /* Pillar */) continue;
+            if ((tx !== hx0 || ty !== hy0) && !hasLineOfSight(f, hx0, hy0, tx, ty)) continue;
             const [px, py] = tileToCss(tx, ty);
             ctx.fillStyle = color;
             ctx.globalAlpha = 0.14;
@@ -35096,7 +35883,7 @@
               ctx.lineTo(ex, ey);
               ctx.stroke();
             }
-          } else if ((allowSelf || d > 0) && d <= range + 0.5 && x >= 0 && y >= 0 && x < f.width && y < f.height && f.visible[y * f.width + x] === 1) {
+          } else if ((allowSelf || d > 0) && d <= range + 0.5 && x >= 0 && y >= 0 && x < f.width && y < f.height && f.visible[y * f.width + x] === 1 && (x === hx0 && y === hy0 || hasLineOfSight(f, hx0, hy0, x, y))) {
             const [x1, y1] = tileToCss(hx0 + 0.5, hy0 + 0.5);
             const [x2, y2] = tileToCss(x + 0.5, y + 0.5);
             ctx.globalAlpha = 0.72;
@@ -36669,7 +37456,7 @@
           }
           const heroDrawFacing = activeChestHeroDir && activeChestHeroDir.dx !== 0 ? activeChestHeroDir.dx > 0 ? 1 : -1 : state.hero.facing ?? 1;
           const heroInLightZone = (f.lightZones ?? []).some(
-            (z) => state.hero.x >= z.cx - 1 && state.hero.x <= z.cx + 2 && state.hero.y >= z.cy - 1 && state.hero.y <= z.cy + 2
+            (z) => state.hero.x >= z.cx - 1 && state.hero.x <= z.cx + 2 && state.hero.y >= z.cy - 1 && state.hero.y <= z.cy + 2 && hasLineOfSight(f, z.cx, z.cy, state.hero.x, state.hero.y)
           );
           const activeCastOpt = state.hero.casting ? { phase: 0.25 + 0.16 * Math.sin(t * 7), element: state.hero.casting.element } : this.heroCastAnim ? { phase: Math.min(1, this.heroCastAnim.age / this.heroCastAnim.duration), element: this.heroCastAnim.element } : void 0;
           drawHeroModular(c, heroGear, t, {
@@ -37266,18 +38053,20 @@
             for (let dx = -1; dx <= 2; dx++) {
               const tx = lz.cx + dx, ty = lz.cy + dy;
               if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height || f.visible[ty * f.width + tx] !== 1) continue;
+              const tt = f.tiles[ty * f.width + tx];
+              if (!isWalkableTile(tt) || tt === 4 /* DoorClosed */ || tt === 22 /* DoorFrozen */) continue;
+              if (!hasLineOfSight(f, lz.cx, lz.cy, tx, ty)) continue;
               const [px, py] = tileToCss(tx, ty);
-              ctx.fillStyle = `rgba(255, 232, 133, ${(0.18 * pulse).toFixed(3)})`;
+              ctx.fillStyle = `rgba(255, 232, 133, ${(0.2 * pulse).toFixed(3)})`;
               ctx.fillRect(px, py, ts, ts);
+              ctx.strokeStyle = `rgba(255, 234, 138, ${(0.34 * pulse).toFixed(2)})`;
+              ctx.lineWidth = 1;
+              ctx.strokeRect(px + 1, py + 1, ts - 2, ts - 2);
               const my = (t * 18 + tx * 11 + ty * 17) % ts;
               ctx.fillStyle = `rgba(255, 250, 200, ${(0.72 * pulse).toFixed(2)})`;
               ctx.fillRect(px + ts * 0.45 + Math.sin(t * 3 + tx) * 4, py + ts - my, 2, 2);
             }
           }
-          const [ox, oy] = tileToCss(lz.cx - 1, lz.cy - 1);
-          ctx.strokeStyle = `rgba(255, 234, 138, ${(0.72 * pulse).toFixed(2)})`;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(ox + 2, oy + 2, ts * 4 - 4, ts * 4 - 4);
           ctx.restore();
         }
         for (const vx of f.vortices ?? []) {
@@ -37307,14 +38096,16 @@
         for (const wv of f.tsunamis ?? []) {
           const perpX = -wv.dirY;
           const perpY = wv.dirX;
+          const lanes = wv.activeLanes && wv.activeLanes.length === 5 ? wv.activeLanes : [true, true, true, true, true];
           ctx.save();
-          for (let depthOff = 0; depthOff <= 1; depthOff++) {
-            const bx = wv.frontX - wv.dirX * depthOff;
-            const by = wv.frontY - wv.dirY * depthOff;
-            for (let i = -2; i <= 2; i++) {
-              const tx = bx + perpX * i;
-              const ty = by + perpY * i;
+          for (let i = -2; i <= 2; i++) {
+            if (!lanes[i + 2]) continue;
+            for (let depthOff = 0; depthOff <= 1; depthOff++) {
+              const tx = wv.frontX - wv.dirX * depthOff + perpX * i;
+              const ty = wv.frontY - wv.dirY * depthOff + perpY * i;
               if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height || f.visible[ty * f.width + tx] !== 1) continue;
+              const tt = f.tiles[ty * f.width + tx];
+              if (!isWalkableTile(tt) || tt === 4 /* DoorClosed */ || tt === 22 /* DoorFrozen */) continue;
               const [px, py] = tileToCss(tx, ty);
               const crest = depthOff === 0 ? 1 : 0.62;
               const wg = ctx.createLinearGradient(px, py, px, py + ts);
@@ -40079,6 +40870,7 @@
   var lockedWeaponId = null;
   var lockedEnemyId = null;
   var castTickTimer = 0;
+  var spellBeltCycleSlot = 0;
   var ELEMENT_META = {
     fire: { label: "Ate\u015F", color: "#ff8a3d" },
     water: { label: "Su / Buz", color: "#6be4ff" },
@@ -40379,13 +41171,19 @@
         const cv2 = document.createElement("canvas");
         cv2.width = 68;
         cv2.height = 68;
-        drawItemIcon(cv2.getContext("2d"), learnedSpell.visual, 68, -1, null, void 0, learnedSpell.bookTier);
+        drawSpellIcon(cv2.getContext("2d"), learnedSpell.spellId, learnedSpell.spellElement, 68);
         btn.appendChild(cv2);
+        const cdLeft = engine.getSpellCooldown(learnedSpell.spellId);
         const mpCost = engine.getSpellEffectiveMpCost(learnedSpell);
         const badge = document.createElement("span");
         badge.className = "q-cnt";
-        badge.style.color = engine.state.hero.mp >= mpCost ? "#6be4ff" : "#ff6b86";
-        badge.textContent = `${mpCost}M`;
+        if (cdLeft > 0) {
+          badge.style.color = "#ff7a92";
+          badge.textContent = `${cdLeft}T`;
+        } else {
+          badge.style.color = engine.state.hero.mp >= mpCost ? "#6be4ff" : "#ff6b86";
+          badge.textContent = `${mpCost}M`;
+        }
         btn.appendChild(badge);
         continue;
       }
@@ -40829,6 +41627,66 @@
         syncHUD();
         return;
       }
+      if (e.ctrlKey || e.metaKey) {
+        const it = ds.item;
+        const eqSlot = engine.getEquippedSlotOf(it.id);
+        if (it.kind === "spellbook") {
+          if (engine.learnSpellbook(it.id)) {
+            flushEventsAndSyncUI();
+            if (bagOverlay.classList.contains("show")) renderBag();
+          } else {
+            syncHUD();
+          }
+          return;
+        }
+        if (it.kind === "food" || it.kind === "potion") {
+          if (engine.useItem(it.id)) {
+            flushEventsAndSyncUI();
+            if (bagOverlay.classList.contains("show")) renderBag();
+          } else {
+            syncHUD();
+          }
+          return;
+        }
+        if (it.kind === "scroll") {
+          handleReadScroll(it.id, true);
+          return;
+        }
+        if (it.kind === "whetstone") {
+          openForgeModal({ mode: "weapon", whetstoneId: it.id, label: it.name });
+          return;
+        }
+        if (it.kind === "armorkit") {
+          openForgeModal({ mode: "armor", armorKitId: it.id, label: it.name });
+          return;
+        }
+        if (it.kind === "artifact") {
+          if (eqSlot) {
+            if (engine.useItem(it.id)) {
+              closeItemPopup();
+              bagOverlay.classList.remove("show");
+              flushEventsAndSyncUI();
+            } else {
+              syncHUD();
+            }
+          } else {
+            engine.equipItem(it.id);
+            flushEventsAndSyncUI();
+            renderBag();
+          }
+          return;
+        }
+        if (it.kind === "weapon" || it.kind === "head" || it.kind === "body" || it.kind === "boots" || it.kind === "trinket") {
+          if (eqSlot) {
+            if (engine.unequipSlot(eqSlot)) sfx.equipGear();
+          } else {
+            engine.equipItem(it.id);
+          }
+          flushEventsAndSyncUI();
+          renderBag();
+          return;
+        }
+      }
       openItemPopup(ds.item.id);
       return;
     }
@@ -41017,12 +41875,12 @@
   function makeLearnedSpellSlot(sp) {
     const el = document.createElement("div");
     el.className = "slot art-slot";
-    el.title = sp.name;
+    el.title = `${sp.name} (Ctrl+T\u0131k: Kemere s\u0131rayla ekle)`;
     el.style.background = "linear-gradient(180deg, #131c30 0%, #0b101d 100%)";
     const cv = document.createElement("canvas");
     cv.width = 88;
     cv.height = 88;
-    drawItemIcon(cv.getContext("2d"), sp.visual, 88, -1, null, void 0, sp.bookTier);
+    drawSpellIcon(cv.getContext("2d"), sp.spellId, sp.spellElement, 88);
     el.appendChild(cv);
     const mpCost = engine.getSpellEffectiveMpCost(sp);
     const tag = document.createElement("span");
@@ -41030,7 +41888,7 @@
     tag.style.color = engine.state.hero.mp >= mpCost ? "#6be4ff" : "#ff6b86";
     tag.textContent = `${mpCost} MP`;
     el.appendChild(tag);
-    el.addEventListener("click", () => {
+    el.addEventListener("click", (ev) => {
       if (assignTargetBeltSlot !== null) {
         const { page, slot } = assignTargetBeltSlot;
         engine.assignQuickSlot(page, slot, sp.id);
@@ -41040,6 +41898,17 @@
         assignTargetBeltSlot = null;
         bagAssignHint.classList.remove("show");
         bagOverlay.classList.remove("show");
+        syncHUD();
+        return;
+      }
+      if (ev.ctrlKey || ev.metaKey) {
+        const activeP = engine.state.hero.activeQuickPage;
+        const targetPage = activeP === 2 ? 0 : activeP;
+        const slot = spellBeltCycleSlot % 4;
+        spellBeltCycleSlot = (slot + 1) % 4;
+        engine.assignQuickSlot(targetPage, slot, sp.id);
+        sfx.equipGear();
+        engine.addLog(`${sp.name} \u2192 Kemer S${targetPage + 1} Slot ${slot + 1} atand\u0131.`, "good");
         syncHUD();
         return;
       }
@@ -41488,7 +42357,7 @@
     cv.height = 100;
     cv.style.width = "50px";
     cv.style.height = "50px";
-    drawItemIcon(cv.getContext("2d"), sp.visual, 100, -1, null, void 0, sp.bookTier);
+    drawSpellIcon(cv.getContext("2d"), sp.spellId, sp.spellElement, 100);
     icoBox.appendChild(cv);
     const txt = document.createElement("div");
     const title = document.createElement("div");
@@ -41924,7 +42793,6 @@
     starterList.innerHTML = "";
     const groups = [
       { cat: "weapon", title: "Silahlar (Bronz)" },
-      { cat: "armor", title: "Hafif / Zay\u0131f Z\u0131rhlar" },
       { cat: "magic", title: "Element B\xFCy\xFC Kitab\u0131" }
     ];
     for (const g of groups) {
@@ -42814,24 +43682,26 @@
       const spObj = engine.getLearnedSpellById(sid);
       if (spObj?.spellId === "gale_force") {
         if (galePushOrigin === null) {
-          if (tile.x === h0.x && tile.y === h0.y) {
-            clearRangedLock();
-            renderQuickBelt();
-            return;
-          }
-          const en = engine.getEnemiesAt(tile.x, tile.y).find((e) => !engine.isHeroAlly(e));
-          if (!en || Math.hypot(tile.x - h0.x, tile.y - h0.y) > (spObj.range ?? 7) + 0.5) {
-            engine.addLog("G\xFC\xE7l\xFC \u0130ttirme i\xE7in menzil i\xE7inde bir rakip se\xE7!", "warn");
+          const isSelf = tile.x === h0.x && tile.y === h0.y;
+          const unit = isSelf ? null : engine.getEnemiesAt(tile.x, tile.y)[0];
+          if (!isSelf && (!unit || !engine.isVisible(tile.x, tile.y) || Math.hypot(tile.x - h0.x, tile.y - h0.y) > (spObj.range ?? 7) + 0.5)) {
+            engine.addLog("G\xFC\xE7l\xFC \u0130ttirme i\xE7in g\xF6r\xFCn\xFCr bir d\xFC\u015Fman, dostun veya kendini se\xE7!", "warn");
             syncHUD();
             return;
           }
           galePushOrigin = { x: tile.x, y: tile.y };
           if (renderer.aimPreview) renderer.aimPreview.pushOrigin = galePushOrigin;
           sfx.searchPing();
-          rangedAimText.textContent = `G\xFC\xE7l\xFC \u0130ttirme (${en.name}): \u0130tmek istedi\u011Fin y\xF6ne dokun! (Ayn\u0131 kare = senden uza\u011Fa)`;
+          const tgtName = isSelf ? "Kendin" : unit.name;
+          rangedAimText.textContent = `G\xFC\xE7l\xFC \u0130ttirme (${tgtName}): \u0130tmek istedi\u011Fin y\xF6ne dokun!`;
           return;
         } else {
           const orig = galePushOrigin;
+          if (tile.x === orig.x && tile.y === orig.y && orig.x === h0.x && orig.y === h0.y) {
+            clearRangedLock();
+            renderQuickBelt();
+            return;
+          }
           const pdx = tile.x === orig.x && tile.y === orig.y ? Math.sign(orig.x - h0.x) : Math.sign(tile.x - orig.x);
           const pdy = tile.x === orig.x && tile.y === orig.y ? Math.sign(orig.y - h0.y) : Math.sign(tile.y - orig.y);
           const res2 = engine.castSpellAtTile(sid, orig.x, orig.y, { dx: pdx, dy: pdy });
@@ -43449,7 +44319,7 @@
     spellAimItemId = spell.id;
     const maxR = spell.range ?? 4;
     const elemMeta = ELEMENT_META[spell.spellElement];
-    const allowSelf = spell.spellElement === "light" || spId === "cyclone_vortex" || spId === "magma_ground" || spId === "summon_servants";
+    const allowSelf = spell.spellElement === "light" || spId === "cyclone_vortex" || spId === "magma_ground" || spId === "summon_servants" || spId === "gale_force";
     renderer.aimPreview = {
       range: maxR,
       color: elemMeta.color,
@@ -43470,7 +44340,7 @@
       lockedEnemyId = null;
       renderer.lockedTargetId = null;
       sfx.searchPing();
-      rangedAimText.textContent = spId === "gale_force" ? `${spName} (${mpCost} MP): \xD6nce itmek istedi\u011Fin rakibi se\xE7` : `${spName} (${mpCost} MP): Haritada hedef kare/y\xF6n se\xE7`;
+      rangedAimText.textContent = spId === "gale_force" ? `${spName} (${mpCost} MP): D\xFC\u015Fman, kendi dostun veya kendini se\xE7` : `${spName} (${mpCost} MP): Haritada hedef kare/y\xF6n se\xE7`;
     }
     rangedAimBanner.classList.add("show");
     syncHUD();
@@ -43732,7 +44602,7 @@
           engine.getIdentifiedScrollEffect(it)
         );
       } else if (sp) {
-        drawItemIcon(gCtx, sp.visual, 92, -1, null, void 0, sp.bookTier);
+        drawSpellIcon(gCtx, sp.spellId, sp.spellElement, 92);
       }
       dragGhost.classList.add("show");
     }

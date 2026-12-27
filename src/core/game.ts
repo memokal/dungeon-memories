@@ -671,9 +671,52 @@ export class GameEngine {
 
   isHeroInLightZone(): boolean {
     const h = this.state.hero;
-    return (this.state.floor.lightZones ?? []).some(
-      (z) => h.x >= z.cx - 1 && h.x <= z.cx + 2 && h.y >= z.cy - 1 && h.y <= z.cy + 2
+    const f = this.state.floor;
+    return (f.lightZones ?? []).some(
+      (z) => h.x >= z.cx - 1 && h.x <= z.cx + 2 && h.y >= z.cy - 1 && h.y <= z.cy + 2 && hasLineOfSight(f, z.cx, z.cy, h.x, h.y)
     );
+  }
+
+  /** Prevents diagonal clipping between two touching solid walls/doors. */
+  private canPassStep(fromX: number, fromY: number, toX: number, toY: number): boolean {
+    const t = this.getTile(toX, toY);
+    if (!isWalkableTile(t) || t === Tile.DoorClosed || t === Tile.DoorFrozen) return false;
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    if (dx !== 0 && dy !== 0) {
+      const tA = this.getTile(fromX + dx, fromY);
+      const tB = this.getTile(fromX, fromY + dy);
+      const aSolid = !isWalkableTile(tA) || tA === Tile.DoorClosed || tA === Tile.DoorFrozen;
+      const bSolid = !isWalkableTile(tB) || tB === Tile.DoorClosed || tB === Tile.DoorFrozen;
+      if (aSolid && bSolid) return false;
+    }
+    return true;
+  }
+
+  /** Computes which of the 5 Tsunami perpendicular lanes (-2..+2) are unobstructed sideways from center start tile. */
+  private computeInitialTsunamiLanes(startX: number, startY: number, dirX: number, dirY: number): boolean[] {
+    const f = this.state.floor;
+    const perpX = -dirY;
+    const perpY = dirX;
+    const lanes = [false, false, false, false, false];
+    const isOpen = (x: number, y: number): boolean => {
+      if (x < 1 || y < 1 || x >= f.width - 1 || y >= f.height - 1) return false;
+      const t = this.getTile(x, y);
+      return isWalkableTile(t) && t !== Tile.DoorClosed && t !== Tile.DoorFrozen;
+    };
+    if (!isOpen(startX, startY)) return lanes;
+    lanes[2] = true; // i = 0 (center)
+    // Expand right (+1, +2) until hitting a wall/obstacle
+    for (let i = 1; i <= 2; i++) {
+      if (!isOpen(startX + perpX * i, startY + perpY * i)) break;
+      lanes[i + 2] = true;
+    }
+    // Expand left (-1, -2) until hitting a wall/obstacle
+    for (let i = -1; i >= -2; i--) {
+      if (!isOpen(startX + perpX * i, startY + perpY * i)) break;
+      lanes[i + 2] = true;
+    }
+    return lanes;
   }
 
   getSpellCooldown(spellId: string): number {
@@ -3591,10 +3634,26 @@ export class GameEngine {
     const out: Array<{ x: number; y: number }> = [];
 
     if (spellId === 'fireball' || spellId === 'magma_ground') {
+      // Trace impact point for Fireball so preview reflects wall/obstacle blocking!
+      let cx = gx, cy = gy;
+      if (spellId === 'fireball') {
+        const line = this.traceLineTiles(h.x, h.y, gx, gy);
+        let px = h.x, py = h.y;
+        for (const pt of line) {
+          const t = this.getTile(pt.x, pt.y);
+          if (t === Tile.DoorClosed || t === Tile.DoorFrozen) { cx = pt.x; cy = pt.y; break; }
+          if (!isWalkableTile(t)) { cx = px; cy = py; break; }
+          cx = pt.x; cy = pt.y;
+          if (this.getEnemiesAt(pt.x, pt.y).some((e) => !this.isHeroAlly(e))) break;
+          px = pt.x; py = pt.y;
+        }
+      }
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
-          const x = gx + dx, y = gy + dy;
-          if (inBounds(x, y) && isWalkableTile(this.getTile(x, y))) out.push({ x, y });
+          const x = cx + dx, y = cy + dy;
+          if (inBounds(x, y) && isWalkableTile(this.getTile(x, y)) && hasLineOfSight(f, cx, cy, x, y)) {
+            out.push({ x, y });
+          }
         }
       }
       return out;
@@ -3604,7 +3663,9 @@ export class GameEngine {
       for (let dy = -1; dy <= 2; dy++) {
         for (let dx = -1; dx <= 2; dx++) {
           const x = gx + dx, y = gy + dy;
-          if (inBounds(x, y) && isWalkableTile(this.getTile(x, y))) out.push({ x, y });
+          if (inBounds(x, y) && isWalkableTile(this.getTile(x, y)) && hasLineOfSight(f, gx, gy, x, y)) {
+            out.push({ x, y });
+          }
         }
       }
       return out;
@@ -3619,10 +3680,10 @@ export class GameEngine {
       const perpY = dirX;
       const sx = h.x + dirX;
       const sy = h.y + dirY;
+      const lanes = this.computeInitialTsunamiLanes(sx, sy, dirX, dirY);
       for (let i = -2; i <= 2; i++) {
-        const x = sx + perpX * i;
-        const y = sy + perpY * i;
-        if (inBounds(x, y) && isWalkableTile(this.getTile(x, y))) out.push({ x, y });
+        if (!lanes[i + 2]) continue;
+        out.push({ x: sx + perpX * i, y: sy + perpY * i });
       }
       return out;
     }
@@ -3631,13 +3692,13 @@ export class GameEngine {
       const ddx = Math.sign(gx - h.x);
       const ddy = Math.sign(gy - h.y);
       if (ddx === 0 && ddy === 0) return [{ x: h.x, y: h.y }];
+      let px = h.x, py = h.y;
       for (let step = 1; step <= 4; step++) {
         const x = h.x + ddx * step;
         const y = h.y + ddy * step;
-        if (!inBounds(x, y)) break;
-        const t = this.getTile(x, y);
-        if (!isWalkableTile(t) || t === Tile.DoorClosed || t === Tile.DoorFrozen) break;
+        if (!inBounds(x, y) || !this.canPassStep(px, py, x, y)) break;
         out.push({ x, y });
+        px = x; py = y;
       }
       return out;
     }
@@ -3818,7 +3879,7 @@ export class GameEngine {
     const baseDmg = sp ? this.getSpellScaledDmg(sp) : 10;
     h.lastCastElement = cast.element;
 
-    // 1. ATEŞ 3 — MAGMA ZEMİN (3×3 Lav)
+    // 1. ATEŞ 3 — MAGMA ZEMİN (3×3 Lav — duvarların arkasına sızmaz!)
     if (cast.spellId === 'magma_ground') {
       const lavaTiles: Array<{ x: number; y: number }> = [];
       for (let dy = -1; dy <= 1; dy++) {
@@ -3828,6 +3889,7 @@ export class GameEngine {
           if (tx < 1 || ty < 1 || tx >= f.width - 1 || ty >= f.height - 1) continue;
           const t = this.getTile(tx, ty);
           if (!isWalkableTile(t) || t === Tile.StairsDown || t === Tile.DoorClosed || t === Tile.DoorFrozen) continue;
+          if (!hasLineOfSight(f, cast.targetX, cast.targetY, tx, ty)) continue;
           if (isWaterMaterial(t)) {
             // Magma hitting water erupts into steaming lava!
             this.setTile(tx, ty, Tile.LavaSteamed);
@@ -3881,20 +3943,28 @@ export class GameEngine {
       return;
     }
 
-    // 3. SU 3 — TSUNAMİ (5 karelik dik hattan 2 kare derinlikte ilerleyen dalga)
+    // 3. SU 3 — TSUNAMİ (5 karelik dik hattan 2 kare derinlikte ilerleyen dalga; duvarlar şeritleri kalıcı keser!)
     if (cast.spellId === 'tsunami') {
       if (!f.tsunamis) f.tsunamis = [];
       const dirX = cast.dirX ?? 1;
       const dirY = cast.dirY ?? 0;
+      const startX = h.x + dirX;
+      const startY = h.y + dirY;
+      const activeLanes = this.computeInitialTsunamiLanes(startX, startY, dirX, dirY);
+      if (!activeLanes.some(Boolean)) {
+        this.addLog('Önündeki duvar Tsunami dalgasını engelledi!', 'warn');
+        return;
+      }
       const wave: TsunamiWave = {
         id: this.state.nextEntityId++,
-        frontX: h.x + dirX,
-        frontY: h.y + dirY,
+        frontX: startX,
+        frontY: startY,
         dirX,
         dirY,
         turnsRemaining: 5,
         dmg: baseDmg,
         hitEnemyIds: [],
+        activeLanes,
       };
       f.tsunamis.push(wave);
       this.applyTsunamiBand(wave);
@@ -3919,7 +3989,7 @@ export class GameEngine {
           this.setTile(pt.x, pt.y, Tile.Floor);
           this.setDecal(pt.x, pt.y, 'ice_shards');
           this.emit({ type: 'ice_shatter', phase: 'hero', x: pt.x, y: pt.y, text: 'PARÇALANDI!' });
-        } else if (!isWalkableTile(t) || t === Tile.DoorClosed) {
+        } else if (!this.canPassStep(prevX, prevY, pt.x, pt.y)) {
           landX = prevX;
           landY = prevY;
           break;
@@ -4084,6 +4154,7 @@ export class GameEngine {
           const rx = zone.cx + dx;
           const ry = zone.cy + dy;
           if (rx < 0 || ry < 0 || rx >= f.width || ry >= f.height) continue;
+          if (!hasLineOfSight(f, zone.cx, zone.cy, rx, ry)) continue;
           const rt = this.getTile(rx, ry);
           if (rt === Tile.SecretDoor) { this.setTile(rx, ry, Tile.DoorClosed); this.emit({ type: 'trap_found', phase: 'hero', x: rx, y: ry, text: 'GİZLİ KAPI!' }); }
           if (rt === Tile.TrapHidden) { this.setTile(rx, ry, Tile.TrapRevealed); this.emit({ type: 'trap_found', phase: 'hero', x: rx, y: ry, text: 'TUZAK!' }); }
@@ -4201,6 +4272,7 @@ export class GameEngine {
           if (sx < 1 || sy < 1 || sx >= f.width - 1 || sy >= f.height - 1) continue;
           const t = this.getTile(sx, sy);
           if (!isWalkableTile(t) || t === Tile.DoorClosed || t === Tile.DoorFrozen || this.getEnemyAt(sx, sy)) continue;
+          if (!hasLineOfSight(f, cx, cy, sx, sy)) continue;
           candidates.push({ x: sx, y: sy, dist: Math.hypot(sx - cx, sy - cy) });
         }
       }
@@ -4227,24 +4299,36 @@ export class GameEngine {
     }
   }
 
-  /** Executes 1 Tsunami wave band hit + wetting + lava cooling across its 5×2 footprint. */
+  /** Executes 1 Tsunami wave band hit + wetting + lava cooling across active unobstructed lanes! */
   private applyTsunamiBand(wave: TsunamiWave): void {
     const f = this.state.floor;
     const perpX = -wave.dirY;
     const perpY = wave.dirX;
+    if (!wave.activeLanes || wave.activeLanes.length !== 5) {
+      wave.activeLanes = [true, true, true, true, true];
+    }
     const waveTiles: Array<{ x: number; y: number }> = [];
 
-    for (let depthOff = 0; depthOff <= 1; depthOff++) {
-      const bx = wave.frontX - wave.dirX * depthOff;
-      const by = wave.frontY - wave.dirY * depthOff;
-      for (let i = -2; i <= 2; i++) {
-        const tx = bx + perpX * i;
-        const ty = by + perpY * i;
+    // First check every active lane's leading edge: if it hits a wall/pillar/closed door, that lane STOPS permanently!
+    for (let i = -2; i <= 2; i++) {
+      const idx = i + 2;
+      if (!wave.activeLanes[idx]) continue;
+      const fx = wave.frontX + perpX * i;
+      const fy = wave.frontY + perpY * i;
+      const outOfBounds = fx < 1 || fy < 1 || fx >= f.width - 1 || fy >= f.height - 1;
+      const ft = outOfBounds ? Tile.Wall : this.getTile(fx, fy);
+      if (outOfBounds || !isWalkableTile(ft) || ft === Tile.DoorClosed || ft === Tile.DoorFrozen) {
+        wave.activeLanes[idx] = false;
+        continue;
+      }
+      // Active lane flows across its 2-tile depth (front & trailing tile if also open!)
+      for (let depthOff = 0; depthOff <= 1; depthOff++) {
+        const tx = fx - wave.dirX * depthOff;
+        const ty = fy - wave.dirY * depthOff;
         if (tx < 1 || ty < 1 || tx >= f.width - 1 || ty >= f.height - 1) continue;
         const t = this.getTile(tx, ty);
         if (!isWalkableTile(t) || t === Tile.DoorClosed || t === Tile.DoorFrozen) continue;
         waveTiles.push({ x: tx, y: ty });
-        // Extinguish fire & pour water / interact with lava!
         if (f.hazards) f.hazards = f.hazards.filter((hz) => !(hz.x === tx && hz.y === ty && hz.kind === 'fire'));
         this.pourWaterAt(tx, ty, Tile.Water);
         for (const en of [...this.getEnemiesAt(tx, ty)]) {
@@ -4269,30 +4353,33 @@ export class GameEngine {
     }
   }
 
-  /** Pulls enemies inside a 4×4 Vortex toward center (allowing center stacking!) and slows the 4-tile outer ring. */
+  /** Pulls enemies inside a 4×4 Vortex toward center (LOS-blocked by walls!) and slows the 4-tile outer ring. */
   private applyVortexPull(vortex: VortexField): void {
     const h = this.state.hero;
+    const f = this.state.floor;
     const pullTiles: Array<{ x: number; y: number }> = [];
     for (let dy = -1; dy <= 2; dy++) {
       for (let dx = -1; dx <= 2; dx++) {
-        pullTiles.push({ x: vortex.cx + dx, y: vortex.cy + dy });
+        const px = vortex.cx + dx;
+        const py = vortex.cy + dy;
+        if (isWalkableTile(this.getTile(px, py)) && hasLineOfSight(f, vortex.cx, vortex.cy, px, py)) {
+          pullTiles.push({ x: px, y: py });
+        }
       }
     }
     for (const en of this.state.enemies) {
       if (en.hp <= 0 || this.isHeroAlly(en) || en.kind === 'dummy' || en.isBoss) continue;
+      if (!hasLineOfSight(f, vortex.cx, vortex.cy, en.x, en.y)) continue;
       const dist = Math.hypot(en.x - vortex.cx, en.y - vortex.cy);
       const in4x4 = en.x >= vortex.cx - 1 && en.x <= vortex.cx + 2 && en.y >= vortex.cy - 1 && en.y <= vortex.cy + 2;
       if (in4x4) {
-        // Stronger pull as enemy gets closer to center (up to 2 steps straight into vortex center, stacking allowed!)
         const steps = dist <= 1.6 ? 2 : 1;
         for (let s = 0; s < steps; s++) {
           if (en.x === vortex.cx && en.y === vortex.cy) break;
           const nx = en.x + Math.sign(vortex.cx - en.x);
           const ny = en.y + Math.sign(vortex.cy - en.y);
-          const nt = this.getTile(nx, ny);
-          if (!isWalkableTile(nt) || nt === Tile.DoorClosed || nt === Tile.DoorFrozen) break;
+          if (!this.canPassStep(en.x, en.y, nx, ny)) break;
           if (nx === h.x && ny === h.y) break;
-          // Inside vortex center, enemies CAN stack onto (vortex.cx, vortex.cy)!
           if ((nx !== vortex.cx || ny !== vortex.cy) && this.getEnemyAt(nx, ny)) break;
           en.x = nx;
           en.y = ny;
@@ -4300,7 +4387,6 @@ export class GameEngine {
         }
         this.provokeEnemy(en);
       } else if (dist <= 4.2) {
-        // Outer ring (3-4 tiles away): NOT pulled, instead slowed (1 step per 2 turns)!
         en.slowedTurns = Math.max(en.slowedTurns ?? 0, 2);
       }
     }
@@ -4431,13 +4517,40 @@ export class GameEngine {
 
     const elem = spell.spellElement;
     const maxR = spell.range ?? 4;
-    if (!spell.selfCast && gx === h.x && gy === h.y && elem !== 'light' && spell.spellId !== 'cyclone_vortex' && spell.spellId !== 'magma_ground' && spell.spellId !== 'summon_servants') {
+    const allowSelfTarget =
+      spell.selfCast ||
+      elem === 'light' ||
+      spell.spellId === 'cyclone_vortex' ||
+      spell.spellId === 'magma_ground' ||
+      spell.spellId === 'summon_servants' ||
+      spell.spellId === 'gale_force';
+    if (!allowSelfTarget && gx === h.x && gy === h.y) {
       this.addLog('Bu büyüyü kendi üzerine atamazsın — bir hedef kare seç!', 'warn');
       return { cast: false, hitEnemyId: null };
     }
     if (!spell.selfCast && Math.hypot(gx - h.x, gy - h.y) > maxR + 0.5) {
       this.addLog(`Menzil dışı! (${spell.name} menzili: ${maxR} kare)`, 'warn');
       return { cast: false, hitEnemyId: null };
+    }
+    // Universal Visibility & Line-of-Sight rule: NEVER cast behind walls or into unseen fog!
+    if (!spell.selfCast && (gx !== h.x || gy !== h.y)) {
+      const f = this.state.floor;
+      const tDest = this.getTile(gx, gy);
+      const isDirectional = spell.spellId === 'tsunami' || spell.spellId === 'solar_flash' || spell.spellId === 'thunder_dash';
+      if (!isDirectional) {
+        if (!this.isVisible(gx, gy)) {
+          this.addLog('Görmediğin bir kareye büyü yapamazsın!', 'warn');
+          return { cast: false, hitEnemyId: null };
+        }
+        if (!hasLineOfSight(f, h.x, h.y, gx, gy)) {
+          this.addLog('Duvar veya engel görüş hattını kapatıyor — arkasına büyü yapamazsın!', 'warn');
+          return { cast: false, hitEnemyId: null };
+        }
+        if (tDest === Tile.Void || tDest === Tile.Wall || tDest === Tile.SecretDoor || tDest === Tile.Pillar) {
+          this.addLog('Katı bir duvarın veya sütunun içine büyü yapamazsın!', 'warn');
+          return { cast: false, hitEnemyId: null };
+        }
+      }
     }
 
     // Helper to set spell cooldown
@@ -4508,10 +4621,25 @@ export class GameEngine {
       return { cast: true, hitEnemyId: null };
     }
 
-    // ATEŞ 2 — ALEV TOPU (Instant 3×3 Explosion!)
+    // ATEŞ 2 — ALEV TOPU (Instant 3×3 Explosion — stops at obstacles/enemies along path & never bleeds through walls!)
     if (spell.spellId === 'fireball') {
+      const f = this.state.floor;
+      let cx = gx;
+      let cy = gy;
+      const line = this.traceLineTiles(h.x, h.y, gx, gy);
+      let prevX = h.x;
+      let prevY = h.y;
+      for (const pt of line) {
+        const lt = this.getTile(pt.x, pt.y);
+        if (lt === Tile.DoorClosed || lt === Tile.DoorFrozen) { cx = pt.x; cy = pt.y; break; }
+        if (!isWalkableTile(lt)) { cx = prevX; cy = prevY; break; }
+        cx = pt.x; cy = pt.y;
+        if (this.getEnemiesAt(pt.x, pt.y).some((e) => !this.isHeroAlly(e))) break;
+        prevX = pt.x; prevY = pt.y;
+      }
+
       h.mp = Math.max(0, h.mp - mpCost);
-      if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
+      if (cx !== h.x) h.facing = cx > h.x ? 1 : -1;
       h.lastCastElement = 'fire';
       startCooldown();
       const dmgBase = this.getSpellScaledDmg(learned ?? this.getItemById(spellIdOrItemId)!);
@@ -4520,10 +4648,11 @@ export class GameEngine {
       let firstSurvivor: number | null = null;
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
-          const tx = gx + dx;
-          const ty = gy + dy;
+          const tx = cx + dx;
+          const ty = cy + dy;
           const t = this.getTile(tx, ty);
           if (!isWalkableTile(t) && t !== Tile.DoorClosed && t !== Tile.DoorFrozen) continue;
+          if (!hasLineOfSight(f, cx, cy, tx, ty)) continue;
           blastTiles.push({ x: tx, y: ty });
           if (isWaterMaterial(t)) {
             this.emit({ type: 'steam_hiss', phase: 'hero', x: tx, y: ty });
@@ -4550,102 +4679,193 @@ export class GameEngine {
           }
         }
       }
-      this.emit({ type: 'fireball_blast', phase: 'hero', fromX: h.x, fromY: h.y, x: gx, y: gy, targetX: gx, targetY: gy, element: 'fire', areaTiles: blastTiles, text: 'ALEV TOPU!' });
-      this.emitNoise(gx, gy, 8);
+      this.emit({ type: 'fireball_blast', phase: 'hero', fromX: h.x, fromY: h.y, x: cx, y: cy, targetX: cx, targetY: cy, element: 'fire', areaTiles: blastTiles, text: 'ALEV TOPU!' });
+      this.emitNoise(cx, cy, 8);
       this.addLog(`Alev Topu 3×3 alanda patladı (${hitCount} hedef vuruldu ve tutuştu)!`, 'memory');
       this.endHeroTurn(hitCount > 0);
       return { cast: true, hitEnemyId: firstSurvivor };
     }
 
-    // HAVA 3 — GÜÇLÜ İTTİRME (Range 7, push 4 tiles in chosen direction, collision = Crush dmg + 2t Confused!)
+    // HAVA 3 — GÜÇLÜ İTTİRME:
+    //  - Önce hedefi 4 kare seçilen yöne iter, HASARI İTİLDİĞİ YERDE (çarpma varsa birlikte) hesaplar!
+    //  - Kendi dostlarımızı hasarsız itip düşmana çarptırabiliriz!
+    //  - Kendimizi de 4 kare itebiliriz (boşa/duvara hasarsız, düşmana çarparsak biz de düşman da çarpma hasarı alır)!
     if (spell.spellId === 'gale_force') {
-      const targets = this.getEnemiesAt(gx, gy).filter((e) => !this.isHeroAlly(e));
-      if (targets.length === 0) {
-        this.addLog('Güçlü İttirme için bir rakip seçmelisin!', 'warn');
+      const pushingSelf = gx === h.x && gy === h.y;
+      const anyTarget = pushingSelf ? null : this.getEnemiesAt(gx, gy)[0];
+      if (!pushingSelf && !anyTarget) {
+        this.addLog('Güçlü İttirme için bir düşman, kendi dostun veya kendini seçmelisin!', 'warn');
         return { cast: false, hitEnemyId: null };
       }
+
+      const pdx = pushDir && (pushDir.dx !== 0 || pushDir.dy !== 0)
+        ? Math.sign(pushDir.dx)
+        : (pushingSelf ? (h.facing ?? 1) : (Math.sign(gx - h.x) || (h.facing ?? 1)));
+      const pdy = pushDir && (pushDir.dx !== 0 || pushDir.dy !== 0)
+        ? Math.sign(pushDir.dy)
+        : (pushingSelf ? 0 : Math.sign(gy - h.y));
+
       h.mp = Math.max(0, h.mp - mpCost);
-      if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
+      if (pdx !== 0) h.facing = pdx > 0 ? 1 : -1;
       h.lastCastElement = 'air';
       startCooldown();
-      const target = targets[0];
-      const pdx = pushDir && (pushDir.dx !== 0 || pushDir.dy !== 0) ? Math.sign(pushDir.dx) : Math.sign(target.x - h.x) || (h.facing ?? 1);
-      const pdy = pushDir && (pushDir.dx !== 0 || pushDir.dy !== 0) ? Math.sign(pushDir.dy) : Math.sign(target.y - h.y);
+
+      // CASE A: Pushing OURSELVES (Mobility launch! Safe unless slamming into an enemy!)
+      if (pushingSelf) {
+        const startX = h.x;
+        const startY = h.y;
+        let hitFoe: Enemy | undefined;
+        for (let step = 0; step < 4; step++) {
+          const nx = h.x + pdx;
+          const ny = h.y + pdy;
+          const foe = this.getEnemiesAt(nx, ny)[0];
+          if (foe) {
+            hitFoe = foe;
+            break;
+          }
+          if (!this.canPassStep(h.x, h.y, nx, ny)) break;
+          h.x = nx;
+          h.y = ny;
+          const nt = this.getTile(nx, ny);
+          if (nt === Tile.Grass) this.setTile(nx, ny, Tile.GrassTrampled);
+        }
+        this.refreshVisionAndEchoes();
+        if (hitFoe && !this.isHeroAlly(hitFoe)) {
+          this.crackShell(hitFoe);
+          const cAff = getAffinity(hitFoe, 'crush');
+          const cDmg = Math.max(1, Math.round(7 * cAff * (1 + this.getHeroStats().magicPowerPct / 200)));
+          hitFoe.hp -= cDmg;
+          hitFoe.hitFlash = 1;
+          const ctrl = this.computeControlSpell(2, hitFoe);
+          if (ctrl.landed) hitFoe.confusedTurns = Math.max(hitFoe.confusedTurns ?? 0, ctrl.turns);
+          this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: hitFoe.x, y: hitFoe.y, actorId: hitFoe.id, enemyKind: hitFoe.kind, value: cDmg, text: `ÇARPMA -${cDmg} · ŞAŞIRDI!` });
+          if (hitFoe.kind !== 'dummy' && hitFoe.hp <= 0) this.onEnemyKilled(hitFoe, 'wall');
+          this.applyPhysicalDamageToHero(5, 'crush', `${hitFoe.name} Çarpması`, true);
+          this.addLog(`Kendini fırlatıp ${hitFoe.name} ile çarpıştın (rakip -${cDmg} & Şaşkın, sen de çarpma hasarı aldın)!`, 'warn');
+        } else {
+          this.addLog('Hava basıncıyla kendini ileri fırlattın!', 'memory');
+        }
+        this.emit({ type: 'gale_push', phase: 'hero', fromX: startX, fromY: startY, x: h.x, y: h.y, targetX: h.x, targetY: h.y, element: 'air', value: 0, text: 'KENDİNİ İTTİN!' });
+        this.emitNoise(h.x, h.y, 5);
+        this.endHeroTurn(!!hitFoe);
+        return { cast: true, hitEnemyId: null };
+      }
+
+      const target = anyTarget!;
+      const pushingAlly = this.isHeroAlly(target);
       const startX = target.x;
       const startY = target.y;
-      const baseBlast = this.getSpellScaledDmg(learned ?? this.getItemById(spellIdOrItemId)!);
-      const res0 = this.applyElementalSpellDamage(target, baseBlast, 'air', spell.name);
-
-      let slammed = false;
+      let slammedWall = false;
       let collidedEnemy: Enemy | undefined;
-      if (!res0.killed && target.kind !== 'dummy' && !target.isBoss) {
+      let collidedHero = false;
+
+      // Step 1: PHYSICALLY PUSH FIRST (zero damage before landing!)
+      if (target.kind !== 'dummy' && !target.isBoss) {
         for (let step = 0; step < 4; step++) {
           const nx = target.x + pdx;
           const ny = target.y + pdy;
-          const nt = this.getTile(nx, ny);
+          if (nx === h.x && ny === h.y) {
+            collidedHero = true;
+            break;
+          }
           const blocker = this.getEnemiesAt(nx, ny).find((e) => e.id !== target.id);
-          const blocked = !isWalkableTile(nt) || nt === Tile.DoorClosed || nt === Tile.DoorFrozen || !!blocker || (nx === h.x && ny === h.y);
-          if (blocked) {
-            slammed = true;
+          if (blocker) {
             collidedEnemy = blocker;
+            break;
+          }
+          if (!this.canPassStep(target.x, target.y, nx, ny)) {
+            slammedWall = true;
             break;
           }
           target.x = nx;
           target.y = ny;
+          const nt = this.getTile(nx, ny);
           if (nt === Tile.Grass) this.setTile(nx, ny, Tile.GrassTrampled);
           if (nt === Tile.TrapHidden || nt === Tile.TrapRevealed) {
             this.setTile(nx, ny, Tile.TrapTriggered);
-            target.hp -= 4;
-            this.emit({ type: 'trap', phase: 'hero', x: nx, y: ny, value: 4, text: 'TUZAK -4!' });
+            if (!pushingAlly) {
+              target.hp -= 4;
+              this.emit({ type: 'trap', phase: 'hero', x: nx, y: ny, value: 4, text: 'TUZAK -4!' });
+            }
             break;
           }
         }
       }
 
-      let slamDmg = 0;
-      if (slammed && target.hp > 0) {
-        this.crackShell(target);
-        const crushAff = getAffinity(target, 'crush');
-        this.recordDiscoveredAffinity(target.kind, 'crush', crushAff);
-        slamDmg = Math.max(1, Math.round(7 * crushAff * (1 + this.getHeroStats().magicPowerPct / 200)));
-        target.hp -= slamDmg;
-        target.hitFlash = 1;
-        const ctrl = this.computeControlSpell(2, target);
-        if (ctrl.landed) target.confusedTurns = Math.max(target.confusedTurns ?? 0, ctrl.turns);
-        if (target.kind !== 'dummy' && target.hp <= 0) this.onEnemyKilled(target, 'wall');
-        if (collidedEnemy && collidedEnemy.hp > 0) {
+      const slammed = slammedWall || !!collidedEnemy || collidedHero;
+
+      // CASE B: Pushing OUR OWN ALLY (NO damage to our ally! If slammed into an enemy, the ENEMY takes heavy Crush + 2t Confused!)
+      if (pushingAlly) {
+        if (collidedEnemy && !this.isHeroAlly(collidedEnemy) && collidedEnemy.hp > 0) {
           this.crackShell(collidedEnemy);
           const cAff = getAffinity(collidedEnemy, 'crush');
-          const cDmg = Math.max(1, Math.round(7 * cAff));
+          const cDmg = Math.max(1, Math.round(8 * cAff * (1 + this.getHeroStats().magicPowerPct / 200)));
           collidedEnemy.hp -= cDmg;
           collidedEnemy.hitFlash = 1;
           const cCtrl = this.computeControlSpell(2, collidedEnemy);
           if (cCtrl.landed) collidedEnemy.confusedTurns = Math.max(collidedEnemy.confusedTurns ?? 0, cCtrl.turns);
           this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: collidedEnemy.x, y: collidedEnemy.y, actorId: collidedEnemy.id, enemyKind: collidedEnemy.kind, value: cDmg, text: `ÇARPMA -${cDmg} · ŞAŞIRDI!` });
           if (collidedEnemy.kind !== 'dummy' && collidedEnemy.hp <= 0) this.onEnemyKilled(collidedEnemy, 'wall');
+          this.addLog(`${target.name} hasar almadan fırlatılıp ${collidedEnemy.name} düşmanına çarptı (-${cDmg} & 2t Şaşkın)!`, 'memory');
+        } else {
+          this.addLog(`${target.name} hava basıncıyla hasarsız taşındı!`, 'memory');
         }
+        this.emit({ type: 'gale_push', phase: 'hero', fromX: startX, fromY: startY, x: target.x, y: target.y, targetX: target.x, targetY: target.y, actorId: target.id, enemyKind: target.kind, element: 'air', value: 0, text: 'DOST İTİLDİ!' });
+        this.emitNoise(target.x, target.y, 6);
+        this.endHeroTurn(!!collidedEnemy);
+        return { cast: true, hitEnemyId: null };
+      }
+
+      // CASE C: Pushing an ENEMY — calculate Wind + Collision Crush damage TOGETHER at the final landing spot!
+      const baseBlast = this.getSpellScaledDmg(learned ?? this.getItemById(spellIdOrItemId)!);
+      let combinedDmg = baseBlast;
+      if (slammed) {
+        this.crackShell(target);
+        const crushAff = getAffinity(target, 'crush');
+        this.recordDiscoveredAffinity(target.kind, 'crush', crushAff);
+        combinedDmg += Math.max(1, Math.round(7 * crushAff * (1 + this.getHeroStats().magicPowerPct / 200)));
+      }
+      const resEnd = this.applyElementalSpellDamage(target, combinedDmg, 'air', spell.name);
+      if (slammed && !resEnd.killed && target.hp > 0) {
+        const ctrl = this.computeControlSpell(2, target);
+        if (ctrl.landed) target.confusedTurns = Math.max(target.confusedTurns ?? 0, ctrl.turns);
+      }
+      if (collidedEnemy && collidedEnemy.hp > 0 && !this.isHeroAlly(collidedEnemy)) {
+        this.crackShell(collidedEnemy);
+        const cAff = getAffinity(collidedEnemy, 'crush');
+        const cDmg = Math.max(1, Math.round(7 * cAff * (1 + this.getHeroStats().magicPowerPct / 200)));
+        collidedEnemy.hp -= cDmg;
+        collidedEnemy.hitFlash = 1;
+        const cCtrl = this.computeControlSpell(2, collidedEnemy);
+        if (cCtrl.landed) collidedEnemy.confusedTurns = Math.max(collidedEnemy.confusedTurns ?? 0, cCtrl.turns);
+        this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: collidedEnemy.x, y: collidedEnemy.y, actorId: collidedEnemy.id, enemyKind: collidedEnemy.kind, value: cDmg, text: `ÇARPMA -${cDmg} · ŞAŞIRDI!` });
+        if (collidedEnemy.kind !== 'dummy' && collidedEnemy.hp <= 0) this.onEnemyKilled(collidedEnemy, 'wall');
+      }
+      if (collidedHero) {
+        this.applyPhysicalDamageToHero(5, 'crush', `${target.name} Çarpması`, true);
       }
 
       this.emit({
         type: 'gale_push', phase: 'hero',
         fromX: startX, fromY: startY, x: target.x, y: target.y, targetX: target.x, targetY: target.y,
         actorId: target.id, enemyKind: target.kind, element: 'air',
-        value: res0.dmg + slamDmg,
-        text: slammed ? `ÇARPMA -${res0.dmg + slamDmg} · ŞAŞIRDI!` : `SAVRULDU -${res0.dmg}`,
+        value: resEnd.dmg,
+        text: slammed ? `ÇARPMA -${resEnd.dmg} · ŞAŞIRDI!` : `SAVRULDU -${resEnd.dmg}`,
       });
       this.emitNoise(target.x, target.y, 7);
       this.addLog(
         slammed
-          ? `Güçlü İttirme ${target.name} düşmanını fırlatıp çarptırdı (-${res0.dmg + slamDmg} & 2 tur Şaşkın)!`
-          : `Güçlü İttirme ${target.name} düşmanını hava basıncıyla savurdu (-${res0.dmg})!`,
+          ? `Güçlü İttirme ${target.name} düşmanını savurup çarptırdı (-${resEnd.dmg} & 2 tur Şaşkın)!`
+          : `Güçlü İttirme ${target.name} düşmanını hava basıncıyla savurdu (-${resEnd.dmg})!`,
         'memory'
       );
       this.endHeroTurn(true);
       return { cast: true, hitEnemyId: target.hp > 0 ? target.id : null };
     }
 
-    // ELEKTRİK 1 — ZİNCİR YILDIRIM (Düşük tekli hasar, max 2-3 chain jump!)
+    // ELEKTRİK 1 — ZİNCİR YILDIRIM (Düşük tekli hasar, max 2-3 chain jump — duvarların arkasına sıçramaz!)
     if (spell.spellId === 'chain_lightning') {
+      const f = this.state.floor;
       const primary = this.getEnemiesAt(gx, gy).find((e) => !this.isHeroAlly(e));
       h.mp = Math.max(0, h.mp - mpCost);
       if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
@@ -4667,7 +4887,13 @@ export class GameEngine {
       while (hitList.length < maxTargets) {
         const jumpRange = isWaterMaterial(this.getTile(cur.x, cur.y)) ? 4.2 : 3.2;
         const next = this.state.enemies
-          .filter((e) => e.hp > 0 && !this.isHeroAlly(e) && !hitList.includes(e) && Math.hypot(e.x - cur.x, e.y - cur.y) <= jumpRange)
+          .filter((e) =>
+            e.hp > 0 &&
+            !this.isHeroAlly(e) &&
+            !hitList.includes(e) &&
+            Math.hypot(e.x - cur.x, e.y - cur.y) <= jumpRange &&
+            hasLineOfSight(f, cur.x, cur.y, e.x, e.y)
+          )
           .sort((a, b) => Math.hypot(a.x - cur.x, a.y - cur.y) - Math.hypot(b.x - cur.x, b.y - cur.y))[0];
         if (!next) break;
         hitList.push(next);
@@ -6883,7 +7109,7 @@ export class GameEngine {
       }
     }
 
-    // 4b. Active Tsunami Waves (advance 1 tile forward per turn, 5×2 water wall!)
+    // 4b. Active Tsunami Waves (advance 1 tile forward per turn; lanes hitting walls stop permanently!)
     if (f.tsunamis && f.tsunamis.length > 0) {
       const nextWaves: TsunamiWave[] = [];
       for (const wv of f.tsunamis) {
@@ -6893,7 +7119,9 @@ export class GameEngine {
         wv.frontY += wv.dirY;
         if (wv.frontX < 1 || wv.frontY < 1 || wv.frontX >= f.width - 1 || wv.frontY >= f.height - 1) continue;
         this.applyTsunamiBand(wv);
-        nextWaves.push(wv);
+        if (wv.activeLanes && wv.activeLanes.some(Boolean)) {
+          nextWaves.push(wv);
+        }
       }
       f.tsunamis = nextWaves;
     }
@@ -6922,7 +7150,7 @@ export class GameEngine {
         if (lz.turnsRemaining <= 0) continue;
         for (const en of [...this.state.enemies]) {
           if (en.hp <= 0 || this.isHeroAlly(en) || !isUndeadOrSpirit(en.kind)) continue;
-          if (en.x >= lz.cx - 1 && en.x <= lz.cx + 2 && en.y >= lz.cy - 1 && en.y <= lz.cy + 2) {
+          if (en.x >= lz.cx - 1 && en.x <= lz.cx + 2 && en.y >= lz.cy - 1 && en.y <= lz.cy + 2 && hasLineOfSight(f, lz.cx, lz.cy, en.x, en.y)) {
             const rawL = randInt(4, 5);
             const res = this.applyElementalSpellDamage(en, rawL, 'light', 'Kutsal Aydınlık');
             if (res.landed && this.isVisible(en.x, en.y)) {

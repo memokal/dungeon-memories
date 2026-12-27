@@ -1,6 +1,6 @@
 import { sfx } from '../audio/sfx';
 import { computeWeaponGrip } from '../core/dungeon';
-import { Point } from '../core/fov';
+import { hasLineOfSight, isWalkableTile, Point } from '../core/fov';
 import { ChestTier, EnemyKind, FloatingText, GameEvent, GameState, ItemQuality, MagicElement, PotionEffectId, Tile, VisualStyleId } from '../core/types';
 import { getBiome, getFloorStone, StoneTone } from '../core/biomes';
 import { hexToRgb, lift, toneImageData } from './tone';
@@ -2524,6 +2524,7 @@ export class HybridDungeonRenderer {
           if (f.visible[ty * f.width + tx] !== 1) continue;
           const tl = f.tiles[ty * f.width + tx] as Tile;
           if (tl === Tile.Void || tl === Tile.Wall || tl === Tile.SecretDoor || tl === Tile.Pillar) continue;
+          if ((tx !== hx0 || ty !== hy0) && !hasLineOfSight(f, hx0, hy0, tx, ty)) continue;
           const [px, py] = tileToCss(tx, ty);
           ctx.fillStyle = color;
           ctx.globalAlpha = 0.14;
@@ -2555,7 +2556,13 @@ export class HybridDungeonRenderer {
             const [ex, ey] = tileToCss(orig.x + pdx * 4 + 0.5, orig.y + pdy * 4 + 0.5);
             ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
           }
-        } else if ((allowSelf || d > 0) && d <= range + 0.5 && x >= 0 && y >= 0 && x < f.width && y < f.height && f.visible[y * f.width + x] === 1) {
+        } else if (
+          (allowSelf || d > 0) &&
+          d <= range + 0.5 &&
+          x >= 0 && y >= 0 && x < f.width && y < f.height &&
+          f.visible[y * f.width + x] === 1 &&
+          ((x === hx0 && y === hy0) || hasLineOfSight(f, hx0, hy0, x, y))
+        ) {
           const [x1, y1] = tileToCss(hx0 + 0.5, hy0 + 0.5);
           const [x2, y2] = tileToCss(x + 0.5, y + 0.5);
           ctx.globalAlpha = 0.72;
@@ -4050,7 +4057,7 @@ export class HybridDungeonRenderer {
           ? (activeChestHeroDir.dx > 0 ? 1 : -1)
           : (state.hero.facing ?? 1);
         const heroInLightZone = (f.lightZones ?? []).some(
-          (z) => state.hero.x >= z.cx - 1 && state.hero.x <= z.cx + 2 && state.hero.y >= z.cy - 1 && state.hero.y <= z.cy + 2
+          (z) => state.hero.x >= z.cx - 1 && state.hero.x <= z.cx + 2 && state.hero.y >= z.cy - 1 && state.hero.y <= z.cy + 2 && hasLineOfSight(f, z.cx, z.cy, state.hero.x, state.hero.y)
         );
         const activeCastOpt = state.hero.casting
           ? { phase: 0.25 + 0.16 * Math.sin(t * 7), element: state.hero.casting.element }
@@ -4568,7 +4575,7 @@ export class HybridDungeonRenderer {
     // 4.4b Persistent Spell Fields (Tsunami Waves, Cyclone Vortices, Kutsal Aydınlık Zones) & Live Casting Telegraphs!
     {
       const ts = this.tileCssPx;
-      // 1) KUTSAL AYDINLIK (4×4 golden glowing sanctum)
+      // 1) KUTSAL AYDINLIK (4×4 golden glowing sanctum — LOS-clipped by walls!)
       for (const lz of f.lightZones ?? []) {
         ctx.save();
         const pulse = 0.72 + 0.28 * Math.sin(t * 4.5);
@@ -4576,19 +4583,20 @@ export class HybridDungeonRenderer {
           for (let dx = -1; dx <= 2; dx++) {
             const tx = lz.cx + dx, ty = lz.cy + dy;
             if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height || f.visible[ty * f.width + tx] !== 1) continue;
+            const tt = f.tiles[ty * f.width + tx] as Tile;
+            if (!isWalkableTile(tt) || tt === Tile.DoorClosed || tt === Tile.DoorFrozen) continue;
+            if (!hasLineOfSight(f, lz.cx, lz.cy, tx, ty)) continue;
             const [px, py] = tileToCss(tx, ty);
-            ctx.fillStyle = `rgba(255, 232, 133, ${(0.18 * pulse).toFixed(3)})`;
+            ctx.fillStyle = `rgba(255, 232, 133, ${(0.20 * pulse).toFixed(3)})`;
             ctx.fillRect(px, py, ts, ts);
-            // Floating golden dust motes
+            ctx.strokeStyle = `rgba(255, 234, 138, ${(0.34 * pulse).toFixed(2)})`;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px + 1, py + 1, ts - 2, ts - 2);
             const my = ((t * 18 + tx * 11 + ty * 17) % ts);
             ctx.fillStyle = `rgba(255, 250, 200, ${(0.72 * pulse).toFixed(2)})`;
             ctx.fillRect(px + ts * 0.45 + Math.sin(t * 3 + tx) * 4, py + ts - my, 2, 2);
           }
         }
-        const [ox, oy] = tileToCss(lz.cx - 1, lz.cy - 1);
-        ctx.strokeStyle = `rgba(255, 234, 138, ${(0.72 * pulse).toFixed(2)})`;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(ox + 2, oy + 2, ts * 4 - 4, ts * 4 - 4);
         ctx.restore();
       }
 
@@ -4618,18 +4626,20 @@ export class HybridDungeonRenderer {
         ctx.restore();
       }
 
-      // 3) TSUNAMİ (5×2 crashing foam-crested water wave!)
+      // 3) TSUNAMİ (5×2 crashing foam-crested water wave — ONLY active unobstructed lanes!)
       for (const wv of f.tsunamis ?? []) {
         const perpX = -wv.dirY;
         const perpY = wv.dirX;
+        const lanes = wv.activeLanes && wv.activeLanes.length === 5 ? wv.activeLanes : [true, true, true, true, true];
         ctx.save();
-        for (let depthOff = 0; depthOff <= 1; depthOff++) {
-          const bx = wv.frontX - wv.dirX * depthOff;
-          const by = wv.frontY - wv.dirY * depthOff;
-          for (let i = -2; i <= 2; i++) {
-            const tx = bx + perpX * i;
-            const ty = by + perpY * i;
+        for (let i = -2; i <= 2; i++) {
+          if (!lanes[i + 2]) continue;
+          for (let depthOff = 0; depthOff <= 1; depthOff++) {
+            const tx = wv.frontX - wv.dirX * depthOff + perpX * i;
+            const ty = wv.frontY - wv.dirY * depthOff + perpY * i;
             if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height || f.visible[ty * f.width + tx] !== 1) continue;
+            const tt = f.tiles[ty * f.width + tx] as Tile;
+            if (!isWalkableTile(tt) || tt === Tile.DoorClosed || tt === Tile.DoorFrozen) continue;
             const [px, py] = tileToCss(tx, ty);
             const crest = depthOff === 0 ? 1 : 0.62;
             const wg = ctx.createLinearGradient(px, py, px, py + ts);
@@ -4638,7 +4648,6 @@ export class HybridDungeonRenderer {
             wg.addColorStop(1, `rgba(18, 92, 168, ${(0.72 * crest).toFixed(2)})`);
             ctx.fillStyle = wg;
             ctx.fillRect(px + 1, py + 1 - (depthOff === 0 ? 5 : 0), ts - 2, ts - 2 + (depthOff === 0 ? 5 : 0));
-            // Frothy white wave crest curl
             if (depthOff === 0) {
               ctx.fillStyle = 'rgba(245, 253, 255, 0.92)';
               const waveBob = Math.sin(t * 14 + i * 1.4) * 2.5;

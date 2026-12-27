@@ -1314,7 +1314,8 @@ export function drawHeroModular(
         ctx.fillStyle = '#d9384e';
         ctx.beginPath(); ctx.roundRect(46, 5 + br, 8, 22, 4); ctx.fill(); ctx.stroke();
       } else if (head === 'wizard') {
-        fillGradRect(ctx, 36, 23 + br, 28, 21, '#3b2b24', '#221712', 9); ctx.stroke();
+        // Bald back-of-head skin under wizard hat!
+        fillGradRect(ctx, 36, 23 + br, 28, 21, '#edc095', '#b8825a', 9); ctx.stroke();
         fillGradRect(ctx, 20, 21 + br, 60, 9, '#3d3799', '#1b1752', 5); ctx.stroke();
         const wg = ctx.createLinearGradient(50, 2, 50, 24); wg.addColorStop(0, '#6a62de'); wg.addColorStop(1, '#231e66');
         ctx.fillStyle = wg;
@@ -1332,12 +1333,18 @@ export function drawHeroModular(
         fillGradRect(ctx, 34, 18 + br, 32, 26, '#362854', '#120c21', 10); ctx.stroke();
         ctx.fillStyle = '#b7c7e8'; ctx.fillRect(35, 15 + br, 30, 6); ctx.strokeRect(35, 15 + br, 30, 6);
       } else if (head === 'head_day') {
-        fillGradRect(ctx, 35, 20 + br, 30, 24, '#3b2b24', '#221712', 10); ctx.stroke();
+        // Bald back-of-head skin under Gündüz Tacı!
+        fillGradRect(ctx, 35, 20 + br, 30, 24, '#f2c49b', '#b8825a', 10); ctx.stroke();
         ctx.fillStyle = '#ffe078'; ctx.fillRect(33, 16 + br, 34, 6); ctx.strokeRect(33, 16 + br, 34, 6);
       } else if (gear.head === null) {
-        fillGradRect(ctx, 35, 18 + br, 30, 26, '#4a352c', '#261a14', 11); ctx.stroke();
-        // Neck nape skin visible at very bottom edge
-        ctx.fillStyle = '#d9a479'; ctx.fillRect(43, 41 + br, 14, 4);
+        // Bald hero back-of-head: smooth skin cranium + ears + crown highlight (no sudden hair!)
+        ctx.fillStyle = '#d9a479';
+        ctx.beginPath(); ctx.arc(34.5, 31 + br, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(65.5, 31 + br, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        fillGradRect(ctx, 35, 18 + br, 30, 26, '#f5caa2', '#bf8a60', 12); ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 236, 214, 0.45)';
+        ctx.beginPath(); ctx.ellipse(46, 23.5 + br, 6, 2.6, -0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#c99369'; ctx.fillRect(43, 41 + br, 14, 4);
       } else {
         const hg = ctx.createRadialGradient(50, 22 + br, 4, 50, 29 + br, 23);
         hg.addColorStop(0, '#41a894'); hg.addColorStop(1, '#18423d');
@@ -8607,4 +8614,344 @@ export function drawBiomeDescentScene(
   }
   ctx.restore();
 }
+
+/**
+ * Handcrafted 48×48 skill icons for ALL 21 learned spells!
+ * Each learned spell gets its own unmistakable icon matching the spell's visual identity
+ * (shown in the Spells tab, Learned Spell pop-up, Quick-Belt slots, and drag ghost).
+ */
+export function drawSpellIcon(
+  ctx: CanvasRenderingContext2D,
+  spellId: string,
+  element: MagicElement,
+  size = 64
+): void {
+  ctx.save();
+  ctx.clearRect(0, 0, size, size);
+  ctx.scale(size / 48, size / 48);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const INK = '#090b12';
+
+  // Subtle elemental backdrop glow
+  const bgMap: Record<MagicElement, [string, string]> = {
+    fire:     ['rgba(255, 118, 42, 0.34)', 'rgba(60, 14, 8, 0.12)'],
+    water:    ['rgba(72, 202, 255, 0.34)', 'rgba(10, 34, 64, 0.12)'],
+    earth:    ['rgba(212, 163, 89, 0.32)', 'rgba(46, 30, 14, 0.12)'],
+    air:      ['rgba(142, 245, 212, 0.30)', 'rgba(12, 48, 44, 0.12)'],
+    electric: ['rgba(94, 230, 255, 0.36)', 'rgba(18, 28, 78, 0.14)'],
+    light:    ['rgba(255, 232, 133, 0.36)', 'rgba(72, 52, 12, 0.12)'],
+    dark:     ['rgba(182, 120, 255, 0.36)', 'rgba(34, 12, 62, 0.14)'],
+  };
+  const [bgIn, bgOut] = bgMap[element] ?? bgMap.fire;
+  const rg = ctx.createRadialGradient(24, 24, 3, 24, 24, 22);
+  rg.addColorStop(0, bgIn); rg.addColorStop(1, bgOut);
+  ctx.fillStyle = rg;
+  ctx.beginPath(); ctx.arc(24, 24, 21, 0, Math.PI * 2); ctx.fill();
+
+  const outline = (w = 2.4) => { ctx.strokeStyle = INK; ctx.lineWidth = w; ctx.stroke(); };
+
+  switch (spellId) {
+    // ================= ATEŞ (FIRE) =================
+    case 'fire_bolt': {
+      // Blazing pointed flame arrow streaking diagonally up-right
+      const g = ctx.createLinearGradient(8, 38, 40, 8);
+      g.addColorStop(0, '#c42718'); g.addColorStop(0.55, '#ff7b24'); g.addColorStop(1, '#fff29c');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(40, 8); ctx.quadraticCurveTo(34, 24, 24, 30); ctx.lineTo(10, 40);
+      ctx.lineTo(15, 27); ctx.quadraticCurveTo(18, 16, 40, 8);
+      ctx.closePath(); ctx.fill(); outline(2.3);
+      ctx.fillStyle = '#fff9cc';
+      ctx.beginPath(); ctx.moveTo(35, 12); ctx.lineTo(25, 24); ctx.lineTo(22, 21); ctx.closePath(); ctx.fill();
+      break;
+    }
+    case 'fireball': {
+      // Roaring fiery orb with bursting flame crown & glowing white-gold core
+      ctx.fillStyle = '#d9381e';
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 === 0 ? 19.5 : 13.5;
+        const px = 24 + Math.cos(a) * r;
+        const py = 24 + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill(); outline(2.3);
+      const fg = ctx.createRadialGradient(22, 22, 2, 24, 24, 13);
+      fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.45, '#ffe066'); fg.addColorStop(1, '#ff681f');
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(24, 24, 12, 0, Math.PI * 2); ctx.fill(); outline(1.8);
+      break;
+    }
+    case 'magma_ground': {
+      // Cracked volcanic stone slab oozing molten lava veins + ember bubbles
+      ctx.fillStyle = '#33221c';
+      ctx.beginPath(); ctx.roundRect(7, 13, 34, 25, 6); ctx.fill(); outline(2.5);
+      ctx.strokeStyle = '#ff621a'; ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(11, 20); ctx.lineTo(23, 25); ctx.lineTo(37, 19);
+      ctx.moveTo(23, 25); ctx.lineTo(18, 35);
+      ctx.moveTo(23, 25); ctx.lineTo(32, 34);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffe570'; ctx.lineWidth = 1.9;
+      ctx.stroke();
+      // Rising lava drops
+      ctx.fillStyle = '#ff9c36';
+      ctx.beginPath(); ctx.arc(17, 10, 2.5, 0, Math.PI * 2); ctx.arc(31, 9, 2.0, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+
+    // ================= SU (WATER) =================
+    case 'frost_needle': {
+      // Sharp crystalline frost icicle lance
+      const g = ctx.createLinearGradient(10, 38, 38, 10);
+      g.addColorStop(0, '#1e78c8'); g.addColorStop(0.55, '#7ef0ff'); g.addColorStop(1, '#ffffff');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(40, 8); ctx.lineTo(27, 29); ctx.lineTo(19, 31); ctx.lineTo(9, 39);
+      ctx.lineTo(17, 29); ctx.lineTo(19, 21); ctx.closePath();
+      ctx.fill(); outline(2.3);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(35, 13); ctx.lineTo(21, 27); ctx.stroke();
+      break;
+    }
+    case 'water_prison': {
+      // Translucent shimmering water bubble trapping a silhouette inside!
+      const bg = ctx.createRadialGradient(19, 18, 3, 24, 24, 17);
+      bg.addColorStop(0, '#e8fcff'); bg.addColorStop(0.55, '#4cc4ff'); bg.addColorStop(1, '#125ba8');
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(24, 24, 16.5, 0, Math.PI * 2); ctx.fill(); outline(2.5);
+      // Trapped dark figure silhouette inside bubble
+      ctx.fillStyle = 'rgba(10, 26, 54, 0.72)';
+      ctx.beginPath(); ctx.arc(24, 19, 4.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(19, 24, 10, 10, 4); ctx.fill();
+      // Glossy specular bubble arc
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(24, 24, 12.5, -2.5, -1.6); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(33, 30, 2, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'tsunami': {
+      // Towering curling ocean wave crest with white foam
+      const wg = ctx.createLinearGradient(8, 38, 38, 10);
+      wg.addColorStop(0, '#0e4585'); wg.addColorStop(0.6, '#2fa8eb'); wg.addColorStop(1, '#d8f8ff');
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.moveTo(6, 38); ctx.quadraticCurveTo(10, 11, 28, 10);
+      ctx.quadraticCurveTo(38, 10, 39, 19); ctx.quadraticCurveTo(34, 15, 29, 19);
+      ctx.quadraticCurveTo(25, 24, 34, 29); ctx.lineTo(42, 38);
+      ctx.closePath(); ctx.fill(); outline(2.5);
+      // White curling foam edge
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(15, 21); ctx.quadraticCurveTo(24, 11, 35, 15); ctx.stroke();
+      break;
+    }
+
+    // ================= TOPRAK (EARTH) =================
+    case 'stone_snare': {
+      // Three sharp jagged rocky spikes erupting upward
+      const spikes: Array<[number, number, number, number]> = [[9, 39, 16, 17], [17, 39, 24, 8], [26, 39, 33, 18]];
+      for (const [x0, y0, tx, ty] of spikes) {
+        ctx.fillStyle = '#8c785c';
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(tx, ty); ctx.lineTo(x0 + 13, y0); ctx.closePath();
+        ctx.fill(); outline(2.2);
+        ctx.fillStyle = '#ccb694';
+        ctx.beginPath(); ctx.moveTo(tx, ty + 2); ctx.lineTo(tx + 2, y0 - 2); ctx.lineTo(x0 + 3, y0 - 2); ctx.closePath(); ctx.fill();
+      }
+      break;
+    }
+    case 'boulder_kick': {
+      // Massive cracked flying boulder with motion streaks!
+      ctx.strokeStyle = '#ffe082'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(6, 16); ctx.lineTo(16, 16); ctx.moveTo(4, 24); ctx.lineTo(13, 24); ctx.moveTo(7, 32); ctx.lineTo(16, 32); ctx.stroke();
+      const rg2 = ctx.createRadialGradient(26, 19, 3, 29, 24, 15);
+      rg2.addColorStop(0, '#c7b395'); rg2.addColorStop(0.65, '#7a6953'); rg2.addColorStop(1, '#3d3328');
+      ctx.fillStyle = rg2;
+      ctx.beginPath();
+      ctx.moveTo(16, 26); ctx.lineTo(20, 13); ctx.lineTo(32, 10); ctx.lineTo(41, 19);
+      ctx.lineTo(39, 33); ctx.lineTo(26, 37); ctx.closePath(); ctx.fill(); outline(2.5);
+      ctx.strokeStyle = '#2a221a'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(24, 16); ctx.lineTo(29, 24); ctx.lineTo(36, 22); ctx.moveTo(29, 24); ctx.lineTo(27, 32); ctx.stroke();
+      break;
+    }
+    case 'golem_form': {
+      // Imposing Stone Golem helm & broad shoulders with glowing amber eyes/core!
+      ctx.fillStyle = '#6e6152';
+      ctx.beginPath(); ctx.roundRect(7, 25, 34, 15, 5); ctx.fill(); outline(2.4);
+      ctx.fillStyle = '#9c8c78';
+      ctx.beginPath(); ctx.roundRect(14, 9, 20, 19, 5); ctx.fill(); outline(2.4);
+      // Glowing eyes
+      ctx.fillStyle = '#181410'; ctx.fillRect(17, 16, 14, 5);
+      ctx.fillStyle = '#ffcf5c'; ctx.fillRect(19, 17.5, 4, 2.5); ctx.fillRect(25, 17.5, 4, 2.5);
+      // Glowing chest core diamond
+      ctx.fillStyle = '#ffcf5c';
+      ctx.beginPath(); ctx.moveTo(24, 28); ctx.lineTo(28, 33); ctx.lineTo(24, 38); ctx.lineTo(20, 33); ctx.closePath(); ctx.fill(); outline(1.6);
+      break;
+    }
+
+    // ================= HAVA (AIR) =================
+    case 'wind_blast': {
+      // Twin sweeping turquoise crescent wind blades
+      ctx.strokeStyle = '#6cf0cc'; ctx.lineWidth = 4.2;
+      ctx.beginPath(); ctx.arc(19, 24, 13, -1.1, 1.1); ctx.stroke();
+      ctx.strokeStyle = '#d4fff3'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.arc(25, 24, 11, -1.0, 1.0); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(8, 19); ctx.lineTo(22, 19); ctx.moveTo(10, 29); ctx.lineTo(24, 29); ctx.stroke();
+      break;
+    }
+    case 'cyclone_vortex': {
+      // Spiraling funnel tornado pulling inward!
+      const rings: Array<[number, number, number]> = [[13, 15, 4.8], [19, 11.5, 4.0], [25, 8.2, 3.2], [31, 5.5, 2.4], [37, 3.2, 1.8]];
+      for (const [ry, rx, ryH] of rings) {
+        ctx.strokeStyle = '#8ef5d4'; ctx.lineWidth = 2.8;
+        ctx.beginPath(); ctx.ellipse(24, ry, rx, ryH, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(24, ry, rx * 0.78, ryH * 0.72, 0, 0.4, Math.PI * 1.4); ctx.stroke();
+      }
+      break;
+    }
+    case 'gale_force': {
+      // High-pressure directional wind shockwave arrow bursting forward!
+      ctx.fillStyle = '#5ee8c4';
+      ctx.beginPath();
+      ctx.moveTo(41, 24); ctx.lineTo(24, 10); ctx.lineTo(24, 17); ctx.lineTo(8, 17);
+      ctx.lineTo(8, 31); ctx.lineTo(24, 31); ctx.lineTo(24, 38);
+      ctx.closePath(); ctx.fill(); outline(2.4);
+      ctx.strokeStyle = '#e8fff9'; ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.moveTo(12, 24); ctx.lineTo(34, 24); ctx.stroke();
+      break;
+    }
+
+    // ================= ELEKTRİK (ELECTRIC) =================
+    case 'chain_lightning': {
+      // Branching multi-node chain lightning bolts
+      ctx.strokeStyle = '#3dc8ff'; ctx.lineWidth = 5.2;
+      ctx.beginPath(); ctx.moveTo(9, 13); ctx.lineTo(21, 22); ctx.lineTo(38, 14); ctx.moveTo(21, 22); ctx.lineTo(35, 36); ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(9, 13); ctx.lineTo(21, 22); ctx.lineTo(38, 14); ctx.moveTo(21, 22); ctx.lineTo(35, 36); ctx.stroke();
+      for (const [nx, ny] of [[9, 13], [21, 22], [38, 14], [35, 36]]) {
+        ctx.fillStyle = '#ffe866'; ctx.beginPath(); ctx.arc(nx, ny, 3.4, 0, Math.PI * 2); ctx.fill(); outline(1.4);
+      }
+      break;
+    }
+    case 'shock_imbue': {
+      // Steel blade wrapped in crackling electric lightning coils!
+      ctx.fillStyle = '#b8cce0';
+      ctx.beginPath(); ctx.moveTo(37, 9); ctx.lineTo(39, 14); ctx.lineTo(21, 32); ctx.lineTo(16, 27); ctx.closePath(); ctx.fill(); outline(2.2);
+      ctx.fillStyle = '#734c18';
+      ctx.beginPath(); ctx.moveTo(17, 29); ctx.lineTo(11, 35); ctx.lineTo(13, 37); ctx.lineTo(19, 31); ctx.closePath(); ctx.fill(); outline(2.0);
+      // Crackling arcs around blade
+      ctx.strokeStyle = '#5ee6ff'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(16, 22); ctx.lineTo(24, 20); ctx.lineTo(21, 28); ctx.lineTo(32, 22); ctx.lineTo(33, 12); ctx.stroke();
+      ctx.strokeStyle = '#fff599'; ctx.lineWidth = 1.4;
+      ctx.stroke();
+      break;
+    }
+    case 'thunder_dash': {
+      // Blazing lightning dash bolt streaking diagonally with speed trails!
+      ctx.strokeStyle = '#5ee6ff'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(6, 17); ctx.lineTo(18, 17); ctx.moveTo(5, 25); ctx.lineTo(16, 25); ctx.moveTo(7, 33); ctx.lineTo(19, 33); ctx.stroke();
+      ctx.fillStyle = '#ffe866';
+      ctx.beginPath();
+      ctx.moveTo(31, 7); ctx.lineTo(18, 24); ctx.lineTo(26, 24);
+      ctx.lineTo(21, 41); ctx.lineTo(38, 21); ctx.lineTo(29, 21);
+      ctx.closePath(); ctx.fill(); outline(2.3);
+      break;
+    }
+
+    // ================= AYDINLIK (LIGHT) =================
+    case 'dawn_seal': {
+      // Radiant golden 8-point sun-seal
+      ctx.fillStyle = '#ffd852';
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 === 0 ? 18 : 7.5;
+        const px = 24 + Math.cos(a) * r;
+        const py = 24 + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill(); outline(2.1);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(24, 24, 5, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'radiant_sanctum': {
+      // Glowing golden sanctum floor halo with descending sunbeam pillars!
+      const sg = ctx.createLinearGradient(24, 6, 24, 38);
+      sg.addColorStop(0, 'rgba(255, 252, 210, 0.95)'); sg.addColorStop(1, 'rgba(255, 206, 72, 0.25)');
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.moveTo(15, 7); ctx.lineTo(33, 7); ctx.lineTo(39, 35); ctx.lineTo(9, 35); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#ffe570'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.ellipse(24, 35, 16, 6.5, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(24, 20, 4.2, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'solar_flash': {
+      // Blazing lantern/flashlight cone beam radiating blinding white-gold rays!
+      const cg = ctx.createLinearGradient(9, 24, 42, 24);
+      cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.55, '#ffe875'); cg.addColorStop(1, 'rgba(255, 210, 64, 0.18)');
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.moveTo(11, 24); ctx.lineTo(41, 8); ctx.lineTo(41, 40); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#ffd852'; ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.moveTo(11, 24); ctx.lineTo(41, 8); ctx.moveTo(11, 24); ctx.lineTo(41, 40); ctx.moveTo(11, 24); ctx.lineTo(42, 24); ctx.stroke();
+      ctx.fillStyle = '#fffce0'; ctx.beginPath(); ctx.arc(11, 24, 5.5, 0, Math.PI * 2); ctx.fill(); outline(2.1);
+      break;
+    }
+
+    // ================= KARANLIK (DARK) =================
+    case 'soul_drain': {
+      // Violet spirit orb with draining dark tendrils!
+      ctx.strokeStyle = '#b878ff'; ctx.lineWidth = 3.0;
+      ctx.beginPath();
+      ctx.moveTo(10, 12); ctx.quadraticCurveTo(18, 22, 24, 24);
+      ctx.moveTo(38, 13); ctx.quadraticCurveTo(30, 22, 24, 24);
+      ctx.moveTo(12, 36); ctx.quadraticCurveTo(19, 28, 24, 24);
+      ctx.stroke();
+      const dg = ctx.createRadialGradient(24, 24, 2, 24, 24, 11);
+      dg.addColorStop(0, '#ffd4ff'); dg.addColorStop(0.5, '#9d4edd'); dg.addColorStop(1, '#260a47');
+      ctx.fillStyle = dg;
+      ctx.beginPath(); ctx.arc(24, 24, 10, 0, Math.PI * 2); ctx.fill(); outline(2.3);
+      break;
+    }
+    case 'dominate': {
+      // Glowing amethyst hypnotic mind-eye with dark binding arcs!
+      ctx.fillStyle = '#5c22a6';
+      ctx.beginPath();
+      ctx.moveTo(6, 24); ctx.quadraticCurveTo(24, 8, 42, 24); ctx.quadraticCurveTo(24, 40, 6, 24);
+      ctx.closePath(); ctx.fill(); outline(2.5);
+      ctx.fillStyle = '#e5b8ff';
+      ctx.beginPath(); ctx.arc(24, 24, 7.5, 0, Math.PI * 2); ctx.fill(); outline(2.0);
+      ctx.fillStyle = '#18052e';
+      ctx.beginPath(); ctx.ellipse(24, 24, 2.8, 6.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(21.5, 21.5, 1.8, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'summon_servants': {
+      // Twin hooded shadow-knight silhouettes with glowing amethyst eyes!
+      const drawShade = (ox: number, oy: number, sc: number) => {
+        ctx.save();
+        ctx.translate(ox, oy); ctx.scale(sc, sc);
+        ctx.fillStyle = '#331459';
+        ctx.beginPath(); ctx.arc(0, -6, 7.5, Math.PI, 0); ctx.lineTo(9, 11); ctx.lineTo(-9, 11); ctx.closePath();
+        ctx.fill(); outline(2.2 / sc);
+        ctx.fillStyle = '#e5b8ff';
+        ctx.fillRect(-4.2, -6.5, 3, 2.2); ctx.fillRect(1.2, -6.5, 3, 2.2);
+        ctx.restore();
+      };
+      drawShade(16, 25, 0.92);
+      drawShade(31, 28, 1.0);
+      break;
+    }
+
+    default: {
+      // Fallback elemental star
+      drawGlintStar(ctx, 24, 24, 15, '#ffe885');
+      break;
+    }
+  }
+  ctx.restore();
+}
+
 

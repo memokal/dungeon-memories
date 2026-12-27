@@ -388,6 +388,8 @@ export interface TsunamiWave {
   turnsRemaining: number;
   dmg: number;
   hitEnemyIds: number[];
+  /** Which of the 5 perpendicular lanes (-2..+2) are still flowing (a lane stops permanently when it hits a wall!) */
+  activeLanes?: boolean[];
 }
 
 export interface VortexField {

@@ -1072,7 +1072,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     spellElement: 'air',
     name: 'Fırtına Mührü',
     spellName: 'Güçlü İttirme',
-    desc: '7 kare menzilden seçilen hedefi dilediğin yöne 4 kare boyunca hava basıncıyla fırlatır. Duvara veya düşmana çarpınca ağır Ezme hasarı vurur ve 2 tur Şaşkın bırakır.',
+    desc: '7 kare menzilden bir düşmanı, dostunu veya kendini dilediğin yöne 4 kare iter. Hasarı itildiği yerde vurur; engele/düşmana çarparsa ağır Ezme hasarı ve 2 tur Şaşkınlık verir (dostlar hasar almaz, kendini itip düşmana çarparsan hasar alırsın).',
     dmg: 6, mpCost: 10, range: 7, castTurns: 0, cooldown: 3, rarity: 'memory',
   },
 
@@ -1558,12 +1558,6 @@ export const STARTER_OPTIONS: StarterOptionSpec[] = [
   { id: 'fist',           category: 'weapon', label: 'Savaş Muştası',  sub: '3–5 Ezme · Zırh Delme · 4 Yük',     visual: 'fist_knuckle', quality: -3 },
   { id: 'bow',            category: 'weapon', label: 'Avcı Yayı',      sub: '1–3 Delme · Menzil 4 · 3 Yük',      visual: 'bow',          quality: -3 },
   { id: 'staff',          category: 'weapon', label: 'Çırak Asası',    sub: '2–5 Ezme · +1 Zeka · +1 MP/vuruş',  visual: 'staff',        quality: -3 },
-  // Zayıf Başlangıç Zırhları (Bronz -3 / Hafif)
-  { id: 'chain_body',     category: 'armor',  label: 'Zincir Zırh',    sub: '1 Koruma · 5 Yük (Bronz)',          visual: 'body_chain',   quality: -3 },
-  { id: 'chain_helm',     category: 'armor',  label: 'Zincir Miğfer',  sub: '1 Koruma · 2 Yük (Bronz)',          visual: 'helm_chain',   quality: -3 },
-  { id: 'chain_boots',    category: 'armor',  label: 'Zincir Çizme',   sub: '1 Koruma · 2 Yük (Bronz)',          visual: 'boots_chain',  quality: -3 },
-  { id: 'traveler_body',  category: 'armor',  label: 'Gezgin Pelerini', sub: '3 Koruma · +%3 Kaçınma · 6 Yük',   visual: 'tunic',        quality: -3 },
-  { id: 'traveler_boots', category: 'armor',  label: 'Gezgin Çizmesi', sub: '1 Koruma · +%8 Kaçınma · 3 Yük',    visual: 'leather',      quality: -3 },
   // Büyü Kitabı (Element seçilebilir!)
   { id: 'spellbook',      category: 'magic',  label: 'Element Büyü Kitabı', sub: '7 elementten birini seçerek başla', visual: 'tome_fire', quality: -1 },
 ];
