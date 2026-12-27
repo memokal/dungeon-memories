@@ -1,11 +1,15 @@
 import {
   applyQualityToItem,
+  applyUnidentifiedAndCurse,
   computeWeaponGrip,
   createChestItem,
   createEnemyForDepth,
+  createFoodItem,
   createKeyItem,
   createPotionItem,
+  createScrollItem,
   createSpellbookItem,
+  createTrinketItem,
   GeneratedFloorData,
   METAL_ARMOR_CATALOG,
   rollQualityEquipmentDrop,
@@ -21,9 +25,11 @@ import {
   EnemyKind,
   Item,
   ItemQuality,
+  MagicElement,
   PotionColorId,
   PotionEffectId,
   RoomPlacementMeta,
+  ScrollGlyphId,
   Tile,
 } from './types';
 
@@ -50,6 +56,7 @@ export const TEST_MONSTER_CELLS: TestMonsterCellSpec[] = [
 ];
 
 export const ALL_ENEMY_KINDS: Array<{ kind: EnemyKind; name: string }> = [
+  { kind: 'dummy', name: 'Eğitim Kuklası' },
   { kind: 'rat', name: 'Kül Sıçanı' },
   { kind: 'slime', name: 'Gölge Balçığı' },
   { kind: 'skeleton', name: 'Kalkanlı İskelet' },
@@ -58,6 +65,26 @@ export const ALL_ENEMY_KINDS: Array<{ kind: EnemyKind; name: string }> = [
   { kind: 'statue', name: 'Taş Heykel' },
   { kind: 'duelist', name: 'Kızıl Düellocu' },
   { kind: 'duelist_archer', name: 'Düellocu Nişancısı' },
+  { kind: 'deer', name: 'Orman Geyiği' },
+  { kind: 'crypt_archer', name: 'Mahzen Okçusu' },
+  { kind: 'spore_sac', name: 'Spor Kesesi' },
+  { kind: 'grave_priest', name: 'Mezar Rahibi' },
+  { kind: 'crypt_bat', name: 'Mezar Yarasası' },
+  { kind: 'cistern_stalker', name: 'Sarnıç Avcısı' },
+  { kind: 'drowned_bellman', name: 'Boğulmuş Çan Taşıyıcı' },
+  { kind: 'cistern_crab', name: 'Taşkabuk Yengeç' },
+  { kind: 'ember_beetle', name: 'Köz Böceği' },
+  { kind: 'cinder_hound', name: 'Köz Tazısı' },
+  { kind: 'rune_golem', name: 'Rün Golemi' },
+  { kind: 'moon_monk', name: 'Ay Keşişi' },
+  { kind: 'mirror_wraith', name: 'Ayna Tayfı' },
+  { kind: 'moon_moth', name: 'Ay Güvesi' },
+  { kind: 'memory_echo', name: 'Unutulmuş Yankı' },
+  { kind: 'chain_warden', name: 'Zincirli Gardiyan (Patron)' },
+  { kind: 'cistern_mother', name: 'Sarnıç Anası (Patron)' },
+  { kind: 'forge_master', name: 'Ocak Ustası (Patron)' },
+  { kind: 'eclipsed_priestess', name: 'Tutulmuş Rahibe (Patron)' },
+  { kind: 'memory_self', name: 'Kendi Hatıran (Patron)' },
 ];
 
 /**
@@ -69,7 +96,8 @@ export function buildAllShowcaseItems(
   startId: number,
   itemQuality: ItemQuality,
   potionTable: Partial<Record<PotionColorId, PotionEffectId>>,
-  activePotionColors: PotionColorId[]
+  activePotionColors: PotionColorId[],
+  activeScrollGlyphs: ScrollGlyphId[] = ['kael', 'vorn', 'syr', 'thul', 'oth', 'nyx']
 ): { items: Item[]; nextId: number } {
   let nextId = startId;
   const items: Item[] = [];
@@ -96,8 +124,10 @@ export function buildAllShowcaseItems(
           visual: bp.visual,
           name: bp.name,
           desc: bp.desc,
-          power: bp.dmg,
-          dmg: bp.dmg,
+          power: bp.maxDmg,
+          minDmg: bp.minDmg,
+          maxDmg: bp.maxDmg,
+          dmg: bp.maxDmg,
           dmgType: bp.dmgType,
           weaponTrait: bp.weaponTrait,
           grip: computeWeaponGrip(bp.visual, bp.weight, bp.ranged),
@@ -152,16 +182,16 @@ export function buildAllShowcaseItems(
     place({ id: nextId++, ...bp }, ax++, 5);
   }
 
-  // ROW y = 7: 6 SPELLBOOKS + 5 TRINKETS + 3 ARTIFACTS + 7-TIER MATERIAL SHOWCASE SWORDS
+  // ROW y = 7: 6 SPELLBOOKS + ALL 15 RINGS + ALL 8 NECKLACES + 3 ARTIFACTS (fits x = 5..40 cleanly!)
   let sx = 5;
   for (const sp of SPELLBOOK_CATALOG) {
     place(createSpellbookItem(nextId++, sp.spellElement), sx++, 7);
   }
-  sx += 2;
+  sx += 1;
   for (const tr of TRINKET_CATALOG) {
     place({ id: nextId++, ...tr }, sx++, 7);
   }
-  sx += 2;
+  sx += 1;
   const artifacts: Array<Omit<Item, 'id'>> = [
     { kind: 'artifact', visual: 'art_cloak', name: 'Gölge Pelerini', desc: 'Aktif: 3 tur görünmezlik (düşmanlar görmez).', power: 3, charge: 1, maxCharge: 1, material: 'shadowweave', isSpecial: true, rarity: 'memory' },
     { kind: 'artifact', visual: 'art_chalice', name: 'Kan Kadehi', desc: 'Aktif: Anında +14 Can yeniler.', power: 14, charge: 1, maxCharge: 1, material: 'blood_gold', isSpecial: true, rarity: 'memory' },
@@ -169,28 +199,6 @@ export function buildAllShowcaseItems(
   ];
   for (const art of artifacts) {
     place({ id: nextId++, ...art }, sx++, 7);
-  }
-  sx += 2;
-  // 7-Tier Material comparison row (Bronz .. Yeşimtaşı)
-  for (const q of MATERIAL_TIERS) {
-    const sample = applyQualityToItem(
-      {
-        id: nextId++,
-        kind: 'weapon',
-        visual: 'runeblade',
-        name: 'Kısa Kılıç',
-        desc: 'Malzeme kademesi karşılaştırma kılıcı.',
-        power: 4,
-        dmg: 4,
-        dmgType: 'slash',
-        grip: '1h',
-        weight: 4,
-        minQuality: -3,
-        rarity: q >= 1 ? 'memory' : q >= -1 ? 'rare' : 'common',
-      },
-      q
-    );
-    place(sample, sx++, 7);
   }
 
   // ROW y = 9: ALL 4 POTIONS (×5) + 2 FOODS (×5) + 2 UPGRADES (×5) + 2 KEYS (×3) + GOLD + 3 CHESTS
@@ -203,21 +211,17 @@ export function buildAllShowcaseItems(
     place(createPotionItem(nextId++, findColor(eff, idx), 5), ux++, 9);
   });
   ux += 1;
-  place(
-    { id: nextId++, kind: 'food', visual: 'food_ration', name: 'Kuru Tayın', desc: 'Yolculuk erzağı. +45 Tokluk verir.', power: 45, qty: 5, rarity: 'common' },
-    ux++, 9
-  );
-  place(
-    { id: nextId++, kind: 'food', visual: 'food_apple', name: 'Zindan Elması', desc: 'Taze meyve. +25 Tokluk ve +2 Can verir.', power: 25, qty: 5, rarity: 'common' },
-    ux++, 9
-  );
+  place(createFoodItem(nextId++, 'ration', 5), ux++, 9);
+  place(createFoodItem(nextId++, 'apple', 5), ux++, 9);
+  place(createFoodItem(nextId++, 'raw_meat', 5), ux++, 9);
+  place(createFoodItem(nextId++, 'cooked_meat', 5), ux++, 9);
   ux += 1;
   place(
-    { id: nextId++, kind: 'whetstone', visual: 'whetstone_fine', name: 'Bileme Taşı', desc: 'Bir silahın hasarını +1 artırır (en fazla +5).', power: 1, qty: 5, rarity: 'rare' },
+    { id: nextId++, kind: 'whetstone', visual: 'whetstone_fine', name: 'Bileme Taşı', desc: 'Bir silahın hasarını +1 artırır (en fazla +2).', power: 1, qty: 5, rarity: 'rare' },
     ux++, 9
   );
   place(
-    { id: nextId++, kind: 'armorkit', visual: 'armorkit_fine', name: 'Sağlamlaştırma Seti', desc: 'Bir zırhın korumasını +1 artırır (en fazla +5).', power: 1, qty: 5, rarity: 'rare' },
+    { id: nextId++, kind: 'armorkit', visual: 'armorkit_fine', name: 'Sağlamlaştırma Seti', desc: 'Bir zırhın korumasını +1 artırır (en fazla +2).', power: 1, qty: 5, rarity: 'rare' },
     ux++, 9
   );
   ux += 1;
@@ -238,6 +242,79 @@ export function buildAllShowcaseItems(
   place(createChestItem(nextId++, 'gold', ux, 9, 1), ux, 9);
   ux += 2;
   place(createChestItem(nextId++, 'diamond', ux, 9, 1), ux, 9);
+  ux += 2;
+  place(createChestItem(nextId++, 'food', ux, 9, 1), ux, 9);
+
+  // ROW y = 11: ALL 6 ANCIENT-GLYPH SCROLLS (×3) + TIER-2 & TIER-3 SPELLBOOKS + 7 MATERIAL SWORDS + 4 CURSED/UNID TEST ITEMS!
+  let rx = 5;
+  for (const glyph of activeScrollGlyphs) {
+    place(createScrollItem(nextId++, glyph, 3), rx++, 11);
+  }
+  rx += 1;
+  const bookElems: MagicElement[] = ['fire', 'water', 'earth', 'air', 'light', 'dark'];
+  for (const el of bookElems) {
+    place(createSpellbookItem(nextId++, el, 2), rx++, 11);
+  }
+  rx += 1;
+  for (const el of bookElems) {
+    place(createSpellbookItem(nextId++, el, 3), rx++, 11);
+  }
+  rx += 1;
+  for (const q of MATERIAL_TIERS) {
+    const sample = applyQualityToItem(
+      {
+        id: nextId++,
+        kind: 'weapon',
+        visual: 'runeblade',
+        name: 'Kısa Kılıç',
+        desc: 'Malzeme kademesi karşılaştırma kılıcı.',
+        power: 5,
+        minDmg: 2,
+        maxDmg: 5,
+        dmg: 5,
+        dmgType: 'slash',
+        grip: '1h',
+        weight: 4,
+        minQuality: -3,
+        rarity: q >= 1 ? 'memory' : q >= -1 ? 'rare' : 'common',
+      },
+      q
+    );
+    place(sample, rx++, 11);
+  }
+  rx += 1;
+  // 4 Dedicated Unidentified & Cursed Test Items (Loud Steps Sword, Vines Armor, Brittle Ring, Clean UnID Ring)
+  place(
+    applyUnidentifiedAndCurse(
+      applyQualityToItem({
+        id: nextId++, kind: 'weapon', visual: 'sword_curved', name: 'Eğri Kılıç',
+        desc: 'Kılıç felsefesine aykırı: yüksek 1–7 kesme tavanı ve +%10 kritik şansı.',
+        power: 7, minDmg: 1, maxDmg: 7, dmg: 7, dmgType: 'slash', grip: '1h', weight: 5,
+        bonusCritChance: 10, minQuality: -3, rarity: 'rare',
+      }, -1),
+      1, 'loud_steps'
+    ),
+    rx++, 11
+  );
+  place(
+    applyUnidentifiedAndCurse(
+      applyQualityToItem({
+        id: nextId++, kind: 'body', visual: 'plate', name: 'Şövalye Plakası',
+        desc: 'Dengeli ağır plaka gövde zırhı.',
+        power: 3, prot: 3, weight: 8, minQuality: -2, rarity: 'rare',
+      }, -1),
+      1, 'vines'
+    ),
+    rx++, 11
+  );
+  place(
+    applyUnidentifiedAndCurse(createTrinketItem(nextId++, 'ring_crit_chance', 'ring_obsidian'), 1, 'brittle'),
+    rx++, 11
+  );
+  place(
+    applyUnidentifiedAndCurse(createTrinketItem(nextId++, 'neck_lifesteal', 'amulet_fire'), 0),
+    rx++, 11
+  );
 
   return { items, nextId };
 }
@@ -253,7 +330,8 @@ export function generateTestArena(
   startEntityId: number,
   potionTable: Partial<Record<PotionColorId, PotionEffectId>>,
   activePotionColors: PotionColorId[],
-  itemQuality: ItemQuality = -1
+  itemQuality: ItemQuality = -1,
+  activeScrollGlyphs: ScrollGlyphId[] = ['kael', 'vorn', 'syr', 'thul', 'oth', 'nyx']
 ): GeneratedFloorData {
   const width = 50;
   const height = 50;
@@ -430,7 +508,7 @@ export function generateTestArena(
   }
 
   // 10. Populate Showcase Items, Monster Cells, and Special Room Interactive Entities!
-  const showcase = buildAllShowcaseItems(startEntityId, itemQuality, potionTable, activePotionColors);
+  const showcase = buildAllShowcaseItems(startEntityId, itemQuality, potionTable, activePotionColors, activeScrollGlyphs);
   let nextId = showcase.nextId;
   const items: Item[] = showcase.items;
   const enemies: Enemy[] = [];
@@ -459,7 +537,7 @@ export function generateTestArena(
       const livingStatue = createEnemyForDepth('statue', 1, nextId++, rect.cx + 1, rect.cy - 1);
       livingStatue.guaranteedDrop = {
         id: nextId++, kind: 'whetstone', visual: 'whetstone_fine', name: 'Bileme Taşı',
-        desc: 'Bir silahın hasarını +1 artırır (en fazla +5).', power: 1, qty: 1, rarity: 'rare',
+        desc: 'Bir silahın hasarını +1 artırır (en fazla +2).', power: 1, qty: 1, rarity: 'rare',
       };
       enemies.push(livingStatue);
 
@@ -583,6 +661,82 @@ export function generateTestArena(
     },
     enemies,
     items,
+    nextId,
+  };
+}
+
+/**
+ * Generates a clean, empty stone training room with a single Training Dummy (Eğitim Kuklası)
+ * so the player can cleanly test foot-planted combat animations, weapons, spells, and neutral Human stats!
+ */
+export function generateDummyRoom(startEntityId: number): GeneratedFloorData {
+  const width = 15;
+  const height = 13;
+  const tiles = new Array<number>(width * height).fill(Tile.Void);
+  const explored = new Array<number>(width * height).fill(0);
+  const visible = new Array<number>(width * height).fill(0);
+
+  const setTile = (x: number, y: number, t: Tile) => {
+    if (x >= 0 && y >= 0 && x < width && y < height) tiles[y * width + x] = t;
+  };
+
+  // Room interior: x: 2..12 (11 wide), y: 2..10 (9 tall)
+  for (let y = 1; y <= 11; y++) {
+    for (let x = 1; x <= 13; x++) {
+      const isBorder = x === 1 || x === 13 || y === 1 || y === 11;
+      setTile(x, y, isBorder ? Tile.Wall : Tile.Floor);
+    }
+  }
+
+  let nextId = startEntityId;
+  const spawnX = 5;
+  const spawnY = 6;
+  const dummyX = 8;
+  const dummyY = 6;
+
+  const dummy = createEnemyForDepth('dummy', 1, nextId++, dummyX, dummyY);
+  dummy.facing = -1;
+
+  return {
+    floor: {
+      depth: 0,
+      width,
+      height,
+      tiles,
+      explored,
+      visible,
+      torches: [
+        { x: 4, y: 1 },
+        { x: 10, y: 1 },
+      ],
+      moonShafts: [{ x: 7, y: 6 }],
+      stairsX: -1,
+      stairsY: -1,
+      spawnX,
+      spawnY,
+      forgeCharges: 0,
+      forgeQuality: 1,
+      armoryCharges: 0,
+      armoryQuality: 1,
+      trappedRacks: [],
+      armoryTriggerPlates: [],
+      revealedRacks: [],
+      rackKitPos: null,
+      armorySpikes: [],
+      grassHiddenKeys: {},
+      profileId: 'dummy_room',
+      respawnCounter: 0,
+      rooms: [
+        { id: 1, roomType: 'start', label: 'Kukla Odası', x: 2, y: 2, w: 11, h: 9, entered: true },
+      ],
+      hazards: [],
+      fireWaves: [],
+      doorHp: {},
+      decals: {},
+      sewerDrains: [],
+    },
+    enemies: [dummy],
+    items: [],
     nextId,
   };
 }

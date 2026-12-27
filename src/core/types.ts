@@ -33,7 +33,30 @@ export enum Tile {
 }
 
 export type GameDifficulty = 'easy' | 'normal' | 'hard';
-export type ChestTier = 'normal' | 'gold' | 'diamond';
+export type GameMode = 'dummy' | 'test' | 'dungeon';
+
+export type StarterItemId =
+  | 'sword'
+  | 'spear'
+  | 'axe'
+  | 'mace'
+  | 'dagger'
+  | 'fist'
+  | 'bow'
+  | 'staff'
+  | 'chain_body'
+  | 'chain_helm'
+  | 'chain_boots'
+  | 'traveler_body'
+  | 'traveler_boots'
+  | 'spellbook';
+
+export interface StarterChoice {
+  id: StarterItemId;
+  element?: MagicElement;
+}
+export type RaceId = 'human';
+export type ChestTier = 'normal' | 'gold' | 'diamond' | 'food';
 export type WeaponTraitId = 'cleave' | 'knockback' | 'pierce_armor' | 'backstab' | 'staff_int';
 
 export type PhysDamageType = 'slash' | 'pierce' | 'crush';
@@ -51,7 +74,42 @@ export type RoomTypeId =
   | 'flooded_bridge'
   | 'pillar_arena'
   | 'overgrown_grove'
-  | 'submerged_chamber';
+  | 'submerged_chamber'
+  | 'feast_grove'
+  | 'boss_arena'
+  | 'sarcophagus_crypt'
+  | 'valve_chamber'
+  | 'smelter_room'
+  | 'mirror_corridor'
+  | 'memory_chamber'
+  | 'silent_library'
+  | 'prison_cell'
+  | 'scales_chamber'
+  | 'crumbling_floor';
+
+export type FloorRoomPropKind =
+  | 'sarcophagus'
+  | 'valve'
+  | 'smelter'
+  | 'mirror_panel'
+  | 'memory_altar'
+  | 'lectern'
+  | 'prisoner'
+  | 'scales'
+  | 'crumble';
+
+export interface FloorRoomProp {
+  id: number;
+  kind: FloorRoomPropKind;
+  x: number;
+  y: number;
+  roomId: number;
+  used?: boolean;
+  hasReward?: boolean;
+  revealed?: boolean;
+  crumbleTimer?: number;
+  element?: MagicElement;
+}
 
 export interface RoomPlacementMeta {
   id: number;
@@ -64,7 +122,57 @@ export interface RoomPlacementMeta {
   entered: boolean;
 }
 
-export type EnemyKind = 'rat' | 'slime' | 'skeleton' | 'warden' | 'wraith' | 'statue' | 'duelist' | 'duelist_archer';
+export type EnemyKind =
+  | 'rat'
+  | 'slime'
+  | 'skeleton'
+  | 'warden'
+  | 'wraith'
+  | 'statue'
+  | 'duelist'
+  | 'duelist_archer'
+  | 'deer'
+  | 'crypt_archer'
+  | 'spore_sac'
+  | 'grave_priest'
+  | 'chain_warden'
+  | 'crypt_bat'
+  // Region 2: Boğuk Sarnıç (Kat 6–10)
+  | 'cistern_stalker'
+  | 'drowned_bellman'
+  | 'cistern_crab'
+  | 'cistern_mother'
+  // Region 3: Köz Ocakları (Kat 11–15)
+  | 'ember_beetle'
+  | 'cinder_hound'
+  | 'rune_golem'
+  | 'forge_master'
+  // Region 4: Ay Tapınağı (Kat 16–20)
+  | 'moon_monk'
+  | 'moon_moth'
+  | 'mirror_wraith'
+  | 'eclipsed_priestess'
+  // Region 5: Hatıra Sarayı (Kat 21–25)
+  | 'memory_echo'
+  | 'memory_self'
+  | 'dummy';
+
+export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack';
+
+export interface MerchantOffer {
+  id: string;
+  price: number;
+  sold: boolean;
+  item: Item;
+}
+
+export interface FloorMerchant {
+  x: number;
+  y: number;
+  offers: MerchantOffer[];
+  identifyCost: number;
+}
+export type EliteMod = 'armored' | 'swift' | 'cursed' | 'flame_trail' | 'soaked_aura' | 'reflecting';
 export type EnemyAIState = 'sleeping' | 'wandering' | 'hunting';
 
 export interface Enemy {
@@ -108,12 +216,47 @@ export interface Enemy {
   chillTurns?: number;
   frozenTurns?: number;
   stunTurns?: number;
+  /** Optional % magic protection chance to negate incoming spells (reduced by hero's magicPenPct!) */
+  magicProt?: number;
   /** Per-monster perception & stealth detection stats */
   visionRange?: number;
   sleepNoticeDist?: number;
   hearingRange?: number;
   lookDx?: number;
   lookDy?: number;
+  /** 6.1–6.5 Region 1 New Monster, Elite & Boss State */
+  eliteMod?: EliteMod;
+  moveCounter?: number;
+  aimTargetX?: number;
+  aimTargetY?: number;
+  ritualTargetX?: number;
+  ritualTargetY?: number;
+  ritualTurns?: number;
+  bossPhase?: 1 | 2 | 3;
+  bossSpinTurns?: number;
+  bossWhipDx?: number;
+  bossWhipDy?: number;
+  isBoss?: boolean;
+  /** 7.7 Region 2–5 Special States */
+  submerged?: boolean;
+  soaked?: boolean;
+  mirroredElement?: MagicElement;
+  bellCooldown?: number;
+  /** Unutulmuş Yankı: son yediği hasar türü (ona direnir) */
+  rememberedHit?: PhysDamageType | MagicElement;
+  /** Taşkabuk Yengeç: kabuğa çekildiği kalan tur (hareketsiz, +4 koruma; ezme kabuğu açar) */
+  shellTurns?: number;
+  shellUsed?: boolean;
+  /** Uçan ısırıp kaçanlar: kaç tur uzaklaşacak */
+  fleeTurns?: number;
+  /** Patronun haber verdiği büyü: gelecek tur atılır, sütun arkasına geçen kurtulur */
+  pendingSpell?: { element: MagicElement; name: string; range: number; floods?: boolean; blinks?: boolean };
+  /** Patronun dondurma/sersemletmeye bağışık olduğu son tur */
+  controlGuard?: number;
+  /** Kemik Düdük: bu canavar oyuncunun yanında geçici dost olarak savaşır */
+  allyTurns?: number;
+  /** Tür Merceği: ilk vuruş 1,5× işler */
+  lensMarked?: boolean;
 }
 
 export type ItemQuality = -3 | -2 | -1 | 0 | 1 | 2 | 3; // -3 Bronz, -2 Demir, -1 Çelik, 0 Mitril, +1 Ay Çeliği, +2 Adamantium, +3 Yeşimtaşı
@@ -134,10 +277,58 @@ export type PotionColorId = 'red' | 'green' | 'blue' | 'amber' | 'violet' | 'sil
 export type PotionEffectId = 'heal' | 'mana' | 'fire' | 'frost';
 export type PotionBottleShape = 'round' | 'diamond' | 'teardrop' | 'square' | 'tall' | 'gourd';
 
+export type SpellBookTier = 1 | 2 | 3;
+export type ScrollGlyphId = 'kael' | 'vorn' | 'syr' | 'thul' | 'oth' | 'nyx';
+export type ScrollEffectId = 'identify' | 'upgrade_trinket' | 'invisibility' | 'teleport' | 'blood_curse' | 'remove_curse';
+
+export type WeaponCurseId = 'disorient' | 'dull' | 'blink' | 'volatile' | 'loud_steps';
+export type GearCurseId = 'brittle' | 'stagger' | 'vines' | 'phase' | 'hemorrhage';
+export type ItemCurseId = WeaponCurseId | GearCurseId;
+
+export type TrinketPassiveId =
+  // 15 Ring Passives
+  | 'ring_str'
+  | 'ring_agi'
+  | 'ring_int'
+  | 'ring_crit_chance'
+  | 'ring_crit_dmg'
+  | 'ring_noise'
+  | 'ring_elem_res'
+  | 'ring_elem_dmg'
+  | 'ring_min_dmg'
+  | 'ring_max_dmg'
+  | 'ring_weight'
+  | 'ring_mp'
+  | 'ring_hp'
+  | 'ring_speed'
+  | 'ring_magic_prot'
+  // 8 Rare Niche Necklace Passives
+  | 'neck_lifesteal'
+  | 'neck_knockback'
+  | 'neck_water_bath'
+  | 'neck_armor_pen'
+  | 'neck_elem_res'
+  | 'neck_magic_prot'
+  | 'neck_magic_pen'
+  | 'neck_luck';
+
+export interface LearnedSpell {
+  id: number;
+  spellId: string;
+  name: string;
+  desc: string;
+  spellElement: MagicElement;
+  bookTier: SpellBookTier;
+  visual: VisualStyleId;
+  dmg: number;
+  mpCost: number;
+  range: number;
+}
+
 export interface TileHazard {
   x: number;
   y: number;
-  kind: 'fire' | 'frost' | 'heal' | 'mana';
+  kind: 'fire' | 'frost' | 'heal' | 'mana' | 'poison';
   turns: number;
 }
 
@@ -155,6 +346,7 @@ export type ItemKind =
   | 'trinket'
   | 'artifact'
   | 'spellbook'
+  | 'scroll'
   | 'potion'
   | 'food'
   | 'whetstone'
@@ -194,13 +386,17 @@ export type VisualStyleId =
   // Boots — 4 Metal Warrior sets (2 Light + 2 Heavy) + 5 Original Theme sets
   | 'boots_chain' | 'boots_scale' | 'steel' | 'boots_bastion'
   | 'leather' | 'boots_star' | 'crimson' | 'rune' | 'boots_day'
-  // Trinkets / Artifacts / Consumables
-  | 'ring_atk' | 'amulet_def' | 'ring_hp' | 'ring_sight' | 'ring_crit' | 'amulet_fire'
+  // Trinkets (6 Ring Styles + 5 Necklace Styles) / Artifacts / Consumables
+  | 'ring_atk' | 'ring_hp' | 'ring_sight' | 'ring_crit' | 'ring_obsidian' | 'ring_ivory'
+  | 'amulet_def' | 'amulet_fire' | 'amulet_crescent' | 'amulet_fang' | 'amulet_medallion'
   | 'art_lantern' | 'art_cloak' | 'art_chalice'
+  | 'art_whistle' | 'art_bell' | 'art_brazier' | 'art_mirror'
+  | 'art_anvil_heart' | 'art_lens' | 'art_hourglass' | 'art_lockpick'
   | 'potion_red' | 'potion_green' | 'potion_blue' | 'potion_amber' | 'potion_violet' | 'potion_silver'
-  | 'food_ration' | 'food_apple'
-  | 'scroll_cyan' | 'whetstone_rough' | 'whetstone_fine' | 'armorkit_rough' | 'armorkit_fine'
-  | 'key_gold' | 'key_diamond' | 'gold' | 'chest' | 'chest_gold' | 'chest_diamond';
+  | 'food_ration' | 'food_apple' | 'food_raw_meat' | 'food_cooked_meat'
+  | 'scroll_cyan' | 'scroll_kael' | 'scroll_vorn' | 'scroll_syr' | 'scroll_thul' | 'scroll_oth' | 'scroll_nyx'
+  | 'whetstone_rough' | 'whetstone_fine' | 'armorkit_rough' | 'armorkit_fine'
+  | 'key_gold' | 'key_diamond' | 'gold' | 'chest' | 'chest_gold' | 'chest_diamond' | 'chest_food';
 
 export type WeaponPhilosophy = 'balanced' | 'ceiling' | 'fixed' | 'tight' | 'heavy_balanced';
 export type ArmorPhilosophy = 'ceiling' | 'balanced';
@@ -215,7 +411,9 @@ export interface Item {
   x?: number;
   y?: number;
   power: number; // Utility scalar (heal, gold, food hunger, etc.)
-  // Weapon fields (RF3 clean single damage + trait!)
+  // Weapon fields (min–max range, min >= 1: zero random weapon miss!)
+  minDmg?: number;
+  maxDmg?: number;
   dmg?: number;
   dmgType?: PhysDamageType;
   weaponTrait?: WeaponTraitId;
@@ -230,12 +428,27 @@ export interface Item {
   enchant?: number;
   // Secondary & magical stats
   bonusHp?: number;
+  bonusMp?: number;
+  bonusMaxWeight?: number;
+  bonusMaxSpeed?: number;
+  bonusMinDmg?: number;
+  bonusMaxDmg?: number;
   bonusSight?: number;
   bonusCritChance?: number; // percentage points (e.g. 6 = +6%)
   bonusCritDmg?: number;    // percentage points (e.g. 25 = +25% crit dmg)
   bonusProtection?: number; // % magic protection
   bonusEvade?: number;      // % evade
   bonusStealth?: number;    // Reduces enemy notice/hearing distance!
+  // Trinket metadata & niche necklace passives
+  trinketType?: 'ring' | 'necklace';
+  trinketPassive?: TrinketPassiveId;
+  lifesteal?: number;        // Heals +N HP per physical hit
+  onHitKnockback?: number;   // Pushes enemy +N tiles back on hit
+  waterSplashLevel?: number; // 1 = 1x1 under target, 2 = 3x3 square, 3 = 5x5 square
+  armorPenPct?: number;      // Ignores % of target physical protection
+  magicPenPct?: number;      // Reduces target magic protection effectiveness by %
+  luckDropPct?: number;      // +% item drop rate
+  luckHighTierPct?: number;  // +% high-tier item drop rate
   resistDark?: number;      // % Karanlık direnci
   resistLight?: number;     // % Aydınlık direnci
   resistFire?: number;      // % Ateş direnci
@@ -251,10 +464,24 @@ export interface Item {
   // Spellbook & Staff magic fields
   spellElement?: MagicElement;
   spellName?: string;
+  spellId?: string;
+  bookTier?: SpellBookTier;
+  intReq?: number;
+  isBlankBook?: boolean;
   mpCost?: number;
   manaOnHit?: number;
   bonusMagicPowerPct?: number;
+  bonusElement?: MagicElement;
+  bonusElementDmgPct?: number;
   spellMpDiscount?: number;
+  // Scroll fields (per-session randomized ancient glyph!)
+  scrollGlyph?: ScrollGlyphId;
+  // Equipment Identification & Curses
+  identified?: boolean;      // false = unknown stats/passive/curse until identified by use or Identify scroll
+  idXp?: number;             // usage progress toward auto-identification
+  cursed?: boolean;          // true = cursed item (cannot be unequipped once worn until Remove Curse!)
+  cursedKnown?: boolean;     // true once curse status is known (via Identify scroll or equipping)
+  curseId?: ItemCurseId;     // specific weapon or gear curse effect
   // Active artifacts
   charge?: number;
   maxCharge?: number;
@@ -299,6 +526,7 @@ export interface SandboxStatOffsets {
   protection?: number;
   magicPowerPct?: number;
   maxWeight?: number;
+  noise?: number;
   stealth?: number;
   sight?: number;
   maxSpeed?: number;
@@ -323,6 +551,7 @@ export type AdjustableStatKey =
   | keyof SandboxStatOffsets;
 
 export interface SandboxState {
+  mode?: GameMode;
   isTestMode: boolean;
   revealAll: boolean;
   godMode: boolean;
@@ -337,12 +566,15 @@ export interface HeroStatsSummary {
   maxWeight: number;
   overweight: number;
   encumbered: boolean;
+  minDmg: number;
+  maxDmg: number;
   dmg: number;
   dmgType: PhysDamageType;
   weaponTrait?: WeaponTraitId;
   isRanged: boolean;
   range: number;
   magicPowerPct: number;
+  elementDmgBonus: Record<MagicElement, number>;
   spellMpDiscount: number;
   manaOnHit: number;
   critChance: number;
@@ -359,10 +591,28 @@ export interface HeroStatsSummary {
   resistAir: number;
   sight: number;
   maxSpeed: number;
+  noiseRange: number;
   stealth: number;
+  bonusMp: number;
+  bonusMaxWeight: number;
+  bonusMaxSpeed: number;
+  bonusMinDmg: number;
+  bonusMaxDmg: number;
+  lifesteal: number;
+  onHitKnockback: number;
+  waterSplashLevel: number;
+  armorPenPct: number;
+  magicPenPct: number;
+  luckDropPct: number;
+  luckHighTierPct: number;
+  bloodCurseStacks: number;
+  hasLoudStepsCurse: boolean;
+  hasBrittleCurse: boolean;
+  hasDullCurse: boolean;
 }
 
 export interface Hero {
+  race: RaceId;
   x: number;
   y: number;
   hp: number;
@@ -398,15 +648,41 @@ export interface Hero {
   burnTurns: number;
   chillTurns: number;
   frozenTurns: number;
+  confusedTurns?: number;
+  stunTurns?: number;
+  rootTurns?: number;
   iceStreak: number;
   invisibleTurns: number;
   lanternBoostTurns: number;
+  /** Gölge Pelerini'nden çıkarken ilk vuruş sürpriz sayılır */
+  cloakAmbushReady?: boolean;
+  /** Son 5 turda verilen hasar geçmişi (Kan Kadehi için) */
+  recentDmgLog?: number[];
+  /** Ay Aynası: gelen bir sonraki düşman büyüsünü yansıtır */
+  spellReflectTurns?: number;
+  /** Örs Kalbi: 3 tur +6 koruma ve tüm vuruşlar Ezme sayılır */
+  anvilHeartTurns?: number;
+  /** Kemik Düdük: son öldürülen çağrılabilir canavar türü */
+  lastSlainAllyKind?: EnemyKind;
+  /** Kırık Kum Saati: son 4 tur konum ve can geçmişi + kullanılan kat */
+  timeHistory?: Array<{ x: number; y: number; hp: number; mp: number }>;
+  hourglassUsedDepth?: number;
+  /** Zindan Hücresi esir kurtarma ödülü: sonraki tüccarda indirim % */
+  merchantDiscountPct?: number;
+  bloodCurseStacks?: number;
   inventory: Item[];
+  learnedSpells?: LearnedSpell[];
   equipment: EquipmentSlots;
   quickPages: [QuickBeltPage, QuickBeltPage, QuickBeltPage];
   activeQuickPage: QuickBeltPageIndex;
   facing?: 1 | -1;
   hitFlash: number;
+  /** 7.4 Run summary tracking & 7.7 Mirror Wraith memory */
+  bestHitDmg?: number;
+  bestHitSource?: string;
+  bestItemName?: string;
+  bestItemScore?: number;
+  lastCastElement?: MagicElement;
 }
 
 export interface TorchLight {
@@ -427,6 +703,7 @@ export interface FloatingText {
   color: string;
   age: number;
   duration: number;
+  subtle?: boolean;
 }
 
 export interface GameEvent {
@@ -447,14 +724,19 @@ export interface GameEvent {
     | 'chest'
     | 'pickup'
     | 'door'
+    | 'door_locked'
     | 'equip'
     | 'sharpen'
     | 'spark'
     | 'trap'
     | 'stairs'
     | 'death'
+    | 'enemy_death'
     | 'telegraph'
     | 'cloak'
+    | 'curse_bind'
+    | 'curse_cleanse'
+    | 'vine_root'
     | 'throw'
     | 'potion_shatter'
     | 'fire_burst'
@@ -465,8 +747,18 @@ export interface GameEvent {
     | 'fire_extinguish'
     | 'heal_burst'
     | 'mana_burst'
+    | 'poison_burst'
+    | 'chain_whip'
+    | 'boss_roar'
+    | 'enemy_alert'
+    | 'enemy_hurt'
+    | 'bell_ring'
+    | 'vent_burst'
+    | 'tip'
+    | 'victory'
     | 'trap_found';
   phase?: 'hero' | 'enemy';
+  target?: 'hero' | 'enemy';
   x: number;
   y: number;
   fromX?: number;
@@ -475,16 +767,22 @@ export interface GameEvent {
   targetY?: number;
   actorId?: number;
   enemyKind?: EnemyKind;
+  facing?: 1 | -1;
+  deathCause?: 'physical' | 'fire' | 'magic' | 'bleed' | 'trap' | 'wall';
+  droppedItemId?: number;
   dmgType?: PhysDamageType;
   element?: MagicElement;
   potionEffect?: PotionEffectId;
   ranged?: boolean;
   speedStep?: boolean;
+  loudStep?: boolean;
   surface?: 'stone' | 'water' | 'grass';
   value?: number;
   crit?: boolean;
   surprise?: boolean;
   physImmune?: boolean;
+  /** Tür çarpanı (1 = düz): yazı rengini ve sesini belirler */
+  affinity?: number;
   zeroReason?: 'miss' | 'blocked' | 'evaded' | 'stopped';
   weaponVisual?: VisualStyleId;
   weaponGrip?: '1h' | '2h';
@@ -494,7 +792,27 @@ export interface GameEvent {
   itemVisual?: VisualStyleId;
   itemQuality?: ItemQuality;
   scannedTiles?: Array<{ x: number; y: number }>;
+  subtle?: boolean;
+  tipId?: TipId;
   text?: string;
+}
+
+export type FloorLayoutId =
+  | 'standard'
+  | 'ring'
+  | 'river_split'
+  | 'cavern'
+  | 'courtyard'
+  | 'foundry_line'
+  | 'shifting';
+
+export interface OneWayDoor {
+  x: number;
+  y: number;
+  /** Direction vector pointing toward the unlockable back side (hero must stand at x + openDx, y + openDy) */
+  openDx: number;
+  openDy: number;
+  unlocked?: boolean;
 }
 
 export interface DungeonFloor {
@@ -528,6 +846,15 @@ export interface DungeonFloor {
   doorHp: Record<string, number>; // Remaining HP of frozen doors ("x,y" -> hp)
   decals: Record<string, TileDecal>; // Persistent floor/water decals ("x,y" -> 'ash' | 'ice_shards'); water cleans ash!
   sewerDrains: Array<{ x: number; y: number }>; // Wall-mounted sewer grates pouring water into rooms!
+  fallenSkeletons?: Array<{ x: number; y: number }>; // Fallen skeleton tiles that a Grave Priest can channel to resurrect!
+  emberVents?: Array<{ x: number; y: number; timer: number }>; // Köz çatlakları: timer 1 = kızardı, 0 = fışkırdı
+  roomProps?: FloorRoomProp[]; // 10. Aşama: 9 yeni oda türünün etkileşimli nesneleri
+  layoutId?: FloorLayoutId; // 11. Aşama: kat mimari düzeni
+  altStairs?: { x: number; y: number }; // 11. Aşama (#29): Zor + zengin 2. merdiven
+  oneWayDoors?: OneWayDoor[]; // 11. Aşama (#30): Arkadan açılan kestirme kapılar
+  richHardMode?: boolean; // Zor + zengin merdivenden inilen kat
+  lastRoomId?: number; // Değişen kat (Saray) için son bulunulan oda id'si
+  merchant?: FloorMerchant; // 7.1 Traveling Merchant on odd floors >= 3!
 }
 
 export interface GameState {
@@ -535,6 +862,7 @@ export interface GameState {
   difficulty: GameDifficulty;
   turn: number;
   alive: boolean;
+  victory?: boolean;
   deathCause: string;
   nextEntityId: number;
   hero: Hero;
@@ -550,6 +878,14 @@ export interface GameState {
   activePotionColors: PotionColorId[];
   /** Colors the player has already tasted/identified in this run */
   identifiedPotions: PotionColorId[];
+  /** Per-session randomized ancient scroll glyph -> effect mapping (changes every new run!) */
+  scrollTable?: Partial<Record<ScrollGlyphId, ScrollEffectId>>;
+  /** Glyphs actively used in this run's scroll pool */
+  activeScrollGlyphs?: ScrollGlyphId[];
+  /** Glyphs the player has already read/identified in this run */
+  identifiedScrolls?: ScrollGlyphId[];
   /** Test Arena / Sandbox configuration */
+  /** Bu koşuda denenen canavar × hasar türü sonuçları (Canavar Bilgi Kartı için) */
+  discoveredAffinities?: Partial<Record<EnemyKind, Partial<Record<string, number>>>>;
   sandbox?: SandboxState;
 }

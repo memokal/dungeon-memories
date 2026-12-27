@@ -1,34 +1,52 @@
 import {
   applyQualityToItem,
   computeWeaponGrip,
+  createChestItem,
   createEnemyForDepth,
+  createFoodItem,
   createKeyItem,
   createPotionItem,
+  createScrollItem,
   createShuffledPotionSession,
+  createShuffledScrollSession,
   createSpellbookItem,
+  createStarterItem,
+  CURSE_INFO,
+  isEquippableCurseable,
   generateFloor,
+  NECKLACE_VISUAL_LABELS,
   POTION_COLOR_LABELS,
   POTION_EFFECT_INFO,
+  RING_VISUAL_LABELS,
   rollGuaranteedQualityOrArtifact,
+  rollMonsterDrop,
   rollQualityEquipmentDrop,
   rollRandomLoot,
+  SCROLL_EFFECT_INFO,
+  SCROLL_GLYPH_LABELS,
+  SCROLL_GLYPHS,
 } from './dungeon';
 import { computeFOV, findPath, hasLineOfSight, isWalkableTile, Point } from './fov';
 import { getTileMaterial, isFlammableMaterial, isWaterMaterial } from './materials';
-import { getFloorProfile, pickWeightedEnemy, ROOM_REGISTRY } from './rooms';
-import { clearSave, loadGame, saveGame } from './save';
-import { buildAllShowcaseItems, generateTestArena, TEST_MONSTER_CELLS } from './testArena';
+import { affinityText, DamageKind, getAffinity, getBaseAffinity, isFlying, KIND_SPECS } from './bestiary';
+import { getBiome, getFloorStep } from './biomes';
+import { getFloorProfile, getRegionInfo, pickWeightedEnemy, ROOM_REGISTRY } from './rooms';
+import { clearSave, hasSeenTip, loadGame, markTipSeen, saveGame, updateRecords } from './save';
+import { buildAllShowcaseItems, generateDummyRoom, generateTestArena, TEST_MONSTER_CELLS } from './testArena';
 import {
   AdjustableStatKey,
   Enemy,
   EnemyKind,
   EquipSlotKey,
+  FloorRoomProp,
   GameDifficulty,
   GameEvent,
+  GameMode,
   GameState,
   HeroStatsSummary,
   Item,
   ItemQuality,
+  LearnedSpell,
   LogEntry,
   MagicElement,
   PhysDamageType,
@@ -37,11 +55,15 @@ import {
   QuickBeltPage,
   QuickBeltPageIndex,
   SandboxStatOffsets,
+  ScrollEffectId,
+  ScrollGlyphId,
+  StarterChoice,
   Tile,
   TileDecal,
+  TipId,
 } from './types';
 
-export const MAX_ENCHANT = 5;
+export const MAX_ENCHANT = 2;
 
 const DIFFICULTY_STORAGE_KEY = 'dungeon_memories_difficulty';
 
@@ -86,13 +108,18 @@ export function canEquipInSlot(item: Item, slot: EquipSlotKey): boolean {
 
 export function canSharpenWeapon(item: Item): boolean {
   if ((item.enchant ?? 0) >= MAX_ENCHANT) return false;
-  return item.kind === 'weapon' && item.dmg !== undefined;
+  return item.kind === 'weapon' && (item.maxDmg !== undefined || item.dmg !== undefined);
 }
 
 export function canReinforceArmor(item: Item): boolean {
   if ((item.enchant ?? 0) >= MAX_ENCHANT) return false;
   if (item.kind !== 'head' && item.kind !== 'body' && item.kind !== 'boots') return false;
   return item.prot !== undefined;
+}
+
+export function canUpgradeTrinket(item: Item): boolean {
+  if ((item.enchant ?? 0) >= MAX_ENCHANT) return false;
+  return item.kind === 'trinket';
 }
 
 export class GameEngine {
@@ -102,6 +129,30 @@ export class GameEngine {
   constructor(existingState?: GameState | null) {
     if (existingState && existingState.alive) {
       this.state = existingState;
+      if (!this.state.hero.learnedSpells) this.state.hero.learnedSpells = [];
+      if (!this.state.scrollTable || !this.state.activeScrollGlyphs) {
+        const s = createShuffledScrollSession();
+        this.state.scrollTable = s.scrollTable;
+        this.state.activeScrollGlyphs = s.activeScrollGlyphs;
+        this.state.identifiedScrolls = this.state.identifiedScrolls ?? [];
+      } else {
+        // Migrate legacy 'backfire' scroll saves to 'blood_curse' & backfill 6th scroll 'remove_curse'
+        for (const k of Object.keys(this.state.scrollTable)) {
+          const gk = k as ScrollGlyphId;
+          if ((this.state.scrollTable[gk] as string) === 'backfire') {
+            this.state.scrollTable[gk] = 'blood_curse';
+          }
+        }
+        const hasRemoveCurse = Object.values(this.state.scrollTable).includes('remove_curse');
+        if (!hasRemoveCurse) {
+          const unused = SCROLL_GLYPHS.find((g) => !this.state.activeScrollGlyphs!.includes(g));
+          if (unused) {
+            this.state.scrollTable[unused] = 'remove_curse';
+            this.state.activeScrollGlyphs.push(unused);
+          }
+        }
+      }
+      if (!this.state.identifiedScrolls) this.state.identifiedScrolls = [];
       this.recalcDerivedVitals(false);
       this.refreshVisionAndEchoes();
     } else {
@@ -114,94 +165,140 @@ export class GameEngine {
     return new GameEngine(saved);
   }
 
-  createNewRun(difficultyOverride?: GameDifficulty, mode: 'test' | 'dungeon' = 'test', startDepth = 1): GameState {
+  createNewRun(difficultyOverride?: GameDifficulty, mode: GameMode = 'dungeon', startDepth = 1, starter?: StarterChoice): GameState {
     clearSave();
     const difficulty: GameDifficulty = difficultyOverride ?? getSavedDifficulty();
     savePreferredDifficulty(difficulty);
     const { potionTable, potionShapes, activePotionColors } = createShuffledPotionSession();
+    const { scrollTable, activeScrollGlyphs } = createShuffledScrollSession();
     const isTestMode = mode === 'test';
+    const isDummyMode = mode === 'dummy';
+    const isSandboxFloor = isTestMode || isDummyMode;
     const defaultItemQuality: ItemQuality = -1;
-    const gen = isTestMode
-      ? generateTestArena(100, potionTable, activePotionColors, defaultItemQuality)
-      : generateFloor(startDepth, 100, activePotionColors, difficulty);
+    const gen = isDummyMode
+      ? generateDummyRoom(100)
+      : isTestMode
+        ? generateTestArena(100, potionTable, activePotionColors, defaultItemQuality, activeScrollGlyphs)
+        : generateFloor(startDepth, 100, activePotionColors, difficulty, activeScrollGlyphs);
 
     const healColor = activePotionColors.find((c) => potionTable[c] === 'heal') ?? activePotionColors[0];
     const manaColor = activePotionColors.find((c) => potionTable[c] === 'mana') ?? activePotionColors[1];
-    const fireColor = activePotionColors.find((c) => potionTable[c] === 'fire') ?? activePotionColors[2];
-    const frostColor = activePotionColors.find((c) => potionTable[c] === 'frost') ?? activePotionColors[3];
 
-    const starterItems: Item[] = [
-      applyQualityToItem({
-        id: 1, kind: 'weapon', visual: 'runeblade', name: 'Kısa Kılıç',
-        desc: 'Hafif ve dengeli tek el kılıç.',
-        power: 4, dmg: 4, dmgType: 'slash', grip: '1h', weight: 4, minQuality: -3, rarity: 'common',
-      }, -3),
-      {
-        id: 2, kind: 'head', visual: 'hood', name: 'Gezgin Kapüşonu',
-        desc: 'Hafif keşifçi başlığı.',
-        power: 1, prot: 1, weight: 1, bonusEvade: 4, rarity: 'common',
-      },
-      {
-        id: 3, kind: 'body', visual: 'tunic', name: 'Gezgin Pelerini',
-        desc: 'Hafif deri-kumaş yolculuk pelerini.',
-        power: 2, prot: 2, weight: 2, bonusEvade: 6, rarity: 'common',
-      },
-      {
-        id: 4, kind: 'boots', visual: 'leather', name: 'Gezgin Çizmesi',
-        desc: 'Hafif yumuşak deri çizme.',
-        power: 1, prot: 1, weight: 1, bonusEvade: 4, rarity: 'common',
-      },
-      {
-        id: 5, kind: 'artifact', visual: 'art_cloak', name: 'Gölge Pelerini',
-        desc: 'Aktif: 3 tur görünmezlik (düşmanlar seni görmez).',
-        power: 3, charge: 1, maxCharge: 1, material: 'shadowweave', isSpecial: true, rarity: 'memory',
-      },
-      createPotionItem(6, healColor, 2),
-      createPotionItem(9, manaColor, 2),
-      createPotionItem(11, fireColor, 1),
-      createPotionItem(12, frostColor, 1),
-      {
-        id: 10, kind: 'food', visual: 'food_ration', name: 'Kuru Tayın',
-        desc: 'Yolculuk erzağı. +45 Tokluk verir.',
-        power: 45, qty: 1, rarity: 'common',
-      },
-      createSpellbookItem(13, 'fire'),
-      applyQualityToItem({
-        id: 7, kind: 'weapon', visual: 'spear', name: 'Avcı Mızrağı',
-        desc: '2 kare menzilli hafif mızrak.',
-        power: 4, dmg: 4, dmgType: 'pierce', grip: '1h', range: 2, weight: 3, minQuality: -3, rarity: 'common',
-      }, -3),
-      applyQualityToItem({
-        id: 8, kind: 'weapon', visual: 'bow', name: 'Avcı Yayı',
-        desc: 'Çeviklikle güçlenen menzilli yay.',
-        power: 4, dmg: 4, dmgType: 'pierce', grip: '2h', ranged: true, range: 4, weight: 3, minQuality: -3, rarity: 'rare',
-      }, -3),
+    // Standard Dungeon Mode: hero starts with ONLY the single item chosen at start!
+    // Sandbox Modes (Dummy / Test Arena): keep multi-item showcase kit for rapid testing.
+    let starterItems: Item[] = [];
+    let learnedSpells: LearnedSpell[] = [];
+    const equipment: {
+      weapon: number | null;
+      head: number | null;
+      body: number | null;
+      boots: number | null;
+      trinket1: number | null;
+      trinket2: number | null;
+      artifact1: number | null;
+      artifact2: number | null;
+    } = {
+      weapon: null, head: null, body: null, boots: null,
+      trinket1: null, trinket2: null, artifact1: null, artifact2: null,
+    };
+    let quickPages: [QuickBeltPage, QuickBeltPage, QuickBeltPage] = [
+      [null, null, null, null],
+      [null, null, null, null],
+      [null, null, null, null],
     ];
 
+    if (isSandboxFloor) {
+      starterItems = [
+        applyQualityToItem({
+          id: 1, kind: 'weapon', visual: 'runeblade', name: 'Kısa Kılıç',
+          desc: 'Hafif ve dengeli tek el kesme kılıcı.',
+          power: 5, minDmg: 2, maxDmg: 5, dmg: 5, dmgType: 'slash', grip: '1h', weight: 4, minQuality: -3, rarity: 'common',
+        }, -3),
+        applyQualityToItem({
+          id: 7, kind: 'weapon', visual: 'spear', name: 'Avcı Mızrağı',
+          desc: 'Hafif ve tek elle seri dürten 2 kare delme mızrağı.',
+          power: 5, minDmg: 1, maxDmg: 5, dmg: 5, dmgType: 'pierce', grip: '1h', range: 2, weight: 3, minQuality: -3, rarity: 'common',
+        }, -3),
+        applyQualityToItem({
+          id: 8, kind: 'weapon', visual: 'bow', name: 'Avcı Yayı',
+          desc: 'Dengeli menzilli av yayı (Çeviklikle ölçeklenir).',
+          power: 3, minDmg: 1, maxDmg: 3, dmg: 3, dmgType: 'pierce', grip: '2h', ranged: true, range: 4, weight: 3, minQuality: -3, rarity: 'common',
+        }, -3),
+        createSpellbookItem(13, 'fire'),
+        createScrollItem(14, activeScrollGlyphs[0], 1),
+        createPotionItem(6, healColor, 2),
+        createPotionItem(9, manaColor, 2),
+        {
+          id: 10, kind: 'food', visual: 'food_ration', name: 'Kuru Tayın',
+          desc: 'Yolculuk erzağı. +45 Tokluk verir.',
+          power: 45, qty: 1, rarity: 'common',
+        },
+      ];
+      equipment.weapon = 1;
+      quickPages = [
+        [6, 9, 13, 8],
+        [1, 7, 10, null],
+        [null, null, null, null],
+      ];
+    } else {
+      const chosen = createStarterItem(starter ?? { id: 'sword' }, 1);
+      if (chosen.kind === 'spellbook' && chosen.spellElement) {
+        // Selected starter elemental spellbook starts ALREADY LEARNED and placed in Quick-Belt Slot 1!
+        const learned: LearnedSpell = {
+          id: chosen.id,
+          spellId: chosen.spellId ?? `${chosen.spellElement}_1`,
+          name: chosen.spellName ?? chosen.name,
+          desc: chosen.desc,
+          spellElement: chosen.spellElement,
+          bookTier: chosen.bookTier ?? 1,
+          visual: chosen.visual,
+          dmg: chosen.dmg ?? 5,
+          mpCost: chosen.mpCost ?? chosen.power ?? 4,
+          range: chosen.range ?? 4,
+        };
+        learnedSpells = [learned];
+        starterItems = [];
+        quickPages[0][0] = learned.id;
+      } else {
+        starterItems = [chosen];
+        if (chosen.kind === 'weapon') {
+          equipment.weapon = chosen.id;
+          quickPages[0][0] = chosen.id;
+        } else if (chosen.kind === 'head') {
+          equipment.head = chosen.id;
+        } else if (chosen.kind === 'body') {
+          equipment.body = chosen.id;
+        } else if (chosen.kind === 'boots') {
+          equipment.boots = chosen.id;
+        }
+      }
+    }
+
     const state: GameState = {
-      version: 22,
+      version: 23,
       difficulty,
       turn: 1,
       alive: true,
       deathCause: '',
       nextEntityId: gen.nextId,
       hero: {
+        race: 'human',
         x: gen.floor.spawnX,
         y: gen.floor.spawnY,
-        hp: 28,
-        maxHp: 28,
-        mp: 18,
-        maxMp: 18,
+        hp: 25,
+        maxHp: 25,
+        mp: 10,
+        maxMp: 10,
         level: 1,
         xp: 0,
         nextXp: 12,
-        str: 3,
-        int: 3,
-        agi: 3,
+        str: 1,
+        int: 1,
+        agi: 1,
         statPoints: 0,
         statOffsets: {},
-        speed: 3,
-        maxSpeed: 3,
+        speed: 1,
+        maxSpeed: 1,
         speedRegenCounter: 0,
         hunger: 100,
         maxHunger: 100,
@@ -219,22 +316,12 @@ export class GameEngine {
         iceStreak: 0,
         invisibleTurns: 0,
         lanternBoostTurns: 0,
+        cloakAmbushReady: false,
+        recentDmgLog: [0, 0, 0, 0, 0],
         inventory: starterItems,
-        equipment: {
-          weapon: 1,
-          head: 2,
-          body: 3,
-          boots: 4,
-          trinket1: null,
-          trinket2: null,
-          artifact1: 5,
-          artifact2: null,
-        },
-        quickPages: [
-          [6, 9, 13, 5],
-          [8, 7, 1, 10],
-          [11, 12, null, null],
-        ],
+        learnedSpells,
+        equipment,
+        quickPages,
         activeQuickPage: 0,
         facing: 1,
         hitFlash: 0,
@@ -243,33 +330,148 @@ export class GameEngine {
       enemies: gen.enemies,
       groundItems: gen.items,
       logs: [
-        isTestMode
-          ? { text: 'Test Odası hazır! Kuzeyde tüm eşyalar, güneyde tüm canavarlar ve odalar. Statlar (P) · Test Paneli (T).', tone: 'memory', turn: 1 }
-          : { text: `Kat ${startDepth} · Zindana indin! Habersiz veya sudaki düşmanlara vuruşların garanti KRİTİK!`, tone: 'memory', turn: 1 },
+        isDummyMode
+          ? { text: 'Kukla Odası · Nötr İnsan (1 Güç · 1 Zeka · 1 Çeviklik · 25 Can · 10 Mana · %0 Büyü Gücü). Üstten mod değiştirebilirsin.', tone: 'memory', turn: 1 }
+          : isTestMode
+            ? { text: 'Test Odası hazır! Kuzeyde tüm eşyalar, güneyde tüm canavarlar ve odalar. Statlar (P) · Test Paneli (T).', tone: 'memory', turn: 1 }
+            : { text: `${startDepth}. kata indin.`, tone: 'memory', turn: 1 },
       ],
       potionTable,
       potionShapes,
       activePotionColors,
-      identifiedPotions: isTestMode ? [...activePotionColors] : [],
+      identifiedPotions: isSandboxFloor ? [...activePotionColors] : [],
+      scrollTable,
+      activeScrollGlyphs,
+      identifiedScrolls: isSandboxFloor ? [...activeScrollGlyphs] : [],
       sandbox: {
+        mode,
         isTestMode,
-        revealAll: isTestMode,
+        revealAll: isSandboxFloor,
         godMode: false,
         itemQuality: defaultItemQuality,
       },
     };
 
     this.state = state;
+    if (mode === 'dungeon') updateRecords({ depth: startDepth });
     this.recalcDerivedVitals(true);
     this.refreshVisionAndEchoes();
     saveGame(state);
     return state;
   }
 
-  restart(difficultyOverride?: GameDifficulty, mode?: 'test' | 'dungeon', startDepth = 1): void {
+  // 7.4 Run Summary Helpers (Best Hit & Best Item Found)
+  private recordBestHit(dmg: number, source: string): void {
+    if (dmg <= 0) return;
+    this.recordRecentHeroDmg(dmg);
+    const h = this.state.hero;
+    if (dmg > (h.bestHitDmg ?? 0)) {
+      h.bestHitDmg = dmg;
+      h.bestHitSource = source;
+      if (this.getGameMode() === 'dungeon') updateRecords({ hitDmg: dmg });
+    }
+  }
+
+  private scoreItemValue(it: Item): number {
+    if (it.kind === 'artifact') return 120;
+    if (it.kind === 'weapon' || it.kind === 'head' || it.kind === 'body' || it.kind === 'boots' || it.kind === 'trinket') {
+      const qScore = ((it.quality ?? -3) + 4) * 18;
+      const eScore = (it.enchant ?? 0) * 12;
+      const rScore = it.rarity === 'memory' ? 35 : it.rarity === 'rare' ? 16 : 5;
+      return qScore + eScore + rScore;
+    }
+    return 0;
+  }
+
+  private recordBestItem(it: Item): void {
+    const sc = this.scoreItemValue(it);
+    if (sc <= 0) return;
+    const h = this.state.hero;
+    if (sc > (h.bestItemScore ?? 0)) {
+      h.bestItemScore = sc;
+      h.bestItemName = it.name;
+    }
+  }
+
+  // 7.5 First-Time Contextual Tip Emitter (shown at most once across sessions!)
+  private emitTipOnce(tipId: TipId): void {
+    if (this.getGameMode() !== 'dungeon') return;
+    if (hasSeenTip(tipId)) return;
+    markTipSeen(tipId);
+    const msgs: Record<TipId, string> = {
+      affinity: 'Zaaf ve Direnç: Her canavar türü başka bir hasara dayanıksızdır. İskeleti ez, hayvanı del, balçığı kes, koru söndür.',
+      surprise: 'Sürpriz Saldırı: Seni görmeyen veya uyuyan düşmana ilk vuruşun her zaman kritik vurur.',
+      noise: 'Gürültü: Ağır adımlar ve su sıçramaları yakındaki düşmanları uyandırır; çimenler sesini kısar.',
+      water_crit: 'Suda Kritik: Su veya buz üstünde dengesini kaybeden hedeflere her vuruş garanti kritik olur.',
+      heavy_attack: 'Ağır Darbe: Kırmızı uyarılı saldırı bir sonraki tur çok sert iner — geri çekil veya siper al.',
+    };
+    this.emit({ type: 'tip', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, tipId, text: msgs[tipId] });
+  }
+
+  // 7.1 Traveling Merchant helpers & purchases
+  isAdjacentToMerchant(): boolean {
+    const m = this.state.floor.merchant;
+    if (!m) return false;
+    const h = this.state.hero;
+    return Math.max(Math.abs(h.x - m.x), Math.abs(h.y - m.y)) <= 1;
+  }
+
+  buyMerchantOffer(offerId: string): boolean {
+    if (!this.state.alive) return false;
+    const m = this.state.floor.merchant;
+    if (!m) return false;
+    const offer = m.offers.find((o) => o.id === offerId && !o.sold);
+    if (!offer) return false;
+    const h = this.state.hero;
+    const disc = h.merchantDiscountPct ?? 0;
+    const effPrice = Math.max(1, Math.round(offer.price * (1 - disc / 100)));
+    if (h.gold < effPrice) {
+      this.addLog(`Yetersiz altın! ${effPrice} altın gerekli (Mevcut: ${h.gold}).`, 'warn');
+      return false;
+    }
+    h.gold -= effPrice;
+    if (disc > 0) {
+      h.merchantDiscountPct = 0;
+      this.addLog(`Kurtardığın esirin selamıyla %${disc} indirim kazandın!`, 'memory');
+    }
+    offer.sold = true;
+    const bought = { ...offer.item, id: this.state.nextEntityId++ };
+    this.emit({ type: 'pickup', phase: 'hero', x: h.x, y: h.y, itemVisual: bought.visual, itemQuality: bought.quality, text: bought.name });
+    this.addToInventoryOrDrop(bought, h.x, h.y);
+    this.addLog(`Gezgin Tüccardan ${this.getItemDisplayName(bought)} aldın (-${effPrice} altın).`, 'good');
+    saveGame(this.state);
+    return true;
+  }
+
+  merchantIdentifyItem(itemId: number): boolean {
+    if (!this.state.alive) return false;
+    const m = this.state.floor.merchant;
+    if (!m) return false;
+    const h = this.state.hero;
+    const item = this.getItemById(itemId);
+    if (!item || this.isItemIdentified(item)) return false;
+    if (h.gold < m.identifyCost) {
+      this.addLog(`Tanımlama için ${m.identifyCost} altın gerekli.`, 'warn');
+      return false;
+    }
+    h.gold -= m.identifyCost;
+    item.identified = true;
+    if (item.cursed) item.cursedKnown = true;
+    this.emit({ type: 'sharpen', phase: 'hero', x: h.x, y: h.y, itemVisual: item.visual, text: 'TANIMLANDI!' });
+    this.addLog(`Gezgin Tüccar eşyayı inceledi: ${this.getItemDisplayName(item)} (-${m.identifyCost} altın).`, 'memory');
+    saveGame(this.state);
+    return true;
+  }
+
+  getGameMode(): GameMode {
+    if (this.state?.sandbox?.mode) return this.state.sandbox.mode;
+    return this.state?.sandbox?.isTestMode ? 'test' : 'dungeon';
+  }
+
+  restart(difficultyOverride?: GameDifficulty, mode?: GameMode, startDepth = 1, starter?: StarterChoice): void {
     this.events = [];
-    const targetMode = mode ?? (this.state?.sandbox?.isTestMode ? 'test' : 'dungeon');
-    this.state = this.createNewRun(difficultyOverride ?? this.state?.difficulty, targetMode, startDepth);
+    const targetMode = mode ?? this.getGameMode();
+    this.state = this.createNewRun(difficultyOverride ?? this.state?.difficulty, targetMode, startDepth, starter);
   }
 
   setDifficulty(diff: GameDifficulty): void {
@@ -278,8 +480,10 @@ export class GameEngine {
     const label = diff === 'easy' ? 'Kolay' : diff === 'hard' ? 'Zor' : 'Normal';
     this.addLog(
       diff === 'hard'
-        ? `Zorluk: ${label} (Sandık anahtarları aynı katta olmayabilir; ödül garantili Kaliteli/Artifakt!)`
-        : `Zorluk: ${label} (Altın/Elmas sandık anahtarı aynı katta garanti.)`,
+        ? `Zorluk: ${label} (+%20 düşman · -1 yemek · anahtar garantisiz, ödül garantili Kaliteli/Artifakt!)`
+        : diff === 'easy'
+          ? `Zorluk: ${label} (-%20 düşman · +1 yemek · sandık anahtarı aynı katta garanti.)`
+          : `Zorluk: ${label} (Dengeli düşman & yemek · sandık anahtarı aynı katta garanti.)`,
       'memory'
     );
     saveGame(this.state);
@@ -310,13 +514,56 @@ export class GameEngine {
     return this.state.potionTable[item.potionColor] ?? null;
   }
 
+  isScrollIdentified(glyph: ScrollGlyphId): boolean {
+    return (this.state.identifiedScrolls ?? []).includes(glyph);
+  }
+
+  getIdentifiedScrollEffect(item: Item): ScrollEffectId | null {
+    if (item.kind !== 'scroll' || !item.scrollGlyph) return null;
+    if (!this.isScrollIdentified(item.scrollGlyph)) return null;
+    return this.state.scrollTable?.[item.scrollGlyph] ?? null;
+  }
+
+  getLearnedSpells(): LearnedSpell[] {
+    if (!this.state.hero.learnedSpells) this.state.hero.learnedSpells = [];
+    return this.state.hero.learnedSpells;
+  }
+
+  getLearnedSpellById(id: number | null): LearnedSpell | undefined {
+    if (id === null) return undefined;
+    return this.getLearnedSpells().find((s) => s.id === id);
+  }
+
+  isItemIdentified(item: Item): boolean {
+    return item.identified !== false;
+  }
+
+  isItemKnownCursed(item: Item): boolean {
+    return !!(item.cursed && item.cursedKnown);
+  }
+
   getItemDisplayName(item: Item): string {
     if (item.kind === 'potion' && item.potionColor) {
       const eff = this.getIdentifiedPotionEffect(item);
       if (eff) return POTION_EFFECT_INFO[eff].name;
       return POTION_COLOR_LABELS[item.potionColor];
     }
-    return (item.enchant ?? 0) > 0 ? `${item.name} +${item.enchant}` : item.name;
+    if (item.kind === 'scroll' && item.scrollGlyph) {
+      const eff = this.getIdentifiedScrollEffect(item);
+      if (eff) return SCROLL_EFFECT_INFO[eff].name;
+      return SCROLL_GLYPH_LABELS[item.scrollGlyph];
+    }
+    if (!this.isItemIdentified(item)) {
+      const baseName = item.kind === 'trinket'
+        ? (item.trinketType === 'necklace'
+            ? (NECKLACE_VISUAL_LABELS[item.visual] ?? 'Bilinmeyen Kolye')
+            : (RING_VISUAL_LABELS[item.visual] ?? 'Bilinmeyen Yüzük'))
+        : item.name;
+      const curseTag = this.isItemKnownCursed(item) ? ' [Lanetli]' : '';
+      return `${baseName} (Bilinmiyor)${curseTag}`;
+    }
+    const base = (item.enchant ?? 0) > 0 ? `${item.name} +${item.enchant}` : item.name;
+    return this.isItemKnownCursed(item) ? `${base} [Lanetli]` : base;
   }
 
   getItemDisplayDesc(item: Item): string {
@@ -325,7 +572,48 @@ export class GameEngine {
       if (eff) return `${POTION_COLOR_LABELS[item.potionColor]} · ${POTION_EFFECT_INFO[eff].desc}`;
       return 'Bilinmeyen iksir. Etkisini öğrenmek için içmen gerekir.';
     }
+    if (item.kind === 'scroll' && item.scrollGlyph) {
+      const eff = this.getIdentifiedScrollEffect(item);
+      if (eff) return `${SCROLL_GLYPH_LABELS[item.scrollGlyph]} · ${SCROLL_EFFECT_INFO[eff].desc}`;
+      return 'Üzerinde kadim bir sembol yazılı bilinmeyen parşömen. Ne olduğunu öğrenmek için okuman veya tanıman gerekir.';
+    }
+    if (!this.isItemIdentified(item)) {
+      const cNote = this.isItemKnownCursed(item)
+        ? ' Üzerinde kara bir lanet hissediliyor — Lanet Kaldırma olmadan çıkarılamaz!'
+        : '';
+      return `Özellikleri bilinmiyor. Kullandıkça veya Tanıma Parşömeni ile tam statlarını öğrenebilirsin.${cNote}`;
+    }
     return item.desc;
+  }
+
+  private advanceEquipmentIdentification(trigger: 'turn' | 'attack' | 'hit_taken'): void {
+    const eq = this.getEquippedItems();
+    for (const it of eq) {
+      if (this.isItemIdentified(it)) continue;
+      let gain = 0;
+      let thresh = 10;
+      if (it.kind === 'weapon') {
+        gain = trigger === 'attack' ? 2 : trigger === 'turn' ? 0.5 : 0;
+        thresh = 10;
+      } else if (it.kind === 'head' || it.kind === 'body' || it.kind === 'boots') {
+        gain = trigger === 'hit_taken' ? 2 : trigger === 'turn' ? 0.5 : 0;
+        thresh = 10;
+      } else if (it.kind === 'trinket') {
+        gain = trigger === 'turn' ? 1 : 0.5;
+        thresh = 15;
+      }
+      if (gain <= 0) continue;
+      it.idXp = (it.idXp ?? 0) + gain;
+      if (it.idXp >= thresh) {
+        it.identified = true;
+        it.cursedKnown = true;
+        this.emit({
+          type: 'sharpen', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y,
+          itemVisual: it.visual, text: 'EŞYA TANINDI!',
+        });
+        this.addLog(`Kullandıkça eşyayı tanıdın: ${this.getItemDisplayName(it)}!`, 'memory');
+      }
+    }
   }
 
   getUnequippedInventory(): Item[] {
@@ -422,7 +710,20 @@ export class GameEngine {
     let bonusMagicPowerPct = 0;
     let spellMpDiscount = 0;
     let manaOnHit = 0;
+    let bonusMp = 0;
+    let bonusMaxWeight = 0;
+    let bonusMaxSpeed = 0;
+    let bonusMinDmg = 0;
+    let bonusMaxDmg = 0;
+    let lifesteal = 0;
+    let onHitKnockback = 0;
+    let waterSplashLevel = 0;
+    let armorPenPct = 0;
+    let magicPenPct = 0;
+    let luckDropPct = 0;
+    let luckHighTierPct = 0;
     const physPassive: Record<PhysDamageType, number> = { slash: 0, pierce: 0, crush: 0 };
+    const elementDmgBonus: Record<MagicElement, number> = { fire: 0, water: 0, earth: 0, air: 0, light: 0, dark: 0 };
 
     for (const it of eq) {
       if (it.bonusStr) str += it.bonusStr;
@@ -443,8 +744,23 @@ export class GameEngine {
       if (it.bonusSight) sight += it.bonusSight;
       if (it.bonusStealth) rawStealth += it.bonusStealth;
       if (it.bonusMagicPowerPct) bonusMagicPowerPct += it.bonusMagicPowerPct;
+      if (it.bonusElement && it.bonusElementDmgPct) {
+        elementDmgBonus[it.bonusElement] = (elementDmgBonus[it.bonusElement] ?? 0) + it.bonusElementDmgPct;
+      }
       if (it.spellMpDiscount) spellMpDiscount += it.spellMpDiscount;
       if (it.manaOnHit) manaOnHit += it.manaOnHit;
+      if (it.bonusMp) bonusMp += it.bonusMp;
+      if (it.bonusMaxWeight) bonusMaxWeight += it.bonusMaxWeight;
+      if (it.bonusMaxSpeed) bonusMaxSpeed += it.bonusMaxSpeed;
+      if (it.bonusMinDmg) bonusMinDmg += it.bonusMinDmg;
+      if (it.bonusMaxDmg) bonusMaxDmg += it.bonusMaxDmg;
+      if (it.lifesteal) lifesteal += it.lifesteal;
+      if (it.onHitKnockback) onHitKnockback += it.onHitKnockback;
+      if (it.waterSplashLevel) waterSplashLevel += it.waterSplashLevel;
+      if (it.armorPenPct) armorPenPct += it.armorPenPct;
+      if (it.magicPenPct) magicPenPct += it.magicPenPct;
+      if (it.luckDropPct) luckDropPct += it.luckDropPct;
+      if (it.luckHighTierPct) luckHighTierPct += it.luckHighTierPct;
       if (it.physPassive) {
         if (it.physPassive.slash) physPassive.slash += it.physPassive.slash;
         if (it.physPassive.pierce) physPassive.pierce += it.physPassive.pierce;
@@ -455,56 +771,117 @@ export class GameEngine {
     if (h.lanternBoostTurns > 0) sight += 3;
 
     const off: SandboxStatOffsets = h.statOffsets ?? {};
+    const bloodCurseStacks = h.bloodCurseStacks ?? 0;
+
+    // Active Equipment Curses!
+    const w = this.getItemById(h.equipment.weapon);
+    const hasDullCurse = !!(w?.cursed && w.curseId === 'dull');
+    const hasLoudStepsCurse = !!(w?.cursed && w.curseId === 'loud_steps');
+    const hasBrittleCurse = eq.some((it) => it.kind !== 'weapon' && it.cursed && it.curseId === 'brittle');
 
     // Encumbrance:
-    //  - Load limit = 6 + STR * 2 (+ sandbox offset)
+    //  - Load limit = 6 + STR * 2 + bonusMaxWeight (+ sandbox offset)
     //  - When overweight: Speed Points (SP) are LOCKED + Spell Power drops -10% per overweight point!
-    const maxWeight = Math.max(1, 6 + str * 2 + (off.maxWeight ?? 0));
+    const maxWeight = Math.max(1, 6 + str * 2 + bonusMaxWeight + (off.maxWeight ?? 0));
     const overweight = Math.max(0, weight - maxWeight);
     const encumbered = overweight > 0;
 
-    const stealth = Math.max(0, agi + rawStealth + (off.stealth ?? 0));
-    const critChance = Math.max(0, Math.min(100, Math.round((gearCritChance + (off.critChance ?? 0)) * 10) / 10));
-    // Critical Damage: base 1.5x (+50%) + 5% per Stealth point + gear + offset!
-    const critDmgPct = Math.max(0, 50 + stealth * 5 + gearCritDmgPct + (off.critDmgPct ?? 0));
-    const totalEvade = Math.max(0, Math.min(95, agi * 5 + rawEvade + (off.evade ?? 0)));
+    // Overweight penalty (3.7): never touches Damage or Defense! Every 2 overweight adds +1 Noise and -3% Evade!
+    const weightSteps = Math.floor(overweight / 2);
+    const weightNoisePen = weightSteps;
+    const weightEvadePen = weightSteps * 3;
 
-    // Weapon Damage:
-    //  - Melee scales +1/STR, Ranged Bows scale +1/DEX, Staves scale +1/INT!
-    const w = this.getItemById(h.equipment.weapon);
+    // Noise Range (Gürültü — kaç kare öteden adım sesinin duyulduğu; taban 4 kare, +3 if Loud Steps curse, +1 per 2 overweight!)
+    const stealth = Math.max(0, rawStealth + (off.stealth ?? 0));
+    const noiseRange = Math.max(0, 4 - stealth + weightNoisePen + (hasLoudStepsCurse ? 3 : 0) + (off.noise ?? 0));
+    const critChance = Math.max(0, Math.min(100, Math.round((gearCritChance + bloodCurseStacks * 10 + (off.critChance ?? 0)) * 10) / 10));
+    // Critical Damage: base +50% (+ gear + blood curse + offset)
+    const critDmgPct = Math.max(0, 50 + gearCritDmgPct + bloodCurseStacks * 10 + (off.critDmgPct ?? 0));
+    // Core Attributes (every single point counts directly!):
+    //  - Güç:      +5 Can, +1 Tavan Hasar, +2 Yük
+    //  - Çeviklik: +%5 Kaçınma, +1 Taban Hasar, +1 Hız
+    //  - Zeka:     +%5 Büyü Gücü, +5 Mana, +%5 Büyü Koruması
+    const halfIfBrittle = (v: number) => (hasBrittleCurse ? Math.floor(v / 2) : v);
+    const totalEvade = halfIfBrittle(Math.max(0, Math.min(95, agi * 5 + rawEvade - weightEvadePen + (off.evade ?? 0))));
+    const totalProtection = halfIfBrittle(Math.max(0, Math.min(95, int * 5 + protection + (off.protection ?? 0))));
+
+    // Weapon Damage Range from hero's perspective (min >= 1, zero random weapon miss):
+    //  - Çeviklik adds +1 Taban Hasar (minDmg) + ring bonusMinDmg
+    //  - Güç adds +1 Tavan Hasar (maxDmg) + ring bonusMaxDmg
+    //  - Dull weapon curse: -1 Taban & -1 Tavan!
     const isRanged = !!w?.ranged;
     const range = w?.range ?? (w?.ranged ? 4 : 1);
-    const dmgType: PhysDamageType = w?.dmgType ?? 'crush';
-    const baseDmg = w ? (w.dmg ?? 2) : 2;
-    const statBonus = isRanged ? agi : w?.weaponTrait === 'staff_int' ? int : str;
-    const magicPowerPct = Math.max(10, 100 + int * 5 + bonusMagicPowerPct - overweight * 10 + (off.magicPowerPct ?? 0));
+    const dmgType: PhysDamageType = (h.anvilHeartTurns ?? 0) > 0 ? 'crush' : (w?.dmgType ?? 'crush');
+    const anvilProt = (h.anvilHeartTurns ?? 0) > 0 ? 6 : 0;
+    const baseMin = w ? (w.minDmg ?? w.dmg ?? 1) : 1;
+    const baseMax = w ? (w.maxDmg ?? w.dmg ?? 2) : 2;
+    const dullPen = hasDullCurse ? 1 : 0;
+    const minDmg = Math.max(1, baseMin + agi + bonusMinDmg - dullPen + (off.dmg ?? 0));
+    const maxDmg = Math.max(minDmg, baseMax + str + bonusMaxDmg - dullPen + (off.dmg ?? 0));
+    // Spell Power Bonus %: +5% per INT + gear - overweight * 10%
+    const magicPowerPct = Math.max(-90, int * 5 + bonusMagicPowerPct - overweight * 10 + (off.magicPowerPct ?? 0));
 
     return {
       str, int, agi,
       weight, maxWeight, overweight, encumbered,
-      dmg: Math.max(1, baseDmg + statBonus + (off.dmg ?? 0)),
+      minDmg,
+      maxDmg,
+      dmg: maxDmg,
       dmgType,
       weaponTrait: w?.weaponTrait,
       isRanged, range,
       magicPowerPct,
+      elementDmgBonus,
       spellMpDiscount,
       manaOnHit,
       critChance,
       critDmgPct,
-      prot: Math.max(0, prot + (off.prot ?? 0)),
+      prot: halfIfBrittle(Math.max(0, prot + anvilProt + (off.prot ?? 0))),
       physPassive,
-      protection: Math.max(0, Math.min(95, protection + (off.protection ?? 0))),
+      protection: totalProtection,
       evade: totalEvade,
-      resistDark: Math.max(0, Math.min(100, resistDark + (off.resistDark ?? 0))),
-      resistLight: Math.max(0, Math.min(100, resistLight + (off.resistLight ?? 0))),
-      resistFire: Math.max(0, Math.min(100, resistFire + (off.resistFire ?? 0))),
-      resistWater: Math.max(0, Math.min(100, resistWater + (off.resistWater ?? 0))),
-      resistEarth: Math.max(0, Math.min(100, resistEarth + (off.resistEarth ?? 0))),
-      resistAir: Math.max(0, Math.min(100, resistAir + (off.resistAir ?? 0))),
+      resistDark: halfIfBrittle(Math.max(0, Math.min(100, resistDark + (off.resistDark ?? 0)))),
+      resistLight: halfIfBrittle(Math.max(0, Math.min(100, resistLight + (off.resistLight ?? 0)))),
+      resistFire: halfIfBrittle(Math.max(0, Math.min(100, resistFire + (off.resistFire ?? 0)))),
+      resistWater: halfIfBrittle(Math.max(0, Math.min(100, resistWater + (off.resistWater ?? 0)))),
+      resistEarth: halfIfBrittle(Math.max(0, Math.min(100, resistEarth + (off.resistEarth ?? 0)))),
+      resistAir: halfIfBrittle(Math.max(0, Math.min(100, resistAir + (off.resistAir ?? 0)))),
       sight: Math.max(1, Math.min(20, sight + (off.sight ?? 0))),
-      maxSpeed: Math.max(1, agi + (off.maxSpeed ?? 0)),
+      maxSpeed: Math.max(1, agi + bonusMaxSpeed + (off.maxSpeed ?? 0)),
+      noiseRange,
       stealth,
+      bonusMp,
+      bonusMaxWeight,
+      bonusMaxSpeed,
+      bonusMinDmg,
+      bonusMaxDmg,
+      lifesteal,
+      onHitKnockback,
+      waterSplashLevel,
+      armorPenPct: Math.min(100, armorPenPct),
+      magicPenPct: Math.min(100, magicPenPct),
+      luckDropPct,
+      luckHighTierPct,
+      bloodCurseStacks,
+      hasLoudStepsCurse,
+      hasBrittleCurse,
+      hasDullCurse,
     };
+  }
+
+  /**
+   * Returns a weapon's effective damage range from the hero's current perspective
+   * (+1 Taban per Çeviklik + ring bonusMinDmg, +1 Tavan per Güç + ring bonusMaxDmg, minus Dull curse if known).
+   */
+  getEffectiveWeaponDamage(item: Item, extraEnchant = 0): { min: number; max: number } {
+    const st = this.getHeroStats();
+    const off: SandboxStatOffsets = this.state.hero.statOffsets ?? {};
+    const dullPen = item.cursed && item.cursedKnown && item.curseId === 'dull' ? 1 : 0;
+    const baseMin = (item.minDmg ?? item.dmg ?? 1) + extraEnchant;
+    const baseMax = (item.maxDmg ?? item.dmg ?? baseMin) + extraEnchant;
+    const min = Math.max(1, baseMin + st.agi + st.bonusMinDmg - dullPen + (off.dmg ?? 0));
+    const max = Math.max(min, baseMax + st.str + st.bonusMaxDmg - dullPen + (off.dmg ?? 0));
+    return { min, max };
   }
 
   allocateStat(attr: 'str' | 'int' | 'agi'): boolean {
@@ -513,9 +890,6 @@ export class GameEngine {
     h.statPoints--;
     h[attr]++;
     this.recalcDerivedVitals(false);
-    if (attr === 'agi') h.speed = Math.min(h.maxSpeed, h.speed + 1);
-    if (attr === 'int') h.mp = Math.min(h.maxMp, h.mp + 4);
-    if (attr === 'str') h.hp = Math.min(h.maxHp, h.hp + 4);
     const label = attr === 'str' ? 'Güç' : attr === 'int' ? 'Zeka' : 'Çeviklik';
     this.addLog(`${label} +1 artırıldı!`, 'good');
     saveGame(this.state);
@@ -526,7 +900,7 @@ export class GameEngine {
    * Sandbox / Test Mode: Directly increase or decrease ANY stat in the game!
    */
   adjustStat(key: AdjustableStatKey, delta: number): void {
-    if (!this.state.alive) return;
+    if (!this.state.alive || this.getGameMode() === 'dungeon') return;
     const h = this.state.hero;
     if (!h.statOffsets) h.statOffsets = {};
     const off = h.statOffsets;
@@ -534,9 +908,6 @@ export class GameEngine {
     if (key === 'str' || key === 'int' || key === 'agi') {
       h[key] = Math.max(0, Math.min(99, h[key] + delta));
       this.recalcDerivedVitals(false);
-      if (key === 'str' && delta > 0) h.hp = Math.min(h.maxHp, h.hp + delta * 4);
-      if (key === 'int' && delta > 0) h.mp = Math.min(h.maxMp, h.mp + delta * 4);
-      if (key === 'agi' && delta > 0) h.speed = Math.min(h.maxSpeed, h.speed + delta);
     } else if (key === 'level') {
       h.level = Math.max(1, Math.min(99, h.level + delta));
       this.recalcDerivedVitals(false);
@@ -550,14 +921,14 @@ export class GameEngine {
       h.hunger = Math.max(0, Math.min(h.maxHunger, Math.round(h.hunger + delta)));
     } else if (key === 'gold') {
       h.gold = Math.max(0, h.gold + delta);
+    } else if (key === 'noise') {
+      const curNoise = this.getHeroStats().noiseRange;
+      const nextNoise = Math.max(0, Math.min(20, curNoise + delta));
+      off.noise = (off.noise ?? 0) + (nextNoise - curNoise);
     } else {
       off[key] = (off[key] ?? 0) + delta;
-      // Prevent offsets from drifting far below zero when the final stat is already floored
       if (key === 'maxHp' || key === 'maxMp' || key === 'maxSpeed') {
         this.recalcDerivedVitals(false);
-        if (key === 'maxHp' && delta > 0) h.hp = Math.min(h.maxHp, h.hp + delta);
-        if (key === 'maxMp' && delta > 0) h.mp = Math.min(h.maxMp, h.mp + delta);
-        if (key === 'maxSpeed' && delta > 0) h.speed = Math.min(h.maxSpeed, h.speed + delta);
       } else if (key === 'sight') {
         this.refreshVisionAndEchoes();
       }
@@ -567,18 +938,19 @@ export class GameEngine {
 
   resetAllStats(): void {
     const h = this.state.hero;
-    h.str = 3;
-    h.int = 3;
-    h.agi = 3;
+    h.str = 1;
+    h.int = 1;
+    h.agi = 1;
     h.level = 1;
     h.xp = 0;
     h.nextXp = 12;
     h.statPoints = 0;
     h.statOffsets = {};
+    h.bloodCurseStacks = 0;
     h.hunger = h.maxHunger;
     this.recalcDerivedVitals(true);
     this.refreshVisionAndEchoes();
-    this.addLog('Tüm karakter statları varsayılan değerlere sıfırlandı.', 'memory');
+    this.addLog('Tüm karakter statları başlangıç değerlerine (1/1/1 · 25 Can · 10 Mana) sıfırlandı.', 'memory');
     saveGame(this.state);
   }
 
@@ -592,6 +964,9 @@ export class GameEngine {
     h.burnTurns = 0;
     h.chillTurns = 0;
     h.frozenTurns = 0;
+    h.confusedTurns = 0;
+    h.stunTurns = 0;
+    h.rootTurns = 0;
     for (const it of h.inventory) {
       if (it.kind === 'artifact' && it.maxCharge) it.charge = it.maxCharge;
     }
@@ -601,7 +976,7 @@ export class GameEngine {
 
   private ensureSandbox(): NonNullable<GameState['sandbox']> {
     if (!this.state.sandbox) {
-      this.state.sandbox = { isTestMode: false, revealAll: false, godMode: false, itemQuality: -1 };
+      this.state.sandbox = { mode: 'dungeon', isTestMode: false, revealAll: false, godMode: false, itemQuality: -1 };
     }
     return this.state.sandbox;
   }
@@ -624,15 +999,19 @@ export class GameEngine {
   }
 
   toggleIdentifyAllPotions(): boolean {
-    const allIdentified = this.state.activePotionColors.every((c) => this.state.identifiedPotions.includes(c));
-    if (allIdentified) {
+    const activeScrolls = this.state.activeScrollGlyphs ?? [];
+    const allPot = this.state.activePotionColors.every((c) => this.state.identifiedPotions.includes(c));
+    const allScr = activeScrolls.every((g) => (this.state.identifiedScrolls ?? []).includes(g));
+    if (allPot && allScr) {
       this.state.identifiedPotions = [];
-      this.addLog('Tüm iksirlerin kimliği gizlendi (tekrar deneyebilirsin).', 'info');
+      this.state.identifiedScrolls = [];
+      this.addLog('Tüm iksir ve parşömenlerin kimliği gizlendi (tekrar deneyebilirsin).', 'info');
       saveGame(this.state);
       return false;
     }
     this.state.identifiedPotions = [...this.state.activePotionColors];
-    this.addLog('Tüm iksirler tanındı!', 'good');
+    this.state.identifiedScrolls = [...activeScrolls];
+    this.addLog('Tüm iksirler ve parşömenler tanındı!', 'good');
     saveGame(this.state);
     return true;
   }
@@ -641,8 +1020,11 @@ export class GameEngine {
     const equippedIds = new Set(ALL_EQUIP_SLOTS.map((s) => this.state.hero.equipment[s]).filter((v): v is number => v !== null));
     const before = this.state.hero.inventory.length;
     this.state.hero.inventory = this.state.hero.inventory.filter((it) => equippedIds.has(it.id));
-    // Clean stale quick-belt references
-    const validIds = new Set(this.state.hero.inventory.map((i) => i.id));
+    // Clean stale quick-belt references (keep equipped items + learned spells!)
+    const validIds = new Set([
+      ...this.state.hero.inventory.map((i) => i.id),
+      ...this.getLearnedSpells().map((s) => s.id),
+    ]);
     for (let p = 0; p < 3; p++) {
       for (let s = 0; s < 4; s++) {
         const id = this.state.hero.quickPages[p][s];
@@ -662,18 +1044,46 @@ export class GameEngine {
     saveGame(this.state);
   }
 
+  switchToDummyRoom(keepHero = false): void {
+    if (!keepHero) {
+      this.restart(this.state.difficulty, 'dummy');
+      return;
+    }
+    const sb = this.ensureSandbox();
+    sb.mode = 'dummy';
+    sb.isTestMode = false;
+    sb.revealAll = true;
+    const gen = generateDummyRoom(this.state.nextEntityId);
+    this.state.nextEntityId = gen.nextId;
+    this.state.floor = gen.floor;
+    this.state.enemies = gen.enemies;
+    this.state.groundItems = gen.items;
+    this.state.hero.x = gen.floor.spawnX;
+    this.state.hero.y = gen.floor.spawnY;
+    this.state.hero.facing = 1;
+    this.state.alive = true;
+    this.state.deathCause = '';
+    if (this.state.hero.hp <= 0) this.state.hero.hp = this.state.hero.maxHp;
+    this.refreshVisionAndEchoes();
+    this.addLog('Kukla Odasına geçildi!', 'memory');
+    saveGame(this.state);
+  }
+
   resetTestArenaMap(keepHero = true): void {
     if (!keepHero) {
       this.restart(this.state.difficulty, 'test');
       return;
     }
     const sb = this.ensureSandbox();
+    sb.mode = 'test';
     sb.isTestMode = true;
+    sb.revealAll = true;
     const gen = generateTestArena(
       this.state.nextEntityId,
       this.state.potionTable,
       this.state.activePotionColors,
-      sb.itemQuality
+      sb.itemQuality,
+      this.state.activeScrollGlyphs ?? []
     );
     this.state.nextEntityId = gen.nextId;
     this.state.floor = gen.floor;
@@ -695,8 +1105,10 @@ export class GameEngine {
       return;
     }
     const sb = this.ensureSandbox();
+    sb.mode = 'dungeon';
     sb.isTestMode = false;
-    const gen = generateFloor(depth, this.state.nextEntityId, this.state.activePotionColors, this.state.difficulty);
+    sb.revealAll = false;
+    const gen = generateFloor(depth, this.state.nextEntityId, this.state.activePotionColors, this.state.difficulty, this.state.activeScrollGlyphs ?? []);
     this.state.nextEntityId = gen.nextId;
     this.state.floor = gen.floor;
     this.state.enemies = gen.enemies;
@@ -707,7 +1119,7 @@ export class GameEngine {
     this.state.deathCause = '';
     if (this.state.hero.hp <= 0) this.state.hero.hp = this.state.hero.maxHp;
     this.refreshVisionAndEchoes();
-    this.addLog(`Level Generator · Rastgele Kat ${depth} üretildi!`, 'memory');
+    this.addLog(`${depth}. kata geçtin.`, 'memory');
     saveGame(this.state);
   }
 
@@ -822,7 +1234,8 @@ export class GameEngine {
         this.state.nextEntityId,
         q,
         this.state.potionTable,
-        this.state.activePotionColors
+        this.state.activePotionColors,
+        this.state.activeScrollGlyphs ?? []
       );
       this.state.nextEntityId = rebuilt.nextId;
       this.state.groundItems.push(...rebuilt.items);
@@ -839,20 +1252,24 @@ export class GameEngine {
     for (const it of this.getEquippedItems()) {
       if (it.bonusHp) bonusHp += it.bonusHp;
     }
-    const nextMaxHp = Math.max(1, 16 + (h.level - 1) * 4 + st.str * 4 + bonusHp + (off.maxHp ?? 0));
+    const nextMaxHp = Math.max(1, 20 + (h.level - 1) * 4 + st.str * 5 + bonusHp - st.bloodCurseStacks * 10 + (off.maxHp ?? 0));
     const hpDiff = nextMaxHp - h.maxHp;
     h.maxHp = nextMaxHp;
     if (fill) h.hp = nextMaxHp;
     else if (hpDiff > 0) h.hp = Math.min(h.maxHp, h.hp + hpDiff);
     else if (h.hp > h.maxHp) h.hp = h.maxHp;
 
-    const nextMaxMp = Math.max(0, 6 + st.int * 4 + (off.maxMp ?? 0));
+    const nextMaxMp = Math.max(0, 5 + st.int * 5 + st.bonusMp + (off.maxMp ?? 0));
+    const mpDiff = nextMaxMp - h.maxMp;
     h.maxMp = nextMaxMp;
     if (fill) h.mp = nextMaxMp;
+    else if (mpDiff > 0) h.mp = Math.min(h.maxMp, h.mp + mpDiff);
     else if (h.mp > h.maxMp) h.mp = h.maxMp;
 
+    const spDiff = st.maxSpeed - h.maxSpeed;
     h.maxSpeed = st.maxSpeed;
     if (fill) h.speed = h.maxSpeed;
+    else if (spDiff > 0) h.speed = Math.min(h.maxSpeed, h.speed + spDiff);
     else if (h.speed > h.maxSpeed) h.speed = h.maxSpeed;
   }
 
@@ -956,6 +1373,8 @@ export class GameEngine {
     }
     const g = this.getItemAt(x, y);
     if (g && g.kind === 'chest') return true;
+    const m = f.merchant;
+    if (m && m.x === x && m.y === y) return true;
     if (this.isVisible(x, y) && this.getEnemyAt(x, y)) return true;
     return false;
   }
@@ -1002,12 +1421,12 @@ export class GameEngine {
   }
 
   /**
-   * RF3 Weapon Upgrade (+1 Damage, max +5) via Floor Forge Anvil or portable Whetstone!
+   * Weapon Upgrade (+1/+1 Damage, max +2) via Floor Forge Anvil or portable Whetstone!
    */
   sharpenTarget(targetId: number, whetstoneId?: number, useFloorForge = false): boolean {
     if (!this.state.alive) return false;
     const item = this.getItemById(targetId);
-    if (!item || !canSharpenWeapon(item) || item.dmg === undefined) return false;
+    if (!item || !canSharpenWeapon(item)) return false;
 
     if (useFloorForge) {
       if (this.state.floor.forgeCharges <= 0) {
@@ -1021,20 +1440,27 @@ export class GameEngine {
       this.consumeStackable(wIdx);
     }
 
-    item.dmg += 1;
+    if (item.minDmg !== undefined && item.maxDmg !== undefined) {
+      item.minDmg += 1;
+      item.maxDmg += 1;
+      item.dmg = item.maxDmg;
+    } else if (item.dmg !== undefined) {
+      item.dmg += 1;
+    }
     item.enchant = (item.enchant ?? 0) + 1;
-    this.addLog(`${this.getItemDisplayName(item)} güçlendirildi → ${item.dmg} Hasar!`, 'memory');
+    const eff = this.getEffectiveWeaponDamage(item);
+    this.addLog(`${this.getItemDisplayName(item)} güçlendirildi → ${eff.min}–${eff.max} Hasar!`, 'memory');
 
     this.emit({
       type: 'sharpen', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y,
-      itemVisual: item.visual, text: `+1 HASAR!`,
+      itemVisual: item.visual, text: `+1/+1 HASAR!`,
     });
     saveGame(this.state);
     return true;
   }
 
   /**
-   * RF3 Armor Upgrade (+1 Protection, max +5) via Floor Armory Bench or portable Armor Kit!
+   * Armor Upgrade (+1 Protection, max +2) via Floor Armory Bench or portable Armor Kit!
    */
   reinforceArmorTarget(targetId: number, armorKitId?: number, useFloorArmory = false): boolean {
     if (!this.state.alive) return false;
@@ -1091,13 +1517,39 @@ export class GameEngine {
       }
     }
 
+    if (currentSlot) {
+      const curItem = this.getItemById(eq[currentSlot]);
+      if (curItem?.cursed) {
+        curItem.cursedKnown = true;
+        this.emit({ type: 'curse_bind', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, text: 'LANETLİ!' });
+        this.addLog(`${this.getItemDisplayName(curItem)} lanetli — Lanet Kaldırma Parşömeni olmadan çıkarılamaz!`, 'danger');
+        saveGame(this.state);
+        return false;
+      }
+    }
+    const displaced = this.getItemById(eq[targetSlot]);
+    if (displaced?.cursed) {
+      displaced.cursedKnown = true;
+      this.emit({ type: 'curse_bind', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, text: 'LANETLİ!' });
+      this.addLog(`${this.getItemDisplayName(displaced)} lanetli — çıkarılamadığı için yerine başka eşya takılamaz!`, 'danger');
+      saveGame(this.state);
+      return false;
+    }
+
     if (currentSlot) eq[currentSlot] = null;
     eq[targetSlot] = itemId;
     item.lastEquipSlot = targetSlot;
     this.recalcDerivedVitals(false);
     this.refreshVisionAndEchoes();
-    this.emit({ type: 'equip', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, itemVisual: item.visual });
-    this.addLog(`${item.name} kuşandın.`, 'good');
+    if (item.cursed) {
+      item.cursedKnown = true;
+      this.emit({ type: 'curse_bind', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, itemVisual: item.visual, text: 'LANETLENDİN!' });
+      const cName = item.curseId ? CURSE_INFO[item.curseId].name : 'Lanet';
+      this.addLog(`LANET! ${this.getItemDisplayName(item)} üzerine kilitlendi (${cName}) — Lanet Kaldırma olmadan çıkarılamaz!`, 'danger');
+    } else {
+      this.emit({ type: 'equip', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, itemVisual: item.visual });
+      this.addLog(`${this.getItemDisplayName(item)} kuşandın.`, 'good');
+    }
     this.endHeroTurn();
     return true;
   }
@@ -1108,10 +1560,17 @@ export class GameEngine {
     const id = eq[slot];
     if (id === null) return false;
     const item = this.getItemById(id);
+    if (item?.cursed) {
+      item.cursedKnown = true;
+      this.emit({ type: 'curse_bind', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, text: 'LANETLİ!' });
+      this.addLog(`${this.getItemDisplayName(item)} lanetli! Lanet Kaldırma Parşömeni olmadan çıkarılamaz!`, 'danger');
+      saveGame(this.state);
+      return false;
+    }
     eq[slot] = null;
     this.recalcDerivedVitals(false);
     this.refreshVisionAndEchoes();
-    if (item) this.addLog(`${item.name} çıkarıldı (1 tur).`, 'info');
+    if (item) this.addLog(`${this.getItemDisplayName(item)} çıkarıldı (1 tur).`, 'info');
     this.endHeroTurn();
     return true;
   }
@@ -1171,6 +1630,13 @@ export class GameEngine {
     const idx = h.inventory.findIndex((i) => i.id === itemId);
     if (idx === -1) return false;
     const orig = h.inventory[idx];
+    if (this.getEquippedSlotOf(itemId) && orig.cursed) {
+      orig.cursedKnown = true;
+      this.emit({ type: 'curse_bind', phase: 'hero', x: h.x, y: h.y, text: 'LANETLİ!' });
+      this.addLog(`${this.getItemDisplayName(orig)} lanetli — yere bırakılamaz!`, 'danger');
+      saveGame(this.state);
+      return false;
+    }
 
     let dropped: Item;
     if (orig.kind === 'key' && orig.qty && orig.qty > 1) {
@@ -1289,12 +1755,20 @@ export class GameEngine {
         h.starveHits = 0;
       }
       const gained = Math.round(h.hunger - before);
+      let healGain = 0;
       if (item.visual === 'food_apple' && h.hp < h.maxHp) {
+        const prev = h.hp;
         h.hp = Math.min(h.maxHp, h.hp + 2);
+        healGain = h.hp - prev;
+      } else if (item.visual === 'food_cooked_meat' && h.hp < h.maxHp) {
+        const prev = h.hp;
+        h.hp = Math.min(h.maxHp, h.hp + 8);
+        healGain = h.hp - prev;
       }
       this.consumeStackable(idx);
-      this.emit({ type: 'heal', phase: 'hero', x: h.x, y: h.y, value: Math.max(gained, 1), itemVisual: item.visual, text: `+${gained} Tokluk` });
-      this.addLog(`${item.name} yedin (+${gained} Tokluk).`, 'good');
+      const popLbl = healGain > 0 ? `+${gained} Tokluk · +${healGain} Can` : `+${gained} Tokluk`;
+      this.emit({ type: 'heal', phase: 'hero', x: h.x, y: h.y, value: Math.max(gained, 1), itemVisual: item.visual, text: popLbl });
+      this.addLog(`${item.name} yedin (${popLbl}).`, 'good');
       this.endHeroTurn();
       return true;
     }
@@ -1320,6 +1794,13 @@ export class GameEngine {
     const idx = h.inventory.findIndex((i) => i.id === itemId);
     if (idx === -1) return false;
     const orig = h.inventory[idx];
+    if (this.getEquippedSlotOf(itemId) && orig.cursed) {
+      orig.cursedKnown = true;
+      this.emit({ type: 'curse_bind', phase: 'hero', x: h.x, y: h.y, text: 'LANETLİ!' });
+      this.addLog(`${this.getItemDisplayName(orig)} lanetli — fırlatılamaz!`, 'danger');
+      saveGame(this.state);
+      return false;
+    }
 
     const dist = Math.hypot(gx - h.x, gy - h.y);
     if (dist > 7.5) {
@@ -1402,22 +1883,27 @@ export class GameEngine {
 
     // 2. Thrown WEAPON or OTHER ITEM hitting an enemy!
     if (hitEnemy) {
+      const isSurprise = this.isSurpriseAttack(hitEnemy); // uyandırmadan önce bakılır
       this.provokeEnemy(hitEnemy);
       hitEnemy.state = 'hunting';
       hitEnemy.lastSeenX = h.x;
       hitEnemy.lastSeenY = h.y;
       hitEnemy.hitFlash = 1;
 
-      const isSurprise = this.isSurpriseAttack(hitEnemy);
       if (hitEnemy.requiresSurpriseForPhysical && !isSurprise) {
-        this.emit({ type: 'damage', phase: 'hero', x: hitEnemy.x, y: hitEnemy.y, value: 0, text: 'İŞLEMEZ!' });
+        this.emit({ type: 'damage', phase: 'hero', target: 'enemy', actorId: hitEnemy.id, enemyKind: hitEnemy.kind, x: hitEnemy.x, y: hitEnemy.y, value: 0, zeroReason: 'stopped', text: 'DURDURULDU!' });
         this.addLog(`Fırlattığın ${thrown.name} ${hitEnemy.name} içinden geçti!`, 'warn');
       } else {
         let baseRaw = 1;
         if (thrown.kind === 'weapon' && thrown.dmg !== undefined) {
           baseRaw = Math.max(1, Math.round(thrown.dmg * 0.6));
         }
-        let dmg = Math.max(1, baseRaw - randInt(0, hitEnemy.prot));
+        // Silah kendi hasar türüyle çarpar; silah olmayan eşya ezer.
+        const throwType = (thrown.kind === 'weapon' ? thrown.dmgType : undefined) ?? 'crush';
+        if (throwType === 'crush' && thrown.kind === 'weapon') this.crackShell(hitEnemy);
+        const tAff = getAffinity(hitEnemy, throwType);
+        this.recordDiscoveredAffinity(hitEnemy.kind, throwType, tAff);
+        let dmg = Math.max(0, Math.round(baseRaw * tAff) - hitEnemy.prot);
         let shattered = 0;
         if ((hitEnemy.frozenTurns ?? 0) > 0) {
           hitEnemy.frozenTurns = 0;
@@ -1425,18 +1911,24 @@ export class GameEngine {
           dmg += shattered;
           this.emit({ type: 'ice_shatter', phase: 'hero', x: hitEnemy.x, y: hitEnemy.y, value: shattered, text: `BUZ KIRILDI +${shattered}!` });
         }
-        hitEnemy.hp -= dmg;
-        this.emit({ type: 'damage', phase: 'hero', x: hitEnemy.x, y: hitEnemy.y, value: dmg, text: `-${dmg}` });
-        if (hitEnemy.hp <= 0) {
-          this.addLog(`Fırlattığın ${thrown.name} ${hitEnemy.name} düşmanını indirdi (-${dmg})!`, 'good');
-          this.onEnemyKilled(hitEnemy);
+        if (dmg <= 0) {
+          this.emit({ type: 'damage', phase: 'hero', target: 'enemy', actorId: hitEnemy.id, enemyKind: hitEnemy.kind, x: hitEnemy.x, y: hitEnemy.y, value: 0, zeroReason: 'blocked', text: 'ENGELLENDİ!' });
+          this.addLog(`${hitEnemy.name} korumasıyla fırlattığın ${thrown.name} eşyasını engelledi!`, 'warn');
         } else {
-          this.addLog(
-            shattered > 0
-              ? `Fırlattığın ${thrown.name} buzu kırdı ve ${hitEnemy.name} -${dmg} hasar aldı!`
-              : `Fırlattığın ${thrown.name} ${hitEnemy.name} hedefine çarptı (-${dmg} hasar).`,
-            'info'
-          );
+          hitEnemy.hp -= dmg;
+          this.emit({ type: 'damage', phase: 'hero', target: 'enemy', actorId: hitEnemy.id, enemyKind: hitEnemy.kind, x: hitEnemy.x, y: hitEnemy.y, value: dmg, affinity: tAff, text: affinityText(tAff, dmg) ?? `-${dmg}` });
+          this.onEnemyWounded(hitEnemy, throwType);
+          if (hitEnemy.hp <= 0) {
+            this.addLog(`Fırlattığın ${thrown.name} ${hitEnemy.name} düşmanını indirdi (-${dmg})!`, 'good');
+            this.onEnemyKilled(hitEnemy, 'physical');
+          } else {
+            this.addLog(
+              shattered > 0
+                ? `Fırlattığın ${thrown.name} buzu kırdı ve ${hitEnemy.name} -${dmg} hasar aldı!`
+                : `Fırlattığın ${thrown.name} ${hitEnemy.name} hedefine çarptı (-${dmg} hasar).`,
+              'info'
+            );
+          }
         }
       }
     } else {
@@ -1487,7 +1979,7 @@ export class GameEngine {
     this.cleanAshWithWater(x, y);
   }
 
-  private addOrRefreshHazard(x: number, y: number, kind: 'fire' | 'frost' | 'heal' | 'mana', turns: number): boolean {
+  private addOrRefreshHazard(x: number, y: number, kind: 'fire' | 'frost' | 'heal' | 'mana' | 'poison', turns: number): boolean {
     const f = this.state.floor;
     if (x < 0 || y < 0 || x >= f.width || y >= f.height) return false;
     const t = this.getTile(x, y);
@@ -1497,6 +1989,14 @@ export class GameEngine {
     if (!f.doorHp) f.doorHp = {};
     if (!f.decals) f.decals = {};
     const mat = getTileMaterial(t);
+
+    if (kind === 'poison') {
+      if (t === Tile.DoorClosed || t === Tile.DoorFrozen) return false;
+      const existing = f.hazards.find((hz) => hz.x === x && hz.y === y && hz.kind === 'poison');
+      if (existing) existing.turns = Math.max(existing.turns, turns);
+      else f.hazards.push({ x, y, kind: 'poison', turns });
+      return true;
+    }
 
     if (kind === 'heal' || kind === 'mana') {
       if (t === Tile.DoorClosed || t === Tile.DoorFrozen) return false;
@@ -1555,7 +2055,7 @@ export class GameEngine {
     return true;
   }
 
-  private getHazardAt(x: number, y: number): { x: number; y: number; kind: 'fire' | 'frost' | 'heal' | 'mana'; turns: number } | undefined {
+  private getHazardAt(x: number, y: number): { x: number; y: number; kind: 'fire' | 'frost' | 'heal' | 'mana' | 'poison'; turns: number } | undefined {
     return (this.state.floor.hazards ?? []).find((hz) => hz.x === x && hz.y === y);
   }
 
@@ -1708,38 +2208,266 @@ export class GameEngine {
     }
   }
 
+  recordDiscoveredAffinity(kind: EnemyKind, dmg: DamageKind, mult: number): void {
+    if (!this.state.discoveredAffinities) this.state.discoveredAffinities = {};
+    const entry = this.state.discoveredAffinities[kind] ?? {};
+    entry[dmg] = mult;
+    this.state.discoveredAffinities[kind] = entry;
+  }
+
+  revealAllAffinitiesForKind(kind: EnemyKind): void {
+    const allKinds: DamageKind[] = ['slash', 'pierce', 'crush', 'fire', 'water', 'earth', 'air', 'light', 'dark', 'poison'];
+    if (!this.state.discoveredAffinities) this.state.discoveredAffinities = {};
+    const entry = this.state.discoveredAffinities[kind] ?? {};
+    const live = this.state.enemies.find((e) => e.kind === kind && e.hp > 0);
+    for (const dk of allKinds) {
+      entry[dk] = live ? getAffinity(live, dk) : getBaseAffinity(kind, dk);
+    }
+    this.state.discoveredAffinities[kind] = entry;
+  }
+
+  private recordRecentHeroDmg(dmg: number): void {
+    if (dmg <= 0) return;
+    const h = this.state.hero;
+    if (!h.recentDmgLog || h.recentDmgLog.length === 0) h.recentDmgLog = [0, 0, 0, 0, 0];
+    h.recentDmgLog[0] = (h.recentDmgLog[0] ?? 0) + dmg;
+  }
+
   private activateArtifact(art: Item): boolean {
     const h = this.state.hero;
-    if ((art.charge ?? 0) <= 0) {
-      const left = Math.max(1, 12 - (h.chargeCounter ?? 0));
-      this.addLog(`${art.name} henüz dolmadı (${left} tur kaldı).`, 'warn');
+    const maxCh = art.maxCharge ?? 1;
+    const curCh = art.charge ?? 0;
+    if (curCh < maxCh) {
+      this.addLog(`${art.name} henüz dolmadı (${curCh}/${maxCh} · düşman yenerek veya yeni oda keşfederek doldur).`, 'warn');
       return false;
     }
-    art.charge = (art.charge ?? 1) - 1;
-    h.chargeCounter = 0;
+
+    if (art.visual === 'art_chalice') {
+      const recentSum = (h.recentDmgLog ?? []).reduce((a, b) => a + b, 0);
+      if (recentSum <= 0) {
+        this.addLog('Kan Kadehi boş — önce savaşta hasar ver (son 5 tur hasarının yarısını yeniler).', 'warn');
+        return false;
+      }
+      art.charge = 0;
+      const healAmt = Math.max(1, Math.round(recentSum * 0.5));
+      const before = h.hp;
+      h.hp = Math.min(h.maxHp, h.hp + healAmt);
+      const gained = h.hp - before;
+      this.emit({ type: 'heal', phase: 'hero', x: h.x, y: h.y, value: Math.max(gained, 1), text: `+${gained} Can!` });
+      this.addLog(`Kan Kadehi son 5 tur hasarından (+${gained} Can) yeniledi.`, 'good');
+      this.endHeroTurn();
+      return true;
+    }
+
+    art.charge = 0;
 
     if (art.visual === 'art_cloak') {
       // +1 compensates for endHeroTurn() decrementing at end of activation turn -> gives 3 FULL turns of invisibility!
       h.invisibleTurns = art.power + 1;
+      h.cloakAmbushReady = true;
       this.emit({ type: 'cloak', phase: 'hero', x: h.x, y: h.y, text: 'Gölge (3 Tur)!' });
-      this.addLog(`Gölge Pelerini aktif! ${art.power} tam tur görünmezsin.`, 'memory');
-      this.endHeroTurn();
-      return true;
-    }
-    if (art.visual === 'art_chalice') {
-      const before = h.hp;
-      h.hp = Math.min(h.maxHp, h.hp + art.power);
-      const gained = h.hp - before;
-      this.emit({ type: 'heal', phase: 'hero', x: h.x, y: h.y, value: Math.max(gained, 1) });
-      this.addLog(`Kan Kadehi can yeniledi (+${gained} Can).`, 'good');
+      this.addLog(`Gölge Pelerini aktif! ${art.power} tur görünmezsin — çıkarken ilk vuruşun Sürpriz Kritik sayılır.`, 'memory');
       this.endHeroTurn();
       return true;
     }
     if (art.visual === 'art_lantern') {
       h.lanternBoostTurns = art.power + 1;
       this.refreshVisionAndEchoes();
+      // Reveal hidden traps & secret doors within radius 6!
+      const f = this.state.floor;
+      let revealed = 0;
+      for (let dy = -6; dy <= 6; dy++) {
+        for (let dx = -6; dx <= 6; dx++) {
+          const tx = h.x + dx;
+          const ty = h.y + dy;
+          if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height) continue;
+          const tl = this.getTile(tx, ty);
+          if (tl === Tile.TrapHidden) {
+            this.setTile(tx, ty, Tile.TrapRevealed);
+            this.emit({ type: 'trap_found', phase: 'hero', x: tx, y: ty, text: 'Tuzak!' });
+            revealed++;
+          } else if (tl === Tile.SecretDoor) {
+            this.setTile(tx, ty, Tile.DoorClosed);
+            this.emit({ type: 'trap_found', phase: 'hero', x: tx, y: ty, text: 'Gizli Kapı!' });
+            revealed++;
+          }
+        }
+      }
+      // Slow/daze visible ghosts for 1 turn!
+      let dazed = 0;
+      for (const en of this.state.enemies) {
+        if (en.hp <= 0 || !this.isVisible(en.x, en.y)) continue;
+        if (en.kind === 'wraith' || en.kind === 'mirror_wraith' || en.kind === 'memory_echo') {
+          en.chillTurns = Math.max(en.chillTurns ?? 0, 2);
+          en.stunTurns = Math.max(en.stunTurns ?? 0, 1);
+          this.emit({ type: 'stun', phase: 'hero', x: en.x, y: en.y, actorId: en.id, text: 'IŞIKLA YAVAŞLADI!' });
+          dazed++;
+        }
+      }
       this.emit({ type: 'spark', phase: 'hero', x: h.x, y: h.y, text: '+3 Görüş!' });
-      this.addLog(`Parlak Fener yandı! ${art.power} tur boyunca görüşün genişledi.`, 'memory');
+      const extraNote = [revealed > 0 ? `${revealed} gizli şey açığa çıktı` : '', dazed > 0 ? `${dazed} hayalet yavaşladı` : ''].filter(Boolean).join(', ');
+      this.addLog(`Parlak Fener yandı! ${art.power} tur +3 Görüş${extraNote ? ` (${extraNote})` : ''}.`, 'memory');
+      this.endHeroTurn();
+      return true;
+    }
+    // 9.6 Kemik Düdük: Son öldürdüğün canavar (Ölümsüz ve Yapı hariç!) 8 tur yanında savaşır!
+    if (art.visual === 'art_whistle') {
+      const lastKind = h.lastSlainAllyKind;
+      if (!lastKind) {
+        art.charge = maxCh;
+        this.addLog('Kemik Düdük sessiz — önce Ölümsüz veya Yapı olmayan bir canavar yenmelisin!', 'warn');
+        return false;
+      }
+      let sx = -1, sy = -1;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+        const tx = h.x + dx, ty = h.y + dy;
+        if (tx >= 0 && ty >= 0 && tx < this.state.floor.width && ty < this.state.floor.height && isWalkableTile(this.getTile(tx, ty)) && !this.getEnemyAt(tx, ty)) {
+          sx = tx; sy = ty; break;
+        }
+      }
+      if (sx === -1) {
+        art.charge = maxCh;
+        this.addLog('Kemik Düdük için yanında boş bir kare yok!', 'warn');
+        return false;
+      }
+      const ally = createEnemyForDepth(lastKind, Math.max(1, this.state.floor.depth), this.state.nextEntityId++, sx, sy);
+      ally.name = `Dost ${ally.name}`;
+      ally.allyTurns = art.power + 1;
+      ally.state = 'hunting';
+      ally.isBoss = false;
+      ally.guaranteedDrop = undefined;
+      this.state.enemies.push(ally);
+      this.emit({ type: 'spark', phase: 'hero', x: sx, y: sy, text: 'DOST ÇAĞRILDI!' });
+      this.addLog(`Kemik Düdük çaldı — ${ally.name} ${art.power} tur yanında savaşacak!`, 'memory');
+      this.endHeroTurn();
+      return true;
+    }
+    // 9.7 Çan Dili: Baktığın yönde çan çalar; 6 kare içindeki canavarlar oraya koşar!
+    if (art.visual === 'art_bell') {
+      const f = this.state.floor;
+      const dirX = h.facing ?? 1;
+      let bx = h.x, by = h.y;
+      for (let step = 1; step <= 4; step++) {
+        const nx = h.x + dirX * step;
+        if (nx < 1 || nx >= f.width - 1 || !isWalkableTile(this.getTile(nx, by))) break;
+        bx = nx;
+      }
+      let lured = 0;
+      for (const en of this.state.enemies) {
+        if (en.hp <= 0 || (en.allyTurns ?? 0) > 0 || en.kind === 'dummy') continue;
+        if (Math.hypot(en.x - bx, en.y - by) <= 6.5) {
+          en.state = 'hunting';
+          en.lastSeenX = bx;
+          en.lastSeenY = by;
+          lured++;
+        }
+      }
+      this.emit({ type: 'bell_ring', phase: 'hero', x: bx, y: by, text: 'ÇAN DİLİ!' });
+      this.addLog(`Çan Dili yankılandı — ${lured} canavar o noktaya çekildi!`, 'memory');
+      this.endHeroTurn();
+      return true;
+    }
+    // 9.8 Köz Mangalı: Önündeki 3 kareye kızgın köz çatlağı & ateş açar!
+    if (art.visual === 'art_brazier') {
+      const f = this.state.floor;
+      const dirX = h.facing ?? 1;
+      let placed = 0;
+      for (let step = 1; step <= 3; step++) {
+        const tx = h.x + dirX * step;
+        const ty = h.y;
+        if (tx < 1 || tx >= f.width - 1) break;
+        const tl = this.getTile(tx, ty);
+        if (!isWalkableTile(tl) && tl !== Tile.DoorClosed) break;
+        if (!isWaterMaterial(tl)) {
+          (f.hazards ??= []).push({ x: tx, y: ty, kind: 'fire', turns: 3 });
+          (f.emberVents ??= []).push({ x: tx, y: ty, timer: 2 });
+          this.emit({ type: 'vent_burst', phase: 'hero', x: tx, y: ty });
+          placed++;
+        }
+      }
+      if (placed === 0) {
+        art.charge = maxCh;
+        this.addLog('Önünde köz çatlağı açılacak kuru zemin yok!', 'warn');
+        return false;
+      }
+      this.addLog(`Köz Mangalı önündeki ${placed} kareye köz çatlağı açtı — üstünde kalma!`, 'memory');
+      this.endHeroTurn();
+      return true;
+    }
+    // 9.9 Ay Aynası: Sana gelen bir sonraki düşman büyüsünü sahibine geri döndürür!
+    if (art.visual === 'art_mirror') {
+      h.spellReflectTurns = (art.power ?? 6) + 1;
+      this.emit({ type: 'spark', phase: 'hero', x: h.x, y: h.y, text: 'AY AYNASI!' });
+      this.addLog('Ay Aynası parladı — sana gelen bir sonraki büyü sahibine geri dönecek!', 'memory');
+      this.endHeroTurn();
+      return true;
+    }
+    // 9.10 Örs Kalbi: 3 tur kıpırdayamazsın, +6 Koruma ve tüm vuruşlar Ezme sayılır!
+    if (art.visual === 'art_anvil_heart') {
+      h.rootTurns = Math.max(h.rootTurns ?? 0, art.power + 1);
+      h.anvilHeartTurns = art.power + 1;
+      this.emit({ type: 'spark', phase: 'hero', x: h.x, y: h.y, text: 'ÖRS KALBİ (+6K)!' });
+      this.addLog('Örs Kalbi! 3 tur sabitlenirsin, +6 Koruma ve tüm vuruşların Ezme hasarı vurur!', 'memory');
+      this.endHeroTurn();
+      return true;
+    }
+    // 9.11 Tür Merceği: En yakındaki görünür canavarın tüm zaaflarını gösterir & ilk vuruş 1,5×!
+    if (art.visual === 'art_lens') {
+      const target = this.findNearestVisibleEnemyInRange(8);
+      if (!target) {
+        art.charge = maxCh;
+        this.addLog('Tür Merceği için görüş alanında bir canavar olmalı!', 'warn');
+        return false;
+      }
+      this.revealAllAffinitiesForKind(target.kind);
+      target.lensMarked = true;
+      this.emit({ type: 'spark', phase: 'hero', x: target.x, y: target.y, text: 'ZAAF İŞARETLENDİ!' });
+      this.addLog(`Tür Merceği ${target.name} türünün tüm zaaflarını açığa çıkardı — ilk vuruşun 1,5× işleyecek!`, 'memory');
+      this.endHeroTurn();
+      return true;
+    }
+    // 9.12 Kırık Kum Saati: Katta 1 kez 3 tur önceki konumuna ve canına dönersin!
+    if (art.visual === 'art_hourglass') {
+      if (h.hourglassUsedDepth === this.state.floor.depth) {
+        art.charge = maxCh;
+        this.addLog('Kırık Kum Saati bu katta zaten kullanıldı!', 'warn');
+        return false;
+      }
+      const hist = h.timeHistory ?? [];
+      if (hist.length === 0) {
+        art.charge = maxCh;
+        this.addLog('Kırık Kum Saati için henüz yeterli zaman akmadı.', 'warn');
+        return false;
+      }
+      const snap = hist[hist.length - 1];
+      if (!isWalkableTile(this.getTile(snap.x, snap.y)) || this.getEnemyAt(snap.x, snap.y)) {
+        // Fallback to closest safe tile around snap
+        h.hp = Math.min(h.maxHp, Math.max(h.hp, snap.hp));
+      } else {
+        h.x = snap.x;
+        h.y = snap.y;
+        h.hp = Math.min(h.maxHp, snap.hp);
+        h.mp = Math.min(h.maxMp, snap.mp);
+      }
+      h.hourglassUsedDepth = this.state.floor.depth;
+      this.refreshVisionAndEchoes();
+      this.emit({ type: 'cloak', phase: 'hero', x: h.x, y: h.y, text: 'ZAMAN GERİ SARILDI!' });
+      this.addLog('Kırık Kum Saati zamanı 3 tur geri sardı!', 'memory');
+      this.endHeroTurn();
+      return true;
+    }
+    // 9.13 Hırsız Anahtarlığı: Yanındaki/altındaki kilitli sandığı anahtarsız açar (2× lanet ihtimali)!
+    if (art.visual === 'art_lockpick') {
+      const chest = this.state.groundItems.find(
+        (it) => it.kind === 'chest' && (it.chestTier === 'gold' || it.chestTier === 'diamond') &&
+          it.x !== undefined && it.y !== undefined && Math.max(Math.abs(it.x - h.x), Math.abs(it.y - h.y)) <= 1
+      );
+      if (!chest) {
+        art.charge = maxCh;
+        this.addLog('Hırsız Anahtarlığı için yanında kilitli bir Altın veya Elmas Sandık olmalı!', 'warn');
+        return false;
+      }
+      this.openChest(chest, true);
       this.endHeroTurn();
       return true;
     }
@@ -1841,7 +2569,7 @@ export class GameEngine {
     }
   }
 
-  stepToward(tx: number, ty: number, useSpeedStep = false): { acted: boolean; stopAutoWalk: boolean; openedForge?: boolean; openedArmory?: boolean } {
+  stepToward(tx: number, ty: number, useSpeedStep = false): { acted: boolean; stopAutoWalk: boolean; openedForge?: boolean; openedArmory?: boolean; openedMerchant?: boolean } {
     if (!this.state.alive) return { acted: false, stopAutoWalk: true };
     const h = this.state.hero;
     if (h.frozenTurns > 0) {
@@ -1849,11 +2577,34 @@ export class GameEngine {
       this.endHeroTurn(false);
       return { acted: true, stopAutoWalk: true };
     }
-    const dx = Math.sign(tx - h.x);
-    const dy = Math.sign(ty - h.y);
+    if ((h.stunTurns ?? 0) > 0) {
+      this.addLog(`Sersem haldesin! Hareket edemiyorsun (${h.stunTurns} tur).`, 'warn');
+      this.endHeroTurn(false);
+      return { acted: true, stopAutoWalk: true };
+    }
+    let dx = Math.sign(tx - h.x);
+    let dy = Math.sign(ty - h.y);
     if (dx === 0 && dy === 0) {
       this.waitTurn();
       return { acted: true, stopAutoWalk: true };
+    }
+
+    // Disorient Weapon Curse (Yön Şaşırtma): 4 turns of stepping in a random direction OTHER than intended!
+    if ((h.confusedTurns ?? 0) > 0 && !this.getEnemyAt(h.x + dx, h.y + dy)) {
+      const allDirs: Array<[number, number]> = [
+        [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1],
+      ];
+      const dirs = allDirs.filter(([ax, ay]) => !(ax === dx && ay === dy));
+      const walkableDirs = dirs.filter(([ax, ay]) => {
+        const nt = this.getTile(h.x + ax, h.y + ay);
+        return isWalkableTile(nt) && !this.getEnemyAt(h.x + ax, h.y + ay);
+      });
+      if (walkableDirs.length > 0) {
+        const picked = walkableDirs[Math.floor(Math.random() * walkableDirs.length)];
+        dx = picked[0];
+        dy = picked[1];
+        this.addLog('Yön Şaşırtma! İstediğin yönün aksine savruldun!', 'warn');
+      }
     }
 
     const nx = h.x + dx;
@@ -1867,12 +2618,38 @@ export class GameEngine {
       return { acted: true, stopAutoWalk: true };
     }
 
+    // 7.1 Stepping onto / tapping the Traveling Merchant opens the Shop!
+    const merch = this.state.floor.merchant;
+    if (merch && merch.x === nx && merch.y === ny) {
+      return { acted: true, stopAutoWalk: true, openedMerchant: true };
+    }
+
+    // Vines Curse Root: cannot walk while rooted (struggling spends 1 turn to break free!)
+    if ((h.rootTurns ?? 0) > 0) {
+      this.addLog('Ayağın tutulu — kurtulmaya çalıştın!', 'warn');
+      this.endHeroTurn(false);
+      return { acted: true, stopAutoWalk: true };
+    }
+
     const groundItem = this.getItemAt(nx, ny);
     if (groundItem && groundItem.kind === 'chest') {
       const opened = this.openChest(groundItem);
       if (!opened) return { acted: false, stopAutoWalk: true };
       this.endHeroTurn();
       return { acted: true, stopAutoWalk: true };
+    }
+
+    // 10. Aşama: 9 Yeni Oda Türü Etkileşimli Nesne Tetiklemesi!
+    const propAtTarget = (this.state.floor.roomProps ?? []).find(
+      (p) => !p.used && p.kind !== 'crumble' && p.kind !== 'mirror_panel' && p.x === nx && p.y === ny
+    );
+    if (propAtTarget) {
+      const interacted = this.interactRoomProp(propAtTarget);
+      if (interacted) {
+        this.endHeroTurn();
+        return { acted: true, stopAutoWalk: true };
+      }
+      return { acted: false, stopAutoWalk: true };
     }
 
     const tile = this.getTile(nx, ny);
@@ -1944,7 +2721,7 @@ export class GameEngine {
         f.rackKitPos = null;
         const kit: Item = {
           id: this.state.nextEntityId++, kind: 'armorkit', visual: 'armorkit_fine', name: 'Sağlamlaştırma Seti',
-          desc: 'Bir zırhın korumasını +1 artırır (en fazla +5).',
+          desc: 'Bir zırhın korumasını +1 artırır (en fazla +2).',
           power: 1, qty: 1, rarity: 'rare',
         };
         this.addLog(`${propName} içinden ${kit.name} buldun!`, 'memory');
@@ -1979,6 +2756,20 @@ export class GameEngine {
     }
 
     const hadEnemyVisibleBefore = this.hasVisibleEnemy();
+
+    // #30 Kestirme kapı (One-Way Shortcut Door): yalnızca arka tarafından açılır!
+    const owd = (this.state.floor.oneWayDoors ?? []).find((d) => !d.unlocked && d.x === nx && d.y === ny);
+    if (owd) {
+      if (h.x === owd.x + owd.openDx && h.y === owd.y + owd.openDy) {
+        owd.unlocked = true;
+        this.emit({ type: 'spark', phase: 'hero', x: nx, y: ny, text: 'KESTİRME AÇILDI!' });
+        this.addLog('Kestirme kapının demir sürgüsünü çektin — kalıcı kısayol açıldı!', 'good');
+      } else {
+        this.emit({ type: 'door_locked', phase: 'hero', x: h.x, y: h.y, targetX: nx, targetY: ny, text: 'Tıkanmış olmalı...' });
+        this.addLog('Kapı kıpırdamadı — arkadan sürgülenmiş olmalı!', 'warn');
+        return { acted: false, stopAutoWalk: true };
+      }
+    }
 
     if (tile === Tile.DoorClosed) {
       this.setTile(nx, ny, Tile.DoorOpen);
@@ -2025,11 +2816,24 @@ export class GameEngine {
     }
     if (didSpeedStep) h.speed--;
 
+    const stStep = this.getHeroStats();
     const surface = isWaterMaterial(tile) ? 'water' : (tile === Tile.Grass || tile === Tile.GrassTrampled) ? 'grass' : 'stone';
-    this.emit({ type: 'hero_step', phase: 'hero', x: h.x, y: h.y, fromX: prevX, fromY: prevY, surface, speedStep: didSpeedStep });
+    this.emit({
+      type: 'hero_step', phase: 'hero', x: h.x, y: h.y, fromX: prevX, fromY: prevY,
+      surface, speedStep: didSpeedStep, loudStep: stStep.hasLoudStepsCurse,
+    });
 
     let stopAutoWalk = foundGrassKey;
     let openedForge = false;
+
+    // Gear Curse: VINES (Sarmaşıklar) — 1% chance per step to root hero for 1 turn with vine SFX + screen shake!
+    const hasVinesCurse = this.getEquippedItems().some((it) => it.kind !== 'weapon' && it.cursed && it.curseId === 'vines');
+    if (hasVinesCurse && Math.random() < 0.01) {
+      h.rootTurns = Math.max(h.rootTurns ?? 0, 1);
+      this.emit({ type: 'vine_root', phase: 'hero', x: h.x, y: h.y, text: 'SARMAŞIK!' });
+      this.addLog('Sarmaşık Laneti! Yerden fışkıran sarmaşıklar ayaklarını 1 tur kilitledi!', 'danger');
+      stopAutoWalk = true;
+    }
 
     // SLIPPERY FROZEN WATER: stepping on frozen water builds iceStreak & increasing chance to slide uncontrollably!
     if (tile === Tile.FrozenWater) {
@@ -2067,12 +2871,21 @@ export class GameEngine {
       h.iceStreak = 0;
     }
 
-    // Footstep noise emission (monsters can hear nearby footsteps even if facing away!)
+    // Çöken Zemin: sağlam çatlak taşa basınca çökme sayacı başlar (ağır yükte 1 tur, normalde 2 tur)!
+    const crumbleHere = (this.state.floor.roomProps ?? []).find((p) => p.kind === 'crumble' && p.x === h.x && p.y === h.y);
+    if (crumbleHere && crumbleHere.crumbleTimer === 0) {
+      const heavy = this.getHeroStats().encumbered || this.getHeroStats().weight >= 14;
+      crumbleHere.crumbleTimer = heavy ? 1 : 2;
+      this.addLog(`Altındaki çatlak taş sarsıldı — ${crumbleHere.crumbleTimer} tur sonra çökecek!`, 'warn');
+    }
+
+    // Footstep noise emission (matches hero's Gürültü stat in tiles: Stone +0, Water +1, Grass -1, +3 if Loud Steps curse!)
     if (h.invisibleTurns <= 0) {
       const stNow = this.getHeroStats();
-      const baseNoise = isWaterMaterial(tile) ? 4 : (tile === Tile.Grass || tile === Tile.GrassTrampled) ? 2 : 3;
-      const noiseRadius = didSpeedStep ? 1 : Math.max(1, baseNoise - stNow.stealth);
-      this.emitNoise(h.x, h.y, noiseRadius);
+      const tileMod = isWaterMaterial(tile) ? 1 : (tile === Tile.Grass || tile === Tile.GrassTrampled) ? -1 : 0;
+      const rawStepNoise = Math.max(0, 4 + tileMod - stNow.stealth + (stNow.hasLoudStepsCurse ? 3 : 0) + (h.statOffsets?.noise ?? 0));
+      const noiseRadius = didSpeedStep ? Math.min(1, rawStepNoise) : rawStepNoise;
+      if (noiseRadius > 0) this.emitNoise(h.x, h.y, noiseRadius);
     }
 
     const steppedTile = this.getTile(h.x, h.y);
@@ -2111,20 +2924,75 @@ export class GameEngine {
       this.addLog(`Yerde: ${this.getItemDisplayName(top)} (Al: G / sağ alt kutu)`, 'info');
     }
 
-    // Room-entry discovery hook for special mechanic rooms!
-    for (const rm of this.state.floor.rooms ?? []) {
-      if (!rm.entered && h.x >= rm.x && h.x < rm.x + rm.w && h.y >= rm.y && h.y < rm.y + rm.h) {
-        rm.entered = true;
-        const rdef = ROOM_REGISTRY[rm.roomType];
-        if (rdef?.entryLog) {
-          this.addLog(rdef.entryLog, rdef.entryTone ?? 'memory');
-          stopAutoWalk = true;
+    // Room-entry discovery hook: charges equipped artifacts (+1) & logs special room intro!
+    const fl = this.state.floor;
+    let currentRoomId: number | undefined;
+    for (const rm of fl.rooms ?? []) {
+      if (h.x >= rm.x && h.x < rm.x + rm.w && h.y >= rm.y && h.y < rm.y + rm.h) {
+        currentRoomId = rm.id;
+        if (!rm.entered) {
+          rm.entered = true;
+          if (rm.roomType !== 'start') {
+            this.rechargeArtifacts(1);
+          }
+          // Sessiz Kütüphane: gürültün yüksekse (> 3) uyuyan bekçiler anında uyanır!
+          if (rm.roomType === 'silent_library' && this.getHeroStats().noiseRange > 3) {
+            for (const en of this.state.enemies) {
+              if (en.hp > 0 && en.x >= rm.x && en.x < rm.x + rm.w && en.y >= rm.y && en.y < rm.y + rm.h) {
+                en.state = 'hunting';
+                en.lastSeenX = h.x;
+                en.lastSeenY = h.y;
+              }
+            }
+            this.addLog('Gürültülü adımların kütüphane bekçilerini uyandırdı!', 'danger');
+          }
+          const rdef = ROOM_REGISTRY[rm.roomType];
+          if (rdef?.entryLog) {
+            this.addLog(rdef.entryLog, rdef.entryTone ?? 'memory');
+            stopAutoWalk = true;
+          }
         }
       }
     }
 
+    // #28 Değişen kat (Hatıra Sarayı): başka bir odaya geçince geride bıraktığın oda yeni bir hatıraya dönüşür!
+    if (fl.layoutId === 'shifting' && currentRoomId !== undefined && fl.lastRoomId !== undefined && currentRoomId !== fl.lastRoomId) {
+      const prevRm = (fl.rooms ?? []).find((r) => r.id === fl.lastRoomId);
+      if (prevRm && prevRm.roomType !== 'start' && prevRm.roomType !== 'exit' && Math.random() < 0.55) {
+        const themes: Array<'water' | 'grass' | 'carpet' | 'forge'> = ['water', 'grass', 'carpet', 'forge'];
+        const chosen = themes[Math.floor(Math.random() * themes.length)];
+        let changed = 0;
+        for (let ry = prevRm.y + 1; ry < prevRm.y + prevRm.h - 1; ry++) {
+          for (let rx = prevRm.x + 1; rx < prevRm.x + prevRm.w - 1; rx++) {
+            const ct = this.getTile(rx, ry);
+            if (ct !== Tile.Floor && ct !== Tile.Water && ct !== Tile.Grass && ct !== Tile.GrassTrampled && ct !== Tile.CarpetRed && ct !== Tile.ForgeFloor) continue;
+            if (this.getEnemyAt(rx, ry) || this.getItemAt(rx, ry)) continue;
+            if (Math.random() < 0.32) {
+              const nt = chosen === 'water' ? Tile.Water : chosen === 'grass' ? Tile.Grass : chosen === 'carpet' ? Tile.CarpetRed : Tile.ForgeFloor;
+              this.setTile(rx, ry, nt);
+              changed++;
+            } else if (ct !== Tile.Floor && Math.random() < 0.45) {
+              this.setTile(rx, ry, Tile.Floor);
+            }
+          }
+        }
+        if (changed > 0) {
+          this.addLog('Arkanı döndüğünde geride bıraktığın oda başka bir hatıraya dönüştü...', 'memory');
+        }
+      }
+      fl.lastRoomId = currentRoomId;
+    } else if (currentRoomId !== undefined) {
+      fl.lastRoomId = currentRoomId;
+    }
+
     if (steppedTile === Tile.StairsDown) {
-      this.addLog('Alt kata inen merdiven! İnmek için düğmeye dokun.', 'good');
+      const onAlt = !!(fl.altStairs && h.x === fl.altStairs.x && h.y === fl.altStairs.y);
+      this.addLog(
+        onAlt
+          ? 'Tehlikeli Merdiven! Buradan inersen sonraki kat daha zorlu ama daha zengin ganimetli olur.'
+          : 'Alt kata inen merdiven! İnmek için düğmeye dokun.',
+        onAlt ? 'memory' : 'good'
+      );
       stopAutoWalk = true;
     }
 
@@ -2252,26 +3120,359 @@ export class GameEngine {
     return this.fireRangedWeaponAtTile(weaponId, gx, gy).fired;
   }
 
-  /** Returns the hero's INT-scaled single spell damage (RF3 clean number). */
-  getSpellScaledDmg(spell: Item): number {
+  /**
+   * Learns a spell permanently from a Spellbook item if the hero meets its INT requirement!
+   */
+  learnSpellbook(itemId: number): boolean {
+    if (!this.state.alive) return false;
+    const h = this.state.hero;
+    const idx = h.inventory.findIndex((i) => i.id === itemId);
+    if (idx === -1) return false;
+    const item = h.inventory[idx];
+    if (item.kind !== 'spellbook' || !item.spellElement) return false;
+
+    if (item.isBlankBook) {
+      this.addLog(`${item.name} henüz boş bir taslak kitap (büyü eklenmedi).`, 'warn');
+      return false;
+    }
+
+    const req = item.intReq ?? 1;
     const st = this.getHeroStats();
-    return Math.max(1, Math.round((spell.dmg ?? 4) * (st.magicPowerPct / 100)));
+    if (st.int < req) {
+      this.addLog(`${item.spellName ?? item.name} büyüsünü öğrenmek için en az ${req} Zeka gerekli (Mevcut: ${st.int}).`, 'warn');
+      return false;
+    }
+
+    const spellId = item.spellId ?? `${item.spellElement}_${item.bookTier ?? 1}`;
+    const learned = this.getLearnedSpells();
+    if (learned.some((s) => s.spellId === spellId)) {
+      this.addLog(`${item.spellName ?? item.name} büyüsünü zaten biliyorsun!`, 'warn');
+      return false;
+    }
+
+    const newSpell: LearnedSpell = {
+      id: this.state.nextEntityId++,
+      spellId,
+      name: item.spellName ?? item.name,
+      desc: item.desc,
+      spellElement: item.spellElement,
+      bookTier: item.bookTier ?? 1,
+      visual: item.visual,
+      dmg: item.dmg ?? 4,
+      mpCost: item.mpCost ?? item.power ?? 4,
+      range: item.range ?? 4,
+    };
+    learned.push(newSpell);
+
+    // If the book was assigned on Quick Belt, seamlessly swap that Quick Belt slot to the learned spell!
+    for (let p = 0; p < 3; p++) {
+      for (let s = 0; s < 4; s++) {
+        if (h.quickPages[p][s] === item.id) h.quickPages[p][s] = newSpell.id;
+      }
+    }
+    this.consumeStackable(idx);
+
+    this.emit({
+      type: 'sharpen', phase: 'hero', x: h.x, y: h.y,
+      itemVisual: newSpell.visual, text: `ÖĞRENİLDİ: ${newSpell.name}!`,
+    });
+    this.addLog(`Yeni büyü öğrendin: ${newSpell.name}! Çantadaki Büyüler sekmesinden kullanabilir veya kemere atayabilirsin.`, 'memory');
+    this.endHeroTurn();
+    return true;
   }
 
-  /** Returns effective MP cost after staff discount (minimum 1 MP). */
-  getSpellEffectiveMpCost(spell: Item): number {
-    const st = this.getHeroStats();
-    return Math.max(1, (spell.mpCost ?? spell.power ?? 4) - st.spellMpDiscount);
+  private teleportHeroRandom(logMsg: string, tone: 'memory' | 'warn' | 'danger' = 'memory'): boolean {
+    const h = this.state.hero;
+    const f = this.state.floor;
+    const spots: Array<{ x: number; y: number; dist: number }> = [];
+    for (let y = 1; y < f.height - 1; y++) {
+      for (let x = 1; x < f.width - 1; x++) {
+        if (x === h.x && y === h.y) continue;
+        const t = this.getTile(x, y);
+        if (!isWalkableTile(t) || t === Tile.DoorClosed || t === Tile.DoorFrozen || t === Tile.TrapHidden || t === Tile.TrapRevealed) continue;
+        if (this.getEnemyAt(x, y)) continue;
+        spots.push({ x, y, dist: Math.hypot(x - h.x, y - h.y) });
+      }
+    }
+    const farSpots = spots.filter((s) => s.dist >= 5);
+    const pool = farSpots.length > 0 ? farSpots : spots;
+    if (pool.length === 0) return false;
+    const dst = pool[Math.floor(Math.random() * pool.length)];
+    h.x = dst.x;
+    h.y = dst.y;
+    this.refreshVisionAndEchoes();
+    this.emit({ type: 'cloak', phase: 'hero', x: h.x, y: h.y, text: 'IŞINLANDIN!' });
+    this.addLog(logMsg, tone);
+    return true;
   }
 
   /**
-   * 6-Element Spellcasting Engine:
-   *  - Scales with INT (magicPowerPct), spends MP, bypasses physical immunity (Wraiths!),
-   *    and interacts directly with TILE_MATERIALS (Fire ignites/melts, Water freezes/snuffs,
-   *    Earth stuns & shatters frozen doors, Air knocks back 2 tiles into walls/traps/hazards,
-   *    Light deals +50% to undead/shadow & reveals 3x3 traps/secret doors, Dark drains 50% HP)!
+   * Reads a Scroll (no Magic Power or spellbook needed!).
+   * Always identifies the scroll's ancient glyph for the rest of the session.
+   * Returns { needsModal } for targeted scrolls (Identify / Upgrade Trinket / Remove Curse).
    */
-  castSpellAtTile(spellItemId: number, gx: number, gy: number): { cast: boolean; hitEnemyId: number | null } {
+  readScroll(itemId: number): { acted: boolean; needsModal?: 'trinket' | 'identify' | 'remove_curse'; scrollId?: number; wasUnidentified?: boolean } {
+    if (!this.state.alive) return { acted: false };
+    const h = this.state.hero;
+    const idx = h.inventory.findIndex((i) => i.id === itemId);
+    if (idx === -1) return { acted: false };
+    const item = h.inventory[idx];
+    if (item.kind !== 'scroll' || !item.scrollGlyph) return { acted: false };
+
+    const glyph = item.scrollGlyph;
+    const eff = this.state.scrollTable?.[glyph];
+    if (!eff) return { acted: false };
+
+    if (!this.state.identifiedScrolls) this.state.identifiedScrolls = [];
+    const newlyId = !this.state.identifiedScrolls.includes(glyph);
+    if (newlyId) {
+      this.state.identifiedScrolls.push(glyph);
+      this.addLog(`${SCROLL_GLYPH_LABELS[glyph]} tanındı → ${SCROLL_EFFECT_INFO[eff].name}!`, SCROLL_EFFECT_INFO[eff].good ? 'memory' : 'danger');
+    }
+
+    if (eff === 'identify') {
+      saveGame(this.state);
+      return { acted: false, needsModal: 'identify', scrollId: item.id, wasUnidentified: newlyId };
+    }
+
+    if (eff === 'upgrade_trinket') {
+      saveGame(this.state);
+      return { acted: false, needsModal: 'trinket', scrollId: item.id, wasUnidentified: newlyId };
+    }
+
+    if (eff === 'remove_curse') {
+      saveGame(this.state);
+      return { acted: false, needsModal: 'remove_curse', scrollId: item.id, wasUnidentified: newlyId };
+    }
+
+    if (eff === 'invisibility') {
+      h.invisibleTurns = Math.max(h.invisibleTurns, 10);
+      this.consumeStackable(idx);
+      this.emit({ type: 'cloak', phase: 'hero', x: h.x, y: h.y, text: '10 TUR GÖRÜNMEZ!' });
+      this.addLog('Görünmezlik Parşömeni okundu — 10 tur boyunca görünmezsin!', 'memory');
+      this.endHeroTurn();
+      return { acted: true };
+    }
+
+    if (eff === 'teleport') {
+      if (!this.teleportHeroRandom('Işınlanma Parşömeni seni katta başka bir noktaya taşıdı!', 'memory')) {
+        this.addLog('Bu katta ışınlanacak başka uygun kare yok!', 'warn');
+        saveGame(this.state);
+        return { acted: false };
+      }
+      this.consumeStackable(idx);
+      this.endHeroTurn();
+      return { acted: true };
+    }
+
+    // Self-curse scroll: Blood Seal (seals 10 Max HP permanently in exchange for +10% Crit Chance & +10% Crit Damage!)
+    this.consumeStackable(idx);
+    h.bloodCurseStacks = (h.bloodCurseStacks ?? 0) + 1;
+    this.recalcDerivedVitals(false);
+    this.emit({ type: 'curse_bind', phase: 'hero', x: h.x, y: h.y, text: '-10 CAN · +%10 KRİT!' });
+    this.addLog('Kan Mührü Laneti! 10 Maks. Canın mühürlendi; kalıcı +%10 Kritik Şansı ve +%10 Kritik Hasarı kazandın!', 'danger');
+    this.endHeroTurn();
+    return { acted: true };
+  }
+
+  /** Consumes an already-unsealed unidentified scroll when the player cancels or has no valid target! */
+  wasteScroll(scrollId: number): boolean {
+    if (!this.state.alive) return false;
+    const h = this.state.hero;
+    const idx = h.inventory.findIndex((i) => i.id === scrollId);
+    if (idx === -1) return false;
+    const item = h.inventory[idx];
+    const name = this.getItemDisplayName(item);
+    this.consumeStackable(idx);
+    this.addLog(`${name} kullanılmadan boşa gitti ve küle döndü!`, 'warn');
+    this.endHeroTurn();
+    return true;
+  }
+
+  getUnidentifiedItems(excludeItemId?: number): Item[] {
+    const seen = new Set<string>();
+    const out: Item[] = [];
+    for (const it of this.state.hero.inventory) {
+      if (it.id === excludeItemId) continue;
+      if (!this.isItemIdentified(it)) {
+        out.push(it);
+      } else if (it.kind === 'potion' && it.potionColor && !this.isPotionIdentified(it.potionColor)) {
+        const k = `p:${it.potionColor}`;
+        if (!seen.has(k)) { seen.add(k); out.push(it); }
+      } else if (it.kind === 'scroll' && it.scrollGlyph && !this.isScrollIdentified(it.scrollGlyph)) {
+        const k = `s:${it.scrollGlyph}`;
+        if (!seen.has(k)) { seen.add(k); out.push(it); }
+      }
+    }
+    return out;
+  }
+
+  identifyItemWithScroll(targetItemId: number, scrollId: number): boolean {
+    if (!this.state.alive) return false;
+    const h = this.state.hero;
+    const sIdx = h.inventory.findIndex((i) => i.id === scrollId);
+    const target = this.getItemById(targetItemId);
+    if (sIdx === -1 || !target) return false;
+
+    let label = '';
+    if (!this.isItemIdentified(target)) {
+      target.identified = true;
+      target.cursedKnown = true;
+      label = this.getItemDisplayName(target);
+      if (target.cursed && target.curseId) {
+        label += ` — LANETLİ (${CURSE_INFO[target.curseId].name})!`;
+      }
+    } else if (target.kind === 'potion' && target.potionColor && !this.isPotionIdentified(target.potionColor)) {
+      this.state.identifiedPotions.push(target.potionColor);
+      const eff = this.state.potionTable[target.potionColor];
+      label = eff ? `${POTION_COLOR_LABELS[target.potionColor]} → ${POTION_EFFECT_INFO[eff].name}` : POTION_COLOR_LABELS[target.potionColor];
+    } else if (target.kind === 'scroll' && target.scrollGlyph && !this.isScrollIdentified(target.scrollGlyph)) {
+      if (!this.state.identifiedScrolls) this.state.identifiedScrolls = [];
+      this.state.identifiedScrolls.push(target.scrollGlyph);
+      const eff = this.state.scrollTable?.[target.scrollGlyph];
+      label = eff ? `${SCROLL_GLYPH_LABELS[target.scrollGlyph]} → ${SCROLL_EFFECT_INFO[eff].name}` : SCROLL_GLYPH_LABELS[target.scrollGlyph];
+    } else {
+      return false;
+    }
+
+    this.consumeStackable(sIdx);
+    this.emit({ type: 'sharpen', phase: 'hero', x: h.x, y: h.y, itemVisual: target.visual, text: 'TANINDI!' });
+    this.addLog(`Tanıma Parşömeni: ${label}`, target.cursed ? 'danger' : 'memory');
+    this.endHeroTurn();
+    return true;
+  }
+
+  removeCurseWithScroll(targetItemId: number, scrollId: number): boolean {
+    if (!this.state.alive) return false;
+    const h = this.state.hero;
+    const sIdx = h.inventory.findIndex((i) => i.id === scrollId);
+    const target = this.getItemById(targetItemId);
+    if (sIdx === -1 || !target) return false;
+    if (!target.cursed && this.isItemIdentified(target)) return false;
+
+    const wasCursed = !!target.cursed;
+    target.cursed = false;
+    target.curseId = undefined;
+    target.cursedKnown = true;
+    this.consumeStackable(sIdx);
+    this.recalcDerivedVitals(false);
+    this.refreshVisionAndEchoes();
+    this.emit({
+      type: 'curse_cleanse', phase: 'hero', x: h.x, y: h.y, itemVisual: target.visual,
+      text: wasCursed ? 'LANET KALKTI!' : 'TEMİZ!',
+    });
+    this.addLog(
+      wasCursed
+        ? `${this.getItemDisplayName(target)} üzerindeki lanet kaldırıldı — artık normal eşya!`
+        : `${this.getItemDisplayName(target)} üzerinde lanet bulunmuyordu.`,
+      'memory'
+    );
+    this.endHeroTurn();
+    return true;
+  }
+
+  removeHeroBloodCurseWithScroll(scrollId: number): boolean {
+    if (!this.state.alive) return false;
+    const h = this.state.hero;
+    if ((h.bloodCurseStacks ?? 0) <= 0) return false;
+    const sIdx = h.inventory.findIndex((i) => i.id === scrollId);
+    if (sIdx === -1) return false;
+
+    h.bloodCurseStacks = 0;
+    this.consumeStackable(sIdx);
+    this.recalcDerivedVitals(false);
+    this.emit({ type: 'curse_cleanse', phase: 'hero', x: h.x, y: h.y, text: 'KAN MÜHRÜ KALKTI!' });
+    this.addLog('Lanet Kaldırma Parşömeni üzerindeki Kan Mührü lanetini tamamen temizledi! Mühürlü canın geri döndü.', 'memory');
+    this.endHeroTurn();
+    return true;
+  }
+
+  upgradeTrinketWithScroll(trinketId: number, scrollId: number): boolean {
+    if (!this.state.alive) return false;
+    const h = this.state.hero;
+    const sIdx = h.inventory.findIndex((i) => i.id === scrollId);
+    const item = this.getItemById(trinketId);
+    if (sIdx === -1 || !item || !canUpgradeTrinket(item)) return false;
+
+    const addElemRes = (delta: number) => {
+      if (item.resistFire) item.resistFire += delta;
+      if (item.resistWater) item.resistWater += delta;
+      if (item.resistEarth) item.resistEarth += delta;
+      if (item.resistAir) item.resistAir += delta;
+      if (item.resistDark) item.resistDark += delta;
+      if (item.resistLight) item.resistLight += delta;
+    };
+
+    switch (item.trinketPassive) {
+      case 'ring_str': item.bonusStr = (item.bonusStr ?? 1) + 1; break;
+      case 'ring_agi': item.bonusAgi = (item.bonusAgi ?? 1) + 1; break;
+      case 'ring_int': item.bonusInt = (item.bonusInt ?? 1) + 1; break;
+      case 'ring_crit_chance': item.bonusCritChance = (item.bonusCritChance ?? 10) + 5; break;
+      case 'ring_crit_dmg': item.bonusCritDmg = (item.bonusCritDmg ?? 10) + 5; break;
+      case 'ring_noise': item.bonusStealth = (item.bonusStealth ?? 1) + 1; break;
+      case 'ring_elem_res': addElemRes(5); break;
+      case 'ring_elem_dmg': item.bonusElementDmgPct = (item.bonusElementDmgPct ?? 10) + 5; break;
+      case 'ring_min_dmg': item.bonusMinDmg = (item.bonusMinDmg ?? 0) + 1; break;
+      case 'ring_max_dmg': item.bonusMaxDmg = (item.bonusMaxDmg ?? 0) + 1; break;
+      case 'ring_weight': item.bonusMaxWeight = (item.bonusMaxWeight ?? 2) + 1; break;
+      case 'ring_mp': item.bonusMp = (item.bonusMp ?? 5) + 5; break;
+      case 'ring_hp': item.bonusHp = (item.bonusHp ?? 5) + 5; break;
+      case 'ring_speed': item.bonusMaxSpeed = (item.bonusMaxSpeed ?? 1) + 1; break;
+      case 'ring_magic_prot': item.bonusProtection = (item.bonusProtection ?? 10) + 5; break;
+
+      case 'neck_lifesteal': item.lifesteal = (item.lifesteal ?? 1) + 1; break;
+      case 'neck_knockback': item.onHitKnockback = (item.onHitKnockback ?? 1) + 1; break;
+      case 'neck_water_bath': item.waterSplashLevel = (item.waterSplashLevel ?? 1) + 1; break;
+      case 'neck_armor_pen': item.armorPenPct = (item.armorPenPct ?? 20) + 10; break;
+      case 'neck_elem_res': addElemRes(5); break;
+      case 'neck_magic_prot': item.bonusProtection = (item.bonusProtection ?? 5) + 10; break;
+      case 'neck_magic_pen': item.magicPenPct = (item.magicPenPct ?? 20) + 5; break;
+      case 'neck_luck':
+        item.luckDropPct = (item.luckDropPct ?? 10) + 5;
+        item.luckHighTierPct = (item.luckHighTierPct ?? 1) + 1;
+        break;
+      default:
+        // Fallback for legacy trinkets from older saves
+        if (item.bonusStr) item.bonusStr += 1;
+        if (item.bonusInt) item.bonusInt += 1;
+        if (item.bonusAgi) item.bonusAgi += 1;
+        if (item.bonusProtection) item.bonusProtection += 5;
+        if (item.bonusCritChance) item.bonusCritChance += 5;
+        if (item.bonusCritDmg) item.bonusCritDmg += 5;
+        if (item.bonusEvade) item.bonusEvade += 4;
+        if (item.bonusHp) item.bonusHp += 5;
+        if (item.bonusSight) item.bonusSight += 1;
+        addElemRes(5);
+        break;
+    }
+
+    item.enchant = (item.enchant ?? 0) + 1;
+    this.consumeStackable(sIdx);
+    this.recalcDerivedVitals(false);
+    this.emit({ type: 'sharpen', phase: 'hero', x: h.x, y: h.y, itemVisual: item.visual, text: `TAKI +${item.enchant}!` });
+    this.addLog(`${this.getItemDisplayName(item)} güçlendirildi!`, 'memory');
+    this.endHeroTurn();
+    return true;
+  }
+
+  /** Returns the hero's spell damage scaled by magicPowerPct + matching element robe bonus. */
+  getSpellScaledDmg(spell: Item | LearnedSpell): number {
+    const st = this.getHeroStats();
+    const elemBonus = spell.spellElement ? (st.elementDmgBonus[spell.spellElement] ?? 0) : 0;
+    return Math.max(1, Math.round((spell.dmg ?? 4) * ((100 + st.magicPowerPct + elemBonus) / 100)));
+  }
+
+  /** Returns effective MP cost after staff discount (minimum 1 MP). */
+  getSpellEffectiveMpCost(spell: Item | LearnedSpell): number {
+    const st = this.getHeroStats();
+    const rawMp = 'mpCost' in spell && spell.mpCost !== undefined ? spell.mpCost : ('power' in spell ? spell.power : 4);
+    return Math.max(1, rawMp - st.spellMpDiscount);
+  }
+
+  /**
+   * 6-Element Spellcasting Engine (casts from hero.learnedSpells!):
+   */
+  castSpellAtTile(spellIdOrItemId: number, gx: number, gy: number): { cast: boolean; hitEnemyId: number | null } {
     if (!this.state.alive) return { cast: false, hitEnemyId: null };
     const h = this.state.hero;
     if (h.frozenTurns > 0) {
@@ -2279,12 +3480,19 @@ export class GameEngine {
       this.endHeroTurn(false);
       return { cast: true, hitEnemyId: null };
     }
-    const spell = this.getItemById(spellItemId);
-    if (!spell || spell.kind !== 'spellbook' || !spell.spellElement) return { cast: false, hitEnemyId: null };
+    const learned = this.getLearnedSpellById(spellIdOrItemId);
+    const spell: { name: string; spellElement: MagicElement; dmg: number; mpCost: number; range: number } | null = learned
+      ? learned
+      : (() => {
+          const it = this.getItemById(spellIdOrItemId);
+          if (!it || it.kind !== 'spellbook' || !it.spellElement || it.isBlankBook) return null;
+          return { name: it.spellName ?? it.name, spellElement: it.spellElement, dmg: it.dmg ?? 4, mpCost: it.mpCost ?? it.power ?? 4, range: it.range ?? 4 };
+        })();
+    if (!spell) return { cast: false, hitEnemyId: null };
 
-    const mpCost = this.getSpellEffectiveMpCost(spell);
+    const mpCost = this.getSpellEffectiveMpCost(learned ?? this.getItemById(spellIdOrItemId)!);
     if (h.mp < mpCost) {
-      this.addLog(`Yetersiz Mana! ${spell.spellName ?? spell.name} için ${mpCost} Mana gerekli (Mevcut: ${h.mp}).`, 'warn');
+      this.addLog(`Yetersiz Mana! ${spell.name} için ${mpCost} Mana gerekli (Mevcut: ${h.mp}).`, 'warn');
       return { cast: false, hitEnemyId: null };
     }
 
@@ -2295,7 +3503,7 @@ export class GameEngine {
       return { cast: false, hitEnemyId: null };
     }
     if (Math.hypot(gx - h.x, gy - h.y) > maxR + 0.5) {
-      this.addLog(`Menzil dışı! (${spell.spellName ?? spell.name} menzili: ${maxR} kare)`, 'warn');
+      this.addLog(`Menzil dışı! (${spell.name} menzili: ${maxR} kare)`, 'warn');
       return { cast: false, hitEnemyId: null };
     }
 
@@ -2332,18 +3540,23 @@ export class GameEngine {
         prevX = pt.x;
         prevY = pt.y;
       }
+      // Fallback: if player explicitly clicked a visible enemy within range with clear LOS (e.g. diagonal corner), hit it reliably!
+      if (!hitEnemy) {
+        const directTarget = this.getEnemyAt(gx, gy);
+        if (directTarget && hasLineOfSight(this.state.floor, h.x, h.y, gx, gy) && Math.hypot(gx - h.x, gy - h.y) <= maxR + 0.5) {
+          hitEnemy = directTarget;
+          landX = gx;
+          landY = gy;
+          hitWall = false;
+        }
+      }
     }
 
-    if (elem === 'dark' && !hitEnemy) {
-      this.addLog('Ruh Sömürüsü için menzilde bir düşman hedeflemelisin!', 'warn');
-      return { cast: false, hitEnemyId: null };
-    }
-
-    // Spend MP & orient hero
+    // Spend MP & orient hero (all 6 elements including Dark Soul Drain now cast cleanly without silently failing!)
     h.mp = Math.max(0, h.mp - mpCost);
     if (landX !== h.x) h.facing = landX > h.x ? 1 : -1;
 
-    let dmg = hitEnemy ? this.getSpellScaledDmg(spell) : 0;
+    let dmg = hitEnemy ? this.getSpellScaledDmg(learned ?? this.getItemById(spellIdOrItemId)!) : 0;
     let extraNote = '';
     const landTile = this.getTile(landX, landY);
 
@@ -2355,7 +3568,7 @@ export class GameEngine {
         extraNote = ' (Su buharlaştırdı!)';
       } else {
         this.addOrRefreshHazard(landX, landY, 'fire', 3);
-        if (hitEnemy && !isWaterMaterial(landTile)) {
+        if (hitEnemy && !isWaterMaterial(landTile) && getAffinity(hitEnemy, 'fire') > 0) {
           hitEnemy.burnTurns = Math.max(hitEnemy.burnTurns ?? 0, 2);
           hitEnemy.frozenTurns = 0;
           hitEnemy.chillTurns = 0;
@@ -2367,10 +3580,8 @@ export class GameEngine {
       if (hitEnemy) {
         hitEnemy.burnTurns = 0;
         if (isWaterMaterial(landTile) || landTile === Tile.FrozenWater || (hitEnemy.chillTurns ?? 0) > 0) {
-          hitEnemy.frozenTurns = Math.max(hitEnemy.frozenTurns ?? 0, 3);
           hitEnemy.chillTurns = 0;
-          hitEnemy.charging = false;
-          extraNote = ' (DONDU!)';
+          if (this.applyControl(hitEnemy, 'frozen', 3)) extraNote = ' (DONDU!)';
         } else {
           hitEnemy.chillTurns = Math.max(hitEnemy.chillTurns ?? 0, 2);
           extraNote = ' (Üşüdü!)';
@@ -2386,16 +3597,12 @@ export class GameEngine {
         this.addLog('Taş Kapanı donmuş kapıyı tek vuruşta parçaladı!', 'memory');
       }
       if (hitEnemy) {
-        hitEnemy.stunTurns = Math.max(hitEnemy.stunTurns ?? 0, 1);
         const brokeCharge = hitEnemy.charging;
-        hitEnemy.charging = false;
-        extraNote = brokeCharge ? ' (ŞARJ BOZULDU & SERSEM!)' : ' (Sersemledi!)';
+        if (this.applyControl(hitEnemy, 'stun', 1)) {
+          extraNote = brokeCharge ? ' (ŞARJ BOZULDU & SERSEM!)' : ' (Sersemledi!)';
+        }
       }
     } else if (elem === 'light') {
-      if (hitEnemy && (hitEnemy.kind === 'skeleton' || hitEnemy.kind === 'wraith' || hitEnemy.kind === 'slime')) {
-        dmg = Math.round(dmg * 1.5);
-        extraNote = ' (Kutsal +%50!)';
-      }
       // 3×3 Radiant Reveal: illuminates & uncovers hidden traps, secret doors, and Armory traps!
       const f = this.state.floor;
       let revealedCount = 0;
@@ -2428,12 +3635,92 @@ export class GameEngine {
           }
         }
       }
+      // Lahit Odası: Işık büyüsü lahitlerin içinde ganimet mi iskelet mi olduğunu gösterir!
+      let revealedSarc = 0;
+      for (const prop of this.state.floor.roomProps ?? []) {
+        if (prop.kind === 'sarcophagus' && !prop.used && !prop.revealed && Math.hypot(prop.x - landX, prop.y - landY) <= 6) {
+          prop.revealed = true;
+          revealedSarc++;
+        }
+      }
+      if (revealedSarc > 0) extraNote += ` (${revealedSarc} lahit aydınlandı!)`;
       if (revealedCount > 0) extraNote += ` (${revealedCount} gizli unsur açığa çıktı!)`;
     }
 
-    // 2. Apply spell hit to enemy (always bypasses physical immunity like Gölge Tayfı!)
+    // Ayna Koridoru: aynalardan büyü sekmesi (doğru açıyla gizli düşmanı vurur, düşman yoksa sana döner!)
+    const inMirrorRoom = (this.state.floor.roomProps ?? []).some((p) => p.kind === 'mirror_panel' && Math.hypot(p.x - landX, p.y - landY) <= 4.5);
+    if (inMirrorRoom && !hitEnemy) {
+      const bounceTarget = this.state.enemies
+        .filter((e) => e.hp > 0 && !(e.allyTurns && e.allyTurns > 0) && Math.hypot(e.x - landX, e.y - landY) <= 6.5)
+        .sort((a, b) => Math.hypot(a.x - landX, a.y - landY) - Math.hypot(b.x - landX, b.y - landY))[0];
+      if (bounceTarget) {
+        hitEnemy = bounceTarget;
+        landX = bounceTarget.x;
+        landY = bounceTarget.y;
+        extraNote += ' (Aynadan Sekti!)';
+      } else {
+        const selfDmg = Math.max(1, Math.round(dmg * 0.3));
+        this.applyRawHpLoss(selfDmg, 'Ayna Yansıması', false);
+        this.emit({ type: 'damage', phase: 'enemy', target: 'hero', x: h.x, y: h.y, value: selfDmg, text: `AYNA -${selfDmg}!` });
+        this.addLog(`Büyü aynadan sekip sana geri döndü (-${selfDmg} Can)!`, 'warn');
+      }
+    }
+
+    // Remember hero's last cast element for Region 4 Mirror Wraith!
+    h.lastCastElement = elem;
+
+    // Tür çarpanı (bestiary): kesin değer her büyü için tek yerden gelir.
+    const spellAff = hitEnemy ? getAffinity(hitEnemy, elem) : 1;
+    if (hitEnemy) {
+      this.recordDiscoveredAffinity(hitEnemy.kind, elem, spellAff);
+      dmg = Math.round(dmg * spellAff);
+      if (spellAff > 1) extraNote += ` (Zaaf ${String(spellAff).replace('.', ',')}×!)`;
+      else if (spellAff < 1 && spellAff > 0) extraNote += ' (Direndi)';
+      if (elem === 'water' && KIND_SPECS[hitEnemy.kind].family === 'ember' && !hitEnemy.soaked) {
+        hitEnemy.soaked = true;
+        if (hitEnemy.kind === 'forge_master') hitEnemy.prot = 1;
+        extraNote += ' (Söndürüldü!)';
+      }
+      // 8.8 Reflecting Elite: bounces 35% of magical spell damage back at the caster!
+      if (hitEnemy.eliteMod === 'reflecting' && dmg > 0 && spellAff > 0) {
+        const refDmg = Math.max(1, Math.round(dmg * 0.35));
+        h.hp = Math.max(1, h.hp - refDmg);
+        this.emit({ type: 'damage', phase: 'enemy', target: 'hero', x: h.x, y: h.y, value: refDmg, text: `YANSITTI -${refDmg}!` });
+        this.addLog(`${hitEnemy.name} büyünün bir kısmını sana yansıttı (-${refDmg} Can)!`, 'warn');
+      }
+    }
+
+    // 2. Apply spell hit to enemy (respecting enemy magicProt reduced by hero's magicPenPct!)
     let survivedId: number | null = null;
     if (hitEnemy) {
+      const stCast = this.getHeroStats();
+      const rawEnemyMProt = hitEnemy.magicProt ?? 0;
+      const effEnemyMProt = rawEnemyMProt > 0
+        ? Math.max(0, Math.round(rawEnemyMProt * (1 - stCast.magicPenPct / 100)))
+        : 0;
+      const immune = spellAff === 0;
+      if (immune || (effEnemyMProt > 0 && Math.random() * 100 < effEnemyMProt)) {
+        this.provokeEnemy(hitEnemy);
+        hitEnemy.state = 'hunting';
+        hitEnemy.lastSeenX = h.x;
+        hitEnemy.lastSeenY = h.y;
+        this.emit({
+          type: 'hero_spell', phase: 'hero',
+          fromX: h.x, fromY: h.y, x: landX, y: landY, targetX: landX, targetY: landY,
+          element: elem, actorId: hitEnemy.id, enemyKind: hitEnemy.kind,
+          value: 0, zeroReason: 'stopped', text: 'DURDURULDU!',
+        });
+        this.addLog(
+          immune
+            ? `${spell.name} ${hitEnemy.name} hedefine hiç işlemedi — bu element onun kendi doğası!`
+            : `${hitEnemy.name} büyü korumasıyla ${spell.name} büyüsünü durdurdu!`,
+          'warn'
+        );
+        this.emitNoise(landX, landY, elem === 'air' ? 6 : 5);
+        this.endHeroTurn(true);
+        return { cast: true, hitEnemyId: hitEnemy.id };
+      }
+
       this.provokeEnemy(hitEnemy);
       hitEnemy.state = 'hunting';
       hitEnemy.lastSeenX = h.x;
@@ -2460,7 +3747,7 @@ export class GameEngine {
       let kbWallBonus = 0;
       let kbFromX = hitEnemy.x;
       let kbFromY = hitEnemy.y;
-      if (elem === 'air' && hitEnemy.hp > 0) {
+      if (elem === 'air' && hitEnemy.hp > 0 && hitEnemy.kind !== 'dummy' && !hitEnemy.isBoss) {
         const kdx = Math.sign(hitEnemy.x - h.x);
         const kdy = Math.sign(hitEnemy.y - h.y);
         for (let step = 0; step < 2; step++) {
@@ -2512,25 +3799,33 @@ export class GameEngine {
         }
       }
 
-      const killed = hitEnemy.hp <= 0;
+      if (hitEnemy.kind === 'dummy' && hitEnemy.hp <= 100) {
+        hitEnemy.hp = hitEnemy.maxHp;
+      }
+      const killed = hitEnemy.kind !== 'dummy' && hitEnemy.hp <= 0;
       const totalShown = dmg;
       this.emit({
         type: 'hero_spell', phase: 'hero',
         fromX: h.x, fromY: h.y, x: landX, y: landY, targetX: landX, targetY: landY,
         element: elem, actorId: hitEnemy.id, enemyKind: hitEnemy.kind,
-        value: totalShown, killed,
-        text: `-${totalShown}`,
+        value: totalShown, killed, affinity: spellAff,
+        text: affinityText(spellAff, totalShown) ?? `-${totalShown}`,
       });
+      if (spellAff !== 1) this.emitTipOnce('affinity');
+      this.onEnemyWounded(hitEnemy, elem);
       if (elem === 'earth' && !killed) {
         this.emit({ type: 'stun', phase: 'hero', x: hitEnemy.x, y: hitEnemy.y, text: 'SERSEM!' });
       }
 
       if (killed) {
-        this.addLog(`${spell.spellName ?? spell.name} ${hitEnemy.name} hedefine -${totalShown} vurdu${extraNote}!`, 'good');
-        this.onEnemyKilled(hitEnemy);
+        this.recordBestHit(totalShown, spell.name);
+        this.addLog(`${spell.name} ${hitEnemy.name} hedefine -${totalShown} vurdu${extraNote}!`, 'good');
+        this.onEnemyKilled(hitEnemy, elem === 'fire' ? 'fire' : 'magic');
       } else {
+        this.recordBestHit(totalShown, spell.name);
         survivedId = hitEnemy.id;
-        this.addLog(`${spell.spellName ?? spell.name} → ${hitEnemy.name} -${totalShown}${extraNote}`, 'memory');
+        this.emit({ type: 'enemy_hurt', phase: 'hero', x: hitEnemy.x, y: hitEnemy.y, actorId: hitEnemy.id, enemyKind: hitEnemy.kind });
+        this.addLog(`${spell.name} → ${hitEnemy.name} -${totalShown}${extraNote}`, 'memory');
       }
     } else {
       this.emit({
@@ -2541,8 +3836,8 @@ export class GameEngine {
       });
       this.addLog(
         hitWall
-          ? `${spell.spellName ?? spell.name} engele çarptı.${extraNote}`
-          : `${spell.spellName ?? spell.name} hedef kareye uygulandı.${extraNote}`,
+          ? `${spell.name} engele çarptı.${extraNote}`
+          : `${spell.name} hedef kareye uygulandı.${extraNote}`,
         'memory'
       );
     }
@@ -2607,19 +3902,190 @@ export class GameEngine {
       en.hp -= 10;
       en.hitFlash = 1;
       if (this.isVisible(en.x, en.y)) {
-        this.emit({ type: 'damage', phase: 'hero', x: en.x, y: en.y, value: 10, text: '-10' });
+        this.emit({ type: 'damage', phase: 'hero', target: 'enemy', actorId: en.id, enemyKind: en.kind, x: en.x, y: en.y, value: 10, text: '-10' });
       }
-      if (en.hp <= 0) this.onEnemyKilled(en);
+      if (en.hp <= 0) this.onEnemyKilled(en, 'trap');
     }
   }
 
-  private openChest(chest: Item): boolean {
+  private interactRoomProp(prop: FloorRoomProp): boolean {
+    const h = this.state.hero;
+    const f = this.state.floor;
+    const depth = Math.max(1, f.depth);
+
+    if (prop.kind === 'sarcophagus') {
+      prop.used = true;
+      if (prop.hasReward) {
+        const loot = rollQualityEquipmentDrop(depth, this.state.nextEntityId++);
+        loot.x = prop.x; loot.y = prop.y;
+        this.state.groundItems.push(loot);
+        this.emit({ type: 'chest', phase: 'hero', x: prop.x, y: prop.y, fromX: h.x, fromY: h.y, chestTier: 'normal', itemVisual: loot.visual, itemQuality: loot.quality });
+        this.addLog(`Lahiti açtın — içinden ${this.getItemDisplayName(loot)} çıktı!`, 'good');
+      } else {
+        const sk = createEnemyForDepth('skeleton', depth, this.state.nextEntityId++, prop.x, prop.y);
+        sk.state = 'hunting'; sk.lastSeenX = h.x; sk.lastSeenY = h.y;
+        this.state.enemies.push(sk);
+        this.emit({ type: 'spark', phase: 'enemy', x: prop.x, y: prop.y, text: 'İSKELET UYANDI!' });
+        this.addLog('Lahit kapağı gıcırdadı — içinden bir Kalkanlı İskelet fırladı!', 'danger');
+      }
+      return true;
+    }
+
+    if (prop.kind === 'valve') {
+      prop.used = true;
+      let drained = 0;
+      for (let y = Math.max(1, prop.y - 10); y < Math.min(f.height - 1, prop.y + 11); y++) {
+        for (let x = Math.max(1, prop.x - 10); x < Math.min(f.width - 1, prop.x + 11); x++) {
+          if (this.getTile(x, y) === Tile.Water) {
+            this.setTile(x, y, Tile.Floor);
+            drained++;
+          }
+        }
+      }
+      const ch = createChestItem(this.state.nextEntityId++, 'gold', prop.x, prop.y, depth + 1);
+      this.state.groundItems.push(ch);
+      let spawned = 0;
+      for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
+        if (spawned >= 2) break;
+        const sx = prop.x + dx, sy = prop.y + dy;
+        if (sx > 0 && sy > 0 && sx < f.width - 1 && sy < f.height - 1 && isWalkableTile(this.getTile(sx, sy)) && !this.getEnemyAt(sx, sy) && !(sx === h.x && sy === h.y)) {
+          const st = createEnemyForDepth('cistern_stalker', depth, this.state.nextEntityId++, sx, sy);
+          st.state = 'hunting'; st.lastSeenX = h.x; st.lastSeenY = h.y;
+          this.state.enemies.push(st);
+          spawned++;
+        }
+      }
+      this.emit({ type: 'spark', phase: 'hero', x: prop.x, y: prop.y, text: 'SULAR ÇEKİLDİ!' });
+      this.addLog(`Vanayı çevirdin! ${drained} kare su çekildi, Altın Sandık açığa çıktı ve ${spawned} Sarnıç Avcısı fırladı!`, 'memory');
+      return true;
+    }
+
+    if (prop.kind === 'smelter') {
+      const eqW = this.getItemById(h.equipment.weapon);
+      if (!eqW || eqW.kind !== 'weapon') {
+        this.addLog('Eritme Ocağı için elinde bir silah kuşanılmış olmalı!', 'warn');
+        return false;
+      }
+      const curQ = eqW.quality ?? -3;
+      if (curQ >= 3) {
+        this.addLog(`${this.getItemDisplayName(eqW)} zaten en üst malzeme kademesinde (Yeşimtaşı +3)!`, 'warn');
+        return false;
+      }
+      const spares = h.inventory
+        .filter((it) => it.kind === 'weapon' && it.id !== eqW.id)
+        .sort((a, b) => (a.quality ?? -3) - (b.quality ?? -3));
+      if (spares.length === 0) {
+        this.addLog('Eritme Ocağı için çantanda eritecek yedek bir silahın daha olmalı!', 'warn');
+        return false;
+      }
+      const sac = spares[0];
+      const sacIdx = h.inventory.findIndex((i) => i.id === sac.id);
+      if (sacIdx !== -1) h.inventory.splice(sacIdx, 1);
+      const nextQ = (curQ + 1) as ItemQuality;
+      eqW.quality = nextQ;
+      eqW.minDmg = (eqW.minDmg ?? eqW.dmg ?? 1) + 1;
+      eqW.maxDmg = (eqW.maxDmg ?? eqW.dmg ?? 2) + 1;
+      eqW.dmg = eqW.maxDmg;
+      eqW.power = eqW.maxDmg;
+      prop.used = true;
+      this.emit({ type: 'spark', phase: 'hero', x: prop.x, y: prop.y, text: 'MALZEME YÜKSELDİ!' });
+      this.addLog(`Eritme Ocağı ${this.getItemDisplayName(sac)} silahını eritti — ${this.getItemDisplayName(eqW)} bir üst malzemeye yükseldi!`, 'good');
+      return true;
+    }
+
+    if (prop.kind === 'memory_altar') {
+      prop.used = true;
+      const recalledKinds: EnemyKind[] = ['skeleton', 'cistern_stalker', 'ember_beetle', 'moon_monk'];
+      const chosen = recalledKinds[(depth + prop.id) % recalledKinds.length];
+      let spawned = 0;
+      for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
+        if (spawned >= 2) break;
+        const sx = prop.x + dx, sy = prop.y + dy;
+        if (sx > 0 && sy > 0 && sx < f.width - 1 && sy < f.height - 1 && isWalkableTile(this.getTile(sx, sy)) && !this.getEnemyAt(sx, sy) && !(sx === h.x && sy === h.y)) {
+          const e = createEnemyForDepth(chosen, depth, this.state.nextEntityId++, sx, sy);
+          e.name = `Anı ${e.name}`;
+          e.state = 'hunting'; e.lastSeenX = h.x; e.lastSeenY = h.y;
+          if (spawned === 0) e.guaranteedDrop = rollGuaranteedQualityOrArtifact(depth + 1, this.state.nextEntityId++);
+          this.state.enemies.push(e);
+          spawned++;
+        }
+      }
+      this.emit({ type: 'spark', phase: 'hero', x: prop.x, y: prop.y, text: 'ANI CANLANDI!' });
+      this.addLog('Anı Sunağı önceki katlardan 2 yankı çağırdı — onları yen ve yadigâr ganimeti al!', 'memory');
+      return true;
+    }
+
+    if (prop.kind === 'lectern') {
+      for (const p of f.roomProps ?? []) {
+        if (p.kind === 'lectern' && p.roomId === prop.roomId) p.used = true;
+      }
+      const book = createSpellbookItem(this.state.nextEntityId++, prop.element ?? 'fire', 1);
+      book.x = prop.x; book.y = prop.y;
+      this.state.groundItems.push(book);
+      this.emit({ type: 'spark', phase: 'hero', x: prop.x, y: prop.y, text: 'KİTAP ALINDI!' });
+      this.addLog(`Kürsüden ${book.name} aldın — diğer iki kürsü mühürlendi.`, 'good');
+      if (this.getHeroStats().noiseRange > 3) {
+        const rm = (f.rooms ?? []).find((r) => r.id === prop.roomId);
+        if (rm) {
+          for (const en of this.state.enemies) {
+            if (en.hp > 0 && en.x >= rm.x && en.x < rm.x + rm.w && en.y >= rm.y && en.y < rm.y + rm.h) {
+              en.state = 'hunting'; en.lastSeenX = h.x; en.lastSeenY = h.y;
+            }
+          }
+        }
+        this.addLog('Gürültün kütüphane bekçilerini uyandırdı!', 'danger');
+      }
+      return true;
+    }
+
+    if (prop.kind === 'prisoner') {
+      prop.used = true;
+      if (prop.hasReward) {
+        h.merchantDiscountPct = 30;
+        this.emit({ type: 'spark', phase: 'hero', x: prop.x, y: prop.y, text: '%30 İNDİRİM!' });
+        this.addLog('Kurtardığın esir minnetle fısıldadı: "Gezgin Tüccara selamımı söyle, sana %30 indirim yapacak!"', 'good');
+      } else {
+        const amb = createEnemyForDepth(depth >= 6 ? 'mirror_wraith' : 'wraith', depth, this.state.nextEntityId++, prop.x, prop.y);
+        amb.name = `Kılık Değiştirmiş ${amb.name}`;
+        amb.state = 'hunting'; amb.lastSeenX = h.x; amb.lastSeenY = h.y;
+        this.state.enemies.push(amb);
+        this.emit({ type: 'spark', phase: 'enemy', x: prop.x, y: prop.y, text: 'PUSU!' });
+        this.addLog('Hücredeki esir bir hayaletmiş — üstüne atıldı!', 'danger');
+      }
+      return true;
+    }
+
+    if (prop.kind === 'scales') {
+      const eqSet = new Set(Object.values(h.equipment).filter((v): v is number => v !== null));
+      const candidateIdx = h.inventory.findIndex((it) => !eqSet.has(it.id) && it.kind !== 'key' && it.kind !== 'gold');
+      if (candidateIdx === -1) {
+        this.addLog('Kader Terazisi için çantanda kuşanılmamış takaslık bir eşya olmalı!', 'warn');
+        return false;
+      }
+      const oldIt = h.inventory[candidateIdx];
+      h.inventory.splice(candidateIdx, 1);
+      const q = oldIt.quality ?? -1;
+      const newIt = isEquippableCurseable(oldIt)
+        ? applyQualityToItem(rollQualityEquipmentDrop(depth, this.state.nextEntityId++), q)
+        : rollRandomLoot(depth, this.state.nextEntityId++);
+      newIt.x = prop.x; newIt.y = prop.y;
+      this.state.groundItems.push(newIt);
+      prop.used = true;
+      this.emit({ type: 'spark', phase: 'hero', x: prop.x, y: prop.y, text: 'TAKAS EDİLDİ!' });
+      this.addLog(`Kader Terazisi ${this.getItemDisplayName(oldIt)} yerine ${this.getItemDisplayName(newIt)} sundu!`, 'memory');
+      return true;
+    }
+
+    return false;
+  }
+
+  private openChest(chest: Item, viaLockpick = false): boolean {
     const h = this.state.hero;
     const cx = chest.x!, cy = chest.y!;
     if (cx !== h.x) h.facing = cx > h.x ? 1 : -1;
 
     const tier = chest.chestTier ?? 'normal';
-    if (tier === 'gold' || tier === 'diamond') {
+    if (!viaLockpick && (tier === 'gold' || tier === 'diamond')) {
       const keyIdx = h.inventory.findIndex((i) => i.kind === 'key' && i.chestTier === tier);
       if (keyIdx === -1) {
         const msg = tier === 'diamond'
@@ -2630,7 +4096,16 @@ export class GameEngine {
       }
       this.consumeStackable(keyIdx);
       this.addLog(tier === 'diamond' ? 'Elmas Anahtar ile kilit açıldı!' : 'Altın Anahtar ile kilit açıldı!', 'memory');
+    } else if (viaLockpick) {
+      this.addLog('Hırsız Anahtarlığı kilidi zorlayarak açtı — lanet riski iki kat!', 'warn');
     }
+    const maybeDoubleCurse = (it: Item) => {
+      if (viaLockpick && !it.cursed && isEquippableCurseable(it) && Math.random() < 0.36) {
+        it.cursed = true;
+        it.curseId = it.kind === 'weapon' ? 'dull' : 'brittle';
+      }
+      return it;
+    };
 
     this.state.groundItems = this.state.groundItems.filter((i) => i.id !== chest.id);
 
@@ -2646,8 +4121,33 @@ export class GameEngine {
       return true;
     }
 
+    if (tier === 'food') {
+      // Guarded Pantry / Food Chest (3.8): Easy +1 / Normal 0 / Hard -1 food items!
+      const foodDrops: Item[] = [
+        createFoodItem(this.state.nextEntityId++, 'ration', 1, cx, cy),
+      ];
+      if (this.state.difficulty !== 'hard') {
+        foodDrops.push(createFoodItem(this.state.nextEntityId++, 'apple', 1, cx, cy));
+      }
+      if (Math.random() < 0.65) {
+        foodDrops.push(createFoodItem(this.state.nextEntityId++, 'cooked_meat', 1, cx, cy));
+      } else {
+        foodDrops.push(createFoodItem(this.state.nextEntityId++, 'ration', 1, cx, cy));
+      }
+      if (this.state.difficulty === 'easy') {
+        foodDrops.push(createFoodItem(this.state.nextEntityId++, 'ration', 1, cx, cy));
+      }
+      for (const fd of foodDrops) this.state.groundItems.push(fd);
+      this.emit({
+        type: 'chest', phase: 'hero', x: cx, y: cy, fromX: h.x, fromY: h.y,
+        chestTier: tier, itemVisual: foodDrops[foodDrops.length - 1].visual,
+      });
+      this.addLog(`Yemek Sandığı açıldı! ${foodDrops.length} adet erzak döküldü!`, 'good');
+      return true;
+    }
+
     if (tier === 'diamond') {
-      const loot = rollQualityEquipmentDrop(depth + 1, this.state.nextEntityId++);
+      const loot = maybeDoubleCurse(rollQualityEquipmentDrop(depth + 1, this.state.nextEntityId++));
       loot.x = cx;
       loot.y = cy;
       this.state.groundItems.push(loot);
@@ -2656,7 +4156,7 @@ export class GameEngine {
     }
 
     if (tier === 'gold') {
-      const loot = rollQualityEquipmentDrop(depth, this.state.nextEntityId++);
+      const loot = maybeDoubleCurse(rollQualityEquipmentDrop(depth, this.state.nextEntityId++));
       loot.x = cx;
       loot.y = cy;
       this.state.groundItems.push(loot);
@@ -2664,8 +4164,12 @@ export class GameEngine {
       return true;
     }
 
-    if (Math.random() < 0.80) {
-      const loot = rollRandomLoot(depth, this.state.nextEntityId++);
+    const stChest = this.getHeroStats();
+    const normalItemChance = Math.min(0.98, 0.80 + stChest.luckDropPct / 100);
+    if (Math.random() < normalItemChance) {
+      const loot = Math.random() * 100 < stChest.luckHighTierPct
+        ? rollQualityEquipmentDrop(depth, this.state.nextEntityId++)
+        : rollRandomLoot(depth, this.state.nextEntityId++, undefined, stChest.luckHighTierPct);
       loot.x = cx;
       loot.y = cy;
       this.state.groundItems.push(loot);
@@ -2704,8 +4208,15 @@ export class GameEngine {
 
   private addToInventoryOrDrop(item: Item, x: number, y: number): void {
     const h = this.state.hero;
-    if (item.kind === 'potion' || item.kind === 'food' || item.kind === 'whetstone' || item.kind === 'armorkit' || item.kind === 'key') {
-      const existing = h.inventory.find((i) => i.kind === item.kind && i.visual === item.visual && i.potionColor === item.potionColor && i.chestTier === item.chestTier);
+    if (item.kind === 'potion' || item.kind === 'scroll' || item.kind === 'food' || item.kind === 'whetstone' || item.kind === 'armorkit' || item.kind === 'key') {
+      const existing = h.inventory.find(
+        (i) =>
+          i.kind === item.kind &&
+          i.visual === item.visual &&
+          i.potionColor === item.potionColor &&
+          i.scrollGlyph === item.scrollGlyph &&
+          i.chestTier === item.chestTier
+      );
       if (existing) {
         existing.qty = (existing.qty ?? 1) + (item.qty ?? 1);
         this.addLog(`${this.getItemDisplayName(item)} çantaya eklendi (×${existing.qty}).`, 'good');
@@ -2724,6 +4235,7 @@ export class GameEngine {
     delete item.x;
     delete item.y;
     h.inventory.push(item);
+    this.recordBestItem(item);
     this.addLog(`${this.getItemDisplayName(item)} çantaya alındı.`, 'good');
   }
 
@@ -2735,7 +4247,7 @@ export class GameEngine {
     const onHazard = !!this.getHazardAt(h.x, h.y);
     if (!dangerNear && !onSpikes && !onHazard && h.hunger >= 30 && h.hp < h.maxHp) {
       h.hp = Math.min(h.maxHp, h.hp + 1);
-      this.emit({ type: 'heal', phase: 'hero', x: h.x, y: h.y, value: 1 });
+      this.emit({ type: 'heal', phase: 'hero', x: h.x, y: h.y, value: 1, subtle: true });
     }
     this.endHeroTurn(false);
   }
@@ -2802,9 +4314,25 @@ export class GameEngine {
     const h = this.state.hero;
     if (this.getTile(h.x, h.y) !== Tile.StairsDown) return;
 
+    // 7.8 Kat 25 Final Victory Gate!
+    if (this.state.floor.depth >= 25) {
+      const bossAlive = this.state.enemies.some((e) => e.isBoss && e.hp > 0);
+      if (bossAlive) {
+        this.addLog('Önce Kendi Hatıranla yüzleşmelisin!', 'warn');
+        return;
+      }
+      this.triggerVictory();
+      return;
+    }
+
     const nextDepth = Math.max(1, this.state.floor.depth + 1);
-    if (this.state.sandbox) this.state.sandbox.isTestMode = false;
-    const gen = generateFloor(nextDepth, this.state.nextEntityId, this.state.activePotionColors, this.state.difficulty);
+    const prevFloor = this.state.floor;
+    const goingRichHard = !!(prevFloor.altStairs && h.x === prevFloor.altStairs.x && h.y === prevFloor.altStairs.y);
+    if (this.state.sandbox) {
+      this.state.sandbox.mode = 'dungeon';
+      this.state.sandbox.isTestMode = false;
+    }
+    const gen = generateFloor(nextDepth, this.state.nextEntityId, this.state.activePotionColors, this.state.difficulty, this.state.activeScrollGlyphs ?? [], goingRichHard);
     this.state.nextEntityId = gen.nextId;
     this.state.floor = gen.floor;
     this.state.enemies = gen.enemies;
@@ -2812,23 +4340,115 @@ export class GameEngine {
     h.x = gen.floor.spawnX;
     h.y = gen.floor.spawnY;
 
+    // 7.7 Kat 25 Final Boss "Kendi Hatıran": mirrors the hero's weapon style & level!
+    if (nextDepth === 25) {
+      const mirror = this.state.enemies.find((e) => e.kind === 'memory_self');
+      if (mirror) {
+        const stH = this.getHeroStats();
+        mirror.dmgType = stH.dmgType;
+        mirror.dmg = Math.max(20, Math.round(stH.maxDmg * 0.8));
+        mirror.prot = Math.max(3, Math.min(7, stH.prot));
+        mirror.maxHp = Math.max(240, Math.round(h.maxHp * 2.8));
+        mirror.hp = mirror.maxHp;
+      }
+    }
+
+    updateRecords({ depth: nextDepth });
     this.refreshVisionAndEchoes();
     this.emit({ type: 'stairs', phase: 'hero', x: h.x, y: h.y });
-    this.addLog(`Kat ${nextDepth} · Level Generator zindanına indin.`, 'memory');
+    const reg = getRegionInfo(nextDepth);
+    this.addLog(`${nextDepth}. kata indin — ${reg.name}.`, 'memory');
+    if (goingRichHard) {
+      this.addLog('Tehlikeli merdivenden indin: canavarlar daha çetin ama katta seçkin ganimet var!', 'warn');
+    }
+    const layoutHint: Record<string, string> = {
+      ring: 'Koridorlar geniş bir halka biçiminde dönüyor — her köşede ikinci bir kaçış yolu var.',
+      river_split: 'Katı ortadan bölen yeraltı nehri uğulduyor; karşı yakaya üç geçit uzanıyor.',
+      cavern: 'Dar, oymalı mağara tünelleri görüşü kesiyor — pusulara dikkat et.',
+      courtyard: 'Ay ışığı alan geniş bir merkez avlu tüm odaları birbirine bağlıyor.',
+      foundry_line: 'Uzun dökümhane hattı boyunca köz çatlakları düzenli aralıklarla nefes alıyor.',
+      shifting: 'Sarayın duvarları sabit değil — arkanda bıraktığın odalar hatıra gibi değişebilir.',
+    };
+    if (gen.floor.layoutId && layoutHint[gen.floor.layoutId]) {
+      this.addLog(layoutHint[gen.floor.layoutId], 'info');
+    }
+    if (getFloorStep(nextDepth) === 1) this.addLog(getBiome(nextDepth).intro, 'warn');
+    if (gen.floor.merchant) {
+      this.addLog('Giriş odasında Gezgin Tüccar tezgâhını kurmuş! Altınını harcamak için yanına git.', 'good');
+    }
     saveGame(this.state);
+  }
+
+  private triggerVictory(): void {
+    this.state.victory = true;
+    updateRecords({ depth: 25, victory: true });
+    clearSave();
+    this.emit({ type: 'victory', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, text: 'ZAFER!' });
+    this.addLog('25. Katı ve Kendi Hatıranı aştın — Zindan Hatıralarını fethettin!', 'memory');
   }
 
   private rechargeArtifacts(amount: number): void {
     for (const it of this.getEquippedItems()) {
       if (it.kind === 'artifact' && it.maxCharge) {
-        it.charge = Math.min(it.maxCharge, (it.charge ?? 0) + amount);
+        const before = it.charge ?? 0;
+        if (before < it.maxCharge) {
+          it.charge = Math.min(it.maxCharge, before + amount);
+          if (it.charge >= it.maxCharge) {
+            this.addLog(`${it.name} tamamen doldu!`, 'memory');
+          }
+        }
       }
     }
   }
 
   isSurpriseAttack(enemy: Enemy): boolean {
     const h = this.state.hero;
-    return enemy.state === 'sleeping' || h.invisibleTurns > 0 || !enemy.sawHeroLastTurn;
+    if (enemy.kind === 'dummy') return h.invisibleTurns > 0 || !!h.cloakAmbushReady;
+    return enemy.state === 'sleeping' || h.invisibleTurns > 0 || !!h.cloakAmbushReady || !enemy.sawHeroLastTurn;
+  }
+
+  /** Dondurma ve sersemletme tek kapıdan geçer: patronda 1 tur işler, sonra 6 tur bağışıklık verir. */
+  private applyControl(enemy: Enemy, kind: 'frozen' | 'stun', turns: number): boolean {
+    if (enemy.isBoss) {
+      if ((enemy.controlGuard ?? -1) >= this.state.turn) return false;
+      enemy.controlGuard = this.state.turn + 6;
+      turns = 1;
+    }
+    if (kind === 'frozen') enemy.frozenTurns = Math.max(enemy.frozenTurns ?? 0, turns);
+    else enemy.stunTurns = Math.max(enemy.stunTurns ?? 0, turns);
+    enemy.charging = false;
+    enemy.pendingSpell = undefined;
+    return true;
+  }
+
+  /** Hasar yiyip sağ kalan düşmanın türüne özel tepkisi. */
+  private onEnemyWounded(enemy: Enemy, dmg: DamageKind): void {
+    if (enemy.hp <= 0) return;
+    if (enemy.kind === 'memory_echo' && dmg !== 'poison') {
+      enemy.rememberedHit = dmg;
+      if (dmg === 'slash' || dmg === 'pierce' || dmg === 'crush') enemy.dmgType = dmg;
+    }
+    if (enemy.kind === 'cistern_crab' && !enemy.shellUsed && enemy.hp <= enemy.maxHp * 0.5) {
+      enemy.shellUsed = true;
+      enemy.shellTurns = 2;
+      enemy.prot += 4;
+      this.emit({ type: 'telegraph', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'KABUĞUNA ÇEKİLDİ' });
+      this.addLog(`${enemy.name} kabuğuna çekildi (2 tur) — ezen bir darbe kabuğu açar!`, 'warn');
+    }
+  }
+
+  /** Ezen darbe yengecin kabuğunu hasardan önce açar. */
+  private crackShell(enemy: Enemy): void {
+    if ((enemy.shellTurns ?? 0) <= 0) return;
+    enemy.shellTurns = 0;
+    enemy.prot = Math.max(0, enemy.prot - 4);
+    this.applyControl(enemy, 'stun', 1);
+    this.emit({ type: 'stun', phase: 'hero', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'KABUK AÇILDI!' });
+    this.addLog(`${enemy.name} kabuğu darbeyle açıldı!`, 'good');
+  }
+
+  private isInMoonbeam(x: number, y: number): boolean {
+    return (this.state.floor.moonShafts ?? []).some((m) => Math.max(Math.abs(m.x - x), Math.abs(m.y - y)) <= 1);
   }
 
   private provokeEnemy(enemy: Enemy): void {
@@ -2847,6 +4467,32 @@ export class GameEngine {
         this.addLog(`${enemy.name} yayını gerdi: "Bizi hafife alma!"`, 'danger');
       } else {
         this.addLog(`${enemy.name} canlandı ve saldırıya geçti!`, 'danger');
+      }
+    }
+    // 6.3 Interrupt Grave Priest resurrection ritual immediately upon taking any hit!
+    if (enemy.kind === 'grave_priest' && (enemy.ritualTurns ?? 0) > 0) {
+      enemy.ritualTurns = 0;
+      enemy.ritualTargetX = undefined;
+      enemy.ritualTargetY = undefined;
+      this.emit({ type: 'stun', phase: 'hero', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'AYİN BOZULDU!' });
+      this.addLog('Mezar Rahibine vurdun — iskelet diriltme ayini bozuldu!', 'good');
+    }
+    // 6.5 Boss Phase checks (Zincirli Gardiyan): <=60% Phase 2 (pillar snag), <=30% Phase 3 (chains snap, speed up, prot 3->1)!
+    if (enemy.kind === 'chain_warden' && enemy.hp > 0) {
+      const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+      if ((enemy.bossPhase ?? 1) === 1 && ratio <= 0.60) {
+        enemy.bossPhase = 2;
+        this.emit({ type: 'boss_roar', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'BÖLÜM 2!' });
+        this.addLog('Zincirli Gardiyan kükredi (Bölüm 2)! Artık zincirini taş sütunlara dolandırıp açık bırakabilirsin!', 'memory');
+      }
+      if ((enemy.bossPhase ?? 1) < 3 && ratio <= 0.30) {
+        enemy.bossPhase = 3;
+        enemy.bossSpinTurns = 0;
+        enemy.bossWhipDx = undefined;
+        enemy.bossWhipDy = undefined;
+        enemy.prot = 1;
+        this.emit({ type: 'boss_roar', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'ZİNCİR KOPTU!' });
+        this.addLog('Zincirli Gardiyan zincirlerini kopardı (Bölüm 3)! Hızlandı ama savunması 1’e düştü!', 'warn');
       }
     }
     // ALWAYS wake linked allies (e.g. Duelist <-> Duelist Archer) even if one was already provoked or loaded from an older save!
@@ -2882,6 +4528,7 @@ export class GameEngine {
 
     const isSurprise = this.isSurpriseAttack(enemy);
     if (h.invisibleTurns > 0) h.invisibleTurns = 0;
+    if (h.cloakAmbushReady) h.cloakAmbushReady = false;
 
     // Spectral / special monsters that CANNOT take regular physical damage unless Surprised (or hit by Magic)!
     if (enemy.requiresSurpriseForPhysical && !isSurprise) {
@@ -2915,14 +4562,29 @@ export class GameEngine {
     //  - Target standing on Unstable Terrain (Water / Frozen Water) = GUARANTEED CRIT!
     //  - Or random crit chance from rings/weapons!
     const enemyTile = this.getTile(enemy.x, enemy.y);
-    const isUnstable = isWaterMaterial(enemyTile) || enemyTile === Tile.FrozenWater;
+    const isUnstable = !isFlying(enemy.kind) && KIND_SPECS[enemy.kind].family !== 'deep'
+      && (isWaterMaterial(enemyTile) || enemyTile === Tile.FrozenWater);
+    if (st.dmgType === 'crush') this.crackShell(enemy);
     const isCrit = isSurprise || isUnstable || (Math.random() * 100 < st.critChance);
     const critExtra = w?.weaponTrait === 'backstab' ? 50 : 0;
-    let raw = st.dmg;
+    let raw = randInt(st.minDmg, st.maxDmg);
     if (isCrit) raw = Math.round(raw * (1 + (st.critDmgPct + critExtra) / 100));
 
-    // 3. RF3 Protection roll: 0..enemy.prot (bypassed completely by Armor-Piercing weapons!)
-    const enemyDef = w?.weaponTrait === 'pierce_armor' ? 0 : randInt(0, enemy.prot);
+    // Tür çarpanı (bestiary): zaaf / direnç, korumadan önce uygulanır.
+    const aff = getAffinity(enemy, st.dmgType);
+    this.recordDiscoveredAffinity(enemy.kind, st.dmgType, aff);
+    const lensMul = enemy.lensMarked ? 1.5 : 1;
+    if (enemy.lensMarked) enemy.lensMarked = false;
+    raw = Math.round(raw * aff * lensMul);
+
+    // 7.7 Region 4 Moon Monk bonus protection when standing in a moonbeam!
+    const inMoon = enemy.kind === 'moon_monk' && this.isInMoonbeam(enemy.x, enemy.y);
+    const baseProt = enemy.prot + (inMoon ? 1 : 0);
+
+    // 3. Fixed Protection mitigation (bypassed completely by Armor-Piercing weapons, reduced % by armorPenPct necklace!)
+    const enemyDef = w?.weaponTrait === 'pierce_armor'
+      ? 0
+      : Math.max(0, baseProt - Math.round(baseProt * (st.armorPenPct / 100)));
     let dmg = Math.max(0, raw - enemyDef);
 
     if (dmg <= 0) {
@@ -2951,23 +4613,63 @@ export class GameEngine {
 
     enemy.hp -= dmg;
     enemy.hitFlash = 1;
-    const killed = enemy.hp <= 0;
+    if (enemy.submerged) enemy.submerged = false;
+    this.recordBestHit(dmg, w ? this.getItemDisplayName(w) : 'Yumruk');
+    if (isSurprise) this.emitTipOnce('surprise');
+    if (isUnstable) this.emitTipOnce('water_crit');
+    if (enemy.kind === 'dummy' && enemy.hp <= 100) {
+      enemy.hp = enemy.maxHp;
+    }
+    const killed = enemy.kind !== 'dummy' && enemy.hp <= 0;
+    if (!killed && dmg > 0 && enemy.kind !== 'dummy') {
+      this.emit({ type: 'enemy_hurt', phase: 'hero', x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind });
+    }
 
     const typeLabel = st.dmgType === 'slash' ? 'Kesme' : st.dmgType === 'pierce' ? 'Delme' : 'Ezme';
-    const popText = isSurprise
-      ? `SÜRPRİZ KRİT -${dmg}!`
-      : isUnstable
-        ? `DENGESİZ KRİT -${dmg}!`
-        : isCrit
-          ? `KRİT -${dmg}!`
-          : `-${dmg}`;
+    const affText = affinityText(aff, dmg);
+    const popText = affText
+      ? affText
+      : isSurprise
+        ? `SÜRPRİZ KRİT -${dmg}!`
+        : isUnstable
+          ? `DENGESİZ KRİT -${dmg}!`
+          : isCrit
+            ? `KRİT -${dmg}!`
+            : `-${dmg}`;
     this.emit({
       type: 'hero_attack', phase: 'hero',
       x: enemy.x, y: enemy.y, fromX: h.x, fromY: h.y, targetX: enemy.x, targetY: enemy.y,
       actorId: enemy.id, enemyKind: enemy.kind, dmgType: st.dmgType, weaponVisual: wVis, weaponGrip: wGrip, ranged: isRangedShot,
-      value: dmg, crit: isCrit, surprise: isSurprise, killed,
+      value: dmg, crit: isCrit, surprise: isSurprise, killed, affinity: aff,
       text: popText,
     });
+
+    if (aff !== 1) this.emitTipOnce('affinity');
+    this.onEnemyWounded(enemy, st.dmgType);
+
+    // Auto-identification progress for weapon on every hit!
+    this.advanceEquipmentIdentification('attack');
+
+    // Weapon Curses triggered on attack (5% Disorient / 5% Random Blink / 5% Volatile Blast)!
+    if (w?.cursed && w.curseId && this.state.alive) {
+      if (w.curseId === 'disorient' && Math.random() < 0.05) {
+        h.confusedTurns = 4;
+        this.emit({ type: 'curse_bind', phase: 'hero', x: h.x, y: h.y, text: 'YÖN ŞAŞIRMA (4T)!' });
+        this.addLog('Silahın laneti tetiklendi — 4 tur boyunca yönlerin karıştı!', 'danger');
+      } else if (w.curseId === 'blink' && Math.random() < 0.05) {
+        this.teleportHeroRandom('Silahın ışınlanma laneti seni rastgele bir yere fırlattı!', 'danger');
+      } else if (w.curseId === 'volatile' && Math.random() < 0.05) {
+        this.emit({ type: 'fire_burst', phase: 'hero', x: enemy.x, y: enemy.y, text: 'PATLAMA -3!' });
+        if (enemy.hp > 0) {
+          enemy.hp -= 3;
+          enemy.hitFlash = 1;
+          if (enemy.kind === 'dummy' && enemy.hp <= 100) enemy.hp = enemy.maxHp;
+          if (enemy.kind !== 'dummy' && enemy.hp <= 0) this.onEnemyKilled(enemy, 'fire');
+        }
+        this.addLog('Silahın patlama laneti tetiklendi — rakibe ve sana 3 hasar vurdu!', 'danger');
+        this.applyRawHpLoss(3, 'Patlama Laneti', true);
+      }
+    }
 
     // Staff Battlemage synergy: melee strikes with a Staff channel Mana back to the hero!
     if (!isRangedShot && st.manaOnHit > 0 && h.mp < h.maxMp) {
@@ -2979,8 +4681,39 @@ export class GameEngine {
       }
     }
 
+    // Niche Necklace: Lifesteal (Can Çalma) — heals +N HP per hit!
+    if (st.lifesteal > 0 && h.hp < h.maxHp) {
+      const beforeHp = h.hp;
+      h.hp = Math.min(h.maxHp, h.hp + st.lifesteal);
+      const gained = h.hp - beforeHp;
+      if (gained > 0) {
+        this.emit({ type: 'heal', phase: 'hero', x: h.x, y: h.y, value: gained, text: `+${gained} Can` });
+      }
+    }
+
+    // Niche Necklace: Water Bath (Su Banyosu) — turns tiles under target into water in a growing square (1x1 -> 3x3 -> 5x5)!
+    if (st.waterSplashLevel > 0) {
+      const rad = st.waterSplashLevel - 1;
+      const cx = enemy.x;
+      const cy = enemy.y;
+      for (let dy = -rad; dy <= rad; dy++) {
+        for (let dx = -rad; dx <= rad; dx++) {
+          const wx = cx + dx;
+          const wy = cy + dy;
+          const wt = this.getTile(wx, wy);
+          if (wt === Tile.Floor || wt === Tile.Grass || wt === Tile.GrassTrampled || wt === Tile.ForgeFloor || wt === Tile.ArmoryFloor || wt === Tile.CarpetRed) {
+            this.setTile(wx, wy, Tile.Water);
+            this.cleanAshWithWater(wx, wy);
+            if (this.state.floor.hazards) {
+              this.state.floor.hazards = this.state.floor.hazards.filter((hz) => !(hz.x === wx && hz.y === wy && hz.kind === 'fire'));
+            }
+          }
+        }
+      }
+    }
+
     if (killed) {
-      this.onEnemyKilled(enemy);
+      this.onEnemyKilled(enemy, 'physical');
     } else {
       const shatterNote = shatterBonus > 0 ? ` (+${shatterBonus} Buz Kırılması!)` : '';
       this.addLog(
@@ -2994,30 +4727,38 @@ export class GameEngine {
         isCrit || shatterBonus > 0 ? 'memory' : 'info'
       );
 
-      // RF3 Weapon Trait: KNOCKBACK (Maces / Hammers / Titan Fist) — pushes target 1 tile; wall slam = +3 dmg & 1t STUN!
-      if (!isRangedShot && w?.weaponTrait === 'knockback' && enemy.hp > 0) {
+      // Weapon Trait KNOCKBACK + Niche Necklace İttirme (pushes target 1..N tiles; wall slam = +3 dmg & 1t STUN!)
+      const kbSteps = (!isRangedShot && w?.weaponTrait === 'knockback' ? 1 : 0) + st.onHitKnockback;
+      if (kbSteps > 0 && enemy.hp > 0 && enemy.kind !== 'dummy' && !enemy.isBoss) {
         const kdx = Math.sign(enemy.x - h.x);
         const kdy = Math.sign(enemy.y - h.y);
-        const kx = enemy.x + kdx;
-        const ky = enemy.y + kdy;
-        const kt = this.getTile(kx, ky);
-        const blocked = !isWalkableTile(kt) || kt === Tile.DoorClosed || kt === Tile.DoorFrozen || !!this.getEnemyAt(kx, ky);
-        if (!blocked) {
-          const ox = enemy.x;
-          const oy = enemy.y;
-          enemy.x = kx;
-          enemy.y = ky;
-          enemy.charging = false;
-          this.emit({ type: 'knockback', phase: 'hero', fromX: ox, fromY: oy, x: kx, y: ky, actorId: enemy.id, text: 'GERİ İTİLDİ!' });
-          this.addLog(`${enemy.name} geriye savruldu!`, 'memory');
-        } else {
-          const slamDmg = 3;
-          enemy.hp -= slamDmg;
-          enemy.stunTurns = Math.max(enemy.stunTurns ?? 0, 1);
-          enemy.charging = false;
-          this.emit({ type: 'stun', phase: 'hero', x: enemy.x, y: enemy.y, actorId: enemy.id, value: slamDmg, text: `DUVAR -${slamDmg} · SERSEM!` });
-          this.addLog(`${enemy.name} duvara çarptı (-${slamDmg} & 1 tur Sersemledi)!`, 'memory');
-          if (enemy.hp <= 0) this.onEnemyKilled(enemy);
+        const startX = enemy.x;
+        const startY = enemy.y;
+        let slammed = false;
+        for (let step = 0; step < kbSteps; step++) {
+          const kx = enemy.x + kdx;
+          const ky = enemy.y + kdy;
+          const kt = this.getTile(kx, ky);
+          const blocked = !isWalkableTile(kt) || kt === Tile.DoorClosed || kt === Tile.DoorFrozen || !!this.getEnemyAt(kx, ky);
+          if (!blocked) {
+            enemy.x = kx;
+            enemy.y = ky;
+            enemy.charging = false;
+          } else {
+            slammed = true;
+            const slamDmg = 3;
+            enemy.hp -= slamDmg;
+            enemy.stunTurns = Math.max(enemy.stunTurns ?? 0, 1);
+            enemy.charging = false;
+            this.emit({ type: 'stun', phase: 'hero', x: enemy.x, y: enemy.y, actorId: enemy.id, value: slamDmg, text: `DUVAR -${slamDmg} · SERSEM!` });
+            this.addLog(`${enemy.name} duvara çarptı (-${slamDmg} & 1 tur Sersemledi)!`, 'memory');
+            if (enemy.hp <= 0) this.onEnemyKilled(enemy, 'wall');
+            break;
+          }
+        }
+        if (enemy.x !== startX || enemy.y !== startY) {
+          this.emit({ type: 'knockback', phase: 'hero', fromX: startX, fromY: startY, x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'GERİ İTİLDİ!' });
+          if (!slammed) this.addLog(`${enemy.name} geriye savruldu!`, 'memory');
         }
       }
     }
@@ -3031,17 +4772,30 @@ export class GameEngine {
         return dHero <= 1 && dMain <= 1;
       });
       for (const other of cleaveTargets) {
-        const cProt = randInt(0, other.prot);
-        const cDmg = Math.max(1, st.dmg - cProt);
-        other.hp -= cDmg;
-        other.hitFlash = 1;
+        const cSurprise = this.isSurpriseAttack(other);
+        this.provokeEnemy(other);
         other.state = 'hunting';
         other.lastSeenX = h.x;
         other.lastSeenY = h.y;
-        this.emit({ type: 'damage', phase: 'hero', x: other.x, y: other.y, actorId: other.id, value: cDmg, text: `SAVURMA -${cDmg}` });
+        if (other.requiresSurpriseForPhysical && !cSurprise) {
+          this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: other.x, y: other.y, actorId: other.id, enemyKind: other.kind, value: 0, zeroReason: 'stopped', text: 'DURDURULDU!' });
+          continue;
+        }
+        const cAff = getAffinity(other, st.dmgType);
+        this.recordDiscoveredAffinity(other.kind, st.dmgType, cAff);
+        const cDmg = Math.max(0, Math.round(randInt(st.minDmg, st.maxDmg) * cAff) - other.prot);
+        if (cDmg <= 0) {
+          this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: other.x, y: other.y, actorId: other.id, enemyKind: other.kind, value: 0, zeroReason: 'blocked', text: 'ENGELLENDİ!' });
+          this.addLog(`${other.name} savurma darbesini zırhıyla engelledi.`, 'warn');
+          continue;
+        }
+        other.hp -= cDmg;
+        other.hitFlash = 1;
+        this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: other.x, y: other.y, actorId: other.id, enemyKind: other.kind, value: cDmg, affinity: cAff, text: affinityText(cAff, cDmg) ?? `SAVURMA -${cDmg}` });
+        this.onEnemyWounded(other, st.dmgType);
         if (other.hp <= 0) {
           this.addLog(`Savurma ${other.name} düşmanını da indirdi (-${cDmg})!`, 'good');
-          this.onEnemyKilled(other);
+          this.onEnemyKilled(other, 'physical');
         } else {
           this.addLog(`Savurma ${other.name} hedefine de vurdu (-${cDmg})!`, 'memory');
         }
@@ -3049,51 +4803,167 @@ export class GameEngine {
     }
   }
 
-  private onEnemyKilled(enemy: Enemy): void {
+  private onEnemyKilled(
+    enemy: Enemy,
+    cause: 'physical' | 'fire' | 'magic' | 'bleed' | 'trap' | 'wall' = 'physical'
+  ): void {
     const h = this.state.hero;
     h.kills++;
     this.state.enemies = this.state.enemies.filter((e) => e.id !== enemy.id);
     this.addLog(`${enemy.name} yenildi (+${enemy.xpValue} TP).`, 'good');
     this.gainXp(enemy.xpValue);
+    if (enemy.kind !== 'dummy') {
+      this.rechargeArtifacts(1);
+      const fam = KIND_SPECS[enemy.kind]?.family;
+      if (!enemy.isBoss && !(enemy.allyTurns && enemy.allyTurns > 0) && fam !== 'undead' && fam !== 'construct') {
+        this.state.hero.lastSlainAllyKind = enemy.kind;
+      }
+    }
 
-    if (enemy.kind === 'skeleton' && Math.max(Math.abs(enemy.x - h.x), Math.abs(enemy.y - h.y)) <= 1) {
-      this.applyPhysicalDamageToHero(3, 'pierce', 'İskelet Kemik Patlaması', true);
+    const burned = cause === 'fire' || (enemy.burnTurns ?? 0) > 0 || this.getHazardAt(enemy.x, enemy.y)?.kind === 'fire';
+    const finalCause: 'physical' | 'fire' | 'magic' | 'bleed' | 'trap' | 'wall' = burned ? 'fire' : cause;
+    let droppedItemId: number | undefined;
+
+    if (enemy.kind === 'deer') {
+      const meat = createFoodItem(this.state.nextEntityId++, burned ? 'cooked_meat' : 'raw_meat', 1, enemy.x, enemy.y);
+      this.state.groundItems.push(meat);
+      droppedItemId = meat.id;
+      if (burned) {
+        this.addLog('Orman Geyiği ateşte kızardı — nefis Pişmiş Geyik Eti düştü (+75 Tokluk, +8 Can)!', 'good');
+      } else {
+        this.addLog('Orman Geyiği avlandı — Çiğ Geyik Eti düştü (ateşte pişirilebilir).', 'info');
+      }
+      this.emit({
+        type: 'enemy_death',
+        phase: finalCause === 'fire' || finalCause === 'trap' ? 'enemy' : 'hero',
+        actorId: enemy.id,
+        enemyKind: enemy.kind,
+        facing: enemy.facing ?? (h.x >= enemy.x ? 1 : -1),
+        x: enemy.x,
+        y: enemy.y,
+        fromX: h.x,
+        fromY: h.y,
+        deathCause: finalCause,
+        droppedItemId,
+      });
+      return;
+    }
+
+    if (enemy.kind === 'skeleton') {
+      if (!this.state.floor.fallenSkeletons) this.state.floor.fallenSkeletons = [];
+      this.state.floor.fallenSkeletons.push({ x: enemy.x, y: enemy.y });
+      if (this.state.floor.fallenSkeletons.length > 8) this.state.floor.fallenSkeletons.shift();
+      if (Math.max(Math.abs(enemy.x - h.x), Math.abs(enemy.y - h.y)) <= 1) {
+        this.applyPhysicalDamageToHero(3, 'pierce', 'İskelet Kemik Patlaması', true);
+      }
+    }
+
+    // 6.2 Spore Sac bursts on death into a 2-turn 3x3 Poison Cloud (hurts BOTH Hero and Monsters!)
+    if (enemy.kind === 'spore_sac') {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          this.addOrRefreshHazard(enemy.x + dx, enemy.y + dy, 'poison', 3);
+        }
+      }
+      this.emit({ type: 'poison_burst', phase: 'hero', x: enemy.x, y: enemy.y, text: 'ZEHİR BULUTU!' });
+      this.addLog('Spor Kesesi patladı — 3×3 alanda 2 turluk Zehir Bulutu yayıldı!', 'warn');
+    }
+
+    if (enemy.kind === 'chain_warden') {
+      this.emit({ type: 'boss_roar', phase: 'hero', x: enemy.x, y: enemy.y, text: 'PATRON YENİLDİ!' });
+      this.addLog('Zincirli Gardiyan devrildi! Unutulmuş Mahzen’in patronu yenildi — Artifakt ödülü düştü!', 'memory');
+    } else if (enemy.kind === 'cistern_mother') {
+      this.emit({ type: 'boss_roar', phase: 'hero', x: enemy.x, y: enemy.y, text: 'SARNIÇ ANASI YENİLDİ!' });
+      this.addLog('Sarnıç Anası sulara gömüldü — Boğuk Sarnıç açıldı!', 'memory');
+    } else if (enemy.kind === 'forge_master') {
+      this.emit({ type: 'boss_roar', phase: 'hero', x: enemy.x, y: enemy.y, text: 'OCAK USTASI YENİLDİ!' });
+      this.addLog('Ocak Ustası soğuyup devrildi — Köz Ocakları sustu!', 'memory');
+    } else if (enemy.kind === 'eclipsed_priestess') {
+      this.emit({ type: 'boss_roar', phase: 'hero', x: enemy.x, y: enemy.y, text: 'RAHİBE YENİLDİ!' });
+      this.addLog('Tutulmuş Rahibe dağıldı — Ay Tapınağı aydınlandı!', 'memory');
+    } else if (enemy.kind === 'memory_self') {
+      this.emit({ type: 'boss_roar', phase: 'hero', x: enemy.x, y: enemy.y, text: 'HATIRA AŞILDI!' });
+      this.triggerVictory();
     }
 
     // Guaranteed drop (e.g. hidden Whetstone from Living Statue, Quality item from Red Duelist, Gold hoard from Archer!)
+    const stKill = this.getHeroStats();
+    const effDepth = Math.max(1, this.state.floor.depth);
     if (enemy.guaranteedDrop) {
       const drop = enemy.guaranteedDrop;
       drop.x = enemy.x;
       drop.y = enemy.y;
       this.state.groundItems.push(drop);
+      droppedItemId = drop.id;
       if (drop.kind === 'gold') {
         this.addLog(`${enemy.name} yenildi — yerden ${drop.power} altın saçıldı!`, 'good');
       } else {
-        this.addLog(`${enemy.name} yenildi — içinden ${drop.name} düştü!`, 'memory');
+        this.addLog(`${enemy.name} yenildi — içinden ${this.getItemDisplayName(drop)} düştü!`, 'memory');
       }
-    } else if (Math.random() < 0.55) {
-      const gold = randInt(5, 14) * this.state.floor.depth;
-      this.state.groundItems.push({
-        id: this.state.nextEntityId++,
-        kind: 'gold', visual: 'gold', name: 'Altın Sikke', desc: 'Zindan altını.',
-        x: enemy.x, y: enemy.y, power: gold,
-      });
+    } else {
+      // Depth- & Enemy-scaled monster drop (consumables, normal gear, AND randomly cursed unidentified gear!)
+      const dropped = rollMonsterDrop(
+        enemy.kind,
+        effDepth,
+        this.state.nextEntityId++,
+        this.state.activePotionColors,
+        this.state.activeScrollGlyphs ?? [],
+        stKill.luckDropPct,
+        stKill.luckHighTierPct,
+        this.state.scrollTable
+      );
+      if (dropped) {
+        dropped.x = enemy.x;
+        dropped.y = enemy.y;
+        this.state.groundItems.push(dropped);
+        droppedItemId = dropped.id;
+        this.addLog(`${enemy.name} içinden ${this.getItemDisplayName(dropped)} düştü!`, 'memory');
+      } else if (Math.random() < 0.55) {
+        const gold = randInt(5, 14) * effDepth;
+        const goldDrop: Item = {
+          id: this.state.nextEntityId++,
+          kind: 'gold', visual: 'gold', name: 'Altın Sikke', desc: 'Zindan altını.',
+          x: enemy.x, y: enemy.y, power: gold,
+        };
+        this.state.groundItems.push(goldDrop);
+        droppedItemId = goldDrop.id;
+      }
     }
+
+    this.emit({
+      type: 'enemy_death',
+      phase: finalCause === 'fire' || finalCause === 'trap' ? 'enemy' : 'hero',
+      actorId: enemy.id,
+      enemyKind: enemy.kind,
+      facing: enemy.facing ?? (h.x >= enemy.x ? 1 : -1),
+      x: enemy.x,
+      y: enemy.y,
+      fromX: h.x,
+      fromY: h.y,
+      deathCause: finalCause,
+      droppedItemId,
+    });
   }
 
   private gainXp(amount: number): void {
     const h = this.state.hero;
     h.xp += amount;
+    let gained = 0;
     while (h.xp >= h.nextXp) {
       h.xp -= h.nextXp;
       h.level++;
-      h.nextXp = Math.round(h.nextXp * 1.55);
+      // Smoothed XP curve (1.24x + 6): steady level progression all the way through Kat 25!
+      h.nextXp = Math.round(h.nextXp * 1.24 + 6);
       h.statPoints += 1; // Player spends +1 point in Stats sheet!
       this.recalcDerivedVitals(false);
       h.hp = Math.min(h.maxHp, h.hp + 6);
       h.mp = h.maxMp;
-      this.emit({ type: 'levelup', phase: 'hero', x: h.x, y: h.y, text: `SV ${h.level}! (+1 Stat)` });
-      this.addLog(`Seviye ${h.level}! +1 Stat Puanı (Portrene tıkla).`, 'memory');
+      gained++;
+    }
+    if (gained > 0) {
+      // Birden çok seviye tek yazıda: üst üste binip kahramanı kapatmasın
+      this.emit({ type: 'levelup', phase: 'hero', x: h.x, y: h.y, text: `SV ${h.level}! (+${gained} Stat)` });
+      this.addLog(`Seviye ${h.level}! +${gained} Stat Puanı (Portrene tıkla).`, 'memory');
     }
   }
 
@@ -3132,9 +5002,11 @@ export class GameEngine {
       return false;
     }
 
-    // 2. RF3 Protection Roll (0 .. st.prot) + Physical Passive (+ Ice Shatter bonus if Hero is frozen!)
-    const defRoll = randInt(0, st.prot);
-    const passiveRed = st.physPassive[dmgType] ?? 0;
+    // 2. Fixed Protection (flat st.prot) + Physical Passive (+ Ice Shatter bonus if Hero is frozen!)
+    // Ghost/Spectral monsters (Gölge Tayfı & Ayna Tayfı) phase straight through physical armor — Protection CANNOT block them!
+    const isGhostPierce = attacker?.kind === 'wraith' || attacker?.kind === 'mirror_wraith';
+    const defRoll = isGhostPierce ? 0 : st.prot;
+    const passiveRed = isGhostPierce ? 0 : (st.physPassive[dmgType] ?? 0);
     let finalDmg = Math.max(0, rawDmg - defRoll - passiveRed);
 
     let heroShatter = 0;
@@ -3158,15 +5030,39 @@ export class GameEngine {
 
     if (finalDmg > 0) {
       this.applyRawHpLoss(finalDmg, sourceName, emitDirect && !attacker);
-      if (this.state.alive && attacker) {
-        const lbl = dmgType === 'slash' ? 'Kesme' : dmgType === 'pierce' ? 'Delme' : 'Ezme';
-        const shNote = heroShatter > 0 ? ` · Buz kırıldı +${heroShatter}!` : '';
-        this.addLog(`${sourceName} vurdu (-${finalDmg} ${lbl}, Zırh ${defRoll + passiveRed}${shNote}).`, 'danger');
+      if (this.state.alive) {
+        if (attacker) {
+          const lbl = dmgType === 'slash' ? 'Kesme' : dmgType === 'pierce' ? 'Delme' : 'Ezme';
+          const shNote = heroShatter > 0 ? ` · Buz kırıldı +${heroShatter}!` : '';
+          const armorNote = isGhostPierce ? 'Zırh işlemez!' : `Zırh ${defRoll + passiveRed}`;
+          this.addLog(`${sourceName} vurdu (-${finalDmg} ${lbl}, ${armorNote}${shNote}).`, 'danger');
+        }
+        this.advanceEquipmentIdentification('hit_taken');
+        this.triggerOnDamageGearCurses();
       }
     } else if (attacker) {
       this.addLog(`Zırhın ${sourceName} darbesini tamamen engelledi!`, 'good');
     }
     return finalDmg > 0;
+  }
+
+  private triggerOnDamageGearCurses(): void {
+    const h = this.state.hero;
+    if (!this.state.alive) return;
+    for (const it of this.getEquippedItems()) {
+      if (it.kind === 'weapon' || !it.cursed || !it.curseId) continue;
+      if (it.curseId === 'stagger' && Math.random() < 0.02) {
+        h.stunTurns = Math.max(h.stunTurns ?? 0, 1);
+        this.emit({ type: 'stun', phase: 'enemy', x: h.x, y: h.y, text: 'SERSEM (1T)!' });
+        this.addLog('Sersemletici Lanet tetiklendi — 1 tur Sersemledin!', 'danger');
+      } else if (it.curseId === 'phase' && Math.random() < 0.02) {
+        this.teleportHeroRandom('Dengesiz Işınlanma laneti hasar alınca seni başka bir yere savurdu!', 'danger');
+      } else if (it.curseId === 'hemorrhage' && Math.random() < 0.02) {
+        h.bleedTurns = Math.max(h.bleedTurns, 3);
+        this.emit({ type: 'damage', phase: 'enemy', target: 'hero', x: h.x, y: h.y, text: 'KANAMA (3T)!' });
+        this.addLog('Kanama Laneti tetiklendi — 3 tur boyunca kan kaybedeceksin (1-1-1)!', 'danger');
+      }
+    }
   }
 
   /**
@@ -3181,6 +5077,18 @@ export class GameEngine {
   ): boolean {
     const h = this.state.hero;
     const st = this.getHeroStats();
+
+    // 9.9 Ay Aynası: reflects the next incoming enemy spell right back at the caster!
+    if ((h.spellReflectTurns ?? 0) > 0 && attacker && attacker.hp > 0) {
+      h.spellReflectTurns = 0;
+      const bounceDmg = Math.max(2, Math.round(rawDmg));
+      attacker.hp -= bounceDmg;
+      attacker.hitFlash = 1;
+      this.emit({ type: 'hero_spell', phase: 'hero', fromX: h.x, fromY: h.y, x: attacker.x, y: attacker.y, targetX: attacker.x, targetY: attacker.y, element, actorId: attacker.id, enemyKind: attacker.kind, value: bounceDmg, text: `YANSITTI -${bounceDmg}!` });
+      this.addLog(`Ay Aynası ${sourceName} büyüsünü geri döndürdü (-${bounceDmg} hasar)!`, 'memory');
+      if (attacker.hp <= 0) this.onEnemyKilled(attacker, 'magic');
+      return false;
+    }
 
     // 1. Protection hit-negation check -> DURDURULDU!
     if (st.protection > 0 && Math.random() * 100 < st.protection) {
@@ -3228,6 +5136,8 @@ export class GameEngine {
         water: 'Su', earth: 'Toprak', air: 'Hava',
       };
       this.addLog(`${sourceName} ${nameMap[element]} büyüsü attı (-${finalDmg} Can).`, 'danger');
+      this.advanceEquipmentIdentification('hit_taken');
+      this.triggerOnDamageGearCurses();
     }
     return true;
   }
@@ -3238,7 +5148,7 @@ export class GameEngine {
     h.hp = Math.max(god ? 1 : 0, h.hp - amount);
     h.hitFlash = 1;
     if (emitDirect) {
-      this.emit({ type: 'damage', phase: 'enemy', x: h.x, y: h.y, value: amount, text: `-${amount}` });
+      this.emit({ type: 'damage', phase: 'enemy', target: 'hero', x: h.x, y: h.y, value: amount, text: `-${amount}` });
     }
     if (!god && h.hp <= 0) {
       this.state.alive = false;
@@ -3254,9 +5164,9 @@ export class GameEngine {
     const h = this.state.hero;
     this.state.turn++;
 
-    // Slower, gentler hunger drain: walking drains 0.25/turn (400 steps!), fighting drains 0.6/turn!
+    // Balanced hunger drain (3.6): walking drains 0.16/turn, fighting drains 0.35/turn!
     const prevHunger = h.hunger;
-    const drain = inCombat ? 0.6 : 0.25;
+    const drain = inCombat ? 0.35 : 0.16;
     h.hunger = Math.max(0, Math.round((h.hunger - drain) * 100) / 100);
     if (prevHunger >= 30 && h.hunger < 30) {
       this.addLog('Karnın acıktı! Yemek yiyene kadar Can ve Mana yenilenmez.', 'warn');
@@ -3283,12 +5193,33 @@ export class GameEngine {
 
     if (h.invisibleTurns > 0) h.invisibleTurns--;
     if (h.lanternBoostTurns > 0) h.lanternBoostTurns--;
+    if ((h.spellReflectTurns ?? 0) > 0) h.spellReflectTurns!--;
+    if ((h.anvilHeartTurns ?? 0) > 0) h.anvilHeartTurns!--;
+    // Record 3-turn time history for Kırık Kum Saati!
+    if (!h.timeHistory) h.timeHistory = [];
+    h.timeHistory.unshift({ x: h.x, y: h.y, hp: h.hp, mp: h.mp });
+    if (h.timeHistory.length > 4) h.timeHistory.length = 4;
+    if ((h.confusedTurns ?? 0) > 0) {
+      h.confusedTurns!--;
+      if (h.confusedTurns === 0) this.addLog('Yön şaşırma etkisi geçti.', 'good');
+    }
+    if ((h.stunTurns ?? 0) > 0) {
+      h.stunTurns!--;
+      if (h.stunTurns === 0) this.addLog('Sersemlikten kurtuldun.', 'good');
+    }
+    if ((h.rootTurns ?? 0) > 0) {
+      h.rootTurns!--;
+      if (h.rootTurns === 0) this.addLog('Ayağın kurtuldu!', 'good');
+    }
 
     if (h.bleedTurns > 0) {
       h.bleedTurns--;
-      this.applyRawHpLoss(1, 'Veba Kanaması', true);
+      this.applyRawHpLoss(1, 'Kanama', true);
       if (!this.state.alive) return;
     }
+
+    // Usage-based auto-identification tick for equipped unidentified gear
+    this.advanceEquipmentIdentification('turn');
 
     // Process Fire Waves, Grass Ignition, Frost Storms, Burning & Freezing!
     this.processHazardsAndStatuses();
@@ -3304,6 +5235,8 @@ export class GameEngine {
       }
       if (this.state.turn % 4 === 0 && h.mp < h.maxMp) h.mp++;
     }
+    // Ay Tapınağı: huzmenin altında her tur +1 Mana (karşılığı: canEnemySeeHero'da 3 kare uzaktan görülmek)
+    if (getBiome(this.state.floor.depth).id === 'moon' && h.mp < h.maxMp && this.isInMoonbeam(h.x, h.y)) h.mp++;
 
     // Speed-Step regenerates every 6 turns
     h.speedRegenCounter++;
@@ -3312,20 +5245,25 @@ export class GameEngine {
       if (h.speed < h.maxSpeed) h.speed++;
     }
 
-    // Artifact Recharge Clock: +1 charge every 12 turns!
-    const needsCharge = this.getEquippedItems().some(
-      (it) => it.kind === 'artifact' && it.maxCharge && (it.charge ?? 0) < it.maxCharge
-    );
-    if (needsCharge) {
-      h.chargeCounter = (h.chargeCounter ?? 0) + 1;
-      if (h.chargeCounter >= 12) {
-        h.chargeCounter = 0;
-        this.rechargeArtifacts(1);
-        this.addLog('Artifakt şarjı doldu!', 'memory');
+    // 10. Aşama: Çöken Zemin sayaçları (0'a inince çöker; üstündeysen hasar verir!)
+    for (const prop of this.state.floor.roomProps ?? []) {
+      if (prop.kind !== 'crumble' || !prop.crumbleTimer || prop.crumbleTimer <= 0) continue;
+      prop.crumbleTimer--;
+      if (prop.crumbleTimer <= 0) {
+        prop.crumbleTimer = -1;
+        this.emit({ type: 'trap', phase: 'enemy', x: prop.x, y: prop.y, text: 'ÇÖKTÜ!' });
+        if (h.x === prop.x && h.y === prop.y) {
+          const fallDmg = randInt(4, 7);
+          this.applyRawHpLoss(fallDmg, 'Çöken Zemin', false);
+          this.addLog(`Altındaki zemin çöktü (-${fallDmg} Can)!`, 'danger');
+        }
       }
-    } else {
-      h.chargeCounter = 0;
     }
+
+    // Shift 5-turn recent damage log (for Blood Chalice) — waiting no longer charges artifacts!
+    if (!h.recentDmgLog || h.recentDmgLog.length < 5) h.recentDmgLog = [0, 0, 0, 0, 0];
+    h.recentDmgLog.unshift(0);
+    if (h.recentDmgLog.length > 5) h.recentDmgLog.length = 5;
 
     this.closeEmptyOpenDoors();
     this.refreshVisionAndEchoes();
@@ -3341,6 +5279,32 @@ export class GameEngine {
    * Burning (5-8 fire dmg/turn, extinguishes in water or 2 turns off fire),
    * and Freezing (2 turns inside frost storm -> frozen 5-8 turns!).
    */
+  /**
+   * KÖZ ÇATLAKLARI: yalnız kahramanın yakınındakiler işler (uzakta canavarlar kendi kendine yanmasın).
+   * timer 1'de çatlak kızarır; o turu orada bitirenin altında artı biçiminde ateş fışkırır.
+   */
+  private tickEmberVents(): void {
+    const f = this.state.floor;
+    const h = this.state.hero;
+    if (!f.emberVents?.length) return;
+    // Üstüne su gelen çatlak kalıcı söner
+    f.emberVents = f.emberVents.filter((v) => !isWaterMaterial(this.getTile(v.x, v.y)));
+    for (const v of f.emberVents) {
+      const dist = Math.hypot(v.x - h.x, v.y - h.y);
+      if (dist > 9) continue;
+      v.timer--;
+      if (v.timer > 0) continue;
+      v.timer = randInt(7, 9);
+      for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const t = this.getTile(v.x + dx, v.y + dy);
+        if (isWalkableTile(t) && !isWaterMaterial(t) && t !== Tile.StairsDown && t !== Tile.DoorClosed) {
+          this.addOrRefreshHazard(v.x + dx, v.y + dy, 'fire', 2);
+        }
+      }
+      if (this.isVisible(v.x, v.y)) this.emit({ type: 'vent_burst', phase: 'enemy', x: v.x, y: v.y });
+    }
+  }
+
   private processHazardsAndStatuses(): void {
     const f = this.state.floor;
     const h = this.state.hero;
@@ -3348,6 +5312,7 @@ export class GameEngine {
     if (!f.fireWaves) f.fireWaves = [];
 
     // 1. Expand 1-tile circular Fire Potion waves (center extinguishes 1 turn before outer ring -> spreads out AND dies out from center!)
+    this.tickEmberVents();
     const nextWaves: typeof f.fireWaves = [];
     for (const w of f.fireWaves) {
       if (w.stage === 0) {
@@ -3412,10 +5377,10 @@ export class GameEngine {
       h.chillTurns = 0;
     }
 
-    // Hero burning damage (5-8 fire dmg, reduced by Fire Resist; extinguishes 2 turns after leaving fire!)
+    // Hero burning damage (2-4 fire dmg, reduced by Fire Resist; extinguishes 2 turns after leaving fire!)
     if (h.burnTurns > 0) {
       const st = this.getHeroStats();
-      const rawFire = randInt(5, 8);
+      const rawFire = randInt(2, 4);
       const fireDmg = Math.max(1, Math.round(rawFire * (1 - st.resistFire / 100)));
       this.addLog(`Alevler seni yakıyor! (-${fireDmg} Ateş)`, 'danger');
       this.applyRawHpLoss(fireDmg, 'Alevler', true);
@@ -3424,6 +5389,13 @@ export class GameEngine {
         h.burnTurns--;
         if (h.burnTurns <= 0) this.addLog('Üzerindeki alevler söndü.', 'good');
       }
+    }
+
+    // 6.2 Hero standing in Poison Cloud (2 dmg/turn!)
+    if (heroHazard?.kind === 'poison') {
+      this.addLog('Zehir bulutu ciğerlerini yakıyor! (-2 Zehir)', 'danger');
+      this.applyRawHpLoss(2, 'Zehir Bulutu', true);
+      if (!this.state.alive) return;
     }
 
     // Hero frozen countdown (ticks down on turns AFTER the freeze turn!)
@@ -3445,7 +5417,9 @@ export class GameEngine {
       if (isWaterMaterial(eTile) && (enemy.burnTurns ?? 0) > 0) {
         enemy.burnTurns = 0;
       }
-      if (eHazard?.kind === 'fire' && !isWaterMaterial(eTile)) {
+      if (eHazard?.kind === 'fire' && getAffinity(enemy, 'fire') <= 0) {
+        enemy.burnTurns = 0; // kor türü alevin içinde yürür
+      } else if (eHazard?.kind === 'fire' && !isWaterMaterial(eTile)) {
         this.provokeEnemy(enemy);
         enemy.burnTurns = 2;
         enemy.chillTurns = 0;
@@ -3457,8 +5431,7 @@ export class GameEngine {
         if ((enemy.frozenTurns ?? 0) <= 0) {
           if ((enemy.chillTurns ?? 0) >= 1) {
             enemy.chillTurns = 0;
-            enemy.frozenTurns = randInt(5, 8);
-            if (this.isVisible(enemy.x, enemy.y)) {
+            if (this.applyControl(enemy, 'frozen', randInt(5, 8)) && this.isVisible(enemy.x, enemy.y)) {
               this.emit({ type: 'frost_burst', phase: 'hero', x: enemy.x, y: enemy.y });
               this.addLog(`${enemy.name} buz tuttu (${enemy.frozenTurns} tur)!`, 'memory');
             }
@@ -3472,27 +5445,63 @@ export class GameEngine {
       }
 
       if ((enemy.burnTurns ?? 0) > 0) {
-        const fireDmg = randInt(5, 8);
+        const burnAff = getAffinity(enemy, 'fire');
+        this.recordDiscoveredAffinity(enemy.kind, 'fire', burnAff);
+        const fireDmg = Math.max(1, Math.round(randInt(5, 8) * burnAff));
         enemy.hp -= fireDmg;
         enemy.hitFlash = 1;
-        if (this.isVisible(enemy.x, enemy.y)) {
-          this.emit({ type: 'damage', phase: 'hero', x: enemy.x, y: enemy.y, value: fireDmg, text: `-${fireDmg}` });
+        if (enemy.kind === 'dummy' && enemy.hp <= 100) {
+          enemy.hp = enemy.maxHp;
         }
-        if (enemy.hp <= 0) {
+        if (this.isVisible(enemy.x, enemy.y)) {
+          this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind, value: fireDmg, affinity: burnAff, text: `-${fireDmg}` });
+        }
+        this.onEnemyWounded(enemy, 'fire');
+        if (enemy.kind !== 'dummy' && enemy.hp <= 0) {
           this.addLog(`${enemy.name} alevlerde kül oldu!`, 'good');
-          this.onEnemyKilled(enemy);
+          this.onEnemyKilled(enemy, 'fire');
           continue;
         }
         if (eHazard?.kind !== 'fire') {
           enemy.burnTurns = Math.max(0, (enemy.burnTurns ?? 1) - 1);
         }
       }
+
+      // 6.2 Poison Cloud damages monsters too (except Spore Sac itself)!
+      const poisonAff = getAffinity(enemy, 'poison');
+      if (eHazard?.kind === 'poison' && enemy.hp > 0) this.recordDiscoveredAffinity(enemy.kind, 'poison', poisonAff);
+      if (eHazard?.kind === 'poison' && poisonAff > 0 && enemy.hp > 0) {
+        const pDmg = Math.max(1, Math.round(2 * poisonAff));
+        enemy.hp -= pDmg;
+        enemy.hitFlash = 1;
+        this.provokeEnemy(enemy);
+        if (enemy.kind === 'dummy' && enemy.hp <= 100) enemy.hp = enemy.maxHp;
+        if (this.isVisible(enemy.x, enemy.y)) {
+          this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind, value: pDmg, text: `ZEHİR -${pDmg}` });
+        }
+        if (enemy.kind !== 'dummy' && enemy.hp <= 0) {
+          this.addLog(`${enemy.name} zehir bulutunda devrildi!`, 'good');
+          this.onEnemyKilled(enemy, 'trap');
+          continue;
+        }
+      }
     }
 
-    // 5. Material-Driven Hazard Decay:
-    //  - Expiring Fire converts ANY flammable tile (Grass, Door, Wooden Bridge) -> burnResult + leaves 'ash' decal!
-    //  - Expiring Frost pours Water & cleans any dirty 'ash' decal!
-    //  - Expiring Heal/Mana pools pour Colored Water & clean any dirty 'ash' decal!
+    // 5. Material-Driven Hazard Decay (+ cook any Raw Venison sitting on a Fire tile!)
+    for (const gi of this.state.groundItems) {
+      if (gi.visual === 'food_raw_meat' && gi.x !== undefined && gi.y !== undefined) {
+        if (this.getHazardAt(gi.x, gi.y)?.kind === 'fire') {
+          gi.visual = 'food_cooked_meat';
+          gi.name = 'Pişmiş Geyik Eti';
+          gi.desc = 'Ateşte güzelce kızarmış nefis geyik eti. +75 Tokluk ve +8 Can yeniler.';
+          gi.power = 75;
+          gi.rarity = 'rare';
+          if (this.isVisible(gi.x, gi.y)) {
+            this.addLog('Yerdeki Çiğ Geyik Eti ateşte kızarıp Pişmiş Geyik Etine dönüştü!', 'good');
+          }
+        }
+      }
+    }
     const remaining: typeof f.hazards = [];
     for (const hz of f.hazards) {
       hz.turns--;
@@ -3551,9 +5560,9 @@ export class GameEngine {
           en.hp -= 10;
           en.hitFlash = 1;
           if (this.isVisible(en.x, en.y)) {
-            this.emit({ type: 'damage', phase: 'hero', x: en.x, y: en.y, value: 10, text: '-10' });
+            this.emit({ type: 'damage', phase: 'hero', target: 'enemy', actorId: en.id, enemyKind: en.kind, x: en.x, y: en.y, value: 10, text: '-10' });
           }
-          if (en.hp <= 0) this.onEnemyKilled(en);
+          if (en.hp <= 0) this.onEnemyKilled(en, 'trap');
         }
       }
       f.armorySpikes = nextSpikes;
@@ -3567,7 +5576,7 @@ export class GameEngine {
   emitNoise(nx: number, ny: number, noiseRadius: number): void {
     if (noiseRadius <= 0) return;
     for (const e of this.state.enemies) {
-      if (e.hp <= 0 || e.passiveUntilHit || (e.frozenTurns ?? 0) > 0) continue;
+      if (e.hp <= 0 || e.passiveUntilHit || e.kind === 'dummy' || (e.frozenTurns ?? 0) > 0) continue;
       const dist = Math.hypot(e.x - nx, e.y - ny);
       const baseCap = Math.min(e.hearingRange ?? 4, noiseRadius);
       // Sleeping monsters require louder or closer sounds to wake (reduced hearing while asleep!)
@@ -3585,6 +5594,8 @@ export class GameEngine {
           if (dx !== 0) e.facing = dx > 0 ? 1 : -1;
         }
         if (wasSleeping && this.isVisible(e.x, e.y)) {
+          this.emit({ type: 'enemy_alert', phase: 'enemy', x: e.x, y: e.y, actorId: e.id, enemyKind: e.kind });
+          this.emitTipOnce('noise');
           this.addLog(`${e.name} sesi duyup uyandı!`, 'warn');
         }
       }
@@ -3602,7 +5613,8 @@ export class GameEngine {
     const dx = h.x - enemy.x;
     const dy = h.y - enemy.y;
     const dist = Math.hypot(dx, dy);
-    const vRange = enemy.visionRange ?? 5;
+    const moonlit = getBiome(this.state.floor.depth).id === 'moon' && this.isInMoonbeam(h.x, h.y);
+    const vRange = (enemy.visionRange ?? 5) + (moonlit ? 3 : 0);
     if (dist > vRange + 0.35) return false;
 
     // Directional front-facing cone check when not already actively engaged in hunting
@@ -3622,7 +5634,7 @@ export class GameEngine {
    * spawning wandering monsters out of sight in combat rooms at controlled rates!
    */
   private processRespawns(): void {
-    if (this.state.sandbox?.isTestMode) return;
+    if (this.getGameMode() !== 'dungeon') return;
     const f = this.state.floor;
     const h = this.state.hero;
     const profile = getFloorProfile(f.depth);
@@ -3666,8 +5678,42 @@ export class GameEngine {
 
   private processEnemies(): void {
     const h = this.state.hero;
-    for (const enemy of this.state.enemies) {
+    // Kopya üzerinde dönülür: bu tur doğan ya da dirilen canavar aynı tur vurmaz.
+    for (const enemy of [...this.state.enemies]) {
       if (enemy.hp <= 0 || !this.state.alive) continue;
+      // 9.6 Kemik Düdük summoned temporary ally fights nearest enemy for 8 turns!
+      if ((enemy.allyTurns ?? 0) > 0) {
+        enemy.allyTurns!--;
+        if (enemy.allyTurns! <= 0) {
+          enemy.hp = 0;
+          this.state.enemies = this.state.enemies.filter((x) => x.id !== enemy.id);
+          this.addLog(`${enemy.name} süresi doldu ve dağıldı.`, 'info');
+          continue;
+        }
+        const foe = this.state.enemies
+          .filter((o) => o.id !== enemy.id && o.hp > 0 && !(o.allyTurns && o.allyTurns > 0) && o.kind !== 'dummy' && o.kind !== 'deer')
+          .sort((a, b) => Math.hypot(a.x - enemy.x, a.y - enemy.y) - Math.hypot(b.x - enemy.x, b.y - enemy.y))[0];
+        if (foe) {
+          const d = Math.max(Math.abs(foe.x - enemy.x), Math.abs(foe.y - enemy.y));
+          if (d <= 1) {
+            const admg = Math.max(1, enemy.dmg - foe.prot);
+            foe.hp -= admg;
+            foe.hitFlash = 1;
+            this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: foe.x, y: foe.y, actorId: foe.id, enemyKind: foe.kind, value: admg, text: `DOST -${admg}` });
+            if (foe.hp <= 0) this.onEnemyKilled(foe, 'physical');
+          } else {
+            this.moveEnemyOneStepToward(enemy, foe.x, foe.y);
+          }
+        }
+        continue;
+      }
+      if (enemy.kind === 'dummy') {
+        enemy.state = 'hunting';
+        enemy.sawHeroLastTurn = true;
+        if ((enemy.frozenTurns ?? 0) > 0) enemy.frozenTurns!--;
+        if ((enemy.stunTurns ?? 0) > 0) enemy.stunTurns!--;
+        continue;
+      }
       // Passive Forge Statues & Duelists stay harmless until provoked — EXCEPT angry Duelist counting down over a stolen key!
       if (enemy.passiveUntilHit) {
         if (enemy.kind === 'duelist' && (enemy.angryTurns ?? 0) > 0) {
@@ -3704,14 +5750,69 @@ export class GameEngine {
         continue;
       }
 
+      // Taşkabuk Yengeç kabuğundayken kıpırdamaz; süre dolunca koruması eski hâline döner.
+      if ((enemy.shellTurns ?? 0) > 0) {
+        enemy.shellTurns!--;
+        if (enemy.shellTurns === 0) enemy.prot = Math.max(0, enemy.prot - 4);
+        continue;
+      }
+
+      // Forest Deer AI: peaceful grazer that NEVER attacks — panics when hit/burning, bursts open closed doors, and runs freely across the entire dungeon floor!
+      if (enemy.kind === 'deer') {
+        if (enemy.state === 'hunting' || (enemy.burnTurns ?? 0) > 0) {
+          const fleeOneStep = (): boolean => {
+            let bestStep: [number, number] | null = null;
+            let bestScore = -Infinity;
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                if (dx === 0 && dy === 0) continue;
+                const nx = enemy.x + dx;
+                const ny = enemy.y + dy;
+                if (nx === h.x && ny === h.y) continue;
+                const nt = this.getTile(nx, ny);
+                // Deer CAN charge through closed doors to escape the Feast Room and roam the whole level!
+                if (!isWalkableTile(nt) || nt === Tile.DoorFrozen) continue;
+                if (this.getEnemyAt(nx, ny)) continue;
+                if (dx !== 0 && dy !== 0 && !isWalkableTile(this.getTile(enemy.x + dx, enemy.y)) && !isWalkableTile(this.getTile(enemy.x, enemy.y + dy))) continue;
+                const distFromHero = Math.hypot(nx - h.x, ny - h.y);
+                const firePenalty = this.getHazardAt(nx, ny)?.kind === 'fire' ? -2.2 : 0;
+                // Reward open exits, doorways & open neighbors so the deer runs OUT of rooms instead of cornering itself!
+                let openNeighbors = 0;
+                let nearDoorBonus = nt === Tile.DoorClosed || nt === Tile.DoorOpen ? 1.8 : 0;
+                for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                  const adj = this.getTile(nx + ox, ny + oy);
+                  if (isWalkableTile(adj) && adj !== Tile.DoorFrozen) openNeighbors++;
+                  if (adj === Tile.DoorClosed || adj === Tile.DoorOpen) nearDoorBonus = Math.max(nearDoorBonus, 1.1);
+                }
+                const score = distFromHero * 1.15 + openNeighbors * 0.35 + nearDoorBonus + firePenalty + Math.random() * 0.25;
+                if (score > bestScore) {
+                  bestScore = score;
+                  bestStep = [nx, ny];
+                }
+              }
+            }
+            return bestStep ? this.tryMoveEnemy(enemy, bestStep[0], bestStep[1]) : false;
+          };
+          fleeOneStep();
+          // Swift stag burst: occasionally bounds a 2nd step to race down corridors across the floor!
+          if (Math.hypot(enemy.x - h.x, enemy.y - h.y) <= 8 && Math.random() < 0.45) {
+            fleeOneStep();
+          }
+        } else if (Math.random() < 0.42) {
+          this.tryMoveEnemy(enemy, enemy.x + randInt(-1, 1), enemy.y + randInt(-1, 1));
+        }
+        enemy.sawHeroLastTurn = false;
+        continue;
+      }
+
       const distCheb = Math.max(Math.abs(enemy.x - h.x), Math.abs(enemy.y - h.y));
       const distEuclid = Math.hypot(enemy.x - h.x, enemy.y - h.y);
 
-      // SLEEPING MONSTERS: closed eyes! Only wake up if hero comes inside their sleepNoticeDist (reduced by Stealth!) or makes noise!
+      // SLEEPING MONSTERS: closed eyes! Only wake up if hero's noise reaches their sleep notice distance!
       if (enemy.state === 'sleeping') {
         const stHero = this.getHeroStats();
-        const noticeDist = Math.max(1, (enemy.sleepNoticeDist ?? 3) - stHero.stealth);
-        if (h.invisibleTurns <= 0 && distEuclid <= noticeDist + 0.25 && hasLineOfSight(this.state.floor, enemy.x, enemy.y, h.x, h.y)) {
+        const noticeDist = stHero.noiseRange <= 0 ? 0 : Math.min(enemy.sleepNoticeDist ?? 2, stHero.noiseRange);
+        if (noticeDist > 0 && h.invisibleTurns <= 0 && distEuclid <= noticeDist + 0.25 && hasLineOfSight(this.state.floor, enemy.x, enemy.y, h.x, h.y)) {
           enemy.state = 'hunting';
           enemy.lastSeenX = h.x;
           enemy.lastSeenY = h.y;
@@ -3719,7 +5820,11 @@ export class GameEngine {
           enemy.lookDx = Math.sign(h.x - enemy.x);
           enemy.lookDy = Math.sign(h.y - enemy.y);
           if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
-          if (this.isVisible(enemy.x, enemy.y)) this.addLog(`${enemy.name} seni fark edip uyandı!`, 'warn');
+          if (this.isVisible(enemy.x, enemy.y)) {
+            this.emit({ type: 'enemy_alert', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind });
+            this.emitTipOnce('noise');
+            this.addLog(`${enemy.name} seni fark edip uyandı!`, 'warn');
+          }
         } else {
           enemy.sawHeroLastTurn = false;
         }
@@ -3729,6 +5834,9 @@ export class GameEngine {
       const seesHero = this.canEnemySeeHero(enemy);
 
       if (seesHero) {
+        if (enemy.state !== 'hunting' && this.isVisible(enemy.x, enemy.y)) {
+          this.emit({ type: 'enemy_alert', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind });
+        }
         enemy.state = 'hunting';
         enemy.lastSeenX = h.x;
         enemy.lastSeenY = h.y;
@@ -3738,6 +5846,435 @@ export class GameEngine {
         if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
       } else {
         enemy.sawHeroLastTurn = false;
+      }
+
+      // 7.7 Region 2–5 Monster & Boss Special Behaviors!
+      // Patronun haber verdiği büyü: görüş kesildiyse (sütun arkası) boşa gider.
+      if (enemy.pendingSpell) {
+        const ps = enemy.pendingSpell;
+        enemy.pendingSpell = undefined;
+        enemy.charging = false;
+        if (seesHero && h.invisibleTurns <= 0 && distCheb <= ps.range) {
+          if (ps.floods && !isWaterMaterial(this.getTile(h.x, h.y))) this.setTile(h.x, h.y, Tile.Water);
+          this.applyMagicDamageToHero(Math.round(enemy.dmg * 1.3), ps.element, ps.name, enemy);
+        } else {
+          this.emit({ type: 'telegraph', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'BOŞA GİTTİ' });
+          this.addLog(`${ps.name} seni bulamadı!`, 'good');
+        }
+        if (ps.blinks && this.state.alive) {
+          const free = (this.state.floor.moonShafts ?? []).filter((m) => !this.getEnemyAt(m.x, m.y) && !(m.x === h.x && m.y === h.y));
+          if (free.length > 0 && Math.random() < 0.5) {
+            const dst = free[Math.floor(Math.random() * free.length)];
+            enemy.x = dst.x;
+            enemy.y = dst.y;
+            this.emit({ type: 'cloak', phase: 'enemy', x: enemy.x, y: enemy.y, text: 'IŞINLANDI!' });
+          }
+        }
+        continue;
+      }
+      const announceSpell = (text: string, log: string, spell: NonNullable<Enemy['pendingSpell']>) => {
+        enemy.pendingSpell = spell;
+        enemy.charging = true;
+        this.emit({ type: 'telegraph', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text });
+        this.addLog(log, 'danger');
+      };
+
+      // Ember kin get soaked/doused if standing in Water!
+      if (KIND_SPECS[enemy.kind].family === 'ember' && isWaterMaterial(this.getTile(enemy.x, enemy.y))) {
+        if (!enemy.soaked) {
+          enemy.soaked = true;
+          if (enemy.kind === 'forge_master') enemy.prot = 1;
+          if (this.isVisible(enemy.x, enemy.y)) {
+            this.emit({ type: 'steam_hiss', phase: 'enemy', x: enemy.x, y: enemy.y, text: 'SÖNDÜ!' });
+            this.addLog(`${enemy.name} suda söndü — hasarı ve zırhı zayıfladı!`, 'good');
+          }
+        }
+      }
+
+      // Region 2 — Sarnıç Avcısı (Cistern Stalker): hides in water, pulls hero 1 tile toward water from dist 2–3!
+      if (enemy.kind === 'cistern_stalker') {
+        const inWater = isWaterMaterial(this.getTile(enemy.x, enemy.y));
+        if (inWater && distCheb > 2 && enemy.state !== 'hunting') enemy.submerged = true;
+        // Zıpkın yalnız sudan atılır ve bir tur önceden belli olur: menzilden ya da görüşten çık, kurtul.
+        const canHook = inWater && seesHero && h.invisibleTurns <= 0 && distCheb >= 2 && distCheb <= 3;
+        if (canHook && !enemy.charging) {
+          enemy.charging = true;
+          enemy.submerged = false;
+          this.emit({ type: 'telegraph', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'ZIPKIN!' });
+          this.addLog('Sarnıç Avcısı zıpkınını sana çevirdi — uzaklaş ya da araya bir şey al!', 'warn');
+          continue;
+        }
+        const hooking = canHook && enemy.charging;
+        enemy.charging = false;
+        if (hooking) {
+          const pullX = h.x + Math.sign(enemy.x - h.x);
+          const pullY = h.y + Math.sign(enemy.y - h.y);
+          const pt = this.getTile(pullX, pullY);
+          if (isWalkableTile(pt) && !this.getEnemyAt(pullX, pullY) && pt !== Tile.DoorClosed) {
+            h.x = pullX; h.y = pullY;
+            this.refreshVisionAndEchoes();
+            this.emit({ type: 'chain_whip', phase: 'enemy', actorId: enemy.id, enemyKind: enemy.kind, fromX: enemy.x, fromY: enemy.y, targetX: h.x, targetY: h.y, x: h.x, y: h.y, text: 'ÇEKTİ!' });
+            this.addLog('Sarnıç Avcısı kıyıdan seni suya doğru çekti!', 'warn');
+            continue;
+          }
+        }
+      }
+
+      // Region 2 — Boğulmuş Çan Taşıyıcı (Drowned Bellman): rings bell every 3 turns to wake sleeping monsters!
+      if (enemy.kind === 'drowned_bellman' && seesHero && h.invisibleTurns <= 0) {
+        enemy.bellCooldown = (enemy.bellCooldown ?? 0) - 1;
+        if (enemy.bellCooldown <= 0 && distCheb <= 6) {
+          enemy.bellCooldown = 3;
+          let woke = 0;
+          for (const other of this.state.enemies) {
+            if (other.id !== enemy.id && other.hp > 0 && other.state === 'sleeping' && !other.passiveUntilHit && Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 8.5) {
+              other.state = 'hunting';
+              other.lastSeenX = h.x;
+              other.lastSeenY = h.y;
+              woke++;
+            }
+          }
+          this.emit({ type: 'bell_ring', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'ÇAN SESİ!' });
+          this.addLog(woke > 0 ? `Boğulmuş Çan Taşıyıcı çanını çaldı — ${woke} canavar uyandı!` : 'Boğulmuş Çan Taşıyıcı derin bir çan çaldı!', 'warn');
+          continue;
+        }
+      }
+
+      // Region 4 — Ayna Tayfı (Mirror Wraith): mirrors Hero's last cast spell back after 1-turn charge!
+      if (enemy.kind === 'mirror_wraith' && seesHero && h.invisibleTurns <= 0 && distCheb >= 2 && distCheb <= 5) {
+        if (enemy.mirroredElement) {
+          const el = enemy.mirroredElement;
+          enemy.mirroredElement = undefined;
+          this.applyMagicDamageToHero(enemy.dmg + 2, el, `${enemy.name} (Yansıma)`, enemy);
+          continue;
+        } else if (h.lastCastElement && Math.random() < 0.45) {
+          enemy.mirroredElement = h.lastCastElement;
+          this.emit({ type: 'telegraph', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'AYNA YANSIMA!' });
+          this.addLog('Ayna Tayfı son büyünü aynasına çekti — gelecek tur geri yansıtacak!', 'warn');
+          continue;
+        }
+      }
+
+      // Region 2 Boss — Sarnıç Anası (Kat 10): Tidal surge spawns water + pushes hero; spawns slime at <=50% HP!
+      if (enemy.kind === 'cistern_mother' && seesHero && h.invisibleTurns <= 0) {
+        const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+        if ((enemy.bossPhase ?? 1) === 1 && ratio <= 0.50) {
+          enemy.bossPhase = 2;
+          this.emit({ type: 'boss_roar', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'GELGİT!' });
+          const sl = createEnemyForDepth('slime', this.state.floor.depth, this.state.nextEntityId++, Math.min(this.state.floor.width - 2, enemy.x + 1), enemy.y);
+          sl.state = 'hunting';
+          if (!this.getEnemyAt(sl.x, sl.y) && !(sl.x === h.x && sl.y === h.y)) this.state.enemies.push(sl);
+          this.addLog('Sarnıç Anası suları kabarttı ve bir balçık çıkardı!', 'warn');
+        }
+        if (distCheb >= 2 && distCheb <= 5 && Math.random() < 0.5) {
+          announceSpell('GELGİT GELİYOR!', 'Sarnıç Anası suyu topluyor — sütun arkasına geç!', { element: 'water', name: 'Sarnıç Anası Gelgiti', range: 5, floods: true });
+          continue;
+        }
+      }
+
+      // Region 3 Boss — Ocak Ustası (Kat 15): 1-turn heavy anvil-smash telegraph -> massive fire+crush smash!
+      if (enemy.kind === 'forge_master' && seesHero && h.invisibleTurns <= 0) {
+        if (enemy.charging) {
+          enemy.charging = false;
+          this.addOrRefreshHazard(h.x, h.y, 'fire', 2);
+          if (distCheb <= 2) {
+            const smashDmg = enemy.soaked ? enemy.dmg : enemy.dmg * 2;
+            this.applyPhysicalDamageToHero(smashDmg, 'crush', 'Ocak Ustası Örs Darbesi', false, enemy);
+            continue;
+          }
+        } else if (distCheb <= 2 && Math.random() < 0.45) {
+          enemy.charging = true;
+          this.emitTipOnce('heavy_attack');
+          this.emit({ type: 'telegraph', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'ÖRS DARBESİ!' });
+          this.addLog('Ocak Ustası alevli çekicini kaldırdı — geri çekil veya suyla söndür!', 'danger');
+          continue;
+        }
+      }
+
+      // Region 4 Boss — Tutulmuş Rahibe (Kat 20): alternates Light/Dark spells & blinks between moonbeams!
+      if (enemy.kind === 'eclipsed_priestess' && seesHero && h.invisibleTurns <= 0) {
+        const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+        if ((enemy.bossPhase ?? 1) === 1 && ratio <= 0.50) {
+          enemy.bossPhase = 2;
+          enemy.magicElement = 'dark';
+          this.emit({ type: 'boss_roar', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'TUTULMA!' });
+          this.addLog('Tutulmuş Rahibe Karanlık fazına geçti!', 'warn');
+        }
+        if (distCheb >= 2 && distCheb <= 6 && Math.random() < 0.55) {
+          const el = enemy.magicElement ?? 'light';
+          announceSpell(el === 'dark' ? 'KARANLIK TOPLANIYOR!' : 'IŞIK TOPLANIYOR!', 'Tutulmuş Rahibe büyüsünü topluyor — sütun arkasına geç!', { element: el, name: 'Tutulmuş Rahibe Büyüsü', range: 6, blinks: true });
+          continue;
+        }
+      }
+
+      // Region 5 Final Boss — Kendi Hatıran (Kat 25): Phase 2 at <=50% speeds up + dark echo burst!
+      if (enemy.kind === 'memory_self' && seesHero && h.invisibleTurns <= 0) {
+        const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+        if ((enemy.bossPhase ?? 1) === 1 && ratio <= 0.50) {
+          enemy.bossPhase = 2;
+          this.emit({ type: 'boss_roar', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'HATIRA UYANDI!' });
+          this.addLog('Kendi Hatıran tüm anılarını serbest bıraktı!', 'danger');
+        }
+        if (distCheb >= 2 && distCheb <= 5 && Math.random() < 0.45) {
+          // Son attığın büyüyü hatırlar; hiç büyü atmadıysan karanlığı kullanır.
+          announceSpell('HATIRLIYOR…', 'Kendi Hatıran son büyünü hatırlıyor — görüşünden çık!', { element: h.lastCastElement ?? 'dark', name: 'Hatıra Yankısı', range: 5 });
+          continue;
+        }
+      }
+
+      // 6.5 Boss Phase check at turn start as well (in case indirect damage crossed threshold)
+      if (enemy.kind === 'chain_warden') {
+        const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+        if ((enemy.bossPhase ?? 1) === 1 && ratio <= 0.60) {
+          enemy.bossPhase = 2;
+          this.emit({ type: 'boss_roar', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'BÖLÜM 2!' });
+          this.addLog('Zincirli Gardiyan kükredi (Bölüm 2)! Artık zincirini sütunlara dolandırabilirsin!', 'memory');
+        }
+        if ((enemy.bossPhase ?? 1) < 3 && ratio <= 0.30) {
+          enemy.bossPhase = 3;
+          enemy.bossSpinTurns = 0;
+          enemy.bossWhipDx = undefined;
+          enemy.bossWhipDy = undefined;
+          enemy.prot = 1;
+          this.emit({ type: 'boss_roar', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'ZİNCİR KOPTU!' });
+          this.addLog('Zincirli Gardiyan zincirlerini kopardı (Bölüm 3)! Hızlandı ama savunması düştü!', 'warn');
+        }
+
+        // Phase 1 & 2: 2-turn spinning chain telegraph -> straight-line whip (blocked/snagged by Pillars!)
+        if ((enemy.bossPhase ?? 1) < 3) {
+          if ((enemy.bossSpinTurns ?? 0) > 0) {
+            enemy.bossSpinTurns!--;
+            if (enemy.bossSpinTurns! > 0) {
+              // Refresh locked axis while spinning
+              const ldx = Math.sign(h.x - enemy.x);
+              const ldy = Math.sign(h.y - enemy.y);
+              if (ldx !== 0 || ldy !== 0) {
+                enemy.bossWhipDx = Math.abs(h.x - enemy.x) >= Math.abs(h.y - enemy.y) ? ldx : 0;
+                enemy.bossWhipDy = Math.abs(h.y - enemy.y) > Math.abs(h.x - enemy.x) ? ldy : 0;
+              }
+              this.emit({ type: 'telegraph', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'ZİNCİR (1T)!' });
+              continue;
+            }
+            // Unleash straight-line Chain Whip (range 5)!
+            const wdx = enemy.bossWhipDx ?? (Math.abs(h.x - enemy.x) >= Math.abs(h.y - enemy.y) ? Math.sign(h.x - enemy.x) : 0);
+            const wdy = enemy.bossWhipDy ?? (wdx === 0 ? Math.sign(h.y - enemy.y) : 0);
+            enemy.bossWhipDx = undefined;
+            enemy.bossWhipDy = undefined;
+            let endX = enemy.x;
+            let endY = enemy.y;
+            let snaggedPillar = false;
+            for (let step = 1; step <= 5; step++) {
+              const cx = enemy.x + wdx * step;
+              const cy = enemy.y + wdy * step;
+              const ct = this.getTile(cx, cy);
+              if (ct === Tile.Pillar) {
+                endX = cx; endY = cy;
+                if (enemy.bossPhase === 2) {
+                  snaggedPillar = true;
+                  enemy.stunTurns = 2; // Open & vulnerable for 1 full player turn!
+                  this.emit({ type: 'stun', phase: 'hero', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'ZİNCİR DOLANDI!' });
+                  this.addLog('Zincirli Gardiyanın zinciri taş sütuna dolandı — 1 tur tamamen açıkta!', 'good');
+                } else {
+                  this.addLog('Taş sütun Zincirli Gardiyanın ağır zincirini kesti!', 'good');
+                }
+                break;
+              }
+              if (ct === Tile.Wall || ct === Tile.Void || ct === Tile.DoorClosed || ct === Tile.DoorFrozen) break;
+              endX = cx; endY = cy;
+              if (cx === h.x && cy === h.y && h.invisibleTurns <= 0) {
+                this.applyPhysicalDamageToHero(16, 'crush', 'Zincirli Gardiyan Zinciri', false, enemy);
+              }
+            }
+            this.emit({
+              type: 'chain_whip', phase: 'enemy', actorId: enemy.id, enemyKind: enemy.kind,
+              fromX: enemy.x, fromY: enemy.y, targetX: endX, targetY: endY, x: endX, y: endY,
+              text: snaggedPillar ? 'DOLANDI!' : undefined,
+            });
+            continue;
+          }
+
+          if (seesHero && h.invisibleTurns <= 0 && distCheb >= 2 && distCheb <= 5) {
+            // Line up cardinal chain whip axis toward hero & spin for 2 turns!
+            const adx = Math.abs(h.x - enemy.x);
+            const ady = Math.abs(h.y - enemy.y);
+            enemy.bossWhipDx = adx >= ady ? Math.sign(h.x - enemy.x) : 0;
+            enemy.bossWhipDy = adx < ady ? Math.sign(h.y - enemy.y) : 0;
+            enemy.bossSpinTurns = 2;
+            this.emitTipOnce('heavy_attack');
+            this.emit({ type: 'telegraph', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'ZİNCİR DÖNÜYOR!' });
+            this.addLog('Zincirli Gardiyan zincirini döndürüyor (2 tur) — sütun arkasına geç!', 'warn');
+            continue;
+          }
+        }
+      }
+
+      // 6.1 Crypt Archer AI: 1-turn visible aim line -> fires next turn (blocked by pillars/doors); retreats if hero closes in!
+      if (enemy.kind === 'crypt_archer') {
+        if (enemy.aimTargetX !== undefined && enemy.aimTargetY !== undefined) {
+          const ax = enemy.aimTargetX;
+          const ay = enemy.aimTargetY;
+          enemy.aimTargetX = undefined;
+          enemy.aimTargetY = undefined;
+          const clear = this.hasClearShotTilePath(enemy.x, enemy.y, ax, ay);
+          if (clear && h.invisibleTurns <= 0 && h.x === ax && h.y === ay) {
+            if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
+            this.applyPhysicalDamageToHero(enemy.dmg, 'pierce', enemy.name, false, enemy, true);
+          } else {
+            this.emit({
+              type: 'enemy_attack', phase: 'enemy', x: ax, y: ay,
+              fromX: enemy.x, fromY: enemy.y, targetX: ax, targetY: ay,
+              actorId: enemy.id, enemyKind: enemy.kind, dmgType: 'pierce', ranged: true,
+              value: 0, zeroReason: 'miss', text: clear ? 'ISKA' : 'ENGEL',
+            });
+            this.addLog(clear ? 'Mahzen Okçusunun oku boşa gitti!' : 'Mahzen Okçusunun oku sütun/kapıya saplandı!', 'good');
+          }
+          continue;
+        }
+        if (seesHero && h.invisibleTurns <= 0) {
+          if (distEuclid <= 2.15) {
+            // Retreat 1 tile away from hero!
+            const stepAwayX = enemy.x + Math.sign(enemy.x - h.x);
+            const stepAwayY = enemy.y + Math.sign(enemy.y - h.y);
+            if (!this.tryMoveEnemy(enemy, stepAwayX, stepAwayY)) {
+              if (!this.tryMoveEnemy(enemy, stepAwayX, enemy.y)) {
+                this.tryMoveEnemy(enemy, enemy.x, stepAwayY);
+              }
+            }
+            continue;
+          }
+          if (distEuclid <= (enemy.rangedRange ?? 5) + 0.35 && this.hasClearShotTilePath(enemy.x, enemy.y, h.x, h.y)) {
+            enemy.aimTargetX = h.x;
+            enemy.aimTargetY = h.y;
+            if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
+            this.emit({ type: 'telegraph', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'NİŞAN!' });
+            this.addLog('Mahzen Okçusu sana nişan aldı — sütun arkasına geç veya yana çekil!', 'warn');
+            continue;
+          }
+        }
+      }
+
+      // Spor Kesesi ve Rün Golemi ağırdır: iki turda bir adım atar (golemden kaçılabilir, menzille yıpratılabilir).
+      if (enemy.kind === 'spore_sac' || enemy.kind === 'rune_golem') {
+        enemy.moveCounter = (enemy.moveCounter ?? 0) + 1;
+        if (distCheb > 1 && enemy.moveCounter % 2 === 1) {
+          continue;
+        }
+      }
+
+      // 6.3 Grave Priest AI: non-combatant support — channels 2-turn ritual to raise fallen skeletons; retreats when hero approaches!
+      if (enemy.kind === 'grave_priest') {
+        if ((enemy.ritualTurns ?? 0) > 0 && enemy.ritualTargetX !== undefined && enemy.ritualTargetY !== undefined) {
+          enemy.ritualTurns!--;
+          if (enemy.ritualTurns! <= 0) {
+            const rx = enemy.ritualTargetX;
+            const ry = enemy.ritualTargetY;
+            enemy.ritualTargetX = undefined;
+            enemy.ritualTargetY = undefined;
+            // Remove fallen skeleton record & spawn resurrected Skeleton!
+            if (this.state.floor.fallenSkeletons) {
+              this.state.floor.fallenSkeletons = this.state.floor.fallenSkeletons.filter((sk) => !(sk.x === rx && sk.y === ry));
+            }
+            let spawnX = rx, spawnY = ry;
+            if (this.getEnemyAt(spawnX, spawnY) || (spawnX === h.x && spawnY === h.y)) {
+              for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                const nx = rx + dx, ny = ry + dy;
+                if (isWalkableTile(this.getTile(nx, ny)) && !this.getEnemyAt(nx, ny) && !(nx === h.x && ny === h.y)) {
+                  spawnX = nx; spawnY = ny; break;
+                }
+              }
+            }
+            if (!this.getEnemyAt(spawnX, spawnY) && !(spawnX === h.x && spawnY === h.y)) {
+              const raised = createEnemyForDepth('skeleton', Math.max(1, this.state.floor.depth), this.state.nextEntityId++, spawnX, spawnY);
+              raised.state = 'hunting';
+              raised.lastSeenX = h.x;
+              raised.lastSeenY = h.y;
+              this.state.enemies.push(raised);
+              this.emit({ type: 'telegraph', phase: 'enemy', x: spawnX, y: spawnY, text: 'DİRİLDİ!' });
+              this.addLog('Mezar Rahibi düşmüş iskeleti yeniden kaldırdı!', 'danger');
+            }
+          }
+          continue;
+        }
+        // Look for any fallen skeleton within 6 tiles to resurrect!
+        const fallen = this.state.floor.fallenSkeletons ?? [];
+        const nearbyBone = fallen.find((sk) => Math.hypot(sk.x - enemy.x, sk.y - enemy.y) <= 6.2);
+        if (nearbyBone && (seesHero || Math.hypot(enemy.x - h.x, enemy.y - h.y) <= 8)) {
+          enemy.ritualTargetX = nearbyBone.x;
+          enemy.ritualTargetY = nearbyBone.y;
+          enemy.ritualTurns = 2;
+          this.emit({ type: 'telegraph', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'AYİN (2T)!' });
+          this.addLog('Mezar Rahibi düşmüş iskeleti kaldırmak için ayin başlattı — vurup boz!', 'warn');
+          continue;
+        }
+        if (seesHero && distEuclid <= 3.6) {
+          const sx = enemy.x + Math.sign(enemy.x - h.x);
+          const sy = enemy.y + Math.sign(enemy.y - h.y);
+          if (!this.tryMoveEnemy(enemy, sx, sy)) this.tryMoveEnemy(enemy, sx, enemy.y);
+        }
+        continue;
+      }
+
+      // Mezar Yarasası: ısırır, kaçar, iki kare birden atılır; uçuşu düz değildir.
+      if (enemy.kind === 'crypt_bat' && enemy.state === 'hunting') {
+        if ((enemy.fleeTurns ?? 0) > 0) {
+          enemy.fleeTurns!--;
+          for (let i = 0; i < 2; i++) {
+            this.tryMoveEnemy(enemy, enemy.x + (Math.sign(enemy.x - h.x) || randInt(-1, 1)), enemy.y + (Math.sign(enemy.y - h.y) || randInt(-1, 1)));
+          }
+          continue;
+        }
+        if (distCheb > 1) {
+          for (let i = 0; i < 2 && Math.max(Math.abs(enemy.x - h.x), Math.abs(enemy.y - h.y)) > 1; i++) {
+            if (Math.random() < 0.28) this.tryMoveEnemy(enemy, enemy.x + randInt(-1, 1), enemy.y + randInt(-1, 1));
+            else this.moveEnemyOneStepToward(enemy, enemy.lastSeenX, enemy.lastSeenY);
+          }
+          if (enemy.x === enemy.lastSeenX && enemy.y === enemy.lastSeenY && !seesHero) enemy.state = 'wandering';
+          continue;
+        }
+      }
+
+      // Köz Tazısı: gerildiği tur kareni ezberler, sonraki tur oraya atılır.
+      if (enemy.kind === 'cinder_hound') {
+        if (enemy.charging && enemy.aimTargetX !== undefined && enemy.aimTargetY !== undefined) {
+          const ax = enemy.aimTargetX, ay = enemy.aimTargetY;
+          const sx = enemy.x, sy = enemy.y;
+          enemy.charging = false;
+          enemy.aimTargetX = undefined;
+          enemy.aimTargetY = undefined;
+          let hit = false;
+          for (const pt of this.traceLineTiles(sx, sy, ax, ay)) {
+            if (pt.x === h.x && pt.y === h.y) { hit = h.invisibleTurns <= 0; break; }
+            const pt0 = this.getTile(pt.x, pt.y);
+            if (!isWalkableTile(pt0) || pt0 === Tile.DoorClosed || this.getEnemyAt(pt.x, pt.y)) break;
+            enemy.x = pt.x;
+            enemy.y = pt.y;
+          }
+          if (enemy.x !== sx || enemy.y !== sy) this.addOrRefreshHazard(sx, sy, 'fire', 2);
+          if (hit) {
+            this.applyPhysicalDamageToHero(Math.round(enemy.dmg * (enemy.soaked ? 0.7 : 1.5)), 'pierce', 'Köz Tazısı Atılışı', false, enemy);
+          } else {
+            enemy.sawHeroLastTurn = false; // sırtı açık: sıradaki vuruş sürpriz kritik
+            this.emit({ type: 'telegraph', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'BOŞA ATILDI' });
+            this.addLog('Köz Tazısı boşa atıldı — sırtı açık, şimdi vur!', 'good');
+          }
+          continue;
+        }
+        enemy.charging = false;
+        if (seesHero && h.invisibleTurns <= 0 && distCheb >= 2 && distCheb <= 4 && Math.random() < 0.75
+          && this.hasClearShotTilePath(enemy.x, enemy.y, h.x, h.y)) {
+          enemy.charging = true;
+          enemy.aimTargetX = h.x;
+          enemy.aimTargetY = h.y;
+          this.emit({ type: 'telegraph', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'GERİLDİ!' });
+          this.addLog('Köz Tazısı gerildi — durduğun kareden çekil!', 'warn');
+          continue;
+        }
+      }
+
+      // Ay Güvesi: üç adımdan birini yalpalayarak atar.
+      if (enemy.kind === 'moon_moth' && enemy.state === 'hunting' && distCheb > 1 && Math.random() < 0.3) {
+        this.tryMoveEnemy(enemy, enemy.x + randInt(-1, 1), enemy.y + randInt(-1, 1));
+        continue;
       }
 
       // Void Warden heavy-axe telegraph resolution
@@ -3757,7 +6294,8 @@ export class GameEngine {
       if (enemy.magicElement && seesHero && distCheb >= 2 && distCheb <= 4 && Math.random() < 0.28) {
         if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
         const spellDmg = enemy.dmg + 1;
-        this.applyMagicDamageToHero(spellDmg, enemy.magicElement, enemy.name, enemy);
+        const spellLanded = this.applyMagicDamageToHero(spellDmg, enemy.magicElement, enemy.name, enemy);
+        if (spellLanded && this.state.alive && enemy.kind === 'moon_moth') this.drainHeroMana(enemy);
         continue;
       }
 
@@ -3780,15 +6318,37 @@ export class GameEngine {
         if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
         if (enemy.kind === 'warden' && Math.random() < 0.42) {
           enemy.charging = true;
+          this.emitTipOnce('heavy_attack');
           this.emit({ type: 'telegraph', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'AĞIR DARBE!' });
           this.addLog('Boşluk Muhafızı baltasını kaldırdı! Yana kaç!', 'warn');
           continue;
         }
 
-        const landed = this.applyPhysicalDamageToHero(enemy.dmg, enemy.dmgType, enemy.name, false, enemy);
+        const inMoonAtk = enemy.kind === 'moon_monk' && this.isInMoonbeam(enemy.x, enemy.y);
+        const effEnemyDmg = enemy.soaked
+          ? Math.max(1, Math.round(enemy.dmg * 0.5))
+          : enemy.dmg + (inMoonAtk ? 3 : 0);
+        const landed = this.applyPhysicalDamageToHero(effEnemyDmg, enemy.dmgType, enemy.name, false, enemy);
         if (landed && this.state.alive && enemy.kind === 'rat' && Math.random() < 0.25) {
           h.bleedTurns = 3;
           this.addLog(`${enemy.name} Kanama açtı!`, 'danger');
+        }
+        if (enemy.kind === 'crypt_bat') enemy.fleeTurns = 1;
+        if (landed && this.state.alive && enemy.kind === 'moon_moth') this.drainHeroMana(enemy);
+        if (landed && this.state.alive && enemy.kind === 'cistern_crab' && Math.random() < 0.35) {
+          h.rootTurns = Math.max(h.rootTurns ?? 0, 1);
+          this.emit({ type: 'stun', phase: 'enemy', x: h.x, y: h.y, text: 'KISKAÇ!' });
+          this.addLog('Yengeç kıskacıyla bacağını yakaladı — 1 tur yürüyemezsin, ama vurabilirsin!', 'danger');
+        }
+        // 6.4 Cursed Elite bonus affliction (25% bleed or brief confusion!)
+        if (landed && this.state.alive && enemy.eliteMod === 'cursed' && Math.random() < 0.25) {
+          if (Math.random() < 0.5) {
+            h.bleedTurns = Math.max(h.bleedTurns, 2);
+            this.addLog(`${enemy.name} lanetli darbesiyle Kanama açtı!`, 'danger');
+          } else {
+            h.confusedTurns = Math.max(h.confusedTurns ?? 0, 2);
+            this.addLog(`${enemy.name} lanetli darbesiyle yönünü şaşırttı (2 tur)!`, 'danger');
+          }
         }
         continue;
       }
@@ -3799,10 +6359,26 @@ export class GameEngine {
           continue;
         }
         this.moveEnemyOneStepToward(enemy, enemy.lastSeenX, enemy.lastSeenY);
+        // 6.4 Swift Elite & 6.5 Phase 3 Chain Warden extra chase step every 2nd turn!
+        if (enemy.eliteMod === 'swift' || (enemy.kind === 'chain_warden' && enemy.bossPhase === 3) || (enemy.kind === 'memory_self' && enemy.bossPhase === 2)) {
+          enemy.moveCounter = (enemy.moveCounter ?? 0) + 1;
+          if (enemy.moveCounter % 2 === 1 && Math.max(Math.abs(enemy.x - h.x), Math.abs(enemy.y - h.y)) > 1) {
+            this.moveEnemyOneStepToward(enemy, enemy.lastSeenX, enemy.lastSeenY);
+          }
+        }
       } else if (enemy.state === 'wandering' && Math.random() < 0.45) {
         this.tryMoveEnemy(enemy, enemy.x + randInt(-1, 1), enemy.y + randInt(-1, 1));
       }
     }
+  }
+
+  private drainHeroMana(enemy: Enemy): void {
+    const h = this.state.hero;
+    const taken = Math.min(h.mp, 3);
+    if (taken <= 0) return;
+    h.mp -= taken;
+    this.emit({ type: 'stun', phase: 'enemy', x: h.x, y: h.y, text: `MANA -${taken}` });
+    this.addLog(`${enemy.name} kanat tozuyla ${taken} Mana götürdü!`, 'warn');
   }
 
   private moveEnemyOneStepToward(enemy: Enemy, gx: number, gy: number): void {
@@ -3866,6 +6442,8 @@ export class GameEngine {
     const tile = this.getTile(nx, ny);
     if (!isWalkableTile(tile)) return false;
     if (this.getEnemyAt(nx, ny)) return false;
+    // Avlanmayan canavar kendi isteğiyle ateşe girmez (kor türü hariç).
+    if (enemy.state !== 'hunting' && this.getHazardAt(nx, ny)?.kind === 'fire' && getAffinity(enemy, 'fire') > 0) return false;
 
     const dx = nx - enemy.x, dy = ny - enemy.y;
     if (dx !== 0 && dy !== 0) {
@@ -3873,22 +6451,41 @@ export class GameEngine {
     }
 
     if (tile === Tile.DoorClosed) {
+      const lockedShortcut = (this.state.floor.oneWayDoors ?? []).some((d) => !d.unlocked && d.x === nx && d.y === ny);
+      if (lockedShortcut) return false;
       this.setTile(nx, ny, Tile.DoorOpen);
       // Stepping through a closed door leaves the monster open to a classic doorway Surprise Attack on the next turn!
       enemy.sawHeroLastTurn = false;
       if (this.isVisible(nx, ny)) this.emit({ type: 'door', phase: 'enemy', x: nx, y: ny });
     }
-    if (tile === Tile.Grass) {
+    const flies = isFlying(enemy.kind);
+    if (tile === Tile.Grass && !flies) {
       this.setTile(nx, ny, Tile.GrassTrampled);
     }
+    const prevX = enemy.x, prevY = enemy.y;
     enemy.lookDx = dx;
     enemy.lookDy = dy;
     if (nx !== enemy.x) enemy.facing = nx > enemy.x ? 1 : -1;
     enemy.x = nx;
     enemy.y = ny;
 
+    // 8.8 New Biome Elite Trail Modifiers (Alev İzli leaves fire, Islak drips shallow water!)
+    if (enemy.eliteMod === 'flame_trail') {
+      const pTile = this.getTile(prevX, prevY);
+      if (!isWaterMaterial(pTile) && pTile !== Tile.StairsDown) {
+        const ex = this.getHazardAt(prevX, prevY);
+        if (ex && ex.kind === 'fire') ex.turns = Math.max(ex.turns, 2);
+        else if (!ex) (this.state.floor.hazards ??= []).push({ x: prevX, y: prevY, kind: 'fire', turns: 2 });
+      }
+    } else if (enemy.eliteMod === 'soaked_aura') {
+      enemy.soaked = true;
+      if (this.getTile(prevX, prevY) === Tile.Floor) {
+        this.setTile(prevX, prevY, Tile.Water);
+      }
+    }
+
     // Enemies stepping onto traps trigger them too (great tactical synergy with kiting & knockback!)
-    if (tile === Tile.TrapHidden || tile === Tile.TrapRevealed) {
+    if (!flies && (tile === Tile.TrapHidden || tile === Tile.TrapRevealed)) {
       this.setTile(nx, ny, Tile.TrapTriggered);
       const trapDmg = randInt(2, 4) + this.state.floor.depth;
       enemy.hp -= trapDmg;
@@ -3898,13 +6495,13 @@ export class GameEngine {
         this.addLog(`${enemy.name} diken tuzağına bastı (-${trapDmg})!`, 'memory');
       }
       if (enemy.hp <= 0) {
-        this.onEnemyKilled(enemy);
+        this.onEnemyKilled(enemy, 'trap');
         return true;
       }
     }
 
     // Frozen water is slippery for enemies too (35% chance to slide 1 extra tile)!
-    if (tile === Tile.FrozenWater && Math.random() < 0.35) {
+    if (!flies && tile === Tile.FrozenWater && Math.random() < 0.35) {
       const sx = nx + dx, sy = ny + dy;
       const stTile = this.getTile(sx, sy);
       if (

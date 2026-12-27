@@ -1,3 +1,4 @@
+import { BiomeTerrain, FLOOR_PROFILES, getBiome } from './biomes';
 import { EnemyKind, RoomTypeId, Tile } from './types';
 
 export interface RoomRect {
@@ -45,8 +46,8 @@ export interface FloorGenerationProfile {
   roomCountMin: number;
   roomCountMax: number;
   maxSpecialRooms: number;
-  enemyBudgetMin: number;
-  enemyBudgetMax: number;
+  threatMin: number;             // Tehdit bütçesi (canavar başına maliyet: bestiary KIND_SPECS.threat)
+  threatMax: number;
   maxActiveEnemies: number;      // Respawn cap so floors stay lively without overflowing
   respawnIntervalTurns: number;  // Turns between gradual respawn checks
   respawnChance: number;         // Probability (0..1) per check to spawn a wandering enemy
@@ -232,108 +233,189 @@ export const ROOM_REGISTRY: Record<RoomTypeId, RoomDefinition> = {
     entryLog: 'Diz boyu suyla dolmuş bir salon — alevleri söndürür, buzla donabilir.',
     entryTone: 'info',
   },
+  feast_grove: {
+    id: 'feast_grove',
+    name: 'Yemek Odası (Av Korusu)',
+    category: 'treasure',
+    minWidth: 7,
+    minHeight: 7,
+    minDepth: 1,
+    maxDepth: 99,
+    weight: 6,
+    maxPerFloor: 1,
+    allowEnemies: false,
+    enemyBonus: 0,
+    entryLog: 'Yanmaya müsait sık çimenlerle dolu geniş bir Yemek Odasına girdin — içeride geyikler ve nöbetçilerin koruduğu erzak sandığı var!',
+    entryTone: 'good',
+  },
+  boss_arena: {
+    id: 'boss_arena',
+    name: 'Patron Arenası',
+    category: 'tactical',
+    minWidth: 11,
+    minHeight: 9,
+    minDepth: 5,
+    maxDepth: 25,
+    weight: 0,
+    maxPerFloor: 1,
+    allowEnemies: false,
+    enemyBonus: 0,
+    entryLog: 'Ağır bir sessizlik arenaya çöktü — bölgenin Patronu seni bekliyor!',
+    entryTone: 'warn',
+  },
+  sarcophagus_crypt: {
+    id: 'sarcophagus_crypt',
+    name: 'Lahit Odası',
+    category: 'treasure',
+    minWidth: 6,
+    minHeight: 5,
+    minDepth: 1,
+    maxDepth: 5,
+    weight: 5,
+    maxPerFloor: 1,
+    allowEnemies: false,
+    enemyBonus: 0,
+    entryLog: 'Beş kapalı taşın dizildiği bir Lahit Odasına girdin. Işık büyüsü hangisinde ganimet olduğunu gösterebilir.',
+    entryTone: 'memory',
+  },
+  valve_chamber: {
+    id: 'valve_chamber',
+    name: 'Vana Odası',
+    category: 'tactical',
+    minWidth: 5,
+    minHeight: 5,
+    minDepth: 6,
+    maxDepth: 10,
+    weight: 5,
+    maxPerFloor: 1,
+    allowEnemies: true,
+    enemyBonus: 0,
+    entryLog: 'Paslı pirinç bir vana bu odadaki suları tutuyor — çevirirsen yollar ve sandık açılır, ama saklananlar da!',
+    entryTone: 'memory',
+  },
+  smelter_room: {
+    id: 'smelter_room',
+    name: 'Eritme Ocağı',
+    category: 'utility',
+    minWidth: 5,
+    minHeight: 5,
+    minDepth: 11,
+    maxDepth: 15,
+    weight: 5,
+    maxPerFloor: 1,
+    allowEnemies: false,
+    enemyBonus: 0,
+    entryLog: 'Kızgın bir Eritme Ocağı buldun! Yedek bir silahını eritip kuşandığın silahın malzemesini bir kademe yükseltebilirsin.',
+    entryTone: 'good',
+  },
+  mirror_corridor: {
+    id: 'mirror_corridor',
+    name: 'Ayna Koridoru',
+    category: 'tactical',
+    minWidth: 6,
+    minHeight: 5,
+    minDepth: 16,
+    maxDepth: 20,
+    weight: 5,
+    maxPerFloor: 1,
+    allowEnemies: true,
+    enemyBonus: 1,
+    entryLog: 'Gümüş aynalarla kaplı bir oda — büyüler aynalardan sekerek köşedeki düşmanı vurabilir (ya da sana dönebilir)!',
+    entryTone: 'memory',
+  },
+  memory_chamber: {
+    id: 'memory_chamber',
+    name: 'Anı Odası',
+    category: 'tactical',
+    minWidth: 6,
+    minHeight: 6,
+    minDepth: 21,
+    maxDepth: 24,
+    weight: 5,
+    maxPerFloor: 1,
+    allowEnemies: false,
+    enemyBonus: 0,
+    entryLog: 'Parlayan bir Anı Sunağı seni bekliyor — eski bir katın yankısını yenerek yadigâr bir eşya kazanabilirsin.',
+    entryTone: 'memory',
+  },
+  silent_library: {
+    id: 'silent_library',
+    name: 'Sessiz Kütüphane',
+    category: 'treasure',
+    minWidth: 6,
+    minHeight: 5,
+    minDepth: 2,
+    maxDepth: 25,
+    weight: 4,
+    maxPerFloor: 1,
+    allowEnemies: false,
+    enemyBonus: 0,
+    entryLog: 'Sessiz Kütüphaneye girdin! Üç kürsüden yalnız birini seçebilirsin — gürültün yüksekse bekçiler uyanır!',
+    entryTone: 'memory',
+  },
+  prison_cell: {
+    id: 'prison_cell',
+    name: 'Zindan Hücresi',
+    category: 'utility',
+    minWidth: 5,
+    minHeight: 5,
+    minDepth: 2,
+    maxDepth: 25,
+    weight: 4,
+    maxPerFloor: 1,
+    allowEnemies: false,
+    enemyBonus: 0,
+    entryLog: 'Demir parmaklıkların ardında bir gölge yardım istiyor... Ama her esir göründüğü gibi değildir.',
+    entryTone: 'warn',
+  },
+  scales_chamber: {
+    id: 'scales_chamber',
+    name: 'Terazi Odası',
+    category: 'utility',
+    minWidth: 5,
+    minHeight: 5,
+    minDepth: 2,
+    maxDepth: 25,
+    weight: 4,
+    maxPerFloor: 1,
+    allowEnemies: false,
+    enemyBonus: 0,
+    entryLog: 'Kader Terazisi odasına girdin. Çantandaki bir eşyayı kefeye koyup aynı değerde rastgele bir başkasıyla takas edebilirsin.',
+    entryTone: 'memory',
+  },
+  crumbling_floor: {
+    id: 'crumbling_floor',
+    name: 'Çöken Zemin',
+    category: 'hazard',
+    minWidth: 6,
+    minHeight: 6,
+    minDepth: 2,
+    maxDepth: 25,
+    weight: 4,
+    maxPerFloor: 1,
+    allowEnemies: false,
+    enemyBonus: 0,
+    entryLog: 'Zemin çatırdayarak sallanıyor! Bastığın çatlak taşlar kısa sürede çöker — yükün ağırsa daha da çabuk!',
+    entryTone: 'warn',
+  },
 };
 
-/**
- * Controlled-Random Depth Profiles:
- * Each depth band specifies EXACT floor size, room counts, guaranteed & optional room quotas,
- * enemy budgets, and enemy weights. Easy to tune later without touching dungeon generator logic!
- */
-export const FLOOR_PROFILES: FloorGenerationProfile[] = [
-  {
-    id: 'depth_1_intro',
-    minDepth: 1,
-    maxDepth: 1,
-    mapWidth: 34,
-    mapHeight: 34,
-    roomCountMin: 8,
-    roomCountMax: 10,
-    maxSpecialRooms: 7,
-    enemyBudgetMin: 6,
-    enemyBudgetMax: 8,
-    maxActiveEnemies: 6,
-    respawnIntervalTurns: 28,
-    respawnChance: 0.55,
-    quotas: [
-      { roomType: 'forge', minCount: 1, maxCount: 1 },
-      { roomType: 'armory', minCount: 1, maxCount: 1 },
-      { roomType: 'duelist_hall', minCount: 1, maxCount: 1 },
-      { roomType: 'key_vault', minCount: 0, maxCount: 1, chance: 0.65 },
-      { roomType: 'overgrown_grove', minCount: 1, maxCount: 1 },
-      { roomType: 'submerged_chamber', minCount: 1, maxCount: 1 },
-    ],
-    optionalPool: ['flooded_bridge', 'pillar_arena', 'trap_vault', 'key_vault', 'overgrown_grove', 'submerged_chamber'],
-    enemyWeights: [
-      { kind: 'rat', weight: 52 },
-      { kind: 'slime', weight: 32 },
-      { kind: 'wraith', weight: 16 },
-    ],
-  },
-  {
-    id: 'depth_2_3_upper',
-    minDepth: 2,
-    maxDepth: 3,
-    mapWidth: 34,
-    mapHeight: 34,
-    roomCountMin: 9,
-    roomCountMax: 11,
-    maxSpecialRooms: 7,
-    enemyBudgetMin: 8,
-    enemyBudgetMax: 11,
-    maxActiveEnemies: 8,
-    respawnIntervalTurns: 24,
-    respawnChance: 0.60,
-    quotas: [
-      { roomType: 'forge', minCount: 0, maxCount: 1, chance: 0.65 },
-      { roomType: 'armory', minCount: 0, maxCount: 1, chance: 0.7 },
-      { roomType: 'duelist_hall', minCount: 0, maxCount: 1, chance: 0.65 },
-      { roomType: 'overgrown_grove', minCount: 1, maxCount: 2, chance: 0.45 },
-      { roomType: 'submerged_chamber', minCount: 1, maxCount: 2, chance: 0.45 },
-    ],
-    optionalPool: ['flooded_bridge', 'pillar_arena', 'trap_vault', 'key_vault', 'overgrown_grove', 'submerged_chamber', 'armory', 'duelist_hall'],
-    enemyWeights: [
-      { kind: 'rat', weight: 22 },
-      { kind: 'slime', weight: 28 },
-      { kind: 'skeleton', weight: 30 },
-      { kind: 'wraith', weight: 20 },
-    ],
-  },
-  {
-    id: 'depth_4_plus_deep',
-    minDepth: 4,
-    maxDepth: 99,
-    mapWidth: 36,
-    mapHeight: 36,
-    roomCountMin: 10,
-    roomCountMax: 12,
-    maxSpecialRooms: 8,
-    enemyBudgetMin: 10,
-    enemyBudgetMax: 14,
-    maxActiveEnemies: 10,
-    respawnIntervalTurns: 20,
-    respawnChance: 0.65,
-    quotas: [
-      { roomType: 'forge', minCount: 1, maxCount: 1 },
-      { roomType: 'armory', minCount: 1, maxCount: 1 },
-      { roomType: 'duelist_hall', minCount: 0, maxCount: 1, chance: 0.7 },
-      { roomType: 'overgrown_grove', minCount: 1, maxCount: 2, chance: 0.45 },
-      { roomType: 'submerged_chamber', minCount: 1, maxCount: 2, chance: 0.45 },
-    ],
-    optionalPool: ['pillar_arena', 'flooded_bridge', 'trap_vault', 'key_vault', 'overgrown_grove', 'submerged_chamber', 'duelist_hall'],
-    enemyWeights: [
-      { kind: 'slime', weight: 18 },
-      { kind: 'skeleton', weight: 32 },
-      { kind: 'wraith', weight: 22 },
-      { kind: 'warden', weight: 28 },
-    ],
-  },
-];
+export interface RegionInfo {
+  index: 1 | 2 | 3 | 4 | 5;
+  name: string;
+  subtitle: string;
+  accent: string;
+  bossName: string;
+}
+
+export function getRegionInfo(depth: number): RegionInfo {
+  return getBiome(depth);
+}
+
+export { FLOOR_PROFILES };
 
 export function getFloorProfile(depth: number): FloorGenerationProfile {
-  return (
-    FLOOR_PROFILES.find((p) => depth >= p.minDepth && depth <= p.maxDepth) ??
-    FLOOR_PROFILES[FLOOR_PROFILES.length - 1]
-  );
+  return FLOOR_PROFILES[Math.min(25, Math.max(1, depth)) - 1];
 }
 
 export function pickWeightedEnemy(profile: FloorGenerationProfile): EnemyKind {
@@ -372,22 +454,38 @@ export function assignControlledRoomMechanics(
     const candidates = available().filter((r) => r.w >= def.minWidth && r.h >= def.minHeight);
     if (candidates.length === 0) return false;
 
-    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    // Fit tightly: prefer smaller qualifying rooms first so small rooms don't steal 7x7 halls needed by Feast Grove / Flooded Bridge!
+    candidates.sort((a, b) => a.w * a.h - b.w * b.h);
+    const poolSize = Math.min(candidates.length, 2);
+    const chosen = candidates[Math.floor(Math.random() * poolSize)];
     chosen.roomType = roomType;
     counts[roomType] = cur + 1;
     specialUsed++;
     return true;
   };
 
-  // Pass 1: Guaranteed minimum quotas first (every floor obeys its guaranteed room rules!)
-  for (const q of profile.quotas) {
+  // Pass 1: Guaranteed minimum quotas FIRST, sorted largest-footprint first so Feast Grove reserves its 7x7 hall!
+  const sortedQuotas = [...profile.quotas].sort((a, b) => {
+    const da = ROOM_REGISTRY[a.roomType];
+    const db = ROOM_REGISTRY[b.roomType];
+    return (db.minWidth * db.minHeight) - (da.minWidth * da.minHeight);
+  });
+  for (const q of sortedQuotas) {
     for (let i = 0; i < q.minCount; i++) {
       tryPlace(q.roomType);
     }
   }
 
+  // Pass 1b (3.2): Workshop balance — EVERY floor guarantees ONE of Forge/Armory, and rolls the other at 35%!
+  const primaryWorkshop: RoomTypeId = Math.random() < 0.5 ? 'forge' : 'armory';
+  const secondaryWorkshop: RoomTypeId = primaryWorkshop === 'forge' ? 'armory' : 'forge';
+  tryPlace(primaryWorkshop);
+  if (Math.random() < 0.35) {
+    tryPlace(secondaryWorkshop);
+  }
+
   // Pass 2: Probabilistic extra quotas up to maxCount
-  for (const q of profile.quotas) {
+  for (const q of sortedQuotas) {
     const extraMax = Math.max(0, q.maxCount - (counts[q.roomType] ?? 0));
     const chance = q.chance ?? 1;
     for (let i = 0; i < extraMax; i++) {
@@ -395,7 +493,7 @@ export function assignControlledRoomMechanics(
     }
   }
 
-  // Pass 3: Fill remaining special room budget from weighted optionalPool
+  // Pass 3: Fill remaining special room budget from weighted optionalPool (keep at least 1 standard room!)
   let safety = 12;
   while (specialUsed < profile.maxSpecialRooms && available().length > 1 && safety-- > 0) {
     const eligible = profile.optionalPool.filter((rt) => {
@@ -426,7 +524,8 @@ export function decorateRoomTiles(
   room: RoomRect,
   getTile: (x: number, y: number) => Tile,
   setTile: (x: number, y: number, t: Tile) => void,
-  sewerDrains?: Array<{ x: number; y: number }>
+  sewerDrains?: Array<{ x: number; y: number }>,
+  terrain?: BiomeTerrain
 ): void {
   const r = room;
 
@@ -579,6 +678,78 @@ export function decorateRoomTiles(
         if (getTile(x, y) === Tile.Floor && Math.random() < 0.16) setTile(x, y, Tile.Grass);
       }
     }
+  } else if (r.roomType === 'feast_grove') {
+    // Spacious Feast Grove (Yemek Odası): 4 distinct organic/architectural meadow shapes,
+    // densely carpeted with flammable Tall Grass (Tile.Grass) for fire-cooking deer & ambush hunting!
+    const canPlacePillar = (px: number, py: number): boolean => {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = px + dx;
+        const ny = py + dy;
+        const nt = getTile(nx, ny);
+        if (nt === Tile.DoorClosed || nt === Tile.DoorOpen) return false;
+        const outside = nx < r.x || nx >= r.x + r.w || ny < r.y || ny >= r.y + r.h;
+        if (outside && nt !== Tile.Wall && nt !== Tile.Void) return false;
+      }
+      return true;
+    };
+    const placePillarSafe = (px: number, py: number) => {
+      if (canPlacePillar(px, py)) setTile(px, py, Tile.Pillar);
+    };
+
+    const variant = Math.floor(Math.random() * 4);
+    if (variant === 0) {
+      // Variant A: Lush full meadow with 2 offset stone boulders & small corner dew spring
+      for (let y = r.y; y < r.y + r.h; y++) {
+        for (let x = r.x; x < r.x + r.w; x++) {
+          if (Math.random() < 0.88) setTile(x, y, Tile.Grass);
+        }
+      }
+      placePillarSafe(r.x + 1, r.y + 1);
+      placePillarSafe(r.x + r.w - 2, r.y + r.h - 2);
+      setTile(r.x + r.w - 2, r.y + 1, Tile.Water);
+      setTile(r.x + r.w - 1, r.y + 1, Tile.Water);
+    } else if (variant === 1) {
+      // Variant B: Split grass meadow with a winding stone hunter's trail across the middle
+      const horizPath = r.w >= r.h;
+      for (let y = r.y; y < r.y + r.h; y++) {
+        for (let x = r.x; x < r.x + r.w; x++) {
+          const onTrail = horizPath
+            ? y === r.cy + ((x % 3 === 0) ? 0 : (x % 3 === 1 ? -1 : 0))
+            : x === r.cx + ((y % 3 === 0) ? 0 : (y % 3 === 1 ? -1 : 0));
+          if (!onTrail && Math.random() < 0.92) setTile(x, y, Tile.Grass);
+        }
+      }
+      placePillarSafe(r.x + 1, r.y + r.h - 2);
+      placePillarSafe(r.x + r.w - 2, r.y + 1);
+    } else if (variant === 2) {
+      // Variant C: Rounded-corner circular grass sanctuary with sculpted stone outer corners
+      for (let y = r.y; y < r.y + r.h; y++) {
+        for (let x = r.x; x < r.x + r.w; x++) {
+          const nx = (x - r.cx) / (r.w * 0.52);
+          const ny = (y - r.cy) / (r.h * 0.52);
+          const d2 = nx * nx + ny * ny;
+          if (d2 <= 1.08) setTile(x, y, Tile.Grass);
+          else if (Math.random() < 0.35) setTile(x, y, Tile.Grass);
+        }
+      }
+      placePillarSafe(r.x, r.y);
+      placePillarSafe(r.x + r.w - 1, r.y);
+      placePillarSafe(r.x, r.y + r.h - 1);
+      placePillarSafe(r.x + r.w - 1, r.y + r.h - 1);
+    } else {
+      // Variant D: 4-Pillar Garden Pavilion — lush grass broken into hunting lanes by 4 inner pillars
+      for (let y = r.y; y < r.y + r.h; y++) {
+        for (let x = r.x; x < r.x + r.w; x++) {
+          if (Math.random() < 0.90) setTile(x, y, Tile.Grass);
+        }
+      }
+      placePillarSafe(r.x + 2, r.y + 2);
+      placePillarSafe(r.x + r.w - 3, r.y + 2);
+      placePillarSafe(r.x + 2, r.y + r.h - 3);
+      placePillarSafe(r.x + r.w - 3, r.y + r.h - 3);
+    }
+    // Always keep the room center walkable grass so the chest/deer have clean breathing room
+    setTile(r.cx, r.cy, Tile.Grass);
   } else if (r.roomType === 'trap_vault') {
     // Ring of hidden traps around the center treasure chest!
     const ring: Array<[number, number]> = [
@@ -590,14 +761,31 @@ export function decorateRoomTiles(
         if (Math.random() < 0.78) setTile(tx, ty, Tile.TrapHidden);
       }
     }
+  } else if (r.roomType === 'valve_chamber') {
+    // Flood most of the valve chamber so turning the valve dramatically drains it!
+    for (let y = r.y + 1; y < r.y + r.h - 1; y++) {
+      for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
+        if (x !== r.cx || y !== r.cy) setTile(x, y, Tile.Water);
+      }
+    }
+  } else if (r.roomType === 'smelter_room') {
+    for (let y = r.y; y < r.y + r.h; y++) {
+      for (let x = r.x; x < r.x + r.w; x++) {
+        if (getTile(x, y) === Tile.Floor) setTile(x, y, Tile.ForgeFloor);
+      }
+    }
+  } else if (r.roomType === 'silent_library' || r.roomType === 'scales_chamber') {
+    for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
+      if (getTile(x, r.cy) === Tile.Floor) setTile(x, r.cy, Tile.CarpetRed);
+    }
   } else if (r.roomType === 'standard') {
-    // Asymmetric edge sewer trickle in ~35% of standard rooms + organic grass & hidden traps!
-    if (Math.random() < 0.35) {
+    // Asymmetric edge sewer trickle + organic grass (how much depends on the biome) & hidden traps!
+    if (Math.random() < (terrain?.roomSeep ?? 0.35)) {
       pourFromSewerDrain(3 + Math.floor(Math.random() * 4), true);
     }
     for (let y = r.y; y < r.y + r.h; y++) {
       for (let x = r.x; x < r.x + r.w; x++) {
-        if (getTile(x, y) === Tile.Floor && Math.random() < 0.14) setTile(x, y, Tile.Grass);
+        if (getTile(x, y) === Tile.Floor && Math.random() < (terrain?.grass ?? 0.14)) setTile(x, y, Tile.Grass);
       }
     }
     if (Math.random() < 0.42) {

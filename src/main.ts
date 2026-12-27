@@ -1,32 +1,45 @@
 import { sfx } from './audio/sfx';
-import { computeWeaponGrip, POTION_EFFECT_INFO } from './core/dungeon';
+import { BOOK_TIER_LABELS, computeWeaponGrip, CURSE_INFO, isEquippableCurseable, POTION_EFFECT_INFO, SCROLL_EFFECT_INFO, STARTER_OPTIONS } from './core/dungeon';
 import { Point } from './core/fov';
-import { canEquipInSlot, canReinforceArmor, canSharpenWeapon, GameEngine, MAX_ENCHANT } from './core/game';
-import { getItemMaterialSpec, getMaterialSlotBg, getQualityLabel, MATERIAL_TIERS } from './core/materials';
-import { ROOM_REGISTRY } from './core/rooms';
-import { saveGame } from './core/save';
+import { canEquipInSlot, canReinforceArmor, canSharpenWeapon, canUpgradeTrinket, GameEngine, MAX_ENCHANT } from './core/game';
+import { getItemMaterialSpec, getMaterialSlotBg, getQualityLabel, getRobeElementSlotBg, isRobeSetVisual, MATERIAL_TIERS } from './core/materials';
+import { getFloorStone } from './core/biomes';
+import { DamageKind, FAMILIES, KIND_SPECS } from './core/bestiary';
+import { getBiome } from './core/biomes';
+import { getRegionInfo, ROOM_REGISTRY } from './core/rooms';
+import { hasSavedGame, loadRecords, saveGame } from './core/save';
 import { ALL_ENEMY_KINDS } from './core/testArena';
 import {
   AdjustableStatKey,
+  Enemy,
   EquipSlotKey,
+  GameMode,
   Item,
   ItemQuality,
+  LearnedSpell,
   MagicElement,
   PhysDamageType,
   QuickBeltPageIndex,
+  StarterChoice,
+  StarterItemId,
   Tile,
   WeaponTraitId,
 } from './core/types';
 import {
+  drawBiomeDescentScene,
   drawHeroModular,
   drawHudIcon,
   drawItemIcon,
+  drawMerchantCraft,
+  drawMonsterCraft,
   drawSlotPlaceholder,
+  drawTitleGateScene,
   HudIconKind,
   setSessionPotionShapes,
   SlotPlaceholderKind,
 } from './render/art';
 import { HybridDungeonRenderer } from './render/renderer';
+import { toneHex } from './render/tone';
 
 const engine = GameEngine.boot();
 setSessionPotionShapes(engine.state.potionShapes);
@@ -40,8 +53,10 @@ const staticIcons: Array<[string, HudIconKind, number]> = [
   ['icoSearch', 'search', 64],
   ['icoSpeed', 'speed', 64],
   ['icoBag', 'bag', 72],
+  ['icoBagViewBag', 'bag', 56],
+  ['icoBagViewSpells', 'spellbook', 56],
   ['icoSandbox', 'sandbox', 48],
-  ['icoJournal', 'journal', 48],
+  ['icoMap', 'map', 48],
   ['icoMenu', 'menu', 48],
 ];
 for (const [id, kind, sz] of staticIcons) {
@@ -50,6 +65,80 @@ for (const [id, kind, sz] of staticIcons) {
 }
 const icoGoldBag = document.getElementById('icoGoldBag') as HTMLCanvasElement;
 drawItemIcon(icoGoldBag.getContext('2d')!, 'gold', 40);
+
+// Draw crisp miniature icons inside the Map Legend
+function drawMiniAnvilIcon(ctx: CanvasRenderingContext2D, x: number, y: number, sz: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  const s = sz / 24;
+  ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(255, 138, 61, 0.28)';
+  ctx.beginPath(); ctx.arc(12, 13, 10.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#475063';
+  ctx.strokeStyle = '#090b12';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(2, 9); ctx.lineTo(7, 7.5); ctx.lineTo(20.5, 7.5); ctx.lineTo(21.5, 11);
+  ctx.lineTo(17, 12.5); ctx.lineTo(16.5, 16.5); ctx.lineTo(19.5, 19); ctx.lineTo(19.5, 20.5);
+  ctx.lineTo(5.5, 20.5); ctx.lineTo(5.5, 19); ctx.lineTo(8.5, 16.5); ctx.lineTo(8, 12.5);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ff9c47';
+  ctx.fillRect(8, 8.2, 11.5, 2.2);
+  ctx.restore();
+}
+
+function drawMiniBenchIcon(ctx: CanvasRenderingContext2D, x: number, y: number, sz: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  const s = sz / 24;
+  ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(107, 228, 255, 0.25)';
+  ctx.beginPath(); ctx.arc(12, 12, 10.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3d5878';
+  ctx.strokeStyle = '#090b12';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(12, 3); ctx.lineTo(20, 6.5); ctx.lineTo(19, 14); ctx.quadraticCurveTo(16, 19, 12, 21);
+  ctx.quadraticCurveTo(8, 19, 5, 14); ctx.lineTo(4, 6.5); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#8ef0ff';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(12, 6); ctx.lineTo(12, 18); ctx.moveTo(7.5, 11); ctx.lineTo(16.5, 11); ctx.stroke();
+  ctx.restore();
+}
+
+function drawMiniTrapIcon(ctx: CanvasRenderingContext2D, x: number, y: number, sz: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  const s = sz / 24;
+  ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(255, 62, 98, 0.28)';
+  ctx.beginPath(); ctx.arc(12, 12, 10, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#ff5475';
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(6, 6); ctx.lineTo(18, 18);
+  ctx.moveTo(18, 6); ctx.lineTo(6, 18);
+  ctx.stroke();
+  ctx.fillStyle = '#ffd1dc';
+  ctx.beginPath(); ctx.arc(12, 12, 2.3, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+{
+  const cStairs = (document.getElementById('icoMapLegStairs') as HTMLCanvasElement | null)?.getContext('2d');
+  if (cStairs) drawHudIcon(cStairs, 'stairs', 32);
+  const cChest = (document.getElementById('icoMapLegChest') as HTMLCanvasElement | null)?.getContext('2d');
+  if (cChest) drawItemIcon(cChest, 'chest', 32);
+  const cMerch = (document.getElementById('icoMapLegMerch') as HTMLCanvasElement | null)?.getContext('2d');
+  if (cMerch) {
+    cMerch.save(); cMerch.scale(32 / 100, 32 / 100); drawMerchantCraft(cMerch, 0); cMerch.restore();
+  }
+  const cAnvil = (document.getElementById('icoMapLegAnvil') as HTMLCanvasElement | null)?.getContext('2d');
+  if (cAnvil) drawMiniAnvilIcon(cAnvil, 2, 2, 28);
+}
 
 // HUD elements
 const hudHeroCanvas = document.getElementById('hudHeroCanvas') as HTMLCanvasElement;
@@ -65,6 +154,25 @@ const uiStatusBadges = document.getElementById('uiStatusBadges')!;
 const uiFloatingLog = document.getElementById('uiFloatingLog')!;
 const stairsBtn = document.getElementById('stairsBtn')!;
 const forgeBtn = document.getElementById('forgeBtn')!;
+const merchantBtn = document.getElementById('merchantBtn')!;
+const tipToast = document.getElementById('tipToast')!;
+const merchantOverlay = document.getElementById('merchantOverlay')!;
+const merchantSub = document.getElementById('merchantSub')!;
+const uiMerchantGold = document.getElementById('uiMerchantGold')!;
+const merchantList = document.getElementById('merchantList')!;
+const btnCloseMerchant = document.getElementById('btnCloseMerchant')!;
+const devMenuOverlay = document.getElementById('devMenuOverlay')!;
+const btnOpenDevMenu = document.getElementById('btnOpenDevMenu')!;
+const btnCloseDevMenu = document.getElementById('btnCloseDevMenu')!;
+const btnTitleSettings = document.getElementById('btnTitleSettings')!;
+const titleGateCanvas = document.getElementById('titleGateCanvas') as HTMLCanvasElement;
+const titleGateCtx = titleGateCanvas.getContext('2d')!;
+const volSfx = document.getElementById('volSfx') as HTMLInputElement;
+const volAmb = document.getElementById('volAmb') as HTMLInputElement;
+const volMusic = document.getElementById('volMusic') as HTMLInputElement;
+const volSfxPct = document.getElementById('volSfxPct')!;
+const volAmbPct = document.getElementById('volAmbPct')!;
+const volMusicPct = document.getElementById('volMusicPct')!;
 const beltAssignBanner = document.getElementById('beltAssignBanner')!;
 const throwBanner = document.getElementById('throwBanner')!;
 const throwBannerText = document.getElementById('throwBannerText')!;
@@ -103,11 +211,16 @@ const bagOverlay = document.getElementById('bagOverlay')!;
 const bagTitle = document.getElementById('bagTitle')!;
 const bagStats = document.getElementById('bagStats')!;
 const bagAssignHint = document.getElementById('bagAssignHint')!;
+const btnBagCleanseHero = document.getElementById('btnBagCleanseHero')!;
 const uiBagGold = document.getElementById('uiBagGold')!;
+const bagEquipStack = document.getElementById('bagEquipStack')!;
+const bagTabsEl = document.getElementById('bagTabs')!;
 const equipRowMain = document.getElementById('equipRowMain')!;
 const equipRowSpecial = document.getElementById('equipRowSpecial')!;
 const bagDropZone = document.getElementById('bagDropZone')!;
 const bagGrid = document.getElementById('bagGrid')!;
+const btnBagViewBag = document.getElementById('btnBagViewBag')!;
+const btnBagViewSpells = document.getElementById('btnBagViewSpells')!;
 const dragGhost = document.getElementById('dragGhost')!;
 const dragGhostCanvas = document.getElementById('dragGhostCanvas') as HTMLCanvasElement;
 
@@ -126,8 +239,11 @@ const forgeSub = document.getElementById('forgeSub')!;
 const forgeList = document.getElementById('forgeList')!;
 const forgeNote = document.getElementById('forgeNote')!;
 
-// Test Panel UI
+// Test Panel & Mode Switcher UI
 const btnTestPanel = document.getElementById('btnTestPanel')!;
+const btnModeSwitch = document.getElementById('btnModeSwitch')!;
+const uiModeLabel = document.getElementById('uiModeLabel')!;
+const modePopover = document.getElementById('modePopover')!;
 const btnMenuTestPanel = document.getElementById('btnMenuTestPanel')!;
 const testOverlay = document.getElementById('testOverlay')!;
 const testModeSub = document.getElementById('testModeSub')!;
@@ -141,8 +257,29 @@ const statInfoOverlay = document.getElementById('statInfoOverlay')!;
 const statInfoTitle = document.getElementById('statInfoTitle')!;
 const statInfoBody = document.getElementById('statInfoBody')!;
 
-// Journal, Menu, Title & Exit screens
-const btnJournal = document.getElementById('btnJournal')!;
+const enemyInfoOverlay = document.getElementById('enemyInfoOverlay')!;
+const enemyInfoCanvas = document.getElementById('enemyInfoCanvas') as HTMLCanvasElement;
+const enemyInfoName = document.getElementById('enemyInfoName')!;
+const enemyInfoFamily = document.getElementById('enemyInfoFamily')!;
+const enemyInfoStats = document.getElementById('enemyInfoStats')!;
+const enemyInfoHint = document.getElementById('enemyInfoHint')!;
+const enemyInfoAffGrid = document.getElementById('enemyInfoAffGrid')!;
+
+// Map, Starter Picker, Journal, Menu, Title & Exit screens
+const btnMap = document.getElementById('btnMap')!;
+const mapOverlay = document.getElementById('mapOverlay')!;
+const mapTitle = document.getElementById('mapTitle')!;
+const mapSub = document.getElementById('mapSub')!;
+const mapCanvas = document.getElementById('mapCanvas') as HTMLCanvasElement;
+const mapCtx = mapCanvas.getContext('2d')!;
+const btnCloseMap = document.getElementById('btnCloseMap')!;
+
+const starterPickerOverlay = document.getElementById('starterPickerOverlay')!;
+const starterList = document.getElementById('starterList')!;
+const btnCancelStarter = document.getElementById('btnCancelStarter')!;
+const btnConfirmStarter = document.getElementById('btnConfirmStarter')!;
+
+const btnMenuJournal = document.getElementById('btnMenuJournal')!;
 const journalOverlay = document.getElementById('journalOverlay')!;
 const journalTitle = document.getElementById('journalTitle')!;
 const uiLogHistory = document.getElementById('uiLogHistory')!;
@@ -161,22 +298,35 @@ const btnSaveAndQuit = document.getElementById('btnSaveAndQuit')!;
 const mainMenuScreen = document.getElementById('mainMenuScreen')!;
 const mainMenuStatus = document.getElementById('mainMenuStatus')!;
 const btnContinueRun = document.getElementById('btnContinueRun')!;
+const btnNewDummyFromTitle = document.getElementById('btnNewDummyFromTitle')!;
 const btnNewTestFromTitle = document.getElementById('btnNewTestFromTitle')!;
 const btnNewRunFromTitle = document.getElementById('btnNewRunFromTitle')!;
 
 const exitScreen = document.getElementById('exitScreen')!;
 const btnReopenGame = document.getElementById('btnReopenGame')!;
 
-// Death & Floor transition UI
+// Death, Victory & Floor transition UI
 const deathOverlay = document.getElementById('deathOverlay')!;
 const uiDeathCause = document.getElementById('uiDeathCause')!;
 const dsDepth = document.getElementById('dsDepth')!;
-const dsLevel = document.getElementById('dsLevel')!;
+const dsBestHit = document.getElementById('dsBestHit')!;
+const dsBestItem = document.getElementById('dsBestItem')!;
 const dsKills = document.getElementById('dsKills')!;
 const dsGoldTurn = document.getElementById('dsGoldTurn')!;
 const btnRestart = document.getElementById('btnRestart')!;
+const btnDeathMainMenu = document.getElementById('btnDeathMainMenu')!;
+const victoryOverlay = document.getElementById('victoryOverlay')!;
+const uiVictorySub = document.getElementById('uiVictorySub')!;
+const vsBestHit = document.getElementById('vsBestHit')!;
+const vsBestItem = document.getElementById('vsBestItem')!;
+const vsKills = document.getElementById('vsKills')!;
+const vsGoldTurn = document.getElementById('vsGoldTurn')!;
+const btnVictoryRestart = document.getElementById('btnVictoryRestart')!;
+const btnVictoryMainMenu = document.getElementById('btnVictoryMainMenu')!;
 const floorFade = document.getElementById('floorFade')!;
+const floorFadeArt = document.getElementById('floorFadeArt') as HTMLCanvasElement;
 const floorFadeTitle = document.getElementById('floorFadeTitle')!;
+const floorFadeSub = document.getElementById('floorFadeSub')!;
 
 let walkQueue: Point[] = [];
 let walkTimer = 0;
@@ -228,14 +378,28 @@ function makeChargeBadge(charged: boolean): HTMLElement {
 }
 
 type BagTab = 'all' | 'gear' | 'use' | 'special';
+type BagViewMode = 'bag' | 'spells';
+type BagTargetMode = null | { kind: 'identify' | 'upgrade_trinket' | 'remove_curse'; scrollId: number; label: string; mustConsume?: boolean };
 let activeBagTab: BagTab = 'all';
+let bagViewMode: BagViewMode = 'bag';
+let bagTargetMode: BagTargetMode = null;
+
+const CURSED_SLOT_BG = 'linear-gradient(180deg, #47111e 0%, #24080f 100%)';
+
+function getItemSlotBackground(item: Item): string {
+  if (engine.isItemKnownCursed(item)) return CURSED_SLOT_BG;
+  if (item.material) return getMaterialSlotBg(item.material, item.quality ?? -1);
+  if (isRobeSetVisual(item.visual) && item.bonusElement) return getRobeElementSlotBg(item.bonusElement);
+  return '';
+}
 let popupItemId: number | null = null;
 let popupPreferredSlot: EquipSlotKey | undefined = undefined;
 
 interface ForgeContext {
-  mode: 'weapon' | 'armor';
+  mode: 'weapon' | 'armor' | 'trinket' | 'identify';
   whetstoneId?: number;
   armorKitId?: number;
+  scrollId?: number;
   useFloorForge?: boolean;
   useFloorArmory?: boolean;
   label: string;
@@ -279,26 +443,86 @@ const SLOT_PLACEHOLDER: Record<EquipSlotKey, SlotPlaceholderKind> = {
 };
 
 const STAT_TOOLTIPS: Record<string, [string, string]> = {
-  str: ['GÜÇ (STR)', '• Her +1 Güç, Maks. Canı +4 artırır.<br>• Yakın silah hasarına +1 ekler.<br>• Taşıma yükü kapasitesini +2 artırır (Taban 6 + Güç×2).'],
-  int: ['ZEKA (INT)', '• Her +1 Zeka, Büyü Gücünü +%5 artırır.<br>• Maks. Manayı +4 yükseltir.<br>• Asaların yakın hasarına +1 ekler ve tüm büyü kitaplarını güçlendirir.'],
-  agi: ['ÇEVİKLİK (DEX)', '• Her +1 Çeviklik, Kaçınma (Evade) şansını +%5 artırır.<br>• Maks. Hız Puanını (SP — Shift ile tur harcamadan yürüme) +1 artırır.<br>• Gizliliği +1 (kritik hasarı +%5) ve yay hasarını +1 artırır.'],
-  dmg: ['FİZİKSEL HASAR', 'Silah taban hasarı + ölçeklenen stat (Yakın: Güç, Yay: Çeviklik, Asa: Zeka). Habersiz veya Su/Buz üstündeki düşmanlara vuruşların garanti KRİTİK olur!'],
-  def: ['KORUMA (PROTECTION)', 'Gelen her fiziksel darbeden 0 ile Koruma değerin arasında rastgele bir miktar engeller.'],
-  crit: ['KRİTİK VURUŞ', 'Habersiz/uyuyan veya Su/Buz (dengesiz zemin) üstündeki düşmanlara garanti Kritik vurursun! Taban +%50 hasar; her Gizlilik puanı +%5 daha ekler.'],
-  evade: ['KAÇINMA (EVADE)', 'Gelen fiziksel darbeyi tamamen savuşturma şansıdır (en fazla %75).'],
-  prot: ['BÜYÜ KORUMASI', 'Gelen büyüyü tamamen engelleme şansı verir. Büyü tutarsa hasarı azaltır.'],
-  mag: ['BÜYÜ GÜCÜ', '6 büyü okulunun hasarını artırır. Aşırı yük (AĞIR!) her fazla yük için Büyü Gücünü -%10 düşürür.'],
-  weight: ['TAŞIMA YÜKÜ (ENCUMBRANCE)', 'Üzerine giydiğin ekipmanların toplam yüküdür. Limiti aşarsan <strong>AĞIR!</strong> olursun: <strong>Hız Puanı (SP) kilitlenir</strong> ve aşılan her 1 yük için <strong>Büyü Gücü -%10</strong> düşer!'],
-  stealth: ['GİZLİLİK (STEALTH)', 'Çeviklik ve gölge ekipmanlarıyla artar. Düşmanların seni fark etme mesafesini azaltır ve her puan <strong>Kritik Hasarını +%5</strong> artırır!'],
-  sight: ['GÖRÜŞ MENZİLİ', 'Karanlık zindanda normal FOV modunda kaç kare uzağı görebileceğini belirler.'],
-  hunger: ['TOKLUK (AÇLIK)', 'Yürüdükçe (-0.25) ve savaştıkça (-0.6) acıkırsın. Tokluk <strong>30\'un altına</strong> düşerse Can ve Mana yenilenmez; <strong>0</strong> olunca açlık giderek artan şekilde canını götürür!'],
-  el_dark: ['KARANLIK DİRENCİ', 'Gölge, lanet ve karanlık büyü hasarlarını yüzdesel olarak doğrudan azaltır.'],
-  el_light: ['AYDINLIK DİRENCİ', 'Işık ve kutsal büyü hasarlarını yüzdesel olarak doğrudan azaltır.'],
-  el_fire: ['ATEŞ DİRENCİ', 'Alev ve yanma büyü hasarlarını yüzdesel olarak doğrudan azaltır.'],
-  el_water: ['SU DİRENCİ', 'Su, akıntı ve ayaz büyü hasarlarını yüzdesel olarak doğrudan azaltır.'],
-  el_earth: ['TOPRAK DİRENCİ', 'Kaya, sarsıntı ve toprak büyü hasarlarını yüzdesel olarak doğrudan azaltır.'],
-  el_air: ['HAVA DİRENCİ', 'Rüzgâr, fırtına ve yıldırım büyü hasarlarını yüzdesel olarak doğrudan azaltır.'],
+  str: [
+    'GÜÇ',
+    'Her 1 Güç için:<br><strong>+5 Can</strong><br><strong>+1 Tavan Hasar</strong><br><strong>+2 Yük</strong>',
+  ],
+  agi: [
+    'ÇEVİKLİK',
+    'Her 1 Çeviklik için:<br><strong>+%5 Kaçınma</strong><br><strong>+1 Taban Hasar</strong><br><strong>+1 Hız</strong>',
+  ],
+  int: [
+    'ZEKA',
+    'Her 1 Zeka için:<br><strong>+%5 Büyü Gücü</strong> (hasar ve tutma olasılığı)<br><strong>+5 Mana</strong><br><strong>+%5 Büyü Koruması</strong>',
+  ],
+  dmg: [
+    'FİZİKSEL HASAR',
+    'Silah hasarı + statların:<br><strong>Taban:</strong> +1 / Çeviklik<br><strong>Tavan:</strong> +1 / Güç',
+  ],
+  def: [
+    'KORUMA',
+    'Gelen her fiziksel vuruştan <strong>Koruma değerin kadar</strong> sabit hasar engeller.',
+  ],
+  crit: [
+    'KRİTİK VURUŞ',
+    'Habersiz veya Su/Buz üstündeki düşmanlara garanti Kritik.<br>Taban ek hasar: <strong>+%50</strong>',
+  ],
+  evade: [
+    'KAÇINMA',
+    'Fiziksel vuruştan tamamen kaçınma şansı (maks. %95).',
+  ],
+  prot: [
+    'BÜYÜ KORUMASI',
+    'Gelen büyüyü tamamen durdurma şansı (maks. %95).',
+  ],
+  mag: [
+    'BÜYÜ GÜCÜ',
+    'Büyülerin hasarını ve tutma olasılığını artırır.<br>Aşırı yük: fazla her 1 yük <strong>-%10</strong>.',
+  ],
+  weight: [
+    'TAŞIMA YÜKÜ',
+    'Kuşanılan ekipmanların toplam yükü.<br>Limit aşılırsa <strong>Hız kilitlenir</strong>, fazla her 1 yük <strong>-%10 Büyü Gücü</strong>.',
+  ],
+  noise: [
+    'GÜRÜLTÜ',
+    'Adımlarının kaç kare öteden canavarlara duyulduğunu gösterir.<br><strong>Taş:</strong> taban 4 kare · <strong>Su:</strong> +1 · <strong>Çim:</strong> -1<br><strong>0 Kare:</strong> tamamen sessiz adım.',
+  ],
+  sight: [
+    'GÖRÜŞ MENZİLİ',
+    'Karanlık zindanda kaç kare uzağı görebildiğin.',
+  ],
+  hunger: [
+    'TOKLUK',
+    '<strong>&lt; 30:</strong> Can ve Mana yenilenmez.<br><strong>0:</strong> Açlık her tur can götürür.',
+  ],
+  el_dark: ['KARANLIK DİRENCİ', 'Karanlık büyü hasarını yüzdesel azaltır.'],
+  el_light: ['AYDINLIK DİRENCİ', 'Aydınlık büyü hasarını yüzdesel azaltır.'],
+  el_fire: ['ATEŞ DİRENCİ', 'Ateş büyü hasarını yüzdesel azaltır.'],
+  el_water: ['SU DİRENCİ', 'Su ve buz büyü hasarını yüzdesel azaltır.'],
+  el_earth: ['TOPRAK DİRENCİ', 'Toprak büyü hasarını yüzdesel azaltır.'],
+  el_air: ['HAVA DİRENCİ', 'Hava büyü hasarını yüzdesel azaltır.'],
 };
+
+function getLocationLabel(): string {
+  const mode = engine.getGameMode();
+  if (mode === 'dummy') return 'Kukla Odası';
+  if (mode === 'test') return 'Test Odası';
+  return `Kat ${engine.state.floor.depth}`;
+}
+
+function syncModeSwitcherUI(): void {
+  const mode = engine.getGameMode();
+  const isSandbox = mode !== 'dungeon';
+  uiModeLabel.textContent = mode === 'dummy' ? 'Kukla Odası' : mode === 'test' ? 'Test Odası' : 'Standart Oyun';
+  btnModeSwitch.classList.toggle('mode-test', mode === 'test');
+  btnModeSwitch.classList.toggle('mode-dungeon', mode === 'dungeon');
+  // 7.3 Hide developer mode switcher & test panel controls completely during standard play!
+  const modeWrap = btnModeSwitch.closest('.mode-switch-wrap') as HTMLElement | null;
+  if (modeWrap) modeWrap.style.display = isSandbox ? '' : 'none';
+  modePopover.querySelectorAll<HTMLButtonElement>('.mode-opt').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+}
 
 function hasOpenModal(): boolean {
   return (
@@ -306,6 +530,12 @@ function hasOpenModal(): boolean {
     slotPickerOverlay.classList.contains('show') ||
     itemPopupOverlay.classList.contains('show') ||
     forgeOverlay.classList.contains('show') ||
+    merchantOverlay.classList.contains('show') ||
+    enemyInfoOverlay.classList.contains('show') ||
+    mapOverlay.classList.contains('show') ||
+    starterPickerOverlay.classList.contains('show') ||
+    devMenuOverlay.classList.contains('show') ||
+    victoryOverlay.classList.contains('show') ||
     testOverlay.classList.contains('show') ||
     statsOverlay.classList.contains('show') ||
     statInfoOverlay.classList.contains('show') ||
@@ -331,7 +561,9 @@ function setBeltAssignMode(itemId: number | null): void {
   beltAssignBanner.classList.toggle('show', active);
   if (active) {
     const it = engine.getItemById(itemId);
-    beltAssignBanner.textContent = `${it ? engine.getItemDisplayName(it) : 'Eşya'} → Kemer slotu seç · İptal için haritaya dokun`;
+    const sp = engine.getLearnedSpellById(itemId);
+    const lbl = it ? engine.getItemDisplayName(it) : sp ? sp.name : 'Eşya';
+    beltAssignBanner.textContent = `${lbl} → Kemer slotu seç · İptal için haritaya dokun`;
   }
   qSlotBtns.forEach((b) => b.classList.toggle('assign-blink', active));
 }
@@ -365,12 +597,39 @@ function updateSpeedButtonVisual(): void {
   btnSpeed.classList.toggle('speed-armed', sp > 0 && !locked && (speedArmed || shiftHeld));
 }
 
+let tipHideTimer: number | null = null;
+function showTipToast(msg: string): void {
+  const colonIdx = msg.indexOf(':');
+  tipToast.innerHTML = colonIdx > 0
+    ? `<strong>${msg.slice(0, colonIdx + 1)}</strong>${msg.slice(colonIdx + 1)}`
+    : msg;
+  tipToast.classList.add('show');
+  if (tipHideTimer !== null) window.clearTimeout(tipHideTimer);
+  tipHideTimer = window.setTimeout(() => {
+    tipToast.classList.remove('show');
+    tipHideTimer = null;
+  }, 4600);
+}
+tipToast.addEventListener('click', () => {
+  tipToast.classList.remove('show');
+  if (tipHideTimer !== null) { window.clearTimeout(tipHideTimer); tipHideTimer = null; }
+});
+
 function flushEventsAndSyncUI(): void {
   const evs = engine.consumeEvents();
   const hasCombatBeats = evs.some(
     (e) => e.type === 'hero_attack' || e.type === 'enemy_attack' || e.type === 'enemy_spell'
   );
   if (evs.length) {
+    for (const ev of evs) {
+      if (ev.type === 'tip' && ev.text) showTipToast(ev.text);
+    }
+    if (evs.some((e) => e.type === 'levelup')) {
+      btnHeroPortrait.classList.remove('levelup-pulse');
+      void btnHeroPortrait.offsetWidth;
+      btnHeroPortrait.classList.add('levelup-pulse');
+      window.setTimeout(() => btnHeroPortrait.classList.remove('levelup-pulse'), 1150);
+    }
     renderer.pushEvents(evs, engine.state, () => syncHUD());
   }
   if (!hasCombatBeats || engine.state.alive) {
@@ -397,8 +656,11 @@ function drawModularPortraitOn(ctx: CanvasRenderingContext2D): void {
     weaponGrip: weapon ? computeWeaponGrip(weapon.visual, weapon.weight ?? 6, weapon.ranged) : undefined,
     weaponWeight: weapon?.weight,
     headQuality: head?.quality,
+    headElement: head?.bonusElement,
     bodyQuality: body?.quality,
+    bodyElement: body?.bonusElement,
     bootsQuality: boots?.quality,
+    bootsElement: boots?.bonusElement,
     weaponQuality: weapon?.quality,
   }, 0, { facing: engine.state.hero.facing ?? 1 });
   ctx.restore();
@@ -412,50 +674,82 @@ function renderQuickBelt(): void {
 
   for (let p = 0; p < 3; p++) {
     const q = pageQuads[p];
-    const hasAny = h.quickPages[p].some((id) => id !== null && !!engine.getItemById(id));
+    const hasAny = h.quickPages[p].some((id) => id !== null && (!!engine.getItemById(id) || !!engine.getLearnedSpellById(id)));
     q.classList.toggle('active', p === activePage);
     q.classList.toggle('has-items', hasAny && p !== activePage);
   }
 
   for (let i = 0; i < 4; i++) {
     const btn = qSlotBtns[i];
-    const item = engine.getItemById(qs[i]);
+    const slotId = qs[i];
+    const item = engine.getItemById(slotId);
+    const learnedSpell = !item ? engine.getLearnedSpellById(slotId) : undefined;
     btn.innerHTML = `<span class="q-num">${i + 1}</span>`;
     btn.classList.toggle('assign-blink', beltAssignItemId !== null);
-    btn.classList.toggle('throw-mode', isThrowPage);
+    btn.classList.toggle('throw-mode', isThrowPage && !learnedSpell);
     btn.classList.toggle(
       'target-locked',
-      !isThrowPage && !!item && (
+      (!!learnedSpell && (spellAimItemId === learnedSpell.id || (lockedWeaponId === learnedSpell.id && lockedEnemyId !== null))) ||
+      (!isThrowPage && !!item && (
         rangedAimWeaponId === item.id ||
         spellAimItemId === item.id ||
         (lockedWeaponId === item.id && lockedEnemyId !== null)
-      )
+      ))
     );
+
+    if (learnedSpell) {
+      btn.classList.remove('empty');
+      btn.style.background = 'linear-gradient(180deg, #131c30 0%, #0b101d 100%)';
+      const cv = document.createElement('canvas');
+      cv.width = 68;
+      cv.height = 68;
+      drawItemIcon(cv.getContext('2d')!, learnedSpell.visual, 68, -1, null, undefined, learnedSpell.bookTier);
+      btn.appendChild(cv);
+      const mpCost = engine.getSpellEffectiveMpCost(learnedSpell);
+      const badge = document.createElement('span');
+      badge.className = 'q-cnt';
+      badge.style.color = engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86';
+      badge.textContent = `${mpCost}M`;
+      btn.appendChild(badge);
+      continue;
+    }
+
     if (!item) {
       btn.classList.add('empty');
       btn.style.background = '';
       continue;
     }
     btn.classList.remove('empty');
-    btn.style.background = item.material ? getMaterialSlotBg(item.material, item.quality ?? -1) : '';
+    btn.style.background = getItemSlotBackground(item);
     const cv = document.createElement('canvas');
     cv.width = 68;
     cv.height = 68;
-    drawItemIcon(cv.getContext('2d')!, item.visual, 68, item.quality ?? -1, engine.getIdentifiedPotionEffect(item));
+    drawItemIcon(
+      cv.getContext('2d')!, item.visual, 68, item.quality ?? -1,
+      engine.getIdentifiedPotionEffect(item), item.bonusElement,
+      item.bookTier ?? 1, engine.getIdentifiedScrollEffect(item)
+    );
     btn.appendChild(cv);
 
+    if (engine.isItemIdentified(item) && item.enchant && item.enchant > 0) {
+      const eb = document.createElement('span');
+      eb.className = 'enchant-badge';
+      eb.textContent = `+${item.enchant}`;
+      btn.appendChild(eb);
+    }
+
     if (item.kind === 'artifact') {
-      btn.appendChild(makeChargeBadge((item.charge ?? 0) > 0));
+      btn.appendChild(makeChargeBadge((item.charge ?? 0) >= (item.maxCharge ?? 1)));
     } else if (item.kind === 'spellbook') {
-      const mpCost = engine.getSpellEffectiveMpCost(item);
+      const req = item.intReq ?? 1;
       const badge = document.createElement('span');
       badge.className = 'q-cnt';
-      badge.style.color = engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86';
-      badge.textContent = `${mpCost}M`;
+      badge.style.color = item.isBlankBook ? '#98a6c4' : (engine.getHeroStats().int >= req ? '#8af2b8' : '#ff6b86');
+      badge.textContent = item.isBlankBook ? 'BOŞ' : `Z${req}`;
       btn.appendChild(badge);
     } else if (item.qty && item.qty > 1) {
       const badge = document.createElement('span');
-      badge.className = `q-cnt${item.kind === 'potion' ? ' top-right' : ''}`;
+      badge.className = `q-cnt${item.kind === 'potion' || item.kind === 'scroll' ? ' top-right' : ''}`;
       badge.textContent = String(item.qty);
       btn.appendChild(badge);
     }
@@ -469,10 +763,21 @@ function renderGroundPickupButton(): void {
     return;
   }
   const top = here[here.length - 1];
-  btnGroundPickup.style.background = top.material ? getMaterialSlotBg(top.material, top.quality ?? -1) : '';
+  btnGroundPickup.style.background = getItemSlotBackground(top);
   const ctx = icoGroundPickup.getContext('2d')!;
   ctx.clearRect(0, 0, 68, 68);
-  drawItemIcon(ctx, top.visual, 68, top.quality ?? -1, engine.getIdentifiedPotionEffect(top));
+  drawItemIcon(
+    ctx, top.visual, 68, top.quality ?? -1,
+    engine.getIdentifiedPotionEffect(top), top.bonusElement,
+    top.bookTier ?? 1, engine.getIdentifiedScrollEffect(top)
+  );
+  btnGroundPickup.querySelector('.enchant-badge')?.remove();
+  if (engine.isItemIdentified(top) && top.enchant && top.enchant > 0) {
+    const eb = document.createElement('span');
+    eb.className = 'enchant-badge';
+    eb.textContent = `+${top.enchant}`;
+    btnGroundPickup.appendChild(eb);
+  }
   btnGroundPickup.title = `Al: ${engine.getItemDisplayName(top)}`;
   if (here.length > 1) {
     uiGroundPickupCnt.textContent = `+${here.length - 1}`;
@@ -494,6 +799,10 @@ function syncHUD(): void {
   const h = s.hero;
   const st = engine.getHeroStats();
 
+  const isSandbox = engine.getGameMode() !== 'dungeon';
+  btnTestPanel.style.display = isSandbox ? '' : 'none';
+  btnMenuTestPanel.style.display = isSandbox ? '' : 'none';
+
   drawModularPortraitOn(hudHeroCtx);
   uiLevel.textContent = String(h.level);
   btnHeroPortrait.classList.toggle('has-stat-points', h.statPoints > 0);
@@ -513,10 +822,10 @@ function syncHUD(): void {
   if (h.speed <= 0) speedArmed = false;
   updateSpeedButtonVisual();
 
-  // Keep locked ranged target valid (clear if enemy died or left vision/range)
+  // Keep locked ranged/spell target valid (check BOTH inventory items AND learned spells!)
   if (lockedEnemyId !== null && lockedWeaponId !== null) {
     const target = engine.state.enemies.find((e) => e.id === lockedEnemyId && e.hp > 0);
-    const weap = engine.getItemById(lockedWeaponId);
+    const weap = engine.getItemById(lockedWeaponId) ?? engine.getLearnedSpellById(lockedWeaponId);
     const maxR = weap?.range ?? 4;
     if (!target || !weap || !engine.isVisible(target.x, target.y) || Math.hypot(target.x - h.x, target.y - h.y) > maxR + 0.5) {
       clearRangedLock();
@@ -526,10 +835,16 @@ function syncHUD(): void {
   uiStatusBadges.innerHTML = '';
   if (h.invisibleTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip cloak">Gölge ${h.invisibleTurns}</span>`;
   if (h.lanternBoostTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">Fener ${h.lanternBoostTurns}</span>`;
+  if ((h.spellReflectTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">Ay Aynası ${h.spellReflectTurns}</span>`;
+  if ((h.anvilHeartTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip buff">Örs Kalbi ${h.anvilHeartTurns}</span>`;
   if (h.burnTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip burn">Yanıyor ${h.burnTurns}</span>`;
   if (h.frozenTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip frozen">Dondu ${h.frozenTurns}</span>`;
   else if (h.chillTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip chill">Üşüyor!</span>`;
   if (h.bleedTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip bleed">Kanama ${h.bleedTurns}</span>`;
+  if ((h.confusedTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip confuse">Şaşkın ${h.confusedTurns}</span>`;
+  if ((h.stunTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip stun">Sersem ${h.stunTurns}</span>`;
+  if ((h.rootTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip root">Sarmaşık ${h.rootTurns}</span>`;
+  if ((h.bloodCurseStacks ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip curse">Kan Mührü ×${h.bloodCurseStacks}</span>`;
   if (st.encumbered) uiStatusBadges.innerHTML += `<span class="s-chip heavy">AĞIR!</span>`;
   if (h.hunger < 30) uiStatusBadges.innerHTML += `<span class="s-chip hungry">${h.hunger <= 0 ? 'Çok Aç!' : 'Aç!'}</span>`;
 
@@ -550,16 +865,42 @@ function syncHUD(): void {
   const onStairs = s.alive && curTile === Tile.StairsDown;
   stairsBtn.classList.toggle('show', onStairs);
   if (onStairs) {
-    stairsBtn.textContent = s.floor.depth === 0 ? '▼ Rastgele Zindan (Kat 1)' : `▼ Kat ${s.floor.depth + 1}'e İn`;
+    const onAltStair = !!(s.floor.altStairs && h.x === s.floor.altStairs.x && h.y === s.floor.altStairs.y);
+    stairsBtn.textContent = s.floor.depth === 0
+      ? '▼ Rastgele Zindan (Kat 1)'
+      : s.floor.depth >= 25
+        ? '★ Hatıra Kapısından Çık (Zafer)'
+        : onAltStair
+          ? `▼ Kat ${s.floor.depth + 1} (Zor + Zengin!)`
+          : `▼ Kat ${s.floor.depth + 1}'e İn`;
   }
 
   const nearActiveForge = engine.isAdjacentToActiveForge();
   const nearActiveArmory = engine.isAdjacentToActiveArmory();
+  const nearMerchant = s.alive && engine.isAdjacentToMerchant();
   forgeBtn.classList.toggle('show', (nearActiveForge || nearActiveArmory) && !onStairs);
   if (nearActiveForge) {
     forgeBtn.textContent = `⚒ Bileme Örsü (${s.floor.forgeCharges} Hak)`;
   } else if (nearActiveArmory) {
     forgeBtn.textContent = `🛡 Sağlamlaştırma Tezgâhı (${s.floor.armoryCharges} Hak)`;
+  }
+  merchantBtn.classList.toggle('show', nearMerchant && !onStairs && !nearActiveForge && !nearActiveArmory);
+
+  syncModeSwitcherUI();
+
+  // 7.8 Kat 25 Victory Screen
+  if (s.victory) {
+    cancelWalk();
+    victoryOverlay.classList.add('show');
+    const recs = loadRecords();
+    uiVictorySub.textContent = `25. Katı ve Kendi Hatıranı aştın! (Toplam Zafer: ${recs.victories})`;
+    vsBestHit.textContent = h.bestHitDmg ? `${h.bestHitDmg} (${h.bestHitSource ?? 'Vuruş'})` : '—';
+    vsBestItem.textContent = h.bestItemName ?? 'Başlangıç Ekipmanı';
+    vsKills.textContent = `Sv ${h.level} · ${h.kills}`;
+    vsGoldTurn.textContent = `${h.gold}g / ${s.turn}T`;
+    return;
+  } else {
+    victoryOverlay.classList.remove('show');
   }
 
   if (!s.alive) {
@@ -570,17 +911,24 @@ function syncHUD(): void {
     closeSlotPicker();
     closeItemPopup();
     forgeOverlay.classList.remove('show');
+    merchantOverlay.classList.remove('show');
     testOverlay.classList.remove('show');
     statsOverlay.classList.remove('show');
     statInfoOverlay.classList.remove('show');
     journalOverlay.classList.remove('show');
     menuOverlay.classList.remove('show');
-    deathOverlay.classList.add('show');
-    uiDeathCause.textContent = `${s.deathCause} seni alt etti.`;
-    dsDepth.textContent = s.sandbox?.isTestMode ? 'Test Odası' : `Kat ${s.floor.depth}`;
-    dsLevel.textContent = String(h.level);
-    dsKills.textContent = String(h.kills);
-    dsGoldTurn.textContent = `${h.gold} / ${s.turn}`;
+    // Wait for 1.5s Hero Death Choreography (tap/key skips immediately!) before showing Death Overlay!
+    if (!renderer.isHeroDying()) {
+      const recs = loadRecords();
+      const isRec = s.floor.depth >= recs.deepestFloor && s.floor.depth > 1;
+      deathOverlay.classList.add('show');
+      uiDeathCause.textContent = `${s.deathCause} seni alt etti.`;
+      dsDepth.innerHTML = `${getLocationLabel()} / K${recs.deepestFloor}${isRec ? '<span class="rec-tag">REKOR!</span>' : ''}`;
+      dsBestHit.textContent = h.bestHitDmg ? `${h.bestHitDmg} (${h.bestHitSource ?? 'Vuruş'})` : '—';
+      dsBestItem.textContent = h.bestItemName ?? 'Başlangıç Ekipmanı';
+      dsKills.textContent = `Sv ${h.level} · ${h.kills}`;
+      dsGoldTurn.textContent = `${h.gold}g / ${s.turn}T`;
+    }
   } else {
     deathOverlay.classList.remove('show');
   }
@@ -601,10 +949,12 @@ function renderStatsSheet(): void {
   const prevScroll = statsBody.scrollTop;
   const h = engine.state.hero;
   const st = engine.getHeroStats();
-  const depthLbl = engine.state.sandbox?.isTestMode ? 'Test Odası' : `Kat ${engine.state.floor.depth}`;
+  const isSandbox = engine.getGameMode() !== 'dungeon';
+  const depthLbl = getLocationLabel();
   statsDepthLine.textContent = `${depthLbl} · Tur ${engine.state.turn}`;
+  const magicPowerText = st.magicPowerPct < 0 ? `-%${Math.abs(st.magicPowerPct)}` : `%${st.magicPowerPct}`;
 
-  const defTxt = st.prot > 0 ? `${st.prot} (0–${st.prot})` : '0';
+  const defTxt = String(st.prot);
   const weightTxt = `${st.weight} / ${st.maxWeight}${st.encumbered ? ' !' : ''}`;
   const dmgSub = st.isRanged ? `${DMG_TYPE_LABELS[st.dmgType]} · M${st.range}` : DMG_TYPE_LABELS[st.dmgType];
 
@@ -619,9 +969,9 @@ function renderStatsSheet(): void {
     <div class="sl-row"${ttKey ? ` data-tt="${ttKey}"` : ''}>
       <span class="k">${label}</span>
       <span class="sl-ctrl">
-        <button class="st-btn minus sm" data-adj="${statKey}" data-delta="${-step}">−${step > 1 ? step : ''}</button>
+        ${isSandbox ? `<button class="st-btn minus sm" data-adj="${statKey}" data-delta="${-step}">−${step > 1 ? step : ''}</button>` : ''}
         <span class="v" style="color:${color}">${valText}</span>
-        <button class="st-btn plus sm" data-adj="${statKey}" data-delta="${step}">+${step > 1 ? step : ''}</button>
+        ${isSandbox ? `<button class="st-btn plus sm" data-adj="${statKey}" data-delta="${step}">+${step > 1 ? step : ''}</button>` : ''}
       </span>
     </div>
   `;
@@ -630,53 +980,51 @@ function renderStatsSheet(): void {
     <div class="elem-cell" data-tt="${ttKey}">
       <span><i class="elem-dot" style="background:${dotColor}"></i>${label}</span>
       <span class="sl-ctrl">
-        <button class="st-btn minus sm" data-adj="${statKey}" data-delta="-10">−</button>
+        ${isSandbox ? `<button class="st-btn minus sm" data-adj="${statKey}" data-delta="-10">−</button>` : ''}
         <span class="elem-val">%${val}</span>
-        <button class="st-btn plus sm" data-adj="${statKey}" data-delta="10">+</button>
+        ${isSandbox ? `<button class="st-btn plus sm" data-adj="${statKey}" data-delta="10">+</button>` : ''}
       </span>
     </div>
+  `;
+
+  const attrRow = (attr: 'str' | 'agi' | 'int', label: string, value: number) => `
+      <div class="attr-line" data-tt="${attr}">
+        <div class="attr-left"><span class="attr-lbl">${label}</span><span class="attr-q">?</span></div>
+        <div class="attr-right">
+          ${isSandbox ? `<button class="st-btn minus" data-adj="${attr}" data-delta="-1">−</button>` : ''}
+          <span class="attr-num">${value}</span>
+          ${isSandbox
+            ? `<button class="st-btn plus" data-adj="${attr}" data-delta="1">+</button>`
+            : h.statPoints > 0
+              ? `<button class="st-btn plus" data-alloc="${attr}">+</button>`
+              : ''}
+        </div>
+      </div>
   `;
 
   statsBody.innerHTML = `
     <div class="st-top">
       <div class="st-portrait"><canvas id="statsHeroCanvas" width="100" height="100"></canvas></div>
       <div class="st-vitals">
-        <div class="st-vitals-title">Seviye ${h.level} · Test Stat Düzenleyici</div>
+        <div class="st-vitals-title">İnsan · Seviye ${h.level}</div>
         <div>Can <strong>${h.hp}/${h.maxHp}</strong> · Mana <strong>${h.mp}/${h.maxMp}</strong> · Altın <strong>${h.gold}</strong></div>
         <div>Hız <strong style="color:${st.encumbered ? '#ff7a92' : '#6be4ff'}">${st.encumbered ? 'KİLİTLİ' : `${h.speed}/${h.maxSpeed}`}</strong> · Çanta <strong>${engine.getUnequippedInventory().length}/${h.bagCapacity}</strong></div>
       </div>
     </div>
 
+    ${isSandbox ? `
     <div class="stat-quick-row">
       <button class="ibtn primary" id="btnStatFullRestore">Tam Yenile</button>
       <button class="ibtn danger" id="btnStatResetAll">Statları Sıfırla</button>
-    </div>
+    </div>` : h.statPoints > 0 ? `
+    <div style="margin:6px 0 8px;padding:6px 10px;border-radius:7px;background:rgba(242,190,84,0.14);border:1px solid rgba(242,190,84,0.42);color:#ffe599;font-size:12px;font-weight:700;text-align:center;">
+      Dağıtılabilir Stat Puanı: <strong>${h.statPoints}</strong>
+    </div>` : ''}
 
     <div class="attr-strip">
-      <div class="attr-line" data-tt="str">
-        <div class="attr-left"><span class="attr-lbl">GÜÇ</span><span class="attr-q">?</span></div>
-        <div class="attr-right">
-          <button class="st-btn minus" data-adj="str" data-delta="-1">−</button>
-          <span class="attr-num">${st.str}</span>
-          <button class="st-btn plus" data-adj="str" data-delta="1">+</button>
-        </div>
-      </div>
-      <div class="attr-line" data-tt="int">
-        <div class="attr-left"><span class="attr-lbl">ZEKA</span><span class="attr-q">?</span></div>
-        <div class="attr-right">
-          <button class="st-btn minus" data-adj="int" data-delta="-1">−</button>
-          <span class="attr-num">${st.int}</span>
-          <button class="st-btn plus" data-adj="int" data-delta="1">+</button>
-        </div>
-      </div>
-      <div class="attr-line" data-tt="agi">
-        <div class="attr-left"><span class="attr-lbl">ÇEVİKLİK</span><span class="attr-q">?</span></div>
-        <div class="attr-right">
-          <button class="st-btn minus" data-adj="agi" data-delta="-1">−</button>
-          <span class="attr-num">${st.agi}</span>
-          <button class="st-btn plus" data-adj="agi" data-delta="1">+</button>
-        </div>
-      </div>
+      ${attrRow('str', 'GÜÇ', st.str)}
+      ${attrRow('agi', 'ÇEVİKLİK', st.agi)}
+      ${attrRow('int', 'ZEKA', st.int)}
     </div>
 
     <div class="elem-head">Kaynaklar &amp; Hayati Statlar</div>
@@ -694,19 +1042,19 @@ function renderStatsSheet(): void {
 
     <div class="elem-head">Savaş &amp; Keşif Statları</div>
     <div class="stat-ledger">
-      ${ledgerRow(`Hasar (${dmgSub})`, `${st.dmg}`, 'dmg', 1, '#f2be54', 'dmg')}
+      ${ledgerRow(`Hasar (${dmgSub})`, `${st.minDmg}–${st.maxDmg}`, 'dmg', 1, '#f2be54', 'dmg')}
       ${ledgerRow('Koruma', defTxt, 'prot', 1, '#8af2b8', 'def')}
       ${ledgerRow('Kritik Şansı', `%${st.critChance}`, 'critChance', 5, '#f2be54', 'crit')}
       ${ledgerRow('Kritik Hasarı', `+%${st.critDmgPct}`, 'critDmgPct', 10, '#f2be54', 'crit')}
       ${ledgerRow('Kaçınma', `%${st.evade}`, 'evade', 5, '#8af2b8', 'evade')}
       ${ledgerRow('Büyü Koruması', `%${st.protection}`, 'protection', 5, '#6be4ff', 'prot')}
-      ${ledgerRow('Büyü Gücü', `%${st.magicPowerPct}`, 'magicPowerPct', 10, st.encumbered ? '#ff7a92' : '#6be4ff', 'mag')}
+      ${ledgerRow('Büyü Gücü', magicPowerText, 'magicPowerPct', 5, st.encumbered ? '#ff7a92' : '#6be4ff', 'mag')}
       ${ledgerRow('Taşıma Kapasitesi', weightTxt, 'maxWeight', 2, st.encumbered ? '#ff7a92' : '#eef3fc', 'weight')}
-      ${ledgerRow('Gizlilik', st.stealth > 0 ? `+${st.stealth}` : String(st.stealth), 'stealth', 1, '#6be4ff', 'stealth')}
+      ${ledgerRow('Gürültü', `${st.noiseRange} Kare`, 'noise', 1, st.noiseRange === 0 ? '#8af2b8' : '#6be4ff', 'noise')}
       ${ledgerRow('Görüş Menzili', `${st.sight}`, 'sight', 1, '#6be4ff', 'sight')}
     </div>
 
-    <div class="elem-head">6 Büyü Elementi Dirençleri (±%10)</div>
+    <div class="elem-head">6 Büyü Elementi Dirençleri${isSandbox ? ' (±%10)' : ''}</div>
     <div class="elem-grid">
       ${elemCell('#b678ff', 'Karanlık', st.resistDark, 'resistDark', 'el_dark')}
       ${elemCell('#ffe787', 'Aydınlık', st.resistLight, 'resistLight', 'el_light')}
@@ -720,29 +1068,43 @@ function renderStatsSheet(): void {
   const scv = document.getElementById('statsHeroCanvas') as HTMLCanvasElement;
   if (scv) drawModularPortraitOn(scv.getContext('2d')!);
 
-  document.getElementById('btnStatFullRestore')?.addEventListener('click', () => {
-    engine.fullRestoreHero();
-    sfx.pickup(false);
-    syncHUD();
-    renderStatsSheet();
-  });
-  document.getElementById('btnStatResetAll')?.addEventListener('click', () => {
-    engine.resetAllStats();
-    sfx.searchPing();
-    syncHUD();
-    renderStatsSheet();
-  });
-
-  statsBody.querySelectorAll<HTMLButtonElement>('[data-adj]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const key = btn.dataset.adj as AdjustableStatKey;
-      const delta = Number(btn.dataset.delta);
-      engine.adjustStat(key, delta);
+  if (isSandbox) {
+    document.getElementById('btnStatFullRestore')?.addEventListener('click', () => {
+      engine.fullRestoreHero();
+      sfx.pickup(false);
       syncHUD();
       renderStatsSheet();
     });
-  });
+    document.getElementById('btnStatResetAll')?.addEventListener('click', () => {
+      engine.resetAllStats();
+      sfx.searchPing();
+      syncHUD();
+      renderStatsSheet();
+    });
+
+    statsBody.querySelectorAll<HTMLButtonElement>('[data-adj]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const key = btn.dataset.adj as AdjustableStatKey;
+        const delta = Number(btn.dataset.delta);
+        engine.adjustStat(key, delta);
+        syncHUD();
+        renderStatsSheet();
+      });
+    });
+  } else {
+    statsBody.querySelectorAll<HTMLButtonElement>('[data-alloc]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const attr = btn.dataset.alloc as 'str' | 'agi' | 'int';
+        if (engine.allocateStat(attr)) {
+          sfx.pickup(false);
+          syncHUD();
+          renderStatsSheet();
+        }
+      });
+    });
+  }
 
   statsBody.querySelectorAll<HTMLElement>('[data-tt]').forEach((el) => {
     el.addEventListener('click', () => {
@@ -794,14 +1156,18 @@ function clearDropTargets(): void {
 }
 
 window.addEventListener('pointermove', (e) => {
-  if (!dragState || assignTargetBeltSlot !== null) return;
+  if (!dragState || assignTargetBeltSlot !== null || bagTargetMode !== null) return;
   const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
   if (!dragState.active && dist >= 10) {
     dragState.active = true;
     dragState.srcEl.classList.add('dragging-src');
     const gctx = dragGhostCanvas.getContext('2d')!;
     gctx.clearRect(0, 0, 92, 92);
-    drawItemIcon(gctx, dragState.item.visual, 92, dragState.item.quality ?? -1, engine.getIdentifiedPotionEffect(dragState.item));
+    drawItemIcon(
+      gctx, dragState.item.visual, 92, dragState.item.quality ?? -1,
+      engine.getIdentifiedPotionEffect(dragState.item), dragState.item.bonusElement,
+      dragState.item.bookTier ?? 1, engine.getIdentifiedScrollEffect(dragState.item)
+    );
     dragGhost.classList.add('show');
     highlightDropTargets(dragState.item, dragState.fromSlot);
   }
@@ -818,12 +1184,22 @@ window.addEventListener('pointerup', (e) => {
   clearDropTargets();
 
   if (!ds.active) {
+    // In-Bag Scroll Target Selection (Identify / Upgrade Trinket)!
+    if (bagTargetMode !== null) {
+      if (isValidBagTarget(ds.item, bagTargetMode)) {
+        applyBagTargetToItem(ds.item);
+      } else {
+        exitBagTargetMode();
+      }
+      return;
+    }
     // If opened by clicking an empty Quick-Belt slot, assign this tapped item immediately!
     if (assignTargetBeltSlot !== null) {
       const { page, slot } = assignTargetBeltSlot;
       engine.assignQuickSlot(page, slot, ds.item.id);
       sfx.equipGear();
-      engine.addLog(`${engine.getItemDisplayName(ds.item)} → Kemer S${page + 1} Slot ${slot + 1} atandı.`, 'good');
+      const pName = page === 2 ? 'ATMA' : `S${page + 1}`;
+      engine.addLog(`${engine.getItemDisplayName(ds.item)} → Kemer ${pName} Slot ${slot + 1} atandı.`, 'good');
       assignTargetBeltSlot = null;
       bagAssignHint.classList.remove('show');
       bagOverlay.classList.remove('show');
@@ -842,17 +1218,16 @@ window.addEventListener('pointerup', (e) => {
   if (eqTarget) {
     const sk = eqTarget.dataset.equipSlot as EquipSlotKey;
     if (canEquipInSlot(ds.item, sk) && sk !== ds.fromSlot) {
-      if (engine.equipItem(ds.item.id, sk)) {
-        flushEventsAndSyncUI();
-        renderBag();
-      }
+      engine.equipItem(ds.item.id, sk);
+      flushEventsAndSyncUI();
+      renderBag();
     }
   } else if (bagTarget && ds.fromSlot) {
     if (engine.unequipSlot(ds.fromSlot)) {
       sfx.equipGear();
-      flushEventsAndSyncUI();
-      renderBag();
     }
+    flushEventsAndSyncUI();
+    renderBag();
   }
 });
 
@@ -861,6 +1236,71 @@ window.addEventListener('pointercancel', () => {
   dragState = null;
   clearDropTargets();
 });
+
+function isValidBagTarget(item: Item | undefined, mode: BagTargetMode): boolean {
+  if (!item || !mode) return false;
+  if (mode.kind === 'identify') {
+    if (item.id === mode.scrollId) return false;
+    if (!engine.isItemIdentified(item)) return true;
+    if (item.kind === 'potion' && item.potionColor && !engine.isPotionIdentified(item.potionColor)) return true;
+    if (item.kind === 'scroll' && item.scrollGlyph && !engine.isScrollIdentified(item.scrollGlyph)) return true;
+    return false;
+  }
+  if (mode.kind === 'remove_curse') {
+    if (engine.isItemKnownCursed(item)) return true;
+    if (isEquippableCurseable(item) && !engine.isItemIdentified(item)) return true;
+    return false;
+  }
+  return canUpgradeTrinket(item);
+}
+
+function enterBagTargetMode(kind: 'identify' | 'upgrade_trinket' | 'remove_curse', scrollId: number, label: string, mustConsume = false): void {
+  closeItemPopup();
+  closeSlotPicker();
+  assignTargetBeltSlot = null;
+  bagViewMode = 'bag';
+  activeBagTab = 'all';
+  document.querySelectorAll('#bagTabs .tab-btn').forEach((b) => {
+    b.classList.toggle('active', (b as HTMLElement).dataset.tab === 'all');
+  });
+  bagTargetMode = { kind, scrollId, label, mustConsume };
+  bagOverlay.classList.add('show');
+  renderBag();
+}
+
+function exitBagTargetMode(): void {
+  if (bagTargetMode === null) return;
+  const mode = bagTargetMode;
+  bagTargetMode = null;
+  bagAssignHint.classList.remove('show');
+  btnBagCleanseHero.classList.remove('show');
+  if (mode.mustConsume) {
+    if (engine.wasteScroll(mode.scrollId)) {
+      sfx.scrollBurn();
+      flushEventsAndSyncUI();
+    }
+  }
+  renderBag();
+}
+
+function applyBagTargetToItem(item: Item): void {
+  if (!bagTargetMode) return;
+  const mode = bagTargetMode;
+  const ok = mode.kind === 'identify'
+    ? engine.identifyItemWithScroll(item.id, mode.scrollId)
+    : mode.kind === 'remove_curse'
+      ? engine.removeCurseWithScroll(item.id, mode.scrollId)
+      : engine.upgradeTrinketWithScroll(item.id, mode.scrollId);
+  bagTargetMode = null;
+  bagAssignHint.classList.remove('show');
+  btnBagCleanseHero.classList.remove('show');
+  if (ok) {
+    flushEventsAndSyncUI();
+  } else {
+    syncHUD();
+  }
+  renderBag();
+}
 
 // =========================================================================
 // CENTERED 20-SLOT VISUAL BAG (TOP-LEFT QUALITY STAR, ZERO DUPLICATES!)
@@ -877,6 +1317,9 @@ function makeVisualSlot(
     if (!opts.slotKey) classes.push('bag-empty');
   }
   if (isArtSlot) classes.push('art-slot');
+  if (bagTargetMode !== null) {
+    classes.push(isValidBagTarget(item, bagTargetMode) ? 'target-valid' : 'target-dimmed');
+  }
   el.className = classes.join(' ');
   if (opts.slotKey) el.dataset.equipSlot = opts.slotKey;
 
@@ -889,42 +1332,66 @@ function makeVisualSlot(
       drawSlotPlaceholder(cv.getContext('2d')!, SLOT_PLACEHOLDER[opts.slotKey], 88);
       el.appendChild(cv);
       const slotKey = opts.slotKey;
-      el.addEventListener('click', () => {
+      el.addEventListener('click', (e) => {
+        if (bagTargetMode !== null) {
+          e.stopPropagation();
+          exitBagTargetMode();
+          return;
+        }
         if (assignTargetBeltSlot !== null) return;
         openSlotPicker(slotKey);
+      });
+    } else if (bagTargetMode !== null) {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        exitBagTargetMode();
       });
     }
     return el;
   }
 
   el.title = engine.getItemDisplayName(item);
-  if (item.material) {
-    el.style.background = getMaterialSlotBg(item.material, item.quality ?? -1);
-  }
+  const slotBg = getItemSlotBackground(item);
+  if (slotBg) el.style.background = slotBg;
+  if (engine.isItemKnownCursed(item)) el.classList.add('cursed-slot');
 
   const cv = document.createElement('canvas');
   cv.width = 88;
   cv.height = 88;
-  drawItemIcon(cv.getContext('2d')!, item.visual, 88, item.quality ?? -1, engine.getIdentifiedPotionEffect(item));
+  drawItemIcon(
+    cv.getContext('2d')!, item.visual, 88, item.quality ?? -1,
+    engine.getIdentifiedPotionEffect(item), item.bonusElement,
+    item.bookTier ?? 1, engine.getIdentifiedScrollEffect(item)
+  );
   el.appendChild(cv);
 
+  if (!engine.isItemIdentified(item)) {
+    const ub = document.createElement('span');
+    ub.className = 'unid-badge';
+    ub.textContent = '?';
+    el.appendChild(ub);
+  } else if (item.enchant && item.enchant > 0) {
+    const eb = document.createElement('span');
+    eb.className = 'enchant-badge';
+    eb.textContent = `+${item.enchant}`;
+    el.appendChild(eb);
+  }
+
   if (item.kind === 'artifact') {
-    el.appendChild(makeChargeBadge((item.charge ?? 0) > 0));
+    el.appendChild(makeChargeBadge((item.charge ?? 0) >= (item.maxCharge ?? 1)));
   } else if (item.kind === 'spellbook') {
-    const mpCost = engine.getSpellEffectiveMpCost(item);
+    const req = item.intReq ?? 1;
     const tag = document.createElement('span');
     tag.className = 's-tag';
-    tag.style.color = engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86';
-    tag.textContent = `${mpCost} MP`;
+    tag.style.color = item.isBlankBook ? '#98a6c4' : (engine.getHeroStats().int >= req ? '#8af2b8' : '#ff6b86');
+    tag.textContent = item.isBlankBook ? 'BOŞ' : `Z${req}`;
     el.appendChild(tag);
   } else {
     const tag = document.createElement('span');
-    tag.className = `s-tag${item.kind === 'potion' ? ' top-right' : ''}`;
+    tag.className = `s-tag${item.kind === 'potion' || item.kind === 'scroll' ? ' top-right' : ''}`;
     if (item.qty && item.qty > 1) {
       tag.textContent = `×${item.qty}`;
-    } else if (item.dmg !== undefined) {
-      tag.textContent = `${item.dmg}`;
-    } else if (item.prot !== undefined && item.prot > 0) {
+    } else if (engine.isItemIdentified(item) && item.prot !== undefined && item.prot > 0) {
       tag.textContent = `${item.prot}`;
     }
     if (tag.textContent) el.appendChild(tag);
@@ -945,12 +1412,49 @@ function makeVisualSlot(
   return el;
 }
 
+function makeLearnedSpellSlot(sp: LearnedSpell): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'slot art-slot';
+  el.title = sp.name;
+  el.style.background = 'linear-gradient(180deg, #131c30 0%, #0b101d 100%)';
+
+  const cv = document.createElement('canvas');
+  cv.width = 88;
+  cv.height = 88;
+  drawItemIcon(cv.getContext('2d')!, sp.visual, 88, -1, null, undefined, sp.bookTier);
+  el.appendChild(cv);
+
+  const mpCost = engine.getSpellEffectiveMpCost(sp);
+  const tag = document.createElement('span');
+  tag.className = 's-tag';
+  tag.style.color = engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86';
+  tag.textContent = `${mpCost} MP`;
+  el.appendChild(tag);
+
+  el.addEventListener('click', () => {
+    if (assignTargetBeltSlot !== null) {
+      const { page, slot } = assignTargetBeltSlot;
+      engine.assignQuickSlot(page, slot, sp.id);
+      sfx.equipGear();
+      const pName = page === 2 ? 'ATMA' : `S${page + 1}`;
+      engine.addLog(`${sp.name} → Kemer ${pName} Slot ${slot + 1} atandı.`, 'good');
+      assignTargetBeltSlot = null;
+      bagAssignHint.classList.remove('show');
+      bagOverlay.classList.remove('show');
+      syncHUD();
+      return;
+    }
+    openLearnedSpellPopup(sp.id);
+  });
+  return el;
+}
+
 function filterBagItems(items: Item[]): Item[] {
   if (activeBagTab === 'gear') {
     return items.filter((i) => i.kind === 'weapon' || i.kind === 'head' || i.kind === 'body' || i.kind === 'boots');
   }
   if (activeBagTab === 'use') {
-    return items.filter((i) => i.kind === 'potion' || i.kind === 'food' || i.kind === 'whetstone' || i.kind === 'armorkit' || i.kind === 'key');
+    return items.filter((i) => i.kind === 'potion' || i.kind === 'scroll' || i.kind === 'food' || i.kind === 'whetstone' || i.kind === 'armorkit' || i.kind === 'key');
   }
   if (activeBagTab === 'special') {
     return items.filter((i) => i.kind === 'trinket' || i.kind === 'artifact' || i.kind === 'spellbook');
@@ -963,8 +1467,56 @@ function renderBag(): void {
   const st = engine.getHeroStats();
   const unequipped = engine.getUnequippedInventory();
 
-  bagTitle.textContent = engine.state.sandbox?.isTestMode ? 'ÇANTA · TEST ODASI' : `ÇANTA · KAT ${engine.state.floor.depth}`;
+  btnBagViewBag.classList.toggle('active', bagViewMode === 'bag');
+  btnBagViewSpells.classList.toggle('active', bagViewMode === 'spells');
   uiBagGold.textContent = String(h.gold);
+
+  if (bagTargetMode !== null) {
+    const anyValid = h.inventory.some((it) => isValidBagTarget(it, bagTargetMode));
+    const hasHeroCurse = bagTargetMode.kind === 'remove_curse' && (h.bloodCurseStacks ?? 0) > 0;
+    bagAssignHint.textContent = (anyValid || hasHeroCurse)
+      ? bagTargetMode.mustConsume
+        ? `${bagTargetMode.label} (Yeni tanındı!): Hedef seç · Vazgeçersen parşömen küle döner`
+        : `${bagTargetMode.label}: Parlayan eşyayı seç · İptal için boş yere dokun`
+      : bagTargetMode.mustConsume
+        ? `${bagTargetMode.label}: Kullanılacak uygun eşya yok · Çıkınca parşömen boşa gider`
+        : `${bagTargetMode.label}: Uygun eşya yok · Çıkmak için dokun`;
+    bagAssignHint.classList.add('show');
+    if (hasHeroCurse) {
+      btnBagCleanseHero.textContent = `Kan Mührü Lanetini Kaldır (+${(h.bloodCurseStacks ?? 0) * 10} Maks. Can)`;
+      btnBagCleanseHero.classList.add('show');
+    } else {
+      btnBagCleanseHero.classList.remove('show');
+    }
+  } else if (assignTargetBeltSlot !== null) {
+    const pName = assignTargetBeltSlot.page === 2 ? 'ATMA' : `S${assignTargetBeltSlot.page + 1}`;
+    bagAssignHint.textContent = `Kemer ${pName} · Slot ${assignTargetBeltSlot.slot + 1} için bir eşya veya büyü seç`;
+    bagAssignHint.classList.add('show');
+    btnBagCleanseHero.classList.remove('show');
+  } else {
+    bagAssignHint.classList.remove('show');
+    btnBagCleanseHero.classList.remove('show');
+  }
+
+  if (bagViewMode === 'spells') {
+    const learned = engine.getLearnedSpells();
+    bagTitle.textContent = 'BÜYÜ KİTABI';
+    bagStats.innerHTML = `<strong>${learned.length}</strong> Öğrenilen Büyü · Büyü Gücü <strong>${st.magicPowerPct >= 0 ? `%${st.magicPowerPct}` : `-%${Math.abs(st.magicPowerPct)}`}</strong>`;
+    bagEquipStack.style.display = 'none';
+    bagTabsEl.style.display = 'none';
+
+    bagGrid.innerHTML = '';
+    const totalCells = Math.max(20, Math.ceil(learned.length / 5) * 5);
+    for (let i = 0; i < totalCells; i++) {
+      if (learned[i]) bagGrid.appendChild(makeLearnedSpellSlot(learned[i]));
+      else bagGrid.appendChild(makeVisualSlot(undefined, {}));
+    }
+    return;
+  }
+
+  bagEquipStack.style.display = 'flex';
+  bagTabsEl.style.display = 'grid';
+  bagTitle.textContent = `ÇANTA · ${getLocationLabel().toUpperCase()}`;
   const weightHtml = st.encumbered
     ? `<span class="warn-txt">Yük ${st.weight}/${st.maxWeight} (AĞIR!)</span>`
     : `Yük <strong>${st.weight}/${st.maxWeight}</strong>`;
@@ -990,46 +1542,102 @@ function renderBag(): void {
 }
 
 function buildStructuredStatBlock(item: Item): HTMLElement | null {
+  // Unidentified equipment: hide exact stats & passives until identified by use or Identify scroll!
+  if (!engine.isItemIdentified(item)) {
+    const box = document.createElement('div');
+    box.className = 'item-stat-list';
+    const p = document.createElement('div');
+    p.className = 'is-primary gold';
+    p.innerHTML = '<span>Özellikler</span><span>Bilinmiyor</span>';
+    box.appendChild(p);
+
+    const thresh = item.kind === 'trinket' ? 15 : 10;
+    const prog = Math.min(100, Math.round(((item.idXp ?? 0) / thresh) * 100));
+    const r = document.createElement('div');
+    r.className = 'is-row';
+    r.innerHTML = `<span class="lbl">Tanıma İlerlemesi</span><span class="val" style="color:#ffd470">%${prog}</span>`;
+    box.appendChild(r);
+
+    if (engine.isItemKnownCursed(item) && item.curseId) {
+      const ci = CURSE_INFO[item.curseId];
+      const cb = document.createElement('div');
+      cb.className = 'is-curse-box';
+      cb.textContent = `LANETLİ: ${ci.name} — ${ci.desc}`;
+      box.appendChild(cb);
+    }
+    return box;
+  }
+
   let primaryLabel = '';
   let primaryVal = '';
   let primaryCls = 'def';
   const rows: Array<{ lbl: string; val: string; color?: string }> = [];
   const passives: string[] = [];
 
-  if (item.kind === 'weapon' && item.dmg !== undefined) {
+  if (item.kind === 'weapon' && (item.maxDmg !== undefined || item.dmg !== undefined)) {
     const dt = item.dmgType ? DMG_TYPE_LABELS[item.dmgType] : 'Ezme';
+    const eff = engine.getEffectiveWeaponDamage(item);
     primaryLabel = `Hasar (${dt})`;
-    primaryVal = String(item.dmg);
+    primaryVal = `${eff.min}–${eff.max}`;
     primaryCls = 'dmg';
     if (item.ranged) rows.push({ lbl: 'Menzil', val: String(item.range ?? 4), color: '#6be4ff' });
     else if (item.range && item.range > 1) rows.push({ lbl: 'Menzil', val: String(item.range), color: '#6be4ff' });
     if (item.weaponTrait) passives.push(WEAPON_TRAIT_LABELS[item.weaponTrait]);
   } else if (item.prot !== undefined && item.prot > 0) {
     primaryLabel = 'Koruma';
-    primaryVal = `${item.prot} (0–${item.prot})`;
+    primaryVal = String(item.prot);
     primaryCls = 'def';
   } else if (item.kind === 'spellbook' && item.spellElement) {
-    const sDmg = engine.getSpellScaledDmg(item);
-    const mpCost = engine.getSpellEffectiveMpCost(item);
     const meta = ELEMENT_META[item.spellElement];
-    primaryLabel = `${item.spellName ?? item.name} (${meta.label})`;
-    primaryVal = String(sDmg);
-    primaryCls = 'mag';
-    rows.push({ lbl: 'Mana Bedeli', val: `${mpCost} MP`, color: engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86' });
-    rows.push({ lbl: 'Menzil', val: String(item.range ?? 4), color: '#6be4ff' });
-    rows.push({ lbl: 'Element', val: meta.label, color: meta.color });
+    const tier = item.bookTier ?? 1;
+    const req = item.intReq ?? 1;
+    const heroInt = engine.getHeroStats().int;
+    if (item.isBlankBook) {
+      primaryLabel = `${BOOK_TIER_LABELS[tier]} (${meta.label})`;
+      primaryVal = 'Taslak / Boş';
+      primaryCls = 'mag';
+      rows.push({ lbl: 'Zeka Gereksinimi', val: `${req}`, color: heroInt >= req ? '#8af2b8' : '#ff6b86' });
+      rows.push({ lbl: 'Element', val: meta.label, color: meta.color });
+    } else {
+      const sDmg = engine.getSpellScaledDmg(item);
+      const mpCost = engine.getSpellEffectiveMpCost(item);
+      primaryLabel = `${item.spellName ?? item.name} (${meta.label})`;
+      primaryVal = `${sDmg} Hasar`;
+      primaryCls = 'mag';
+      rows.push({ lbl: 'Kitap Tipi', val: BOOK_TIER_LABELS[tier], color: '#f2be54' });
+      rows.push({ lbl: 'Zeka Gereksinimi', val: `${req} (Sen: ${heroInt})`, color: heroInt >= req ? '#8af2b8' : '#ff6b86' });
+      rows.push({ lbl: 'Mana Bedeli', val: `${mpCost} MP`, color: engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86' });
+      rows.push({ lbl: 'Menzil', val: String(item.range ?? 4), color: '#6be4ff' });
+      rows.push({ lbl: 'Element', val: meta.label, color: meta.color });
+      passives.push('Öğrenilince kalıcı olarak Büyüler sekmesine eklenir');
+    }
+  } else if (item.kind === 'scroll' && item.scrollGlyph) {
+    const eff = engine.getIdentifiedScrollEffect(item);
+    if (eff) {
+      const info = SCROLL_EFFECT_INFO[eff];
+      primaryLabel = 'Tanınmış Parşömen';
+      primaryVal = info.name;
+      primaryCls = info.good ? 'mag' : 'dmg';
+      passives.push('Büyü öğrenmeden ve Büyü Gücü gerekmeden tek seferde çalışır');
+    } else {
+      primaryLabel = 'Parşömen Durumu';
+      primaryVal = 'Bilinmeyen Sembol';
+      primaryCls = 'gold';
+      passives.push('Okuyarak veya Tanıma Parşömeni ile sembolün etkisini bu oyun boyunca öğrenirsin');
+    }
   } else if (item.kind === 'artifact') {
     const ch = item.charge ?? 0;
     const maxCh = item.maxCharge ?? 1;
-    const left = Math.max(1, 12 - (engine.state.hero.chargeCounter ?? 0));
     primaryLabel = 'Aktif Yetenek';
-    primaryVal = ch >= maxCh ? `Şarj ${ch} / ${maxCh} (Hazır)` : `Şarj ${ch} / ${maxCh} (${left} tur)`;
+    primaryVal = ch >= maxCh ? `Dolum ${ch} / ${maxCh} (Hazır)` : `Dolum ${ch} / ${maxCh} (Savaş/Oda)`;
     primaryCls = 'mag';
   } else if (item.kind === 'food') {
     primaryLabel = 'Beslenme';
     primaryVal = `+${item.power} Tokluk`;
     primaryCls = 'def';
     if (item.visual === 'food_apple') passives.push('+2 Can yeniler');
+    else if (item.visual === 'food_cooked_meat') passives.push('+8 Can yeniler');
+    else if (item.visual === 'food_raw_meat') passives.push('Ateşte pişirilirse Pişmiş Geyik Etine dönüşür (+75 Tokluk, +8 Can)');
   } else if (item.kind === 'whetstone') {
     primaryLabel = 'Silah Güçlendirme';
     primaryVal = '+1 Hasar';
@@ -1083,22 +1691,59 @@ function buildStructuredStatBlock(item: Item): HTMLElement | null {
   if (item.bonusEvade) rows.push({ lbl: 'Kaçınma', val: `+%${item.bonusEvade}`, color: '#8af2b8' });
   if (item.bonusProtection) rows.push({ lbl: 'Büyü Koruması', val: `+%${item.bonusProtection}`, color: '#6be4ff' });
   if (item.bonusHp) rows.push({ lbl: 'Maks. Can', val: `+${item.bonusHp}`, color: '#8af2b8' });
+  if (item.bonusMp) rows.push({ lbl: 'Maks. Mana', val: `+${item.bonusMp}`, color: '#6be4ff' });
+  if (item.bonusMaxWeight) rows.push({ lbl: 'Taşıma Kapasitesi', val: `+${item.bonusMaxWeight} Yük`, color: '#f2be54' });
+  if (item.bonusMaxSpeed) rows.push({ lbl: 'Maks. Hız', val: `+${item.bonusMaxSpeed}`, color: '#6be4ff' });
+  if (item.bonusMinDmg !== undefined) {
+    rows.push({ lbl: 'Taban Hasar', val: item.bonusMinDmg === 0 ? '+0 (+1/Geliştirme)' : `+${item.bonusMinDmg}`, color: '#ffba8c' });
+  }
+  if (item.bonusMaxDmg !== undefined) {
+    rows.push({ lbl: 'Tavan Hasar', val: item.bonusMaxDmg === 0 ? '+0 (+1/Geliştirme)' : `+${item.bonusMaxDmg}`, color: '#ffba8c' });
+  }
   if (item.bonusCritChance) rows.push({ lbl: 'Kritik Şans', val: `+%${item.bonusCritChance}`, color: '#f2be54' });
   if (item.bonusCritDmg) rows.push({ lbl: 'Kritik Hasar', val: `+%${item.bonusCritDmg}`, color: '#f2be54' });
   if (item.bonusSight) rows.push({ lbl: 'Görüş Menzili', val: `+${item.bonusSight}`, color: '#6be4ff' });
-  if (item.bonusStealth) rows.push({ lbl: 'Gizlilik', val: `+${item.bonusStealth}`, color: '#6be4ff' });
+  if (item.bonusStealth) rows.push({ lbl: 'Gürültü', val: `-${item.bonusStealth} Kare`, color: '#8af2b8' });
   if (item.bonusStr) rows.push({ lbl: 'Güç', val: `+${item.bonusStr}`, color: '#f2be54' });
   if (item.bonusInt) rows.push({ lbl: 'Zeka', val: `+${item.bonusInt}`, color: '#6be4ff' });
   if (item.bonusMagicPowerPct) rows.push({ lbl: 'Büyü Gücü', val: `+%${item.bonusMagicPowerPct}`, color: '#6be4ff' });
+  if (item.bonusElement && item.bonusElementDmgPct) {
+    const em = ELEMENT_META[item.bonusElement];
+    rows.push({ lbl: `${em.label} Büyü Hasarı`, val: `+%${item.bonusElementDmgPct}`, color: em.color });
+  }
   if (item.bonusAgi) rows.push({ lbl: 'Çeviklik', val: `+${item.bonusAgi}`, color: '#8af2b8' });
-  if (item.resistDark) rows.push({ lbl: 'Karanlık Direnci', val: `+%${item.resistDark}`, color: '#b678ff' });
-  if (item.resistLight) rows.push({ lbl: 'Aydınlık Direnci', val: `+%${item.resistLight}`, color: '#ffe787' });
-  if (item.resistFire) rows.push({ lbl: 'Ateş Direnci', val: `+%${item.resistFire}`, color: '#ff784f' });
-  if (item.resistWater) rows.push({ lbl: 'Su Direnci', val: `+%${item.resistWater}`, color: '#4dc8ff' });
-  if (item.resistEarth) rows.push({ lbl: 'Toprak Direnci', val: `+%${item.resistEarth}`, color: '#c99c5b' });
-  if (item.resistAir) rows.push({ lbl: 'Hava Direnci', val: `+%${item.resistAir}`, color: '#9bf5d8' });
+  if (item.lifesteal) passives.push(`Vuruş başına +${item.lifesteal} Can çalar`);
+  if (item.onHitKnockback) passives.push(`Vuruşta düşmanı +${item.onHitKnockback} kare geriye ittirir`);
+  if (item.waterSplashLevel) {
+    const side = item.waterSplashLevel * 2 - 1;
+    passives.push(`Vuruşta rakibin altını ${side}×${side} kare suya çevirir`);
+  }
+  if (item.armorPenPct) passives.push(`Düşmanın fiziksel Korumasının %${item.armorPenPct} kadarını görmezden gelir`);
+  if (item.magicPenPct) passives.push(`Düşmanın Büyü Korumasının tesirini %${item.magicPenPct} düşürür`);
+  if (item.luckDropPct || item.luckHighTierPct) {
+    passives.push(`Eşya düşme +%${item.luckDropPct ?? 0} · Yüksek kalite +%${item.luckHighTierPct ?? 0}`);
+  }
+  const allElemVal =
+    item.resistFire &&
+    item.resistFire === item.resistWater &&
+    item.resistFire === item.resistEarth &&
+    item.resistFire === item.resistAir &&
+    item.resistFire === item.resistDark &&
+    item.resistFire === item.resistLight
+      ? item.resistFire
+      : 0;
+  if (allElemVal > 0) {
+    rows.push({ lbl: 'Tüm Element Direnci', val: `+%${allElemVal}`, color: '#9bf5d8' });
+  } else {
+    if (item.resistDark) rows.push({ lbl: 'Karanlık Direnci', val: `+%${item.resistDark}`, color: '#b678ff' });
+    if (item.resistLight) rows.push({ lbl: 'Aydınlık Direnci', val: `+%${item.resistLight}`, color: '#ffe787' });
+    if (item.resistFire) rows.push({ lbl: 'Ateş Direnci', val: `+%${item.resistFire}`, color: '#ff784f' });
+    if (item.resistWater) rows.push({ lbl: 'Su Direnci', val: `+%${item.resistWater}`, color: '#4dc8ff' });
+    if (item.resistEarth) rows.push({ lbl: 'Toprak Direnci', val: `+%${item.resistEarth}`, color: '#c99c5b' });
+    if (item.resistAir) rows.push({ lbl: 'Hava Direnci', val: `+%${item.resistAir}`, color: '#9bf5d8' });
+  }
   if (item.enchant && item.enchant > 0) {
-    rows.push({ lbl: 'Geliştirme', val: `+${item.enchant} / +${MAX_ENCHANT}`, color: '#f2be54' });
+    rows.push({ lbl: 'Geliştirme', val: `+${item.enchant} / +${MAX_ENCHANT}`, color: '#5ef59b' });
   }
 
   // Passives cleanly separated at the very bottom!
@@ -1137,14 +1782,25 @@ function buildStructuredStatBlock(item: Item): HTMLElement | null {
     }
     box.appendChild(pWrap);
   }
+  if (engine.isItemKnownCursed(item) && item.curseId) {
+    const ci = CURSE_INFO[item.curseId];
+    const cb = document.createElement('div');
+    cb.className = 'is-curse-box';
+    cb.textContent = `LANETLİ: ${ci.name} — ${ci.desc}`;
+    box.appendChild(cb);
+  }
   return box;
 }
 
 function summarizeItemQuickStat(item: Item): string {
+  if (!engine.isItemIdentified(item)) {
+    return engine.isItemKnownCursed(item) ? 'Bilinmiyor · LANETLİ!' : 'Özellikleri bilinmiyor';
+  }
   const bits: string[] = [];
-  if (item.kind === 'weapon' && item.dmg !== undefined) {
+  if (item.kind === 'weapon' && (item.maxDmg !== undefined || item.dmg !== undefined)) {
     const dt = item.dmgType ? DMG_TYPE_LABELS[item.dmgType] : 'Ezme';
-    bits.push(`${item.dmg} ${dt}`);
+    const eff = engine.getEffectiveWeaponDamage(item);
+    bits.push(`${eff.min}–${eff.max} ${dt}`);
     if (item.ranged) bits.push(`Menzil ${item.range ?? 4}`);
     else if (item.range && item.range > 1) bits.push(`${item.range} Kare`);
   }
@@ -1153,19 +1809,49 @@ function summarizeItemQuickStat(item: Item): string {
   }
   if (item.kind === 'artifact') bits.push(`Şarj ${item.charge ?? 0}/${item.maxCharge ?? 1}`);
   if (item.bonusEvade) bits.push(`+%${item.bonusEvade} Kaçınma`);
-  if (item.bonusProtection) bits.push(`+%${item.bonusProtection} Koruma`);
+  if (item.bonusProtection) bits.push(`+%${item.bonusProtection} BK`);
   if (item.bonusHp) bits.push(`+${item.bonusHp} Can`);
+  if (item.bonusMp) bits.push(`+${item.bonusMp} Mana`);
+  if (item.bonusMaxWeight) bits.push(`+${item.bonusMaxWeight} Yük Kap.`);
+  if (item.bonusMaxSpeed) bits.push(`+${item.bonusMaxSpeed} Hız`);
+  if (item.bonusMinDmg !== undefined) bits.push(`+${item.bonusMinDmg} Taban`);
+  if (item.bonusMaxDmg !== undefined) bits.push(`+${item.bonusMaxDmg} Tavan`);
   if (item.bonusCritChance) bits.push(`+%${item.bonusCritChance} Krit`);
+  if (item.bonusCritDmg) bits.push(`+%${item.bonusCritDmg} Krit Hasar`);
   if (item.bonusStr) bits.push(`+${item.bonusStr} Güç`);
   if (item.bonusInt) bits.push(`+${item.bonusInt} Zeka`);
+  if (item.bonusMagicPowerPct) bits.push(`+%${item.bonusMagicPowerPct} BG`);
+  if (item.bonusElement && item.bonusElementDmgPct) {
+    bits.push(`+%${item.bonusElementDmgPct} ${ELEMENT_META[item.bonusElement].label} Hasarı`);
+  }
   if (item.bonusAgi) bits.push(`+${item.bonusAgi} Çev`);
   if (item.bonusSight) bits.push(`+${item.bonusSight} Görüş`);
-  if (item.bonusStealth) bits.push(`+${item.bonusStealth} Gizlilik`);
-  if (item.resistFire) bits.push(`+%${item.resistFire} Ateş`);
-  if (item.resistWater) bits.push(`+%${item.resistWater} Su`);
-  if (item.resistEarth) bits.push(`+%${item.resistEarth} Toprak`);
-  if (item.resistAir) bits.push(`+%${item.resistAir} Hava`);
-  if (item.resistDark) bits.push(`+%${item.resistDark} Karanlık`);
+  if (item.bonusStealth) bits.push(`-${item.bonusStealth} Gürültü`);
+  if (item.lifesteal) bits.push(`+${item.lifesteal} Can Çalma`);
+  if (item.onHitKnockback) bits.push(`+${item.onHitKnockback} İttirme`);
+  if (item.waterSplashLevel) bits.push(`${item.waterSplashLevel * 2 - 1}×${item.waterSplashLevel * 2 - 1} Su Banyosu`);
+  if (item.armorPenPct) bits.push(`%${item.armorPenPct} Zırh Delme`);
+  if (item.magicPenPct) bits.push(`%${item.magicPenPct} BK Kırma`);
+  if (item.luckDropPct) bits.push(`+%${item.luckDropPct} Şans`);
+  const allElQuick =
+    item.resistFire &&
+    item.resistFire === item.resistWater &&
+    item.resistFire === item.resistEarth &&
+    item.resistFire === item.resistAir &&
+    item.resistFire === item.resistDark &&
+    item.resistFire === item.resistLight
+      ? item.resistFire
+      : 0;
+  if (allElQuick > 0) {
+    bits.push(`+%${allElQuick} Tüm Element`);
+  } else {
+    if (item.resistFire) bits.push(`+%${item.resistFire} Ateş`);
+    if (item.resistWater) bits.push(`+%${item.resistWater} Su`);
+    if (item.resistEarth) bits.push(`+%${item.resistEarth} Toprak`);
+    if (item.resistAir) bits.push(`+%${item.resistAir} Hava`);
+    if (item.resistDark) bits.push(`+%${item.resistDark} Karanlık`);
+    if (item.resistLight) bits.push(`+%${item.resistLight} Aydınlık`);
+  }
   if (item.weight) bits.push(`Yük ${item.weight}`);
   return bits.join(' · ') || item.desc;
 }
@@ -1194,7 +1880,7 @@ function openSlotPicker(slotKey: EquipSlotKey): void {
 
       const cv = document.createElement('canvas');
       cv.width = 68; cv.height = 68;
-      drawItemIcon(cv.getContext('2d')!, it.visual, 68, it.quality ?? -1);
+      drawItemIcon(cv.getContext('2d')!, it.visual, 68, it.quality ?? -1, null, it.bonusElement);
       mainBtn.appendChild(cv);
 
       const meta = document.createElement('div');
@@ -1244,6 +1930,121 @@ function closeItemPopup(): void {
   itemPopupOverlay.classList.remove('show');
 }
 
+function openLearnedSpellPopup(spellId: number): void {
+  const sp = engine.getLearnedSpellById(spellId);
+  if (!sp) return;
+  popupItemId = null;
+  popupPreferredSlot = undefined;
+  renderLearnedSpellPopup(sp);
+  itemPopupOverlay.classList.add('show');
+}
+
+function renderLearnedSpellPopup(sp: LearnedSpell): void {
+  itemPopupBody.innerHTML = '';
+  const meta = ELEMENT_META[sp.spellElement];
+  const sDmg = engine.getSpellScaledDmg(sp);
+  const mpCost = engine.getSpellEffectiveMpCost(sp);
+
+  const head = document.createElement('div');
+  head.className = 'ins-head';
+  const icoBox = document.createElement('div');
+  icoBox.className = 'ins-icon';
+  icoBox.style.background = 'linear-gradient(180deg, #131c30 0%, #0b101d 100%)';
+  const cv = document.createElement('canvas');
+  cv.width = 100; cv.height = 100; cv.style.width = '50px'; cv.style.height = '50px';
+  drawItemIcon(cv.getContext('2d')!, sp.visual, 100, -1, null, undefined, sp.bookTier);
+  icoBox.appendChild(cv);
+
+  const txt = document.createElement('div');
+  const title = document.createElement('div');
+  title.className = 'ins-title';
+  title.textContent = sp.name;
+  txt.appendChild(title);
+
+  const sub = document.createElement('div');
+  sub.className = 'ins-sub';
+  sub.textContent = `Öğrenilen Büyü · ${meta.label} · ${BOOK_TIER_LABELS[sp.bookTier]}`;
+  txt.appendChild(sub);
+
+  head.appendChild(icoBox);
+  head.appendChild(txt);
+  itemPopupBody.appendChild(head);
+
+  const desc = document.createElement('div');
+  desc.className = 'ins-desc';
+  desc.textContent = sp.desc;
+  itemPopupBody.appendChild(desc);
+
+  const box = document.createElement('div');
+  box.className = 'item-stat-list';
+  box.innerHTML = `
+    <div class="is-primary mag"><span>Hasar (${meta.label})</span><span>${sDmg}</span></div>
+    <div class="is-row"><span class="lbl">Mana Bedeli</span><span class="val" style="color:${engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86'}">${mpCost} MP</span></div>
+    <div class="is-row"><span class="lbl">Menzil</span><span class="val" style="color:#6be4ff">${sp.range}</span></div>
+    <div class="is-row"><span class="lbl">Element</span><span class="val" style="color:${meta.color}">${meta.label}</span></div>
+  `;
+  itemPopupBody.appendChild(box);
+
+  const actions = document.createElement('div');
+  actions.className = 'act-grid';
+
+  const castBtn = document.createElement('button');
+  castBtn.className = 'ibtn primary';
+  castBtn.textContent = 'Büyü Yap';
+  castBtn.addEventListener('click', () => {
+    closeItemPopup();
+    closeSlotPicker();
+    closeBagOverlay();
+    enterSpellAimMode(sp);
+  });
+
+  const beltBtn = document.createElement('button');
+  beltBtn.className = 'ibtn gold';
+  beltBtn.textContent = 'Kemere Ata';
+  beltBtn.addEventListener('click', () => {
+    closeItemPopup();
+    closeSlotPicker();
+    closeBagOverlay();
+    setBeltAssignMode(sp.id);
+    renderGroundPickupButton();
+  });
+
+  actions.appendChild(castBtn);
+  actions.appendChild(beltBtn);
+  itemPopupBody.appendChild(actions);
+}
+
+function handleReadScroll(scrollId: number, closeModals = false): void {
+  const res = engine.readScroll(scrollId);
+  if (res.needsModal === 'identify' && res.scrollId !== undefined) {
+    syncHUD();
+    enterBagTargetMode('identify', res.scrollId, 'Tanıma Parşömeni', !!res.wasUnidentified);
+    return;
+  }
+  if (res.needsModal === 'trinket' && res.scrollId !== undefined) {
+    syncHUD();
+    enterBagTargetMode('upgrade_trinket', res.scrollId, 'Takı Güçlendirme', !!res.wasUnidentified);
+    return;
+  }
+  if (res.needsModal === 'remove_curse' && res.scrollId !== undefined) {
+    syncHUD();
+    enterBagTargetMode('remove_curse', res.scrollId, 'Lanet Kaldırma', !!res.wasUnidentified);
+    return;
+  }
+  if (res.acted) {
+    if (closeModals) {
+      closeItemPopup();
+      closeSlotPicker();
+      closeBagOverlay();
+    }
+    flushEventsAndSyncUI();
+  } else {
+    syncHUD();
+    if (bagOverlay.classList.contains('show')) renderBag();
+    if (popupItemId === scrollId) renderItemPopup();
+  }
+}
+
 function openItemPopup(itemId: number, preferredSlot?: EquipSlotKey): void {
   popupItemId = itemId;
   popupPreferredSlot = preferredSlot;
@@ -1265,13 +2066,28 @@ function renderItemPopup(): void {
   head.className = 'ins-head';
   const icoBox = document.createElement('div');
   icoBox.className = 'ins-icon';
-  if (item.material) {
-    icoBox.style.background = getMaterialSlotBg(item.material, item.quality ?? -1);
-  }
+  const pBg = getItemSlotBackground(item);
+  if (pBg) icoBox.style.background = pBg;
+  if (engine.isItemKnownCursed(item)) icoBox.style.borderColor = '#c43b57';
   const cv = document.createElement('canvas');
   cv.width = 100; cv.height = 100; cv.style.width = '50px'; cv.style.height = '50px';
-  drawItemIcon(cv.getContext('2d')!, item.visual, 100, item.quality ?? -1, engine.getIdentifiedPotionEffect(item));
+  drawItemIcon(
+    cv.getContext('2d')!, item.visual, 100, item.quality ?? -1,
+    engine.getIdentifiedPotionEffect(item), item.bonusElement,
+    item.bookTier ?? 1, engine.getIdentifiedScrollEffect(item)
+  );
   icoBox.appendChild(cv);
+  if (!engine.isItemIdentified(item)) {
+    const ub = document.createElement('span');
+    ub.className = 'unid-badge';
+    ub.textContent = '?';
+    icoBox.appendChild(ub);
+  } else if (item.enchant && item.enchant > 0) {
+    const eb = document.createElement('span');
+    eb.className = 'enchant-badge';
+    eb.textContent = `+${item.enchant}`;
+    icoBox.appendChild(eb);
+  }
 
   const txt = document.createElement('div');
   const title = document.createElement('div');
@@ -1283,12 +2099,19 @@ function renderItemPopup(): void {
   sub.className = 'ins-sub';
   const kindMap: Record<string, string> = {
     weapon: 'Silah', head: 'Kafa Zırhı', body: 'Gövde Zırhı', boots: 'Ayakkabı',
-    trinket: 'Takı', artifact: 'Artifakt', spellbook: 'Büyü Kitabı', potion: 'İksir', food: 'Yiyecek',
+    trinket: 'Takı', artifact: 'Artifakt', spellbook: 'Büyü Kitabı', scroll: 'Parşömen', potion: 'İksir', food: 'Yiyecek',
     whetstone: 'Bileme Taşı', armorkit: 'Sağlamlaştırma Seti', key: 'Anahtar',
   };
   const parts: string[] = [];
-  parts.push(kindMap[item.kind] ?? 'Eşya');
-  if (item.quality !== undefined && item.kind !== 'potion' && item.kind !== 'food' && item.kind !== 'whetstone' && item.kind !== 'armorkit' && item.kind !== 'key') {
+  if (item.kind === 'trinket') {
+    parts.push(item.trinketType === 'necklace' ? 'Kolye' : item.trinketType === 'ring' ? 'Yüzük' : 'Takı');
+  } else {
+    parts.push(kindMap[item.kind] ?? 'Eşya');
+  }
+  if (item.kind === 'spellbook' && item.bookTier) {
+    parts.push(BOOK_TIER_LABELS[item.bookTier]);
+  }
+  if (item.quality !== undefined && item.kind !== 'potion' && item.kind !== 'scroll' && item.kind !== 'food' && item.kind !== 'whetstone' && item.kind !== 'armorkit' && item.kind !== 'key') {
     const mat = getItemMaterialSpec(item.material, item.quality);
     const qSign = item.quality > 0 ? `+${item.quality}` : String(item.quality);
     parts.push(`${item.kind === 'artifact' ? mat.name : `${getQualityLabel(item.quality)} (${qSign})`}`);
@@ -1340,7 +2163,8 @@ function renderItemPopup(): void {
       openForgeModal({ mode: 'armor', armorKitId: item.id, label: item.name });
     });
   } else if (item.kind === 'artifact' && eqSlot) {
-    addBtn((item.charge ?? 0) > 0 ? 'Aktif Et' : 'Doluyor…', 'primary', () => {
+    const ready = (item.charge ?? 0) >= (item.maxCharge ?? 1);
+    addBtn(ready ? 'Aktif Et' : `Doluyor (${item.charge ?? 0}/${item.maxCharge ?? 1})`, 'primary', () => {
       if (engine.useItem(item.id)) {
         closeItemPopup();
         bagOverlay.classList.remove('show');
@@ -1353,31 +2177,45 @@ function renderItemPopup(): void {
 
   if (isEquipable) {
     if (eqSlot) {
-      addBtn('Çıkar', '', () => {
+      addBtn(engine.isItemKnownCursed(item) ? 'Lanetli (Çıkarılamaz)' : 'Çıkar', engine.isItemKnownCursed(item) ? 'danger' : '', () => {
         if (engine.unequipSlot(eqSlot)) {
           sfx.equipGear();
           closeItemPopup();
           closeSlotPicker();
-          flushEventsAndSyncUI();
-          renderBag();
         }
+        flushEventsAndSyncUI();
+        renderBag();
       });
     } else {
       addBtn(item.kind === 'trinket' || item.kind === 'artifact' ? 'Tak' : 'Kuşan', 'primary', () => {
-        if (engine.equipItem(item.id, popupPreferredSlot)) {
+        const ok = engine.equipItem(item.id, popupPreferredSlot);
+        if (ok) {
           closeItemPopup();
           closeSlotPicker();
-          flushEventsAndSyncUI();
-          renderBag();
         }
+        flushEventsAndSyncUI();
+        renderBag();
       });
     }
   } else if (item.kind === 'spellbook') {
-    addBtn('Büyü Yap', 'primary', () => {
-      closeItemPopup();
-      closeSlotPicker();
-      closeBagOverlay();
-      enterSpellAimMode(item);
+    const req = item.intReq ?? 1;
+    const spId = item.spellId ?? `${item.spellElement}_${item.bookTier ?? 1}`;
+    const alreadyKnown = !item.isBlankBook && engine.getLearnedSpells().some((s) => s.spellId === spId);
+    const lbl = item.isBlankBook ? 'Boş Taslak Kitap' : alreadyKnown ? 'Zaten Öğrenildi' : `Öğren (Zeka ${req})`;
+    const cls = !item.isBlankBook && !alreadyKnown && engine.getHeroStats().int >= req ? 'primary' : '';
+    addBtn(lbl, cls, () => {
+      if (engine.learnSpellbook(item.id)) {
+        closeItemPopup();
+        closeSlotPicker();
+        flushEventsAndSyncUI();
+        if (bagOverlay.classList.contains('show')) renderBag();
+      } else {
+        syncHUD();
+      }
+    });
+  } else if (item.kind === 'scroll') {
+    addBtn('Oku', 'primary', () => {
+      handleReadScroll(item.id, true);
     });
   } else if (item.kind !== 'whetstone' && item.kind !== 'armorkit' && item.kind !== 'key') {
     const useLbl = item.kind === 'potion' ? 'İç' : item.kind === 'food' ? 'Ye' : 'Kullan';
@@ -1429,28 +2267,44 @@ function renderItemPopup(): void {
 }
 
 // =========================================================================
-// RF3 UPGRADE MODAL (+1 HASAR / +1 KORUMA, MAX +5)
+// UPGRADE & IDENTIFY MODAL (WEAPON / ARMOR / TRINKET MAX +2 / IDENTIFY)
 // =========================================================================
 function openForgeModal(ctx: ForgeContext): void {
   activeForgeCtx = ctx;
   forgeTitle.textContent = ctx.label;
-  forgeSub.textContent = ctx.mode === 'weapon'
-    ? `Seçtiğin silaha +1 Hasar ekler (en fazla +${MAX_ENCHANT})`
-    : `Seçtiğin zırha +1 Koruma ekler (en fazla +${MAX_ENCHANT})`;
-  forgeNote.textContent = ctx.mode === 'weapon'
-    ? `Tüm silahlar (yakın, yay, asa) +${MAX_ENCHANT} seviyesine kadar yükseltilebilir.`
-    : `Kafa, Gövde ve Ayakkabı zırhları +${MAX_ENCHANT} seviyesine kadar yükseltilebilir.`;
+  if (ctx.mode === 'weapon') {
+    forgeSub.textContent = `Seçtiğin silaha +1 Hasar ekler (en fazla +${MAX_ENCHANT})`;
+    forgeNote.textContent = `Tüm silahlar (yakın, yay, asa) +${MAX_ENCHANT} seviyesine kadar yükseltilebilir.`;
+  } else if (ctx.mode === 'armor') {
+    forgeSub.textContent = `Seçtiğin zırha +1 Koruma ekler (en fazla +${MAX_ENCHANT})`;
+    forgeNote.textContent = `Kafa, Gövde ve Ayakkabı zırhları +${MAX_ENCHANT} seviyesine kadar yükseltilebilir.`;
+  } else if (ctx.mode === 'trinket') {
+    forgeSub.textContent = `Seçtiğin takının bonuslarını +1 güçlendirir (en fazla +${MAX_ENCHANT})`;
+    forgeNote.textContent = `Her takı en fazla +${MAX_ENCHANT} seviyesine kadar yükseltilebilir.`;
+  } else {
+    forgeSub.textContent = 'Kimliğini ortaya çıkarmak istediğin bilinmeyen eşyayı seç';
+    forgeNote.textContent = 'Tanınan iksir rengi veya parşömen sembolü bu oyun boyunca hatırlanır.';
+  }
 
-  const targets = engine.state.hero.inventory.filter((it) =>
-    ctx.mode === 'weapon' ? canSharpenWeapon(it) : canReinforceArmor(it)
-  );
+  const targets =
+    ctx.mode === 'weapon'
+      ? engine.state.hero.inventory.filter((it) => canSharpenWeapon(it))
+      : ctx.mode === 'armor'
+        ? engine.state.hero.inventory.filter((it) => canReinforceArmor(it))
+        : ctx.mode === 'trinket'
+          ? engine.state.hero.inventory.filter((it) => canUpgradeTrinket(it))
+          : engine.getUnidentifiedItems(ctx.scrollId);
   forgeList.innerHTML = '';
 
   if (targets.length === 0) {
     forgeList.innerHTML = `<div class="ins-desc" style="padding:10px 2px;">${
       ctx.mode === 'weapon'
         ? `Yükseltilebilecek silah bulunamadı (maksimum +${MAX_ENCHANT}).`
-        : `Yükseltilebilecek zırh bulunamadı (maksimum +${MAX_ENCHANT}).`
+        : ctx.mode === 'armor'
+          ? `Yükseltilebilecek zırh bulunamadı (maksimum +${MAX_ENCHANT}).`
+          : ctx.mode === 'trinket'
+            ? `Güçlendirilebilecek takı bulunamadı (maksimum +${MAX_ENCHANT}).`
+            : 'Çantanda bilinmeyen iksir veya parşömen kalmadı.'
     }</div>`;
   } else {
     for (const it of targets) {
@@ -1459,7 +2313,11 @@ function openForgeModal(ctx: ForgeContext): void {
 
       const cv = document.createElement('canvas');
       cv.width = 88; cv.height = 88;
-      drawItemIcon(cv.getContext('2d')!, it.visual, 88, it.quality ?? -1);
+      drawItemIcon(
+        cv.getContext('2d')!, it.visual, 88, it.quality ?? -1,
+        engine.getIdentifiedPotionEffect(it), it.bonusElement,
+        it.bookTier ?? 1, engine.getIdentifiedScrollEffect(it)
+      );
       btn.appendChild(cv);
 
       const meta = document.createElement('div');
@@ -1472,10 +2330,16 @@ function openForgeModal(ctx: ForgeContext): void {
       const prevEl = document.createElement('div');
       prevEl.className = 'forge-preview';
       const nextEnch = (it.enchant ?? 0) + 1;
-      if (ctx.mode === 'weapon' && it.dmg !== undefined) {
-        prevEl.textContent = `Hasar: ${it.dmg}  →  ${it.dmg + 1}  (+${nextEnch})`;
-      } else if (it.prot !== undefined) {
+      if (ctx.mode === 'weapon' && (it.maxDmg !== undefined || it.dmg !== undefined)) {
+        const cur = engine.getEffectiveWeaponDamage(it, 0);
+        const nxt = engine.getEffectiveWeaponDamage(it, 1);
+        prevEl.textContent = `Hasar: ${cur.min}–${cur.max}  →  ${nxt.min}–${nxt.max}  (+${nextEnch})`;
+      } else if (ctx.mode === 'armor' && it.prot !== undefined) {
         prevEl.textContent = `Koruma: ${it.prot}  →  ${it.prot + 1}  (+${nextEnch})`;
+      } else if (ctx.mode === 'trinket') {
+        prevEl.textContent = `${summarizeItemQuickStat(it)}  →  +${nextEnch}`;
+      } else {
+        prevEl.textContent = it.kind === 'potion' ? 'Bilinmeyen İksir — Tanı' : 'Bilinmeyen Parşömen — Tanı';
       }
 
       meta.appendChild(nameEl);
@@ -1484,9 +2348,16 @@ function openForgeModal(ctx: ForgeContext): void {
 
       btn.addEventListener('click', () => {
         if (!activeForgeCtx) return;
-        const ok = activeForgeCtx.mode === 'weapon'
-          ? engine.sharpenTarget(it.id, activeForgeCtx.whetstoneId, !!activeForgeCtx.useFloorForge)
-          : engine.reinforceArmorTarget(it.id, activeForgeCtx.armorKitId, !!activeForgeCtx.useFloorArmory);
+        let ok = false;
+        if (activeForgeCtx.mode === 'weapon') {
+          ok = engine.sharpenTarget(it.id, activeForgeCtx.whetstoneId, !!activeForgeCtx.useFloorForge);
+        } else if (activeForgeCtx.mode === 'armor') {
+          ok = engine.reinforceArmorTarget(it.id, activeForgeCtx.armorKitId, !!activeForgeCtx.useFloorArmory);
+        } else if (activeForgeCtx.mode === 'trinket' && activeForgeCtx.scrollId !== undefined) {
+          ok = engine.upgradeTrinketWithScroll(it.id, activeForgeCtx.scrollId);
+        } else if (activeForgeCtx.mode === 'identify' && activeForgeCtx.scrollId !== undefined) {
+          ok = engine.identifyItemWithScroll(it.id, activeForgeCtx.scrollId);
+        }
         if (ok) {
           forgeOverlay.classList.remove('show');
           closeItemPopup();
@@ -1509,25 +2380,469 @@ function openForgeModal(ctx: ForgeContext): void {
 type TestTab = 'rooms' | 'monsters' | 'tools' | 'dungeon';
 let activeTestTab: TestTab = 'rooms';
 
-function startFreshMode(mode: 'test' | 'dungeon', depth = 1): void {
+function startFreshMode(mode: GameMode, depth = 1, starter?: StarterChoice): void {
   testOverlay.classList.remove('show');
   mainMenuScreen.classList.remove('show');
   deathOverlay.classList.remove('show');
+  victoryOverlay.classList.remove('show');
+  starterPickerOverlay.classList.remove('show');
+  modePopover.classList.remove('show');
   cancelWalk();
   speedArmed = false;
   setBeltAssignMode(null);
   clearRangedLock();
-  engine.restart(undefined, mode, depth);
+  engine.restart(undefined, mode, depth, starter);
   setSessionPotionShapes(engine.state.potionShapes);
   renderer.snapToState(engine.state);
   syncHUD();
+  // 30. Show 2s Biome Entry Threshold vignette when entering Kat 1, 6, 11, 16, or 21!
+  if (mode === 'dungeon' && (depth === 1 || depth === 6 || depth === 11 || depth === 16 || depth === 21)) {
+    const b = getBiome(depth);
+    const reg = getRegionInfo(depth);
+    drawBiomeDescentScene(floorFadeArt.getContext('2d')!, b.id);
+    floorFadeArt.classList.add('show');
+    floorFadeTitle.textContent = `KAT ${depth}`;
+    floorFadeSub.textContent = reg.name;
+    floorFade.classList.add('active');
+    isTransitioning = true;
+    window.setTimeout(() => {
+      floorFade.classList.remove('active');
+      window.setTimeout(() => {
+        floorFadeArt.classList.remove('show');
+        isTransitioning = false;
+      }, 280);
+    }, 1750);
+  }
+}
+
+// =========================================================================
+// STARTER ITEM PICKER (CHOOSE 1 SINGLE STARTING ITEM + ELEMENT FOR SPELLBOOK)
+// =========================================================================
+let selectedStarterId: StarterItemId = 'sword';
+let selectedStarterElem: MagicElement = 'fire';
+
+const STARTER_ELEMENTS: Array<{ el: MagicElement; label: string; spell: string; visual: 'tome_fire' | 'tome_water' | 'tome_earth' | 'tome_air' | 'tome_light' | 'tome_dark' }> = [
+  { el: 'fire',  label: 'Ateş',     spell: 'Alev Oku',     visual: 'tome_fire' },
+  { el: 'water', label: 'Su / Buz', spell: 'Ayaz İğnesi',  visual: 'tome_water' },
+  { el: 'earth', label: 'Toprak',   spell: 'Taş Kapanı',   visual: 'tome_earth' },
+  { el: 'air',   label: 'Hava',     spell: 'Hava Darbesi', visual: 'tome_air' },
+  { el: 'light', label: 'Aydınlık', spell: 'Şafak Mührü',  visual: 'tome_light' },
+  { el: 'dark',  label: 'Karanlık', spell: 'Ruh Sömürüsü', visual: 'tome_dark' },
+];
+
+function renderStarterPicker(): void {
+  starterList.innerHTML = '';
+  const groups: Array<{ cat: 'weapon' | 'armor' | 'magic'; title: string }> = [
+    { cat: 'weapon', title: 'Silahlar (Bronz)' },
+    { cat: 'armor',  title: 'Hafif / Zayıf Zırhlar' },
+    { cat: 'magic',  title: 'Element Büyü Kitabı' },
+  ];
+  for (const g of groups) {
+    const lbl = document.createElement('div');
+    lbl.className = 'test-sec-lbl';
+    lbl.textContent = g.title;
+    starterList.appendChild(lbl);
+
+    for (const opt of STARTER_OPTIONS.filter((o) => o.category === g.cat)) {
+      const row = document.createElement('button');
+      row.className = `starter-row${selectedStarterId === opt.id ? ' selected' : ''}`;
+      const cv = document.createElement('canvas');
+      cv.width = 64; cv.height = 64;
+      const vis = opt.id === 'spellbook' ? (`tome_${selectedStarterElem}` as typeof opt.visual) : opt.visual;
+      drawItemIcon(cv.getContext('2d')!, vis, 64, opt.quality);
+      const info = document.createElement('div');
+      info.className = 'shop-info';
+      const elemMeta = ELEMENT_META[selectedStarterElem];
+      const subText = opt.id === 'spellbook'
+        ? `Seçili Element: ${elemMeta.label} (Doğrudan öğrenilmiş başlar)`
+        : opt.sub;
+      info.innerHTML = `<div class="shop-name">${opt.label}</div><div class="shop-sub">${subText}</div>`;
+      row.appendChild(cv);
+      row.appendChild(info);
+      row.addEventListener('click', () => {
+        selectedStarterId = opt.id;
+        renderStarterPicker();
+      });
+      starterList.appendChild(row);
+
+      if (opt.id === 'spellbook' && selectedStarterId === 'spellbook') {
+        const eg = document.createElement('div');
+        eg.className = 'starter-elem-grid';
+        for (const se of STARTER_ELEMENTS) {
+          const eb = document.createElement('button');
+          eb.className = `starter-elem-btn${selectedStarterElem === se.el ? ' selected' : ''}`;
+          const ecv = document.createElement('canvas');
+          ecv.width = 48; ecv.height = 48;
+          drawItemIcon(ecv.getContext('2d')!, se.visual, 48, -1);
+          const span = document.createElement('span');
+          span.textContent = `${se.label}`;
+          const spSub = document.createElement('small');
+          spSub.style.fontSize = '8.5px';
+          spSub.style.opacity = '0.78';
+          spSub.textContent = se.spell;
+          eb.appendChild(ecv);
+          eb.appendChild(span);
+          eb.appendChild(spSub);
+          eb.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            selectedStarterElem = se.el;
+            renderStarterPicker();
+          });
+          eg.appendChild(eb);
+        }
+        starterList.appendChild(eg);
+      }
+    }
+  }
+}
+
+function openStarterPicker(): void {
+  renderStarterPicker();
+  starterPickerOverlay.classList.add('show');
+}
+
+// =========================================================================
+// INTERACTIVE EXPLORED DUNGEON MAP OVERLAY (M)
+// =========================================================================
+let mapTransform = { offX: 0, offY: 0, cell: 6 };
+
+function renderDungeonMap(): void {
+  const f = engine.state.floor;
+  const h = engine.state.hero;
+  const W = mapCanvas.width;
+  const H = mapCanvas.height;
+
+  // Compute bounding box of explored tiles so the map zooms nicely to fit!
+  let minX = f.width, minY = f.height, maxX = 0, maxY = 0;
+  let totalWalkable = 0;
+  let exploredWalkable = 0;
+  for (let y = 0; y < f.height; y++) {
+    for (let x = 0; x < f.width; x++) {
+      const idx = y * f.width + x;
+      const t = f.tiles[idx] as Tile;
+      if (t !== Tile.Void && t !== Tile.Wall && t !== Tile.SecretDoor) {
+        totalWalkable++;
+        if (f.explored[idx] === 1) exploredWalkable++;
+      }
+      if (f.explored[idx] === 1 && t !== Tile.Void) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (minX > maxX) { minX = 0; maxX = f.width - 1; minY = 0; maxY = f.height - 1; }
+  minX = Math.max(0, minX - 1);
+  minY = Math.max(0, minY - 1);
+  maxX = Math.min(f.width - 1, maxX + 1);
+  maxY = Math.min(f.height - 1, maxY + 1);
+
+  const spanW = Math.max(12, maxX - minX + 1);
+  const spanH = Math.max(12, maxY - minY + 1);
+  const cell = Math.max(8, Math.floor(Math.min((W - 20) / spanW, (H - 20) / spanH)));
+  const offX = Math.floor((W - spanW * cell) / 2) - minX * cell;
+  const offY = Math.floor((H - spanH * cell) / 2) - minY * cell;
+  mapTransform = { offX, offY, cell };
+
+  const pct = totalWalkable > 0 ? Math.round((exploredWalkable / totalWalkable) * 100) : 0;
+  const reg = getRegionInfo(Math.max(1, f.depth));
+  mapTitle.textContent = engine.getGameMode() === 'dungeon'
+    ? `HARİTA · KAT ${f.depth} (${reg.name})`
+    : `HARİTA · ${getLocationLabel()}`;
+  mapSub.textContent = `Keşif %${pct} · Yürümek için keşfedilmiş bir kareye dokun`;
+
+  mapCtx.fillStyle = '#06080f';
+  mapCtx.fillRect(0, 0, W, H);
+
+  const stone = getFloorStone(f.depth);
+  const [stoneFloor, stoneFloorDim, stoneWall, stoneWallDim] = ['#273046', '#171d2c', '#556385', '#323c54'].map((c) => toneHex(c, stone));
+
+  // 1. Crisp Architectural Terrain Layer
+  const specialTiles: Array<{ x: number; y: number; tile: Tile }> = [];
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const idx = y * f.width + x;
+      if (f.explored[idx] !== 1) continue;
+      const t = f.tiles[idx] as Tile;
+      if (t === Tile.Void) continue;
+      const vis = f.visible[idx] === 1;
+      const px = offX + x * cell;
+      const py = offY + y * cell;
+
+      let col = vis ? stoneFloor : stoneFloorDim;
+      if (t === Tile.Wall || t === Tile.SecretDoor) col = vis ? stoneWall : stoneWallDim;
+      else if (t === Tile.Pillar) col = vis ? stoneFloor : stoneFloorDim;
+      else if (t === Tile.Water) col = vis ? '#2373b8' : '#15436b';
+      else if (t === Tile.WaterHeal) col = vis ? '#269977' : '#175946';
+      else if (t === Tile.WaterMana) col = vis ? '#3e62cc' : '#243a7a';
+      else if (t === Tile.FrozenWater) col = vis ? '#6be0fa' : '#34768f';
+      else if (t === Tile.Grass) col = vis ? '#2f7a4b' : '#1b472d';
+      else if (t === Tile.GrassTrampled) col = vis ? '#386342' : '#223b28';
+      else if (t === Tile.Bridge) col = vis ? '#8f5e32' : '#57391f';
+      else if (t === Tile.CarpetRed) col = vis ? '#96233b' : '#571523';
+      else if (t === Tile.ForgeFloor) col = vis ? '#472f2a' : '#2b1c19';
+      else if (t === Tile.ArmoryFloor) col = vis ? '#2e3c57' : '#1c2536';
+      else if (t === Tile.ForgeAnvil) col = vis ? '#472f2a' : '#2b1c19';
+      else if (t === Tile.ArmorBench) col = vis ? '#2e3c57' : '#1c2536';
+
+      mapCtx.fillStyle = col;
+      mapCtx.fillRect(px, py, cell, cell);
+
+      // Architectural details per terrain type
+      if (t === Tile.Wall || t === Tile.SecretDoor) {
+        mapCtx.fillStyle = vis ? 'rgba(215,228,255,0.16)' : 'rgba(180,198,235,0.08)';
+        mapCtx.fillRect(px, py, cell, Math.max(1.5, cell * 0.2));
+        mapCtx.fillStyle = 'rgba(5,7,14,0.42)';
+        mapCtx.fillRect(px, py + cell - Math.max(1.5, cell * 0.18), cell, Math.max(1.5, cell * 0.18));
+      } else if (t === Tile.Pillar) {
+        const pad = Math.max(1.5, cell * 0.16);
+        mapCtx.fillStyle = vis ? '#8191b8' : '#4d5975';
+        mapCtx.fillRect(px + pad, py + pad, cell - pad * 2, cell - pad * 2);
+        mapCtx.strokeStyle = '#090b12';
+        mapCtx.lineWidth = 1;
+        mapCtx.strokeRect(px + pad, py + pad, cell - pad * 2, cell - pad * 2);
+      } else if (t === Tile.Water || t === Tile.WaterHeal || t === Tile.WaterMana) {
+        mapCtx.strokeStyle = vis ? 'rgba(185,235,255,0.42)' : 'rgba(150,205,235,0.22)';
+        mapCtx.lineWidth = Math.max(1, cell * 0.08);
+        mapCtx.beginPath();
+        mapCtx.moveTo(px + cell * 0.2, py + cell * 0.42);
+        mapCtx.lineTo(px + cell * 0.8, py + cell * 0.42);
+        mapCtx.moveTo(px + cell * 0.3, py + cell * 0.68);
+        mapCtx.lineTo(px + cell * 0.72, py + cell * 0.68);
+        mapCtx.stroke();
+      } else if (t === Tile.FrozenWater) {
+        mapCtx.strokeStyle = 'rgba(255,255,255,0.55)';
+        mapCtx.lineWidth = Math.max(1, cell * 0.08);
+        mapCtx.beginPath();
+        mapCtx.moveTo(px + cell * 0.22, py + cell * 0.75);
+        mapCtx.lineTo(px + cell * 0.75, py + cell * 0.22);
+        mapCtx.stroke();
+      } else if (t === Tile.Grass) {
+        mapCtx.strokeStyle = vis ? '#5fd484' : '#35784d';
+        mapCtx.lineWidth = Math.max(1, cell * 0.09);
+        mapCtx.beginPath();
+        mapCtx.moveTo(px + cell * 0.32, py + cell * 0.75);
+        mapCtx.lineTo(px + cell * 0.24, py + cell * 0.32);
+        mapCtx.moveTo(px + cell * 0.62, py + cell * 0.78);
+        mapCtx.lineTo(px + cell * 0.72, py + cell * 0.35);
+        mapCtx.stroke();
+      } else if (t === Tile.Bridge) {
+        mapCtx.strokeStyle = 'rgba(26,14,6,0.48)';
+        mapCtx.lineWidth = 1;
+        mapCtx.beginPath();
+        mapCtx.moveTo(px, py + cell * 0.33); mapCtx.lineTo(px + cell, py + cell * 0.33);
+        mapCtx.moveTo(px, py + cell * 0.67); mapCtx.lineTo(px + cell, py + cell * 0.67);
+        mapCtx.stroke();
+      } else if (t === Tile.DoorClosed || t === Tile.DoorFrozen) {
+        const horiz = (x > 0 && (f.tiles[y * f.width + (x - 1)] === Tile.Wall || f.tiles[y * f.width + (x - 1)] === Tile.SecretDoor))
+          || (x < f.width - 1 && (f.tiles[y * f.width + (x + 1)] === Tile.Wall || f.tiles[y * f.width + (x + 1)] === Tile.SecretDoor));
+        mapCtx.fillStyle = t === Tile.DoorFrozen ? '#8ef5ff' : '#d49042';
+        mapCtx.strokeStyle = '#090b12';
+        mapCtx.lineWidth = 1;
+        if (horiz) {
+          mapCtx.fillRect(px + 1, py + cell * 0.3, cell - 2, cell * 0.4);
+          mapCtx.strokeRect(px + 1, py + cell * 0.3, cell - 2, cell * 0.4);
+        } else {
+          mapCtx.fillRect(px + cell * 0.3, py + 1, cell * 0.4, cell - 2);
+          mapCtx.strokeRect(px + cell * 0.3, py + 1, cell * 0.4, cell - 2);
+        }
+      } else if (t === Tile.DoorOpen) {
+        mapCtx.fillStyle = '#9c6e38';
+        const j = Math.max(2, cell * 0.22);
+        mapCtx.fillRect(px, py, j, j);
+        mapCtx.fillRect(px + cell - j, py + cell - j, j, j);
+      } else if (t === Tile.CarpetRed) {
+        mapCtx.strokeStyle = vis ? 'rgba(242,190,84,0.35)' : 'rgba(242,190,84,0.16)';
+        mapCtx.lineWidth = 1;
+        mapCtx.strokeRect(px + 1.5, py + 1.5, cell - 3, cell - 3);
+      } else if (vis) {
+        mapCtx.strokeStyle = 'rgba(255,255,255,0.035)';
+        mapCtx.lineWidth = 0.7;
+        mapCtx.strokeRect(px + 0.35, py + 0.35, cell - 0.7, cell - 0.7);
+      }
+
+      if (t === Tile.StairsDown || t === Tile.ForgeAnvil || t === Tile.ArmorBench || t === Tile.TrapRevealed) {
+        specialTiles.push({ x, y, tile: t });
+      }
+    }
+  }
+
+  const landmarkSz = Math.max(cell * 1.35, 16);
+  const itemSz = Math.max(cell * 1.45, 17);
+  const actorSz = Math.max(cell * 1.85, 22);
+
+  // 2. Real Landmark Icons (Stairs, Forge Anvil, Armor Bench, Revealed Traps)
+  for (const st of specialTiles) {
+    const cx = offX + (st.x + 0.5) * cell;
+    const cy = offY + (st.y + 0.5) * cell;
+    if (st.tile === Tile.StairsDown) {
+      mapCtx.fillStyle = 'rgba(255, 224, 102, 0.22)';
+      mapCtx.beginPath(); mapCtx.arc(cx, cy, landmarkSz * 0.62, 0, Math.PI * 2); mapCtx.fill();
+      mapCtx.save();
+      mapCtx.translate(cx - landmarkSz / 2, cy - landmarkSz / 2);
+      drawHudIcon(mapCtx, 'stairs', landmarkSz);
+      mapCtx.restore();
+    } else if (st.tile === Tile.ForgeAnvil) {
+      drawMiniAnvilIcon(mapCtx, cx - landmarkSz / 2, cy - landmarkSz / 2, landmarkSz);
+    } else if (st.tile === Tile.ArmorBench) {
+      drawMiniBenchIcon(mapCtx, cx - landmarkSz / 2, cy - landmarkSz / 2, landmarkSz);
+    } else if (st.tile === Tile.TrapRevealed) {
+      drawMiniTrapIcon(mapCtx, cx - landmarkSz * 0.45, cy - landmarkSz * 0.45, landmarkSz * 0.9);
+    }
+  }
+
+  // 3. Ground Items & Chests (REAL Item Sprites via drawItemIcon!)
+  const tileItemGroups = new Map<string, Item[]>();
+  for (const it of engine.state.groundItems) {
+    if (it.x === undefined || it.y === undefined) continue;
+    if (f.explored[it.y * f.width + it.x] !== 1) continue;
+    const key = `${it.x},${it.y}`;
+    const arr = tileItemGroups.get(key) ?? [];
+    arr.push(it);
+    tileItemGroups.set(key, arr);
+  }
+  const itemPriority = (it: Item): number => {
+    if (it.kind === 'chest') return 10;
+    if (it.kind === 'key') return 9;
+    if (it.kind === 'weapon' || it.kind === 'head' || it.kind === 'body' || it.kind === 'boots' || it.kind === 'trinket' || it.kind === 'artifact') return 7;
+    if (it.kind === 'spellbook') return 6;
+    if (it.kind === 'potion' || it.kind === 'scroll' || it.kind === 'whetstone' || it.kind === 'armorkit') return 5;
+    if (it.kind === 'food') return 4;
+    return 1;
+  };
+  for (const arr of tileItemGroups.values()) {
+    arr.sort((a, b) => itemPriority(b) - itemPriority(a));
+    const top = arr[0];
+    const cx = offX + (top.x! + 0.5) * cell;
+    const cy = offY + (top.y! + 0.5) * cell;
+    // Soft dark backing disc so detailed item icons stay sharp over any floor
+    mapCtx.fillStyle = top.kind === 'chest' ? 'rgba(242, 190, 84, 0.25)' : 'rgba(8, 12, 22, 0.65)';
+    mapCtx.beginPath(); mapCtx.arc(cx, cy, itemSz * 0.46, 0, Math.PI * 2); mapCtx.fill();
+    mapCtx.save();
+    mapCtx.translate(cx - itemSz / 2, cy - itemSz / 2);
+    drawItemIcon(
+      mapCtx, top.visual, itemSz, top.quality ?? -1,
+      engine.getIdentifiedPotionEffect(top), top.bonusElement,
+      top.bookTier ?? 1, engine.getIdentifiedScrollEffect(top)
+    );
+    mapCtx.restore();
+    if (arr.length > 1) {
+      mapCtx.fillStyle = '#0a0e18';
+      mapCtx.beginPath(); mapCtx.arc(cx + itemSz * 0.34, cy - itemSz * 0.32, 6, 0, Math.PI * 2); mapCtx.fill();
+      mapCtx.fillStyle = '#ffe066';
+      mapCtx.font = 'bold 9px system-ui, sans-serif';
+      mapCtx.textAlign = 'center';
+      mapCtx.textBaseline = 'middle';
+      mapCtx.fillText(`+${arr.length - 1}`, cx + itemSz * 0.34, cy - itemSz * 0.31);
+    }
+  }
+
+  // 4. Traveling Merchant (REAL Merchant Sprite!)
+  if (f.merchant && f.explored[f.merchant.y * f.width + f.merchant.x] === 1) {
+    const mx = offX + (f.merchant.x + 0.5) * cell;
+    const my = offY + (f.merchant.y + 0.5) * cell;
+    mapCtx.fillStyle = 'rgba(110, 231, 168, 0.24)';
+    mapCtx.beginPath(); mapCtx.arc(mx, my, actorSz * 0.48, 0, Math.PI * 2); mapCtx.fill();
+    mapCtx.strokeStyle = '#6ee7a8';
+    mapCtx.lineWidth = 1.4;
+    mapCtx.stroke();
+    mapCtx.save();
+    mapCtx.translate(mx - actorSz / 2, my - actorSz * 0.56);
+    mapCtx.scale(actorSz / 100, actorSz / 100);
+    drawMerchantCraft(mapCtx, simTime);
+    mapCtx.restore();
+  }
+
+  // 5. Visible Enemies & Memory Echoes (REAL Monster Sprites!)
+  for (const en of engine.state.enemies) {
+    if (en.hp <= 0) continue;
+    const isVis = f.visible[en.y * f.width + en.x] === 1;
+    if (isVis) {
+      const ex = offX + (en.x + 0.5) * cell;
+      const ey = offY + (en.y + 0.5) * cell;
+      const sz = en.isBoss ? actorSz * 1.28 : actorSz;
+      mapCtx.fillStyle = en.isBoss ? 'rgba(255, 46, 94, 0.32)' : 'rgba(255, 92, 120, 0.22)';
+      mapCtx.beginPath(); mapCtx.arc(ex, ey, sz * 0.46, 0, Math.PI * 2); mapCtx.fill();
+      mapCtx.strokeStyle = en.isBoss ? '#ffe066' : 'rgba(255, 92, 120, 0.72)';
+      mapCtx.lineWidth = en.isBoss ? 1.8 : 1.2;
+      mapCtx.stroke();
+      mapCtx.save();
+      mapCtx.translate(ex - sz / 2, ey - sz * 0.55);
+      mapCtx.scale(sz / 100, sz / 100);
+      drawMonsterCraft(mapCtx, en.kind, simTime, {
+        facing: en.facing,
+        sleeping: en.state === 'sleeping',
+        eliteMod: en.eliteMod,
+        bossPhase: en.bossPhase,
+      });
+      mapCtx.restore();
+    } else if (en.echoX !== null && en.echoY !== null && f.explored[en.echoY * f.width + en.echoX] === 1) {
+      const ex = offX + (en.echoX + 0.5) * cell;
+      const ey = offY + (en.echoY + 0.5) * cell;
+      const sz = actorSz * 0.92;
+      mapCtx.save();
+      mapCtx.globalAlpha = 0.72;
+      mapCtx.translate(ex - sz / 2, ey - sz * 0.55);
+      mapCtx.scale(sz / 100, sz / 100);
+      drawMonsterCraft(mapCtx, en.kind, simTime, { echo: true, facing: en.facing });
+      mapCtx.restore();
+    }
+  }
+
+  // 6. Hero (REAL Equipped Modular Hero Sprite + White-Gold Beacon Ring!)
+  const hx = offX + (h.x + 0.5) * cell;
+  const hy = offY + (h.y + 0.5) * cell;
+  const heroSz = Math.max(actorSz * 1.15, 26);
+  mapCtx.fillStyle = 'rgba(255, 224, 102, 0.22)';
+  mapCtx.beginPath(); mapCtx.arc(hx, hy, heroSz * 0.5, 0, Math.PI * 2); mapCtx.fill();
+  mapCtx.strokeStyle = '#ffe066';
+  mapCtx.lineWidth = 2;
+  mapCtx.stroke();
+
+  const eq = h.equipment;
+  const getEq = (id: number | null) => engine.getItemById(id);
+  const head = getEq(eq.head);
+  const body = getEq(eq.body);
+  const boots = getEq(eq.boots);
+  const weapon = getEq(eq.weapon);
+  mapCtx.save();
+  mapCtx.translate(hx - heroSz / 2, hy - heroSz * 0.56);
+  mapCtx.scale(heroSz / 100, heroSz / 100);
+  drawHeroModular(mapCtx, {
+    head: head?.visual ?? null,
+    body: body?.visual ?? null,
+    boots: boots?.visual ?? null,
+    weapon: weapon?.visual ?? null,
+    weaponGrip: weapon ? computeWeaponGrip(weapon.visual, weapon.weight ?? 6, weapon.ranged) : undefined,
+    weaponWeight: weapon?.weight,
+    headQuality: head?.quality,
+    headElement: head?.bonusElement,
+    bodyQuality: body?.quality,
+    bodyElement: body?.bonusElement,
+    bootsQuality: boots?.quality,
+    bootsElement: boots?.bonusElement,
+    weaponQuality: weapon?.quality,
+  }, simTime, { facing: h.facing ?? 1 });
+  mapCtx.restore();
+}
+
+function openMapModal(): void {
+  if (isTransitioning || !engine.state.alive) return;
+  cancelWalk();
+  setBeltAssignMode(null);
+  renderDungeonMap();
+  mapOverlay.classList.add('show');
 }
 
 function renderTestPanel(): void {
-  const sb = engine.state.sandbox ?? { isTestMode: false, revealAll: false, godMode: false, itemQuality: -1 as ItemQuality };
-  testModeSub.textContent = sb.isTestMode
-    ? `Test Odası · ${engine.state.enemies.length} Canavar · ${engine.state.groundItems.length} Eşya`
-    : `Rastgele Zindan (Kat ${engine.state.floor.depth}) · Level Generator`;
+  const mode = engine.getGameMode();
+  const sb = engine.state.sandbox ?? { mode, isTestMode: false, revealAll: false, godMode: false, itemQuality: -1 as ItemQuality };
+  testModeSub.textContent = mode === 'dummy'
+    ? 'Kukla Odası · Nötr İnsan (1/1/1 · 25 Can · 10 Mana)'
+    : mode === 'test'
+      ? `Test Odası · ${engine.state.enemies.length} Canavar · ${engine.state.groundItems.length} Eşya`
+      : `Standart Oyun (Kat ${engine.state.floor.depth})`;
 
   document.querySelectorAll<HTMLElement>('#testTabs .tab-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.ttab === activeTestTab);
@@ -1657,7 +2972,7 @@ function renderTestPanel(): void {
       <button class="ibtn primary" id="tpFullRestore">Tam Yenile</button>
       <button class="ibtn ${sb.revealAll ? 'primary' : ''}" id="tpRevealToggle">Tam Görüş: ${sb.revealAll ? 'AÇIK' : 'KAPALI'}</button>
       <button class="ibtn ${sb.godMode ? 'gold' : ''}" id="tpGodToggle">Ölümsüzlük: ${sb.godMode ? 'AÇIK' : 'KAPALI'}</button>
-      <button class="ibtn" id="tpPotToggle">İksirler: ${allPotsKnown ? 'Tanınmış' : 'Gizli'}</button>
+      <button class="ibtn" id="tpPotToggle">İksir/Parşömen: ${allPotsKnown ? 'Tanınmış' : 'Gizli'}</button>
       <button class="ibtn" id="tpWorkshopPlus">Örs/Tezgâh +10</button>
       <button class="ibtn danger" id="tpClearBag">Çantayı Boşalt</button>
     `;
@@ -1721,12 +3036,21 @@ function renderTestPanel(): void {
     const desc = document.createElement('div');
     desc.className = 'ins-desc';
     desc.style.fontStyle = 'normal';
-    desc.textContent = 'Prosedürel Level Generator tamamen korunur. Mevcut karakterinle rastgele kat üretebilir veya dilediğinde Test Odasına dönebilirsin.';
+    desc.textContent = 'Mevcut karakterinle rastgele zindan katı üretebilir veya dilediğinde Test Odasına dönebilirsin.';
     testPanelBody.appendChild(desc);
+
+    const dummyBtn = document.createElement('button');
+    dummyBtn.className = 'menu-btn';
+    dummyBtn.textContent = 'Kukla Odasına Geç (Standart İnsan)';
+    dummyBtn.addEventListener('click', () => {
+      startFreshMode('dummy');
+      sfx.searchPing();
+    });
+    testPanelBody.appendChild(dummyBtn);
 
     const backBtn = document.createElement('button');
     backBtn.className = 'menu-btn gold';
-    backBtn.textContent = 'Test Odasına Dön (Karakteri Koru)';
+    backBtn.textContent = 'Test Odasına Geç (Karakteri Koru)';
     backBtn.addEventListener('click', () => {
       cancelWalk();
       engine.resetTestArenaMap(true);
@@ -1738,7 +3062,7 @@ function renderTestPanel(): void {
 
     const lbl = document.createElement('div');
     lbl.className = 'test-sec-lbl';
-    lbl.textContent = 'Rastgele Zindan Katı Üret (Level Generator)';
+    lbl.textContent = 'Rastgele Zindan Katı Üret';
     testPanelBody.appendChild(lbl);
 
     const grid = document.createElement('div');
@@ -1769,7 +3093,7 @@ function renderTestPanel(): void {
 }
 
 function openTestPanel(): void {
-  if (isTransitioning || !engine.state.alive) return;
+  if (isTransitioning || !engine.state.alive || engine.getGameMode() === 'dungeon') return;
   cancelWalk();
   setBeltAssignMode(null);
   setThrowMode(null);
@@ -1785,10 +3109,19 @@ document.querySelectorAll('#testTabs .tab-btn').forEach((btn) => {
 });
 
 function closeBagOverlay(): void {
+  const pendingMode = bagTargetMode;
   assignTargetBeltSlot = null;
+  bagTargetMode = null;
   bagAssignHint.classList.remove('show');
+  btnBagCleanseHero.classList.remove('show');
   closeSlotPicker();
   bagOverlay.classList.remove('show');
+  if (pendingMode?.mustConsume) {
+    if (engine.wasteScroll(pendingMode.scrollId)) {
+      sfx.scrollBurn();
+      flushEventsAndSyncUI();
+    }
+  }
 }
 
 function openBag(keepAssign = false): void {
@@ -1796,16 +3129,10 @@ function openBag(keepAssign = false): void {
   cancelWalk();
   setBeltAssignMode(null);
   setThrowMode(null);
+  bagTargetMode = null;
   if (!keepAssign) assignTargetBeltSlot = null;
   closeSlotPicker();
   closeItemPopup();
-  if (assignTargetBeltSlot !== null) {
-    const pName = assignTargetBeltSlot.page === 2 ? 'ATMA' : `S${assignTargetBeltSlot.page + 1}`;
-    bagAssignHint.textContent = `Kemer ${pName} · Slot ${assignTargetBeltSlot.slot + 1} için bir eşyaya dokun`;
-    bagAssignHint.classList.add('show');
-  } else {
-    bagAssignHint.classList.remove('show');
-  }
   renderBag();
   bagOverlay.classList.add('show');
 }
@@ -1814,9 +3141,7 @@ function openJournal(): void {
   if (isTransitioning) return;
   cancelWalk();
   setBeltAssignMode(null);
-  journalTitle.textContent = engine.state.sandbox?.isTestMode
-    ? 'Olay Günlüğü · Test Odası'
-    : `Olay Günlüğü · Kat ${engine.state.floor.depth}`;
+  journalTitle.textContent = `Olay Günlüğü · ${getLocationLabel()}`;
   uiLogHistory.innerHTML = '';
   const list = [...engine.state.logs].reverse();
   for (const entry of list) {
@@ -1838,11 +3163,34 @@ function openMenu(): void {
 }
 
 document.querySelectorAll('#bagTabs .tab-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
+  btn.addEventListener('click', (e) => {
+    if (bagTargetMode !== null) {
+      e.stopPropagation();
+      exitBagTargetMode();
+      return;
+    }
     activeBagTab = (btn as HTMLElement).dataset.tab as BagTab;
     document.querySelectorAll('#bagTabs .tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
     renderBag();
   });
+});
+
+btnBagViewBag.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (bagTargetMode !== null) { exitBagTargetMode(); return; }
+  if (bagViewMode !== 'bag') {
+    bagViewMode = 'bag';
+    renderBag();
+  }
+});
+
+btnBagViewSpells.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (bagTargetMode !== null) { exitBagTargetMode(); return; }
+  if (bagViewMode !== 'spells') {
+    bagViewMode = 'spells';
+    renderBag();
+  }
 });
 
 // Floor transition
@@ -1855,20 +3203,33 @@ function triggerDescendWithFade(): void {
   cancelWalk();
   setBeltAssignMode(null);
   sfx.stairsDescend();
-  floorFadeTitle.textContent = engine.state.floor.depth === 0 ? 'KAT 1' : `KAT ${engine.state.floor.depth + 1}`;
-  floorFade.classList.add('active');
+  renderer.startStairsDescent();
+  const nextD = engine.state.floor.depth === 0 ? 1 : engine.state.floor.depth + 1;
+  const reg = getRegionInfo(nextD);
+  const isNewBiome = nextD === 1 || nextD === 6 || nextD === 11 || nextD === 16 || nextD === 21;
+  if (isNewBiome) {
+    drawBiomeDescentScene(floorFadeArt.getContext('2d')!, getBiome(nextD).id);
+    floorFadeArt.classList.add('show');
+  } else {
+    floorFadeArt.classList.remove('show');
+  }
+  floorFadeTitle.textContent = nextD > 25 ? 'ZAFER' : `KAT ${nextD}`;
+  floorFadeSub.textContent = nextD > 25 ? 'Hatıra Sarayı Aşıldı' : reg.name;
+  window.setTimeout(() => floorFade.classList.add('active'), 310);
 
   window.setTimeout(() => {
     engine.descendStairs();
     renderer.snapToState(engine.state);
+    renderer.startStairsArrival();
     flushEventsAndSyncUI();
     window.setTimeout(() => {
       floorFade.classList.remove('active');
       window.setTimeout(() => {
+        floorFadeArt.classList.remove('show');
         isTransitioning = false;
       }, 280);
-    }, 240);
-  }, 300);
+    }, isNewBiome ? 1750 : 220);
+  }, 560);
 }
 
 function openFloorForgeModal(): void {
@@ -1887,6 +3248,92 @@ function openFloorArmoryModal(): void {
   });
 }
 
+function openMerchantModal(): void {
+  const m = engine.state.floor.merchant;
+  if (!m || !engine.state.alive) return;
+  cancelWalk();
+  setBeltAssignMode(null);
+  setThrowMode(null);
+  const h = engine.state.hero;
+  uiMerchantGold.textContent = String(h.gold);
+  const disc = h.merchantDiscountPct ?? 0;
+  merchantSub.textContent = `Kat ${engine.state.floor.depth} · Yemek, iksir, tanımlama ve seçkin ekipman${disc > 0 ? ` · Esir İndirimi -%${disc}!` : ''}`;
+  merchantList.innerHTML = '';
+
+  for (const offer of m.offers) {
+    const row = document.createElement('div');
+    row.className = 'shop-row';
+    const cv = document.createElement('canvas');
+    cv.width = 64; cv.height = 64;
+    drawItemIcon(
+      cv.getContext('2d')!, offer.item.visual, 64, offer.item.quality ?? -1,
+      engine.getIdentifiedPotionEffect(offer.item), offer.item.bonusElement,
+      offer.item.bookTier ?? 1, engine.getIdentifiedScrollEffect(offer.item)
+    );
+    const info = document.createElement('div');
+    info.className = 'shop-info';
+    const nm = document.createElement('div');
+    nm.className = 'shop-name';
+    nm.textContent = engine.getItemDisplayName(offer.item);
+    const sub = document.createElement('div');
+    sub.className = 'shop-sub';
+    sub.textContent = offer.item.kind === 'weapon' && offer.item.minDmg !== undefined
+      ? `Hasar ${offer.item.minDmg}–${offer.item.maxDmg}${offer.item.quality !== undefined ? ` · ${getQualityLabel(offer.item.quality)}` : ''}`
+      : offer.item.prot !== undefined
+        ? `Koruma ${offer.item.prot}${offer.item.quality !== undefined ? ` · ${getQualityLabel(offer.item.quality)}` : ''}`
+        : offer.item.desc.slice(0, 44);
+    info.appendChild(nm); info.appendChild(sub);
+
+    const effPrice = Math.max(1, Math.round(offer.price * (1 - disc / 100)));
+    const buyBtn = document.createElement('button');
+    buyBtn.className = `ibtn shop-buy-btn${offer.sold ? '' : h.gold >= effPrice ? ' gold' : ''}`;
+    buyBtn.disabled = offer.sold || h.gold < effPrice;
+    buyBtn.textContent = offer.sold ? 'SATILDI' : disc > 0 ? `${effPrice}g (-%${disc})` : `${offer.price}g`;
+    buyBtn.addEventListener('click', () => {
+      if (engine.buyMerchantOffer(offer.id)) {
+        sfx.pickup(true);
+        flushEventsAndSyncUI();
+        openMerchantModal();
+      }
+    });
+    row.appendChild(cv); row.appendChild(info); row.appendChild(buyBtn);
+    merchantList.appendChild(row);
+  }
+
+  // Direct Merchant Identification Service (25g per unknown item!)
+  const unidItems = h.inventory.filter((it) => !engine.isItemIdentified(it));
+  if (unidItems.length > 0) {
+    const lbl = document.createElement('div');
+    lbl.className = 'test-sec-lbl';
+    lbl.textContent = `Eşya Tanımlama Hizmeti (${m.identifyCost}g)`;
+    merchantList.appendChild(lbl);
+    for (const ui of unidItems) {
+      const row = document.createElement('div');
+      row.className = 'shop-row';
+      const cv = document.createElement('canvas');
+      cv.width = 64; cv.height = 64;
+      drawItemIcon(cv.getContext('2d')!, ui.visual, 64, ui.quality ?? -1, null, ui.bonusElement);
+      const info = document.createElement('div');
+      info.className = 'shop-info';
+      info.innerHTML = `<div class="shop-name">${engine.getItemDisplayName(ui)}</div><div class="shop-sub">Stat ve lanet durumunu ortaya çıkarır</div>`;
+      const idBtn = document.createElement('button');
+      idBtn.className = `ibtn shop-buy-btn${h.gold >= m.identifyCost ? ' primary' : ''}`;
+      idBtn.disabled = h.gold < m.identifyCost;
+      idBtn.textContent = `${m.identifyCost}g`;
+      idBtn.addEventListener('click', () => {
+        if (engine.merchantIdentifyItem(ui.id)) {
+          flushEventsAndSyncUI();
+          openMerchantModal();
+        }
+      });
+      row.appendChild(cv); row.appendChild(info); row.appendChild(idBtn);
+      merchantList.appendChild(row);
+    }
+  }
+
+  merchantOverlay.classList.add('show');
+}
+
 function executeStep(tx: number, ty: number, useSpeedStep: boolean): { acted: boolean; stopAutoWalk: boolean } {
   clearRangedLock();
   const res = engine.stepToward(tx, ty, useSpeedStep);
@@ -1897,12 +3344,21 @@ function executeStep(tx: number, ty: number, useSpeedStep: boolean): { acted: bo
       openFloorForgeModal();
     } else if (res.openedArmory && (engine.state.floor.armoryCharges ?? 0) > 0) {
       openFloorArmoryModal();
+    } else if (res.openedMerchant) {
+      openMerchantModal();
     }
+  } else {
+    // Flush non-turn feedback events (e.g. locked shortcut door rattle + 'Tıkanmış olmalı...' popup) immediately!
+    flushEventsAndSyncUI();
   }
   return res;
 }
 
 function handleTapTile(tile: Point): void {
+  if (renderer.isHeroDying()) {
+    renderer.skipHeroDeath();
+    return;
+  }
   if (!engine.state.alive || isTransitioning || hasOpenModal() || renderer.isAnimatingCombat()) return;
 
   // Map Throw-Target Mode: tapping any tile throws the selected item right toward that tile!
@@ -1917,23 +3373,18 @@ function handleTapTile(tile: Point): void {
     return;
   }
 
-  // Free-Aim Spellbook Mode: tapping ANY tile within range casts the elemental spell!
+  // Free-Aim Spell Mode: tapping hero cancels non-self spells (mobile-friendly!); tapping target tile casts ONCE & exits!
   if (spellAimItemId !== null) {
     const sid = spellAimItemId;
-    const spItem = engine.getItemById(sid);
-    const aimedEnemyOnTile = engine.getEnemyAt(tile.x, tile.y);
+    const h0 = engine.state.hero;
+    if (tile.x === h0.x && tile.y === h0.y && !renderer.aimPreview?.allowSelf) {
+      clearRangedLock();
+      renderQuickBelt();
+      return;
+    }
     const res = engine.castSpellAtTile(sid, tile.x, tile.y);
     if (res.cast) {
-      if (spItem && aimedEnemyOnTile && res.hitEnemyId === aimedEnemyOnTile.id && engine.state.hero.mp >= engine.getSpellEffectiveMpCost(spItem)) {
-        lockedWeaponId = sid;
-        lockedEnemyId = res.hitEnemyId;
-        renderer.lockedTargetId = res.hitEnemyId;
-        spellAimItemId = sid;
-        rangedAimText.textContent = `${spItem.spellName ?? spItem.name}: ${aimedEnemyOnTile.name} — Tekrar bas veya kare seç`;
-        rangedAimBanner.classList.add('show');
-      } else {
-        clearRangedLock();
-      }
+      clearRangedLock();
       flushEventsAndSyncUI();
     } else {
       syncHUD();
@@ -1941,25 +3392,18 @@ function handleTapTile(tile: Point): void {
     return;
   }
 
-  // Free-Aim Ranged Weapon Mode: tapping ANY tile on the map fires straight toward it!
+  // Free-Aim Ranged Weapon Mode: tapping hero cancels aim cleanly (mobile-friendly!); tapping target fires ONCE & exits!
   if (rangedAimWeaponId !== null) {
     const wid = rangedAimWeaponId;
-    const aimedEnemyOnTile = engine.getEnemyAt(tile.x, tile.y);
+    const h0 = engine.state.hero;
+    if (tile.x === h0.x && tile.y === h0.y) {
+      clearRangedLock();
+      renderQuickBelt();
+      return;
+    }
     const res = engine.fireRangedWeaponAtTile(wid, tile.x, tile.y);
     if (res.fired) {
-      if (aimedEnemyOnTile && res.hitEnemyId === aimedEnemyOnTile.id) {
-        // Player explicitly shot a living enemy -> keep lock on THAT enemy for follow-up spam!
-        lockedWeaponId = wid;
-        lockedEnemyId = res.hitEnemyId;
-        renderer.lockedTargetId = res.hitEnemyId;
-        rangedAimWeaponId = wid;
-        const wItem = engine.getItemById(wid);
-        rangedAimText.textContent = `Nişan: ${aimedEnemyOnTile.name} — Tekrar bas veya başka kare seç`;
-        if (wItem) rangedAimBanner.classList.add('show');
-      } else {
-        // Shot a non-target/empty/wall tile (or killed target) -> exit aim & clear lock so next belt tap re-selects target!
-        clearRangedLock();
-      }
+      clearRangedLock();
       flushEventsAndSyncUI();
     } else {
       syncHUD();
@@ -2015,7 +3459,7 @@ function handleTapTile(tile: Point): void {
   if (distCheb <= 1) {
     cancelWalk();
     const res = executeStep(tile.x, tile.y, isSpeedStepReady());
-    if (res.acted) return;
+    if (res.acted || res.stopAutoWalk) return;
   }
 
   // If clicking ANY distant interactable object (ArmorRack, ArmoryCrate, ArmoryShields, ForgeAnvil,
@@ -2049,10 +3493,144 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 canvas.addEventListener('pointerleave', () => { renderer.hoverTile = null; });
+// 8.7 Monster Inspect Card: shows Name, Family, Stats, Elite trait & discovered damage affinities!
+const DMG_KIND_LABELS: Array<[DamageKind, string]> = [
+  ['slash', 'Kesme'], ['pierce', 'Delme'], ['crush', 'Ezme'],
+  ['fire', 'Ateş'], ['water', 'Su'], ['earth', 'Toprak'],
+  ['air', 'Hava'], ['light', 'Işık'], ['dark', 'Karanlık'], ['poison', 'Zehir'],
+];
+
+const ELITE_LABELS: Record<string, string> = {
+  armored: 'Zırhlı (+2 Koruma)',
+  swift: 'Hızlı (Çift Adım)',
+  cursed: 'Lanetli (Kanama/Zayıflatma)',
+  flame_trail: 'Alev İzli (Ateş Bırakır)',
+  soaked_aura: 'Islak (Su Bırakır)',
+  reflecting: 'Yansıtan (%35 Büyü Yansıtır)',
+};
+
+function openEnemyInfoModal(enemy: Enemy): void {
+  cancelWalk();
+  const eCtx = enemyInfoCanvas.getContext('2d')!;
+  eCtx.clearRect(0, 0, 96, 96);
+  eCtx.save();
+  eCtx.scale(96 / 100, 96 / 100);
+  drawMonsterCraft(eCtx, enemy.kind, 0, {
+    facing: 1,
+    eliteMod: enemy.eliteMod,
+    bossPhase: enemy.bossPhase,
+    soaked: enemy.soaked,
+    shell: (enemy.shellTurns ?? 0) > 0,
+    remembered: enemy.rememberedHit,
+  });
+  eCtx.restore();
+
+  const spec = KIND_SPECS[enemy.kind];
+  const fam = spec?.family ? FAMILIES[spec.family] : null;
+  enemyInfoName.textContent = enemy.name;
+  enemyInfoFamily.textContent = fam ? `Tür: ${fam.name}` : 'Tür: Kukla';
+  const eliteBit = enemy.eliteMod ? ` · ${ELITE_LABELS[enemy.eliteMod] ?? enemy.eliteMod}` : '';
+  enemyInfoStats.textContent = `Can ${enemy.hp}/${enemy.maxHp} · Hasar ${enemy.dmg} · Koruma ${enemy.prot}${eliteBit}`;
+  enemyInfoHint.textContent = fam
+    ? `${fam.hint}${enemy.kind === 'memory_echo' && enemy.rememberedHit ? ` (Son hatırlanan: ${enemy.rememberedHit})` : ''}`
+    : 'Hasar testleri için hareketsiz eğitim kuklası.';
+
+  const disc = engine.state.discoveredAffinities?.[enemy.kind] ?? {};
+  enemyInfoAffGrid.innerHTML = '';
+  for (const [dk, label] of DMG_KIND_LABELS) {
+    const cell = document.createElement('div');
+    cell.className = 'aff-cell';
+    const val = disc[dk];
+    let valText = '?';
+    let valCls = 'unk';
+    if (val !== undefined) {
+      if (val === 0) { valText = 'İŞLEMEZ'; valCls = 'immune'; }
+      else if (val < 1) { valText = '0,5× Direnç'; valCls = 'resist'; }
+      else if (val === 1) { valText = '1× Normal'; valCls = ''; }
+      else { valText = `${String(val).replace('.', ',')}× Zaaf`; valCls = 'weak'; }
+    }
+    cell.innerHTML = `<span class="aff-k">${label}</span><span class="aff-v ${valCls}">${valText}</span>`;
+    enemyInfoAffGrid.appendChild(cell);
+  }
+  enemyInfoOverlay.classList.add('show');
+}
+
+function cancelActiveAimModes(): boolean {
+  if (rangedAimWeaponId !== null || spellAimItemId !== null || lockedEnemyId !== null) {
+    clearRangedLock();
+    renderQuickBelt();
+    return true;
+  }
+  if (throwingItemId !== null) {
+    setThrowMode(null);
+    renderGroundPickupButton();
+    return true;
+  }
+  if (beltAssignItemId !== null) {
+    setBeltAssignMode(null);
+    renderQuickBelt();
+    return true;
+  }
+  return false;
+}
+
+// Right-click anywhere cancels armed skill / ranged aim / throw mode cleanly on PC!
+window.addEventListener('contextmenu', (e) => {
+  if (!hasOpenModal() && cancelActiveAimModes()) {
+    e.preventDefault();
+  }
+});
+
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (hasOpenModal()) return;
+  if (cancelActiveAimModes()) return;
+  const tile = renderer.screenToTile(e.clientX, e.clientY);
+  if (!tile) return;
+  const en = engine.getEnemyAt(tile.x, tile.y);
+  if (en && engine.isVisible(en.x, en.y)) {
+    openEnemyInfoModal(en);
+  }
+});
+
+let canvasHoldTimer: number | null = null;
+let canvasHoldStart: { x: number; y: number } | null = null;
+let canvasHoldOpened = false;
+function cancelCanvasHold(): void {
+  if (canvasHoldTimer !== null) { window.clearTimeout(canvasHoldTimer); canvasHoldTimer = null; }
+  canvasHoldStart = null;
+}
 canvas.addEventListener('pointerdown', (e) => {
+  if (e.button === 2) return;
+  const tile = renderer.screenToTile(e.clientX, e.clientY);
+  if (!tile) return;
+  canvasHoldOpened = false;
+  const en = engine.getEnemyAt(tile.x, tile.y);
+  if (en && engine.isVisible(en.x, en.y) && !hasOpenModal()) {
+    canvasHoldStart = { x: e.clientX, y: e.clientY };
+    canvasHoldTimer = window.setTimeout(() => {
+      canvasHoldTimer = null;
+      canvasHoldOpened = true;
+      openEnemyInfoModal(en);
+    }, 420);
+  }
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (canvasHoldStart && Math.hypot(e.clientX - canvasHoldStart.x, e.clientY - canvasHoldStart.y) > 14) {
+    cancelCanvasHold();
+  }
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (e.button === 2) return;
+  const wasHold = canvasHoldOpened;
+  cancelCanvasHold();
+  canvasHoldOpened = false;
+  if (wasHold) return;
   const tile = renderer.screenToTile(e.clientX, e.clientY);
   if (tile) handleTapTile(tile);
 });
+canvas.addEventListener('pointercancel', cancelCanvasHold);
+enemyInfoOverlay.addEventListener('click', (e) => { if (e.target === enemyInfoOverlay) enemyInfoOverlay.classList.remove('show'); });
 
 btnCancelThrow.addEventListener('click', () => {
   setThrowMode(null);
@@ -2076,14 +3654,103 @@ btnGroundPickup.addEventListener('click', () => {
 // HUD & Modal handlers (tap outside space closes every modal!)
 btnHeroPortrait.addEventListener('click', openStats);
 btnBag.addEventListener('click', () => openBag(false));
-btnTestPanel.addEventListener('click', openTestPanel);
-btnJournal.addEventListener('click', openJournal);
+btnTestPanel.addEventListener('click', () => {
+  modePopover.classList.remove('show');
+  openTestPanel();
+});
+
+btnModeSwitch.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (isTransitioning) return;
+  syncModeSwitcherUI();
+  modePopover.classList.toggle('show');
+});
+
+modePopover.querySelectorAll<HTMLButtonElement>('.mode-opt').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const targetMode = btn.dataset.mode as GameMode;
+    modePopover.classList.remove('show');
+    if (targetMode === 'dummy') {
+      startFreshMode('dummy');
+    } else if (targetMode === 'test') {
+      startFreshMode('test');
+    } else {
+      startFreshMode('dungeon', 1);
+    }
+    sfx.searchPing();
+  });
+});
+
+document.addEventListener('click', (e) => {
+  if (!modePopover.classList.contains('show')) return;
+  const t = e.target as Node | null;
+  if (t && (modePopover.contains(t) || btnModeSwitch.contains(t))) return;
+  modePopover.classList.remove('show');
+});
+btnMap.addEventListener('click', openMapModal);
+btnCloseMap.addEventListener('click', () => mapOverlay.classList.remove('show'));
+mapOverlay.addEventListener('click', (e) => { if (e.target === mapOverlay) mapOverlay.classList.remove('show'); });
+mapCanvas.addEventListener('click', (e) => {
+  const rect = mapCanvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const cx = ((e.clientX - rect.left) / rect.width) * mapCanvas.width;
+  const cy = ((e.clientY - rect.top) / rect.height) * mapCanvas.height;
+  const tx = Math.floor((cx - mapTransform.offX) / mapTransform.cell);
+  const ty = Math.floor((cy - mapTransform.offY) / mapTransform.cell);
+  const f = engine.state.floor;
+  if (tx >= 0 && ty >= 0 && tx < f.width && ty < f.height && f.explored[ty * f.width + tx] === 1) {
+    mapOverlay.classList.remove('show');
+    handleTapTile({ x: tx, y: ty });
+  }
+});
+btnMenuJournal.addEventListener('click', () => {
+  menuOverlay.classList.remove('show');
+  openJournal();
+});
+btnCancelStarter.addEventListener('click', () => starterPickerOverlay.classList.remove('show'));
+starterPickerOverlay.addEventListener('click', (e) => { if (e.target === starterPickerOverlay) starterPickerOverlay.classList.remove('show'); });
+btnConfirmStarter.addEventListener('click', () => {
+  sfx.unlock();
+  startFreshMode('dungeon', 1, { id: selectedStarterId, element: selectedStarterElem });
+});
 btnMenu.addEventListener('click', openMenu);
 
-bagOverlay.addEventListener('click', (e) => { if (e.target === bagOverlay) closeBagOverlay(); });
+btnBagCleanseHero.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (bagTargetMode?.kind === 'remove_curse') {
+    const sid = bagTargetMode.scrollId;
+    bagTargetMode = null;
+    bagAssignHint.classList.remove('show');
+    btnBagCleanseHero.classList.remove('show');
+    if (engine.removeHeroBloodCurseWithScroll(sid)) {
+      flushEventsAndSyncUI();
+    } else {
+      syncHUD();
+    }
+    renderBag();
+  }
+});
+
+bagOverlay.addEventListener('click', (e) => {
+  if (bagTargetMode !== null) {
+    const targetEl = e.target as HTMLElement | null;
+    if (!targetEl?.closest('.slot.target-valid') && !targetEl?.closest('#btnBagCleanseHero')) {
+      exitBagTargetMode();
+    }
+    return;
+  }
+  if (e.target === bagOverlay) closeBagOverlay();
+});
 slotPickerOverlay.addEventListener('click', (e) => { if (e.target === slotPickerOverlay) closeSlotPicker(); });
 itemPopupOverlay.addEventListener('click', (e) => { if (e.target === itemPopupOverlay) closeItemPopup(); });
 forgeOverlay.addEventListener('click', (e) => { if (e.target === forgeOverlay) forgeOverlay.classList.remove('show'); });
+merchantOverlay.addEventListener('click', (e) => { if (e.target === merchantOverlay) merchantOverlay.classList.remove('show'); });
+btnCloseMerchant.addEventListener('click', () => merchantOverlay.classList.remove('show'));
+devMenuOverlay.addEventListener('click', (e) => { if (e.target === devMenuOverlay) devMenuOverlay.classList.remove('show'); });
+btnCloseDevMenu.addEventListener('click', () => devMenuOverlay.classList.remove('show'));
+btnOpenDevMenu.addEventListener('click', () => devMenuOverlay.classList.add('show'));
+merchantBtn.addEventListener('click', openMerchantModal);
 testOverlay.addEventListener('click', (e) => { if (e.target === testOverlay) testOverlay.classList.remove('show'); });
 statsOverlay.addEventListener('click', (e) => { if (e.target === statsOverlay) statsOverlay.classList.remove('show'); });
 statInfoOverlay.addEventListener('click', (e) => { if (e.target === statInfoOverlay) statInfoOverlay.classList.remove('show'); });
@@ -2096,19 +3763,74 @@ btnMenuTestPanel.addEventListener('click', () => {
   openTestPanel();
 });
 btnOpenSettings.addEventListener('click', () => {
+  settingsOpenedFromTitle = false;
   menuHeading.textContent = 'Ayarlar';
   menuMainView.style.display = 'none';
   menuSettingsView.style.display = 'flex';
 });
+btnSoundToggle.textContent = sfx.enabled ? 'Ses: Açık' : 'Ses: Kapalı';
+btnSoundToggle.addEventListener('click', () => {
+  sfx.setEnabled(!sfx.enabled);
+  btnSoundToggle.textContent = sfx.enabled ? 'Ses: Açık' : 'Ses: Kapalı';
+});
+
+// 7.6 Separate SFX, Ambience & Music Volume Sliders!
+const syncVolumeSliders = () => {
+  const v = sfx.getVolumes();
+  volSfx.value = String(Math.round(v.sfx * 100));
+  volAmb.value = String(Math.round(v.ambience * 100));
+  volMusic.value = String(Math.round(v.music * 100));
+  volSfxPct.textContent = `${volSfx.value}%`;
+  volAmbPct.textContent = `${volAmb.value}%`;
+  volMusicPct.textContent = `${volMusic.value}%`;
+};
+syncVolumeSliders();
+volSfx.addEventListener('input', () => {
+  sfx.setVolumes({ sfx: Number(volSfx.value) / 100 });
+  volSfxPct.textContent = `${volSfx.value}%`;
+});
+volAmb.addEventListener('input', () => {
+  sfx.setVolumes({ ambience: Number(volAmb.value) / 100 });
+  volAmbPct.textContent = `${volAmb.value}%`;
+});
+volMusic.addEventListener('input', () => {
+  sfx.setVolumes({ music: Number(volMusic.value) / 100 });
+  volMusicPct.textContent = `${volMusic.value}%`;
+});
+
+let settingsOpenedFromTitle = false;
+function refreshMainMenuUI(): void {
+  const hasSave = hasSavedGame() && engine.state.alive && !engine.state.victory;
+  btnContinueRun.style.display = hasSave ? '' : 'none';
+  const recs = loadRecords();
+  if (hasSave) {
+    const reg = getRegionInfo(Math.max(1, engine.state.floor.depth));
+    mainMenuStatus.textContent = `${getLocationLabel()} (${reg.name}) · Sv ${engine.state.hero.level} · En Derin: Kat ${recs.deepestFloor}`;
+  } else {
+    mainMenuStatus.textContent = recs.deepestFloor > 1
+      ? `En Derin Kat Rekoru: Kat ${recs.deepestFloor}${recs.victories > 0 ? ` · ${recs.victories} Zafer` : ''}`
+      : 'Unutulmuş Mahzen’in kapısı aralanıyor…';
+  }
+}
+refreshMainMenuUI();
+
+btnTitleSettings.addEventListener('click', () => {
+  settingsOpenedFromTitle = true;
+  menuHeading.textContent = 'Ayarlar';
+  menuMainView.style.display = 'none';
+  menuSettingsView.style.display = 'flex';
+  menuOverlay.classList.add('show');
+});
+
 btnBackMenu.addEventListener('click', () => {
+  if (settingsOpenedFromTitle) {
+    settingsOpenedFromTitle = false;
+    menuOverlay.classList.remove('show');
+    return;
+  }
   menuHeading.textContent = 'Menü';
   menuMainView.style.display = 'flex';
   menuSettingsView.style.display = 'none';
-});
-btnSoundToggle.textContent = sfx.enabled ? 'Ses Efektleri: Açık' : 'Ses Efektleri: Kapalı';
-btnSoundToggle.addEventListener('click', () => {
-  sfx.setEnabled(!sfx.enabled);
-  btnSoundToggle.textContent = sfx.enabled ? 'Ses Efektleri: Açık' : 'Ses Efektleri: Kapalı';
 });
 
 const btnDifficultyToggle = document.getElementById('btnDifficultyToggle') as HTMLButtonElement;
@@ -2130,22 +3852,48 @@ btnDifficultyToggle.addEventListener('click', () => {
 btnSaveToMainMenu.addEventListener('click', () => {
   saveGame(engine.state);
   menuOverlay.classList.remove('show');
-  const loc = engine.state.sandbox?.isTestMode ? 'Test Odası' : `Kat ${engine.state.floor.depth}`;
-  mainMenuStatus.textContent = `${loc} · Seviye ${engine.state.hero.level} kaydın hazır.`;
+  refreshMainMenuUI();
   mainMenuScreen.classList.add('show');
 });
 
 btnContinueRun.addEventListener('click', () => {
+  sfx.unlock();
   mainMenuScreen.classList.remove('show');
   syncHUD();
 });
 
+btnNewDummyFromTitle.addEventListener('click', () => {
+  sfx.unlock();
+  devMenuOverlay.classList.remove('show');
+  startFreshMode('dummy');
+});
+
 btnNewTestFromTitle.addEventListener('click', () => {
+  sfx.unlock();
+  devMenuOverlay.classList.remove('show');
   startFreshMode('test');
 });
 
 btnNewRunFromTitle.addEventListener('click', () => {
-  startFreshMode('dungeon', 1);
+  sfx.unlock();
+  openStarterPicker();
+});
+
+btnDeathMainMenu.addEventListener('click', () => {
+  deathOverlay.classList.remove('show');
+  refreshMainMenuUI();
+  mainMenuScreen.classList.add('show');
+});
+
+btnVictoryRestart.addEventListener('click', () => {
+  victoryOverlay.classList.remove('show');
+  openStarterPicker();
+});
+
+btnVictoryMainMenu.addEventListener('click', () => {
+  victoryOverlay.classList.remove('show');
+  refreshMainMenuUI();
+  mainMenuScreen.classList.add('show');
 });
 
 btnSaveAndQuit.addEventListener('click', () => {
@@ -2202,41 +3950,78 @@ btnQuickPage.addEventListener('click', () => {
   renderQuickBelt();
 });
 
-function enterSpellAimMode(item: Item): void {
-  if (!item.spellElement) return;
-  const mpCost = engine.getSpellEffectiveMpCost(item);
+function enterSpellAimMode(spell: Item | LearnedSpell): void {
+  if (!spell.spellElement) return;
+  const spName = 'spellName' in spell ? (spell.spellName ?? spell.name) : spell.name;
+  const mpCost = engine.getSpellEffectiveMpCost(spell);
   if (engine.state.hero.mp < mpCost) {
-    engine.addLog(`Yetersiz Mana! ${item.spellName ?? item.name} için ${mpCost} Mana gerekli.`, 'warn');
+    engine.addLog(`Yetersiz Mana! ${spName} için ${mpCost} Mana gerekli.`, 'warn');
     syncHUD();
     return;
   }
   setThrowMode(null);
   rangedAimWeaponId = null;
-  spellAimItemId = item.id;
-  const maxR = item.range ?? 4;
-  const elemMeta = ELEMENT_META[item.spellElement];
-  renderer.aimPreview = { range: maxR, color: elemMeta.color, allowSelf: item.spellElement === 'light' };
+  spellAimItemId = spell.id;
+  const maxR = spell.range ?? 4;
+  const elemMeta = ELEMENT_META[spell.spellElement];
+  renderer.aimPreview = { range: maxR, color: elemMeta.color, allowSelf: spell.spellElement === 'light' };
 
   const nearest = engine.findNearestVisibleEnemyInRange(maxR);
   if (nearest) {
     if (nearest.x !== engine.state.hero.x) engine.state.hero.facing = nearest.x > engine.state.hero.x ? 1 : -1;
-    lockedWeaponId = item.id;
+    lockedWeaponId = spell.id;
     lockedEnemyId = nearest.id;
     renderer.lockedTargetId = nearest.id;
     sfx.searchPing();
-    rangedAimText.textContent = `${item.spellName ?? item.name} (${mpCost} MP): ${nearest.name} kilitli — Tekrar bas veya kare seç`;
+    rangedAimText.textContent = `${spName} (${mpCost} MP): ${nearest.name} kilitli — Tekrar bas veya kare seç`;
   } else {
     lockedWeaponId = null;
     lockedEnemyId = null;
     renderer.lockedTargetId = null;
     sfx.searchPing();
-    rangedAimText.textContent = `${item.spellName ?? item.name} (${mpCost} MP): Haritada hedef kare seç`;
+    rangedAimText.textContent = `${spName} (${mpCost} MP): Haritada hedef kare seç`;
   }
   rangedAimBanner.classList.add('show');
   syncHUD();
 }
 
 function useQuickSlotItem(itemId: number): void {
+  const learnedSpell = engine.getLearnedSpellById(itemId);
+  if (learnedSpell) {
+    const maxR = learnedSpell.range ?? 4;
+    // Mobile/PC toggle: tapping an already-armed free-aim spell with no locked target cancels aim cleanly!
+    if (spellAimItemId === learnedSpell.id && lockedEnemyId === null) {
+      clearRangedLock();
+      renderQuickBelt();
+      return;
+    }
+    // Quick-Belt spam: if already locked onto a live visible enemy, fire directly from belt!
+    // Keeps belt auto-spam lock active while freeing map clicks so tapping elsewhere walks/melees immediately.
+    if (lockedWeaponId === learnedSpell.id && lockedEnemyId !== null) {
+      const target = engine.state.enemies.find((e) => e.id === lockedEnemyId && e.hp > 0);
+      if (target && engine.isVisible(target.x, target.y) && Math.hypot(target.x - engine.state.hero.x, target.y - engine.state.hero.y) <= maxR + 0.5) {
+        const res = engine.castSpellAtTile(learnedSpell.id, target.x, target.y);
+        if (res.cast) {
+          if (res.hitEnemyId === null || engine.state.hero.mp < engine.getSpellEffectiveMpCost(learnedSpell)) {
+            clearRangedLock();
+          } else {
+            spellAimItemId = null;
+            rangedAimWeaponId = null;
+            renderer.aimPreview = null;
+            rangedAimText.textContent = `${learnedSpell.name}: ${target.name} kilitli — Kemerden tekrar at veya haritada yürü`;
+            rangedAimBanner.classList.add('show');
+          }
+          flushEventsAndSyncUI();
+        } else {
+          syncHUD();
+        }
+        return;
+      }
+    }
+    enterSpellAimMode(learnedSpell);
+    return;
+  }
+
   const item = engine.getItemById(itemId);
   if (!item) return;
   if (item.kind === 'whetstone') {
@@ -2249,24 +4034,18 @@ function useQuickSlotItem(itemId: number): void {
     openForgeModal({ mode: 'armor', armorKitId: item.id, label: item.name });
     return;
   }
-
-  // SPELLBOOK QUICK-BELT FLOW: Tap 1 enters Spell Aim & auto-locks nearest enemy; Tap 2 casts at locked enemy!
-  if (item.kind === 'spellbook' && item.spellElement) {
-    const maxR = item.range ?? 4;
-    if (spellAimItemId === item.id && lockedWeaponId === item.id && lockedEnemyId !== null) {
-      const target = engine.state.enemies.find((e) => e.id === lockedEnemyId && e.hp > 0);
-      if (target && engine.isVisible(target.x, target.y) && Math.hypot(target.x - engine.state.hero.x, target.y - engine.state.hero.y) <= maxR + 0.5) {
-        const res = engine.castSpellAtTile(item.id, target.x, target.y);
-        if (res.cast) {
-          if (res.hitEnemyId === null || engine.state.hero.mp < engine.getSpellEffectiveMpCost(item)) {
-            clearRangedLock();
-          }
-          flushEventsAndSyncUI();
-          return;
-        }
-      }
+  if (item.kind === 'scroll') {
+    clearRangedLock();
+    handleReadScroll(item.id, false);
+    return;
+  }
+  if (item.kind === 'spellbook') {
+    clearRangedLock();
+    if (engine.learnSpellbook(item.id)) {
+      flushEventsAndSyncUI();
+    } else {
+      syncHUD();
     }
-    enterSpellAimMode(item);
     return;
   }
 
@@ -2300,13 +4079,29 @@ function useQuickSlotItem(itemId: number): void {
       return;
     }
 
-    // Already equipped AND locked onto a live visible enemy -> FIRE IMMEDIATELY!
+    // Mobile/PC toggle: tapping an already-armed free-aim bow with no locked target cancels aim cleanly!
+    if (rangedAimWeaponId === item.id && lockedEnemyId === null) {
+      clearRangedLock();
+      renderQuickBelt();
+      return;
+    }
+
+    // Already equipped AND locked onto a live visible enemy -> FIRE IMMEDIATELY from Quick-Belt!
+    // Keeps belt auto-spam lock active while freeing map clicks so tapping elsewhere walks/melees immediately.
     if (lockedWeaponId === item.id && lockedEnemyId !== null) {
       const target = engine.state.enemies.find((e) => e.id === lockedEnemyId && e.hp > 0);
       if (target && engine.isVisible(target.x, target.y) && Math.hypot(target.x - engine.state.hero.x, target.y - engine.state.hero.y) <= maxR + 0.5) {
         const res = engine.fireRangedWeaponAtTile(item.id, target.x, target.y);
         if (res.fired) {
-          if (res.hitEnemyId === null) clearRangedLock();
+          if (res.hitEnemyId === null) {
+            clearRangedLock();
+          } else {
+            rangedAimWeaponId = null;
+            spellAimItemId = null;
+            renderer.aimPreview = null;
+            rangedAimText.textContent = `${item.name}: ${target.name} kilitli — Kemerden tekrar at veya haritada yürü`;
+            rangedAimBanner.classList.add('show');
+          }
           flushEventsAndSyncUI();
           return;
         }
@@ -2353,10 +4148,12 @@ function handleQuickSlotClick(slotIdx: 0 | 1 | 2 | 3): void {
   if (beltAssignItemId !== null) {
     const page = engine.state.hero.activeQuickPage;
     const item = engine.getItemById(beltAssignItemId);
+    const sp = engine.getLearnedSpellById(beltAssignItemId);
     engine.assignQuickSlot(page, slotIdx, beltAssignItemId);
     sfx.equipGear();
     const pName = page === 2 ? 'ATMA' : `S${page + 1}`;
-    if (item) engine.addLog(`${engine.getItemDisplayName(item)} → Kemer ${pName} Slot ${slotIdx + 1} atandı.`, 'good');
+    const lbl = item ? engine.getItemDisplayName(item) : sp ? sp.name : null;
+    if (lbl) engine.addLog(`${lbl} → Kemer ${pName} Slot ${slotIdx + 1} atandı.`, 'good');
     setBeltAssignMode(null);
     syncHUD();
     return;
@@ -2367,18 +4164,171 @@ function handleQuickSlotClick(slotIdx: 0 | 1 | 2 | 3): void {
     openBag(true);
     return;
   }
-  // Tab 3 (page === 2) is the dedicated ATMA (Throw) bar — EVERYTHING placed here opens Throw mode!
+  // Learned spells cast directly on ALL pages (including Page 3 / ATMA)!
+  if (engine.getLearnedSpellById(id)) {
+    useQuickSlotItem(id);
+    return;
+  }
+  // Tab 3 (page === 2) is the dedicated ATMA (Throw) bar — inventory items placed here open Throw mode!
   if (engine.state.hero.activeQuickPage === 2) {
-    setThrowMode(id);
+    if (throwingItemId === id) {
+      setThrowMode(null);
+    } else {
+      setThrowMode(id);
+    }
     renderGroundPickupButton();
     return;
   }
   useQuickSlotItem(id);
 }
 
-for (let i = 0; i < 4; i++) {
-  qSlotBtns[i].addEventListener('click', () => handleQuickSlotClick(i as 0 | 1 | 2 | 3));
+// Drag-and-drop & Long-Press directly on Quick-Belt:
+//  - Short tap: use/cast item or spell
+//  - Long-press (hold ~420ms without moving): open full Item / Learned Spell details pop-up!
+//  - Drag onto another belt slot: swap · Drag OUTSIDE belt: remove from belt immediately!
+let beltDragState: {
+  page: QuickBeltPageIndex;
+  slotIdx: 0 | 1 | 2 | 3;
+  entryId: number;
+  startX: number;
+  startY: number;
+  active: boolean;
+  longPressTimer: number | null;
+} | null = null;
+let suppressNextBeltClick = false;
+
+function cancelBeltLongPress(): void {
+  if (beltDragState && beltDragState.longPressTimer !== null) {
+    window.clearTimeout(beltDragState.longPressTimer);
+    beltDragState.longPressTimer = null;
+  }
 }
+
+function clearBeltDragVisuals(): void {
+  qSlotBtns.forEach((b) => {
+    b.classList.remove('belt-dragging-src', 'belt-drop-hover');
+  });
+  dragGhost.classList.remove('show', 'drag-remove');
+}
+
+for (let i = 0; i < 4; i++) {
+  const slotIdx = i as 0 | 1 | 2 | 3;
+  qSlotBtns[i].addEventListener('contextmenu', (e) => e.preventDefault());
+  qSlotBtns[i].addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (isTransitioning || !engine.state.alive || hasOpenModal() || beltAssignItemId !== null) return;
+    const entryId = engine.getActiveQuickSlots()[slotIdx];
+    if (entryId === null) return;
+    cancelBeltLongPress();
+    const timer = window.setTimeout(() => {
+      if (!beltDragState || beltDragState.active || beltDragState.slotIdx !== slotIdx) return;
+      const heldId = beltDragState.entryId;
+      beltDragState.longPressTimer = null;
+      beltDragState = null;
+      clearBeltDragVisuals();
+      suppressNextBeltClick = true;
+      window.setTimeout(() => { suppressNextBeltClick = false; }, 350);
+      const sp = engine.getLearnedSpellById(heldId);
+      if (sp) {
+        openLearnedSpellPopup(sp.id);
+      } else if (engine.getItemById(heldId)) {
+        openItemPopup(heldId);
+      }
+    }, 420);
+    beltDragState = {
+      page: engine.state.hero.activeQuickPage,
+      slotIdx,
+      entryId,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      longPressTimer: timer,
+    };
+  });
+  qSlotBtns[i].addEventListener('click', () => {
+    if (suppressNextBeltClick) {
+      suppressNextBeltClick = false;
+      return;
+    }
+    handleQuickSlotClick(slotIdx);
+  });
+}
+
+window.addEventListener('pointermove', (e) => {
+  if (!beltDragState) return;
+  const dist = Math.hypot(e.clientX - beltDragState.startX, e.clientY - beltDragState.startY);
+  if (!beltDragState.active && dist >= 12) {
+    cancelBeltLongPress();
+    beltDragState.active = true;
+    qSlotBtns[beltDragState.slotIdx].classList.add('belt-dragging-src');
+    const gCtx = dragGhostCanvas.getContext('2d')!;
+    gCtx.clearRect(0, 0, 92, 92);
+    const it = engine.getItemById(beltDragState.entryId);
+    const sp = !it ? engine.getLearnedSpellById(beltDragState.entryId) : undefined;
+    if (it) {
+      drawItemIcon(
+        gCtx, it.visual, 92, it.quality ?? -1,
+        engine.getIdentifiedPotionEffect(it), it.bonusElement,
+        it.bookTier ?? 1, engine.getIdentifiedScrollEffect(it)
+      );
+    } else if (sp) {
+      drawItemIcon(gCtx, sp.visual, 92, -1, null, undefined, sp.bookTier);
+    }
+    dragGhost.classList.add('show');
+  }
+  if (!beltDragState.active) return;
+
+  dragGhost.style.left = `${e.clientX}px`;
+  dragGhost.style.top = `${e.clientY}px`;
+  const under = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+  const hoverBeltBtn = under?.closest<HTMLElement>('.q-btn');
+  qSlotBtns.forEach((b) => b.classList.toggle('belt-drop-hover', b === hoverBeltBtn && b !== qSlotBtns[beltDragState!.slotIdx]));
+  dragGhost.classList.toggle('drag-remove', !hoverBeltBtn);
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (!beltDragState) return;
+  cancelBeltLongPress();
+  const bd = beltDragState;
+  beltDragState = null;
+  clearBeltDragVisuals();
+  if (!bd.active) return;
+
+  suppressNextBeltClick = true;
+  window.setTimeout(() => { suppressNextBeltClick = false; }, 120);
+
+  const under = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+  const hoverBeltBtn = under?.closest<HTMLElement>('.q-btn');
+  const targetIdx = hoverBeltBtn ? qSlotBtns.indexOf(hoverBeltBtn) : -1;
+
+  if (targetIdx !== -1 && targetIdx !== bd.slotIdx) {
+    // Swap the two Quick-Belt slots cleanly!
+    const pageArr = engine.state.hero.quickPages[bd.page];
+    const otherId = pageArr[targetIdx];
+    pageArr[targetIdx] = bd.entryId;
+    pageArr[bd.slotIdx] = otherId;
+    saveGame(engine.state);
+    sfx.equipGear();
+    renderQuickBelt();
+  } else if (targetIdx === -1) {
+    // Dragged OUTSIDE the Quick-Belt -> immediately remove from this slot!
+    engine.assignQuickSlot(bd.page, bd.slotIdx, null);
+    if (spellAimItemId === bd.entryId || rangedAimWeaponId === bd.entryId || lockedWeaponId === bd.entryId) {
+      clearRangedLock();
+    }
+    if (throwingItemId === bd.entryId) setThrowMode(null);
+    sfx.equipGear();
+    renderQuickBelt();
+    renderGroundPickupButton();
+  }
+});
+
+window.addEventListener('pointercancel', () => {
+  if (!beltDragState) return;
+  cancelBeltLongPress();
+  beltDragState = null;
+  clearBeltDragVisuals();
+});
 
 stairsBtn.addEventListener('click', () => triggerDescendWithFade());
 forgeBtn.addEventListener('click', () => {
@@ -2387,7 +4337,11 @@ forgeBtn.addEventListener('click', () => {
 });
 
 btnRestart.addEventListener('click', () => {
-  startFreshMode(engine.state.sandbox?.isTestMode ? 'test' : 'dungeon', 1);
+  if (engine.getGameMode() === 'dungeon') {
+    openStarterPicker();
+  } else {
+    startFreshMode(engine.getGameMode(), 1);
+  }
 });
 
 // Keyboard support (including Shift-hold Speed-Step & G pickup!)
@@ -2409,15 +4363,23 @@ window.addEventListener('keydown', (e) => {
     updateSpeedButtonVisual();
     return;
   }
+  if (renderer.isHeroDying()) {
+    renderer.skipHeroDeath();
+    return;
+  }
   if (isTransitioning || renderer.isAnimatingCombat()) return;
   if (!engine.state.alive) {
     if (e.key === 'Enter' || e.key === ' ') {
-      startFreshMode(engine.state.sandbox?.isTestMode ? 'test' : 'dungeon', 1);
+      startFreshMode(engine.getGameMode(), 1);
     }
     return;
   }
   if (e.key === 'Escape') {
-    if (rangedAimWeaponId !== null || spellAimItemId !== null) {
+    if (modePopover.classList.contains('show')) {
+      modePopover.classList.remove('show');
+      return;
+    }
+    if (rangedAimWeaponId !== null || spellAimItemId !== null || lockedEnemyId !== null) {
       clearRangedLock();
       renderQuickBelt();
       return;
@@ -2434,12 +4396,24 @@ window.addEventListener('keydown', (e) => {
     }
     if (statInfoOverlay.classList.contains('show')) {
       statInfoOverlay.classList.remove('show');
+    } else if (enemyInfoOverlay.classList.contains('show')) {
+      enemyInfoOverlay.classList.remove('show');
     } else if (forgeOverlay.classList.contains('show')) {
       forgeOverlay.classList.remove('show');
+    } else if (merchantOverlay.classList.contains('show')) {
+      merchantOverlay.classList.remove('show');
+    } else if (mapOverlay.classList.contains('show')) {
+      mapOverlay.classList.remove('show');
+    } else if (starterPickerOverlay.classList.contains('show')) {
+      starterPickerOverlay.classList.remove('show');
+    } else if (devMenuOverlay.classList.contains('show')) {
+      devMenuOverlay.classList.remove('show');
     } else if (itemPopupOverlay.classList.contains('show')) {
       closeItemPopup();
     } else if (slotPickerOverlay.classList.contains('show')) {
       closeSlotPicker();
+    } else if (bagTargetMode !== null) {
+      exitBagTargetMode();
     } else if (hasOpenModal()) {
       closeBagOverlay();
       testOverlay.classList.remove('show');
@@ -2497,6 +4471,8 @@ window.addEventListener('keydown', (e) => {
     if (engine.pickupTopGroundItem()) flushEventsAndSyncUI();
   } else if (e.key === 'i' || e.key === 'I') {
     openBag();
+  } else if (e.key === 'm' || e.key === 'M') {
+    openMapModal();
   } else if (e.key === 'p' || e.key === 'P') {
     openStats();
   } else if (e.key === 't' || e.key === 'T') {
@@ -2548,6 +4524,16 @@ function loop(now: number): void {
     }
   }
 
+  if (mainMenuScreen.classList.contains('show')) {
+    const rect = mainMenuScreen.getBoundingClientRect();
+    const tw = Math.max(260, Math.round(rect.width || 360));
+    const th = Math.max(320, Math.round(rect.height || 540));
+    if (titleGateCanvas.width !== tw || titleGateCanvas.height !== th) {
+      titleGateCanvas.width = tw;
+      titleGateCanvas.height = th;
+    }
+    drawTitleGateScene(titleGateCtx, tw, th, simTime);
+  }
   renderer.render(engine.state, simTime, dt);
   requestAnimationFrame(loop);
 }

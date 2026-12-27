@@ -5,7 +5,10 @@
   "description": "Shattered Pixel Dungeon tarzı, Modern Sinematik Piksel görsel dilli mobil roguelike",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "report": "node scripts/build-report.mjs",
+    "rooms-report": "node scripts/build-rooms-report.mjs",
+    "monsters-report": "node scripts/build-monsters-report.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

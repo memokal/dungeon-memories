@@ -1,4 +1,4 @@
-import { ItemMaterialId, ItemQuality, Tile } from './types';
+import { ItemMaterialId, ItemQuality, MagicElement, Tile } from './types';
 
 export interface ItemMaterialSpec {
   id: ItemMaterialId;
@@ -235,6 +235,147 @@ export function getItemMaterialSpec(material?: ItemMaterialId, quality: ItemQual
 /** Returns a subtle material-tinted radial background wash for item slots (never a harsh loud border!). */
 export function getMaterialSlotBg(material?: ItemMaterialId, quality: ItemQuality = -1): string {
   const spec = getItemMaterialSpec(material, quality);
+  return `radial-gradient(circle at 50% 48%, ${spec.slotBg} 0%, rgba(10, 13, 21, 0) 80%), linear-gradient(180deg, #0a0d15 0%, #141926 100%)`;
+}
+
+export interface RobeElementStyle {
+  element: MagicElement;
+  name: string;
+  headName: string;
+  bootsName: string;
+  label: string;
+  hi: string;
+  mid: string;
+  dk: string;
+  trim: string;
+  gem: string;
+  stoleDk: string;
+  cloakHi: string;
+  cloakDk: string;
+  glove: string;
+  slotBg: string;
+  badgeColor: string;
+}
+
+export const ROBE_ELEMENTS: MagicElement[] = ['fire', 'water', 'earth', 'air', 'light', 'dark'];
+
+export function isRobeSetVisual(visual: string | null | undefined): boolean {
+  return visual === 'head_robe' || visual === 'robe' || visual === 'crimson';
+}
+
+export const ROBE_ELEMENT_STYLES: Record<MagicElement, RobeElementStyle> = {
+  fire: {
+    element: 'fire',
+    name: 'Kızıl Alev Cübbesi',
+    headName: 'Kızıl Alev Başlığı',
+    bootsName: 'Kızıl Alev Çizmesi',
+    label: 'Ateş',
+    hi: '#f04f69',
+    mid: '#a61b34',
+    dk: '#5e0e1d',
+    trim: '#f2be54',
+    gem: '#ff982e',
+    stoleDk: '#5c1421',
+    cloakHi: '#a61c34',
+    cloakDk: '#4f0d19',
+    glove: '#8c1d32',
+    slotBg: 'rgba(240, 79, 105, 0.24)',
+    badgeColor: '#ff784f',
+  },
+  water: {
+    element: 'water',
+    name: 'Safir Buzul Cübbesi',
+    headName: 'Safir Buzul Başlığı',
+    bootsName: 'Safir Buzul Çizmesi',
+    label: 'Su',
+    hi: '#5cc8ff',
+    mid: '#1b6ec2',
+    dk: '#0c2f63',
+    trim: '#c2f4ff',
+    gem: '#7ef4ff',
+    stoleDk: '#0c2d5e',
+    cloakHi: '#1b64b0',
+    cloakDk: '#0a2752',
+    glove: '#1a5a9e',
+    slotBg: 'rgba(77, 200, 255, 0.24)',
+    badgeColor: '#4dc8ff',
+  },
+  earth: {
+    element: 'earth',
+    name: 'Kehribar Toprak Cübbesi',
+    headName: 'Kehribar Toprak Başlığı',
+    bootsName: 'Kehribar Toprak Çizmesi',
+    label: 'Toprak',
+    hi: '#e0a955',
+    mid: '#8f5a20',
+    dk: '#472a0b',
+    trim: '#ffe082',
+    gem: '#ffb84d',
+    stoleDk: '#4a2b0c',
+    cloakHi: '#8a551e',
+    cloakDk: '#3d2208',
+    glove: '#7a4b1a',
+    slotBg: 'rgba(201, 156, 91, 0.24)',
+    badgeColor: '#c99c5b',
+  },
+  air: {
+    element: 'air',
+    name: 'Turkuaz Fırtına Cübbesi',
+    headName: 'Turkuaz Fırtına Başlığı',
+    bootsName: 'Turkuaz Fırtına Çizmesi',
+    label: 'Hava',
+    hi: '#7ef2dc',
+    mid: '#1e9987',
+    dk: '#0d4a44',
+    trim: '#e3fff9',
+    gem: '#b5fff0',
+    stoleDk: '#0d4741',
+    cloakHi: '#1e8c7d',
+    cloakDk: '#0b3d38',
+    glove: '#19786b',
+    slotBg: 'rgba(126, 242, 220, 0.22)',
+    badgeColor: '#9bf5d8',
+  },
+  light: {
+    element: 'light',
+    name: 'Altın Şafak Cübbesi',
+    headName: 'Altın Şafak Başlığı',
+    bootsName: 'Altın Şafak Çizmesi',
+    label: 'Aydınlık',
+    hi: '#fff4b8',
+    mid: '#d9a42e',
+    dk: '#78520d',
+    trim: '#fffaf0',
+    gem: '#ffffff',
+    stoleDk: '#6e4909',
+    cloakHi: '#cf9a27',
+    cloakDk: '#634108',
+    glove: '#b5841d',
+    slotBg: 'rgba(255, 231, 135, 0.24)',
+    badgeColor: '#ffe787',
+  },
+  dark: {
+    element: 'dark',
+    name: 'Ametist Gölge Cübbesi',
+    headName: 'Ametist Gölge Başlığı',
+    bootsName: 'Ametist Gölge Çizmesi',
+    label: 'Karanlık',
+    hi: '#b878ff',
+    mid: '#6226a8',
+    dk: '#280c4d',
+    trim: '#e5c4ff',
+    gem: '#df9eff',
+    stoleDk: '#260b47',
+    cloakHi: '#5c229e',
+    cloakDk: '#230a42',
+    glove: '#511e8c',
+    slotBg: 'rgba(182, 120, 255, 0.24)',
+    badgeColor: '#b678ff',
+  },
+};
+
+export function getRobeElementSlotBg(elem: MagicElement): string {
+  const spec = ROBE_ELEMENT_STYLES[elem] ?? ROBE_ELEMENT_STYLES.fire;
   return `radial-gradient(circle at 50% 48%, ${spec.slotBg} 0%, rgba(10, 13, 21, 0) 80%), linear-gradient(180deg, #0a0d15 0%, #141926 100%)`;
 }
 
