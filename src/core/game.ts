@@ -787,6 +787,7 @@ export class GameEngine {
     let bonusMagicPowerPct = 0;
     let spellMpDiscount = 0;
     let manaOnHit = 0;
+    let bonusHp = 0;
     let bonusMp = 0;
     let bonusMaxWeight = 0;
     let bonusMaxSpeed = 0;
@@ -827,6 +828,7 @@ export class GameEngine {
       }
       if (it.spellMpDiscount) spellMpDiscount += it.spellMpDiscount;
       if (it.manaOnHit) manaOnHit += it.manaOnHit;
+      if (it.bonusHp) bonusHp += it.bonusHp;
       if (it.bonusMp) bonusMp += it.bonusMp;
       if (it.bonusMaxWeight) bonusMaxWeight += it.bonusMaxWeight;
       if (it.bonusMaxSpeed) bonusMaxSpeed += it.bonusMaxSpeed;
@@ -936,6 +938,7 @@ export class GameEngine {
       maxSpeed: Math.max(1, agi + bonusMaxSpeed + (off.maxSpeed ?? 0)),
       noiseRange,
       stealth,
+      bonusHp,
       bonusMp,
       bonusMaxWeight,
       bonusMaxSpeed,
@@ -1000,7 +1003,7 @@ export class GameEngine {
     } else if (key === 'hp') {
       h.hp = Math.max(1, Math.min(h.maxHp, h.hp + delta));
     } else if (key === 'mp') {
-      h.mp = Math.max(0, Math.min(h.maxMp, h.mp + delta));
+      h.mp = Math.max(0, Math.min(this.getEffectiveMaxMp(), h.mp + delta));
     } else if (key === 'speed') {
       h.speed = Math.max(0, Math.min(h.maxSpeed, h.speed + delta));
     } else if (key === 'hunger') {
@@ -1334,13 +1337,21 @@ export class GameEngine {
     const h = this.state.hero;
     const st = this.getHeroStats();
     const off: SandboxStatOffsets = h.statOffsets ?? {};
+    const eq = this.getEquippedItems();
+    let gearStr = 0;
     let bonusHp = 0;
-    for (const it of this.getEquippedItems()) {
+    for (const it of eq) {
+      if (it.bonusStr) gearStr += it.bonusStr;
       if (it.bonusHp) bonusHp += it.bonusHp;
     }
-    const nextMaxHp = Math.max(1, 20 + (h.level - 1) * 4 + st.str * 5 + bonusHp - st.bloodCurseStacks * 10 + (off.maxHp ?? 0));
+    // Always compute base Max HP from real STR (never temporary Golem Form STR clamp!)
+    const realStr = h.str + gearStr;
+    const nextMaxHp = Math.max(1, 20 + (h.level - 1) * 4 + realStr * 5 + bonusHp - st.bloodCurseStacks * 10 + (off.maxHp ?? 0));
     if (h.golemForm) {
+      const savedDiff = nextMaxHp - h.golemForm.savedMaxHp;
       h.golemForm.savedMaxHp = nextMaxHp;
+      if (savedDiff > 0) h.golemForm.savedHp = Math.min(nextMaxHp, h.golemForm.savedHp + savedDiff);
+      else if (h.golemForm.savedHp > nextMaxHp) h.golemForm.savedHp = nextMaxHp;
       h.maxHp = h.golemForm.golemMaxHp;
       h.hp = fill ? h.golemForm.golemMaxHp : Math.min(h.golemForm.golemMaxHp, h.golemForm.golemHp);
       h.golemForm.golemHp = h.hp;
@@ -1832,10 +1843,11 @@ export class GameEngine {
         this.addLog(gained > 0 ? `${prefix} (+${gained} Can)` : `${prefix} (Canın zaten tamdı!)`, 'good');
       } else if (eff === 'mana') {
         const before = h.mp;
-        h.mp = Math.min(h.maxMp, h.mp + 10);
+        const cap = this.getEffectiveMaxMp();
+        h.mp = Math.min(cap, h.mp + 10);
         const gained = h.mp - before;
         this.emit({ type: 'heal', phase: 'hero', x: h.x, y: h.y, value: Math.max(gained, 1), itemVisual: item.visual, text: gained > 0 ? `+${gained} Mana` : 'Tam Mana!' });
-        this.addLog(`${prefix} (+${gained} Mana)`, 'memory');
+        this.addLog(gained > 0 ? `${prefix} (+${gained} Mana)` : `${prefix} (Kullanılabilir Manan zaten tam!)`, 'memory');
       } else if (eff === 'fire' || eff === 'frost') {
         // Drinking a hazard potion acts just like shattering it right on yourself!
         this.addLog(`${prefix} Yanlışlıkla kendi üzerine patlattın!`, 'danger');
@@ -2192,7 +2204,8 @@ export class GameEngine {
       this.emit({ type: 'heal_burst', phase: 'hero', x, y, value: gain, text: gain > 0 ? `+${gain}` : undefined });
       this.addLog(gain > 0 ? `Şifa iksirinden yararlandın (+${gain} Can).` : 'Şifa iksiri üzerine dağıldı (Canın zaten tam).', 'good');
     } else {
-      const gain = Math.min(h.maxMp - h.mp, 10);
+      const cap = this.getEffectiveMaxMp();
+      const gain = Math.max(0, Math.min(cap - h.mp, 10));
       h.mp += gain;
       this.emit({ type: 'mana_burst', phase: 'hero', x, y, value: gain, text: gain > 0 ? `+${gain}` : undefined });
       this.addLog(gain > 0 ? `Mana iksirinden yararlandın (+${gain} Mana).` : 'Mana iksiri üzerine dağıldı (Manan zaten tam).', 'memory');
@@ -2567,7 +2580,7 @@ export class GameEngine {
         h.x = snap.x;
         h.y = snap.y;
         h.hp = Math.min(h.maxHp, snap.hp);
-        h.mp = Math.min(h.maxMp, snap.mp);
+        h.mp = Math.min(this.getEffectiveMaxMp(), snap.mp);
       }
       h.hourglassUsedDepth = this.state.floor.depth;
       this.refreshVisionAndEchoes();
@@ -6187,10 +6200,11 @@ export class GameEngine {
       }
     }
 
-    // Staff Battlemage synergy: melee strikes with a Staff channel Mana back to the hero!
-    if (!isRangedShot && st.manaOnHit > 0 && h.mp < h.maxMp) {
+    // Staff Battlemage synergy: melee strikes with a Staff channel Mana back to the hero (capped by unsealed MP)!
+    const effMpCap = this.getEffectiveMaxMp();
+    if (!isRangedShot && st.manaOnHit > 0 && h.mp < effMpCap) {
       const beforeMp = h.mp;
-      h.mp = Math.min(h.maxMp, h.mp + st.manaOnHit);
+      h.mp = Math.min(effMpCap, h.mp + st.manaOnHit);
       const mpGain = h.mp - beforeMp;
       if (mpGain > 0) {
         this.addLog(`Asa vuruşu +${mpGain} Mana kazandırdı.`, 'memory');
@@ -6487,7 +6501,7 @@ export class GameEngine {
       h.statPoints += 1; // Player spends +1 point in Stats sheet!
       this.recalcDerivedVitals(false);
       h.hp = Math.min(h.maxHp, h.hp + 6);
-      h.mp = h.maxMp;
+      h.mp = this.getEffectiveMaxMp();
       gained++;
     }
     if (gained > 0) {

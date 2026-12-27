@@ -149,6 +149,7 @@ const uiLevel = document.getElementById('uiLevel')!;
 const uiHpBar = document.getElementById('uiHpBar') as HTMLElement;
 const uiHpText = document.getElementById('uiHpText')!;
 const uiMpBar = document.getElementById('uiMpBar') as HTMLElement;
+const uiMpSealed = document.getElementById('uiMpSealed') as HTMLElement;
 const uiMpText = document.getElementById('uiMpText')!;
 const uiXpBar = document.getElementById('uiXpBar') as HTMLElement;
 const uiStatusBadges = document.getElementById('uiStatusBadges')!;
@@ -734,10 +735,12 @@ function renderQuickBelt(): void {
 
     if (!item) {
       btn.classList.add('empty');
+      btn.classList.remove('cursed-slot');
       btn.style.background = '';
       continue;
     }
     btn.classList.remove('empty');
+    btn.classList.toggle('cursed-slot', engine.isItemKnownCursed(item));
     btn.style.background = getItemSlotBackground(item);
     const cv = document.createElement('canvas');
     cv.width = 68;
@@ -749,7 +752,12 @@ function renderQuickBelt(): void {
     );
     btn.appendChild(cv);
 
-    if (engine.isItemIdentified(item) && item.enchant && item.enchant > 0) {
+    if (!engine.isItemIdentified(item)) {
+      const ub = document.createElement('span');
+      ub.className = 'unid-badge';
+      ub.textContent = '?';
+      btn.appendChild(ub);
+    } else if (item.enchant && item.enchant > 0) {
       const eb = document.createElement('span');
       eb.className = 'enchant-badge';
       eb.textContent = `+${item.enchant}`;
@@ -825,14 +833,17 @@ function syncHUD(): void {
   uiLevel.textContent = String(h.level);
   btnHeroPortrait.classList.toggle('has-stat-points', h.statPoints > 0);
 
-  const hpPct = Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100));
+  const hpPct = h.maxHp > 0 ? Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100)) : 0;
   uiHpBar.style.width = `${hpPct}%`;
-  uiHpText.textContent = `${h.hp} / ${h.maxHp}`;
+  uiHpBar.classList.toggle('golem-hp', !!h.golemForm);
+  uiHpText.textContent = h.golemForm ? `🪨 ${h.hp} / ${h.maxHp}` : `${h.hp} / ${h.maxHp}`;
 
   const sealedMp = engine.getTotalSealedMana();
   const effMaxMp = engine.getEffectiveMaxMp();
   const mpPct = h.maxMp > 0 ? Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100)) : 0;
+  const sealedPct = h.maxMp > 0 ? Math.max(0, Math.min(100, (sealedMp / h.maxMp) * 100)) : 0;
   uiMpBar.style.width = `${mpPct}%`;
+  uiMpSealed.style.width = `${sealedPct}%`;
   uiMpText.textContent = sealedMp > 0 ? `${h.mp} / ${effMaxMp} (-${sealedMp})` : `${h.mp} / ${h.maxMp}`;
 
   const xpPct = Math.max(0, Math.min(100, (h.xp / h.nextXp) * 100));
@@ -914,6 +925,13 @@ function syncHUD(): void {
 
   syncModeSwitcherUI();
 
+  // Keep any currently open modal visually synchronized (e.g. Quick-Belt equip, ally death unsealing mana, auto-ID!)
+  if (bagOverlay.classList.contains('show') && !dragState) renderBag();
+  if (statsOverlay.classList.contains('show')) renderStatsSheet();
+  if (itemPopupOverlay.classList.contains('show') && popupItemId !== null && engine.getItemById(popupItemId)) {
+    renderItemPopup();
+  }
+
   // 7.8 Kat 25 Victory Screen
   if (s.victory) {
     cancelWalk();
@@ -981,8 +999,18 @@ function renderStatsSheet(): void {
   const magicPowerText = st.magicPowerPct < 0 ? `-%${Math.abs(st.magicPowerPct)}` : `%${st.magicPowerPct}`;
 
   const defTxt = String(st.prot);
-  const weightTxt = `${st.weight} / ${st.maxWeight}${st.encumbered ? ' !' : ''}`;
+  const baseMaxWeight = Math.max(1, 6 + h.str * 2 + (h.statOffsets?.maxWeight ?? 0));
+  const gearWeightBonus = st.maxWeight - baseMaxWeight;
+  const weightTxt = `${st.weight} / ${st.maxWeight}${gearWeightBonus > 0 ? ` (+${gearWeightBonus})` : ''}${st.encumbered ? ' !' : ''}`;
+  const sealedMp = engine.getTotalSealedMana();
+  const effMaxMp = engine.getEffectiveMaxMp();
   const dmgSub = st.isRanged ? `${DMG_TYPE_LABELS[st.dmgType]} · M${st.range}` : DMG_TYPE_LABELS[st.dmgType];
+  const gearStrBonus = st.str - h.str;
+  const gearAgiBonus = st.agi - h.agi;
+  const gearIntBonus = st.int - h.int;
+  const gearHpBonus = st.bonusHp + gearStrBonus * 5;
+  const gearMpBonus = st.bonusMp + gearIntBonus * 5;
+  const gearSpdBonus = st.bonusMaxSpeed + gearAgiBonus;
 
   const ledgerRow = (
     label: string,
@@ -1013,12 +1041,12 @@ function renderStatsSheet(): void {
     </div>
   `;
 
-  const attrRow = (attr: 'str' | 'agi' | 'int', label: string, value: number) => `
+  const attrRow = (attr: 'str' | 'agi' | 'int', label: string, value: number, gearBonus = 0) => `
       <div class="attr-line" data-tt="${attr}">
         <div class="attr-left"><span class="attr-lbl">${label}</span><span class="attr-q">?</span></div>
         <div class="attr-right">
           ${isSandbox ? `<button class="st-btn minus" data-adj="${attr}" data-delta="-1">−</button>` : ''}
-          <span class="attr-num">${value}</span>
+          <span class="attr-num">${value}${gearBonus > 0 ? `<small style="color:#f2be54;font-size:10px;margin-left:3px;">(+${gearBonus})</small>` : ''}</span>
           ${isSandbox
             ? `<button class="st-btn plus" data-adj="${attr}" data-delta="1">+</button>`
             : h.statPoints > 0
@@ -1028,12 +1056,26 @@ function renderStatsSheet(): void {
       </div>
   `;
 
+  const passiveBadges: string[] = [];
+  if (st.lifesteal > 0) passiveBadges.push(`+${st.lifesteal} Can Çalma`);
+  if (st.onHitKnockback > 0) passiveBadges.push(`+${st.onHitKnockback} İttirme`);
+  if (st.waterSplashLevel > 0) passiveBadges.push(`${st.waterSplashLevel * 2 - 1}×${st.waterSplashLevel * 2 - 1} Su Banyosu`);
+  if (st.armorPenPct > 0) passiveBadges.push(`%${st.armorPenPct} Zırh Delme`);
+  if (st.magicPenPct > 0) passiveBadges.push(`%${st.magicPenPct} BK Kırma`);
+  if (st.luckDropPct > 0) passiveBadges.push(`+%${st.luckDropPct} Şans`);
+  if (st.manaOnHit > 0) passiveBadges.push(`+${st.manaOnHit} MP/Vuruş`);
+  if (st.spellMpDiscount > 0) passiveBadges.push(`-${st.spellMpDiscount} Büyü MP`);
+  for (const el of Object.keys(st.elementDmgBonus) as MagicElement[]) {
+    const bv = st.elementDmgBonus[el];
+    if (bv > 0) passiveBadges.push(`+%${bv} ${ELEMENT_META[el].label}`);
+  }
+
   statsBody.innerHTML = `
     <div class="st-top">
       <div class="st-portrait"><canvas id="statsHeroCanvas" width="100" height="100"></canvas></div>
       <div class="st-vitals">
-        <div class="st-vitals-title">İnsan · Seviye ${h.level}</div>
-        <div>Can <strong>${h.hp}/${h.maxHp}</strong> · Mana <strong>${h.mp}/${h.maxMp}</strong> · Altın <strong>${h.gold}</strong></div>
+        <div class="st-vitals-title">İnsan · Seviye ${h.level}${h.golemForm ? ' · 🪨 Golem' : ''}</div>
+        <div>Can <strong>${h.hp}/${h.maxHp}</strong> · Mana <strong>${sealedMp > 0 ? `${h.mp}/${effMaxMp} (-${sealedMp})` : `${h.mp}/${h.maxMp}`}</strong> · Altın <strong>${h.gold}</strong></div>
         <div>Hız <strong style="color:${st.encumbered ? '#ff7a92' : '#6be4ff'}">${st.encumbered ? 'KİLİTLİ' : `${h.speed}/${h.maxSpeed}`}</strong> · Çanta <strong>${engine.getUnequippedInventory().length}/${h.bagCapacity}</strong></div>
       </div>
     </div>
@@ -1048,19 +1090,19 @@ function renderStatsSheet(): void {
     </div>` : ''}
 
     <div class="attr-strip">
-      ${attrRow('str', 'GÜÇ', st.str)}
-      ${attrRow('agi', 'ÇEVİKLİK', st.agi)}
-      ${attrRow('int', 'ZEKA', st.int)}
+      ${attrRow('str', 'GÜÇ', st.str, gearStrBonus)}
+      ${attrRow('agi', 'ÇEVİKLİK', st.agi, gearAgiBonus)}
+      ${attrRow('int', 'ZEKA', st.int, gearIntBonus)}
     </div>
 
     <div class="elem-head">Kaynaklar &amp; Hayati Statlar</div>
     <div class="stat-ledger">
-      ${ledgerRow('Mevcut Can', `${h.hp}`, 'hp', 5, '#ff8599')}
-      ${ledgerRow('Maks. Can', `${h.maxHp}`, 'maxHp', 5, '#ff8599')}
-      ${ledgerRow('Mevcut Mana', `${h.mp}`, 'mp', 5, '#6be4ff')}
-      ${ledgerRow('Maks. Mana', `${h.maxMp}`, 'maxMp', 5, '#6be4ff')}
+      ${ledgerRow('Mevcut Can', `${h.hp}`, 'hp', 5, h.golemForm ? '#ffd470' : '#ff8599')}
+      ${ledgerRow('Maks. Can', `${h.maxHp}${!h.golemForm && gearHpBonus > 0 ? ` (+${gearHpBonus})` : ''}`, 'maxHp', 5, '#ff8599')}
+      ${ledgerRow('Mevcut Mana', sealedMp > 0 ? `${h.mp} (${sealedMp} Mühürlü)` : `${h.mp}`, 'mp', 5, '#6be4ff')}
+      ${ledgerRow('Maks. Mana', `${h.maxMp}${gearMpBonus > 0 ? ` (+${gearMpBonus})` : ''}`, 'maxMp', 5, '#6be4ff')}
       ${ledgerRow('Hız Puanı (SP)', `${h.speed}`, 'speed', 1, '#6be4ff')}
-      ${ledgerRow('Maks. Hız (SP)', `${h.maxSpeed}`, 'maxSpeed', 1, '#6be4ff')}
+      ${ledgerRow('Maks. Hız (SP)', `${h.maxSpeed}${gearSpdBonus > 0 ? ` (+${gearSpdBonus})` : ''}`, 'maxSpeed', 1, '#6be4ff')}
       ${ledgerRow('Tokluk', `${Math.round(h.hunger)}`, 'hunger', 10, h.hunger < 30 ? '#ff7a92' : '#8af2b8', 'hunger')}
       ${ledgerRow('Seviye', `${h.level}`, 'level', 1, '#f2be54')}
       ${ledgerRow('Altın', `${h.gold}`, 'gold', 100, '#f2be54')}
@@ -1075,10 +1117,15 @@ function renderStatsSheet(): void {
       ${ledgerRow('Kaçınma', `%${st.evade}`, 'evade', 5, '#8af2b8', 'evade')}
       ${ledgerRow('Büyü Koruması', `%${st.protection}`, 'protection', 5, '#6be4ff', 'prot')}
       ${ledgerRow('Büyü Gücü', magicPowerText, 'magicPowerPct', 5, st.encumbered ? '#ff7a92' : '#6be4ff', 'mag')}
-      ${ledgerRow('Taşıma Kapasitesi', weightTxt, 'maxWeight', 2, st.encumbered ? '#ff7a92' : '#eef3fc', 'weight')}
+      ${ledgerRow('Taşıma Kapasitesi', weightTxt, 'maxWeight', 2, st.encumbered ? '#ff7a92' : (gearWeightBonus > 0 ? '#f2be54' : '#eef3fc'), 'weight')}
       ${ledgerRow('Gürültü', `${st.noiseRange} Kare`, 'noise', 1, st.noiseRange === 0 ? '#8af2b8' : '#6be4ff', 'noise')}
       ${ledgerRow('Görüş Menzili', `${st.sight}`, 'sight', 1, '#6be4ff', 'sight')}
     </div>
+    ${passiveBadges.length > 0 ? `
+    <div class="elem-head">Aktif Ekipman Pasifleri</div>
+    <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
+      ${passiveBadges.map((b) => `<span style="padding:3px 7px;border-radius:6px;background:rgba(242,190,84,0.14);border:1px solid rgba(242,190,84,0.38);color:#ffe599;font-size:10.5px;font-weight:700;">◆ ${b}</span>`).join('')}
+    </div>` : ''}
 
     <div class="elem-head">7 Büyü Elementi Dirençleri${isSandbox ? ' (±%10)' : ''}</div>
     <div class="elem-grid">
@@ -1481,6 +1528,21 @@ function makeVisualSlot(
       tag.textContent = `×${item.qty}`;
     } else if (engine.isItemIdentified(item) && item.prot !== undefined && item.prot > 0) {
       tag.textContent = `${item.prot}`;
+    } else if (engine.isItemIdentified(item) && item.kind === 'trinket') {
+      // Crisp at-a-glance stat pip on identified rings & necklaces!
+      if (item.bonusMaxWeight) { tag.textContent = `+${item.bonusMaxWeight}Y`; tag.style.color = '#f2be54'; }
+      else if (item.bonusStr) { tag.textContent = `+${item.bonusStr}G`; tag.style.color = '#f2be54'; }
+      else if (item.bonusInt) { tag.textContent = `+${item.bonusInt}Z`; tag.style.color = '#6be4ff'; }
+      else if (item.bonusAgi) { tag.textContent = `+${item.bonusAgi}Ç`; tag.style.color = '#8af2b8'; }
+      else if (item.bonusHp) { tag.textContent = `+${item.bonusHp}C`; tag.style.color = '#ff8599'; }
+      else if (item.bonusMp) { tag.textContent = `+${item.bonusMp}M`; tag.style.color = '#6be4ff'; }
+      else if (item.bonusMaxSpeed) { tag.textContent = `+${item.bonusMaxSpeed}H`; tag.style.color = '#6be4ff'; }
+      else if (item.bonusCritChance) { tag.textContent = `%${item.bonusCritChance}K`; tag.style.color = '#f2be54'; }
+      else if (item.bonusCritDmg) { tag.textContent = `+${item.bonusCritDmg}%`; tag.style.color = '#f2be54'; }
+      else if (item.bonusStealth) { tag.textContent = `-${item.bonusStealth}S`; tag.style.color = '#8af2b8'; }
+      else if (item.bonusProtection) { tag.textContent = `%${item.bonusProtection}`; tag.style.color = '#6be4ff'; }
+      else if (item.lifesteal) { tag.textContent = `+${item.lifesteal}♥`; tag.style.color = '#ff7890'; }
+      else if (item.onHitKnockback) { tag.textContent = `+${item.onHitKnockback}İ`; tag.style.color = '#9bf5d8'; }
     }
     if (tag.textContent) el.appendChild(tag);
   }
@@ -1617,10 +1679,21 @@ function renderBag(): void {
   bagEquipStack.style.display = 'flex';
   bagTabsEl.style.display = 'grid';
   bagTitle.textContent = `ÇANTA · ${getLocationLabel().toUpperCase()}`;
+  const baseCap = Math.max(1, 6 + h.str * 2 + (h.statOffsets?.maxWeight ?? 0));
+  const capBonus = st.maxWeight - baseCap;
+  const bonusSpan = capBonus > 0 ? ` <span class="bonus-txt">(+${capBonus})</span>` : '';
   const weightHtml = st.encumbered
-    ? `<span class="warn-txt">Yük ${st.weight}/${st.maxWeight} (AĞIR!)</span>`
-    : `Yük <strong>${st.weight}/${st.maxWeight}</strong>`;
+    ? `<span class="warn-txt">Taşıma Yükü ${st.weight}/${st.maxWeight} (AĞIR!)</span>${bonusSpan}`
+    : `Taşıma Yükü <strong>${st.weight}/${st.maxWeight}</strong>${bonusSpan}`;
+  const prevBagKey = bagStats.dataset.wkey ?? '';
+  const nextBagKey = `${st.weight}/${st.maxWeight}`;
   bagStats.innerHTML = `<strong>${unequipped.length}/${h.bagCapacity}</strong> Yuva · ${weightHtml}`;
+  bagStats.dataset.wkey = nextBagKey;
+  if (prevBagKey && prevBagKey !== nextBagKey) {
+    bagStats.classList.remove('stat-pulse');
+    void bagStats.offsetWidth;
+    bagStats.classList.add('stat-pulse');
+  }
 
   equipRowMain.innerHTML = '';
   for (const key of ['weapon', 'head', 'body', 'boots'] as EquipSlotKey[]) {
@@ -1702,12 +1775,15 @@ function buildStructuredStatBlock(item: Item): HTMLElement | null {
       const sDmg = engine.getSpellScaledDmg(item);
       const mpCost = engine.getSpellEffectiveMpCost(item);
       primaryLabel = `${item.spellName ?? item.name} (${meta.label})`;
-      primaryVal = `${sDmg} Hasar`;
+      primaryVal = (item.dmg ?? 0) > 0 ? `${sDmg} Hasar` : (item.selfCast ? 'Destek / Dönüşüm' : 'Kontrol / Çağrı');
       primaryCls = 'mag';
       rows.push({ lbl: 'Kitap Tipi', val: BOOK_TIER_LABELS[tier], color: '#f2be54' });
       rows.push({ lbl: 'Zeka Gereksinimi', val: `${req} (Sen: ${heroInt})`, color: heroInt >= req ? '#8af2b8' : '#ff6b86' });
       rows.push({ lbl: 'Mana Bedeli', val: `${mpCost} MP`, color: engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86' });
-      rows.push({ lbl: 'Menzil', val: String(item.range ?? 4), color: '#6be4ff' });
+      if (item.castTurns) rows.push({ lbl: 'Yoğunlaşma (Cast)', val: `${item.castTurns} Tur`, color: '#ffe082' });
+      if (item.cooldown) rows.push({ lbl: 'Bekleme Süresi', val: `${item.cooldown} Tur`, color: '#9bf5d8' });
+      if (item.sealedMp) rows.push({ lbl: 'Mühürlü Mana', val: `~${item.sealedMp} MP`, color: '#c796ff' });
+      rows.push({ lbl: 'Menzil', val: item.selfCast ? 'Kendisi' : String(item.range ?? 4), color: '#6be4ff' });
       rows.push({ lbl: 'Element', val: meta.label, color: meta.color });
       passives.push('Öğrenilince kalıcı olarak Büyüler sekmesine eklenir');
     }
@@ -1828,6 +1904,7 @@ function buildStructuredStatBlock(item: Item): HTMLElement | null {
     item.resistFire === item.resistWater &&
     item.resistFire === item.resistEarth &&
     item.resistFire === item.resistAir &&
+    item.resistFire === item.resistElectric &&
     item.resistFire === item.resistDark &&
     item.resistFire === item.resistLight
       ? item.resistFire
@@ -1915,8 +1992,8 @@ function summarizeItemQuickStat(item: Item): string {
   if (item.bonusMp) bits.push(`+${item.bonusMp} Mana`);
   if (item.bonusMaxWeight) bits.push(`+${item.bonusMaxWeight} Yük Kap.`);
   if (item.bonusMaxSpeed) bits.push(`+${item.bonusMaxSpeed} Hız`);
-  if (item.bonusMinDmg !== undefined) bits.push(`+${item.bonusMinDmg} Taban`);
-  if (item.bonusMaxDmg !== undefined) bits.push(`+${item.bonusMaxDmg} Tavan`);
+  if (item.bonusMinDmg !== undefined) bits.push(item.bonusMinDmg === 0 ? '+0 (+1/Gel.) Taban' : `+${item.bonusMinDmg} Taban`);
+  if (item.bonusMaxDmg !== undefined) bits.push(item.bonusMaxDmg === 0 ? '+0 (+1/Gel.) Tavan' : `+${item.bonusMaxDmg} Tavan`);
   if (item.bonusCritChance) bits.push(`+%${item.bonusCritChance} Krit`);
   if (item.bonusCritDmg) bits.push(`+%${item.bonusCritDmg} Krit Hasar`);
   if (item.bonusStr) bits.push(`+${item.bonusStr} Güç`);
@@ -1939,6 +2016,7 @@ function summarizeItemQuickStat(item: Item): string {
     item.resistFire === item.resistWater &&
     item.resistFire === item.resistEarth &&
     item.resistFire === item.resistAir &&
+    item.resistFire === item.resistElectric &&
     item.resistFire === item.resistDark &&
     item.resistFire === item.resistLight
       ? item.resistFire
@@ -1980,10 +2058,26 @@ function openSlotPicker(slotKey: EquipSlotKey): void {
       const mainBtn = document.createElement('button');
       mainBtn.className = 'slot-pick-main';
 
+      const icoWrap = document.createElement('div');
+      icoWrap.className = `slot-pick-ico${engine.isItemKnownCursed(it) ? ' cursed-slot' : ''}`;
+      const slotBg = getItemSlotBackground(it);
+      if (slotBg) icoWrap.style.background = slotBg;
       const cv = document.createElement('canvas');
       cv.width = 68; cv.height = 68;
-      drawItemIcon(cv.getContext('2d')!, it.visual, 68, it.quality ?? -1, null, it.bonusElement);
-      mainBtn.appendChild(cv);
+      drawItemIcon(cv.getContext('2d')!, it.visual, 68, it.quality ?? -1, null, it.bonusElement, it.bookTier ?? 1);
+      icoWrap.appendChild(cv);
+      if (!engine.isItemIdentified(it)) {
+        const ub = document.createElement('span');
+        ub.className = 'unid-badge';
+        ub.textContent = '?';
+        icoWrap.appendChild(ub);
+      } else if (it.enchant && it.enchant > 0) {
+        const eb = document.createElement('span');
+        eb.className = 'enchant-badge';
+        eb.textContent = `+${it.enchant}`;
+        icoWrap.appendChild(eb);
+      }
+      mainBtn.appendChild(icoWrap);
 
       const meta = document.createElement('div');
       meta.className = 'slot-pick-meta';
@@ -2495,6 +2589,7 @@ function startFreshMode(mode: GameMode, depth = 1, starter?: StarterChoice): voi
   modePopover.classList.remove('show');
   cancelWalk();
   speedArmed = false;
+  spellBeltCycleSlot = 0;
   setBeltAssignMode(null);
   clearRangedLock();
   engine.restart(undefined, mode, depth, starter);
@@ -3809,6 +3904,13 @@ btnModeSwitch.addEventListener('click', (e) => {
   e.stopPropagation();
   if (isTransitioning) return;
   syncModeSwitcherUI();
+
+  // Keep any currently open modal visually synchronized (e.g. Quick-Belt equip, ally death unsealing mana, auto-ID!)
+  if (bagOverlay.classList.contains('show') && !dragState) renderBag();
+  if (statsOverlay.classList.contains('show')) renderStatsSheet();
+  if (itemPopupOverlay.classList.contains('show') && popupItemId !== null && engine.getItemById(popupItemId)) {
+    renderItemPopup();
+  }
   modePopover.classList.toggle('show');
 });
 

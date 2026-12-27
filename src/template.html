@@ -234,6 +234,10 @@
     box-shadow: inset 0 1px 0 rgba(255, 220, 228, 0.45);
     transition: width 0.18s ease;
   }
+  .hp-fill.golem-hp {
+    background: linear-gradient(180deg, #e0a85c 0%, #a86c28 55%, #6e4214 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 232, 188, 0.55);
+  }
 
   .mp-shell {
     height: 15px;
@@ -245,6 +249,7 @@
     clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
     box-shadow: 0 3px 8px rgba(0, 0, 0, 0.7);
     position: relative;
+    overflow: hidden;
   }
 
   .mp-fill {
@@ -252,6 +257,23 @@
     background: linear-gradient(180deg, #6be4ff 0%, #2b8eb8 65%, #195b7d 100%);
     box-shadow: inset 0 1px 0 rgba(220, 250, 255, 0.45);
     transition: width 0.2s ease;
+  }
+
+  .mp-sealed {
+    position: absolute;
+    top: 1.5px;
+    right: 0;
+    bottom: 1.5px;
+    background: repeating-linear-gradient(
+      -45deg,
+      rgba(128, 52, 196, 0.88),
+      rgba(128, 52, 196, 0.88) 4px,
+      rgba(48, 18, 78, 0.94) 4px,
+      rgba(48, 18, 78, 0.94) 8px
+    );
+    border-left: 1.5px solid #d49bff;
+    transition: width 0.2s ease;
+    pointer-events: none;
   }
 
   .bar-num {
@@ -847,9 +869,15 @@
     letter-spacing: 0.05em;
     color: var(--parchment);
   }
-  .hero-stat-line { font-size: 10.5px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+  .hero-stat-line { font-size: 10.5px; color: var(--muted); font-weight: 600; margin-top: 2px; border-radius: 3px; transition: color 0.18s; }
   .hero-stat-line strong { color: var(--text); }
   .hero-stat-line .warn-txt { color: var(--danger); font-weight: 800; }
+  .hero-stat-line .bonus-txt { color: var(--gold); font-weight: 800; }
+  @keyframes statLineFlash {
+    0% { background: rgba(242, 190, 84, 0.32); }
+    100% { background: transparent; }
+  }
+  .hero-stat-line.stat-pulse { animation: statLineFlash 0.65s ease-out; }
 
   .gold-inline {
     display: inline-flex;
@@ -1030,7 +1058,7 @@
     pointer-events: none;
   }
   .slot .s-tag.top-right { bottom: auto; top: 1px; right: 3px; }
-  .slot.cursed-slot {
+  .slot.cursed-slot, .q-btn.cursed-slot {
     border-color: #b5334d;
     box-shadow: inset 0 0 10px rgba(232, 46, 77, 0.45), inset 0 2px 5px rgba(0, 0, 0, 0.85);
   }
@@ -1260,7 +1288,23 @@
     padding: 0;
     text-align: left;
   }
-  .slot-pick-main canvas { width: 42px; height: 42px; flex-shrink: 0; }
+  .slot-pick-ico {
+    position: relative;
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    border-radius: 3px;
+    background: #101420;
+    border: 1px solid #353f59;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .slot-pick-ico.cursed-slot {
+    border-color: #b5334d;
+    box-shadow: inset 0 0 8px rgba(232, 46, 77, 0.48);
+  }
+  .slot-pick-main canvas { width: 38px; height: 38px; flex-shrink: 0; display: block; }
   .slot-pick-meta { flex: 1; min-width: 0; }
   .slot-pick-name { font-size: 12px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .slot-pick-stat { font-size: 10.5px; color: #8af2b8; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1793,6 +1837,7 @@
         </div>
         <div class="mp-shell">
           <div class="mp-fill" id="uiMpBar" style="width:100%"></div>
+          <div class="mp-sealed" id="uiMpSealed" style="width:0%"></div>
           <div class="bar-num" id="uiMpText">10 / 10</div>
         </div>
         <div class="status-badges" id="uiStatusBadges"></div>

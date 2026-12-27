@@ -234,6 +234,10 @@
     box-shadow: inset 0 1px 0 rgba(255, 220, 228, 0.45);
     transition: width 0.18s ease;
   }
+  .hp-fill.golem-hp {
+    background: linear-gradient(180deg, #e0a85c 0%, #a86c28 55%, #6e4214 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 232, 188, 0.55);
+  }
 
   .mp-shell {
     height: 15px;
@@ -245,6 +249,7 @@
     clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
     box-shadow: 0 3px 8px rgba(0, 0, 0, 0.7);
     position: relative;
+    overflow: hidden;
   }
 
   .mp-fill {
@@ -252,6 +257,23 @@
     background: linear-gradient(180deg, #6be4ff 0%, #2b8eb8 65%, #195b7d 100%);
     box-shadow: inset 0 1px 0 rgba(220, 250, 255, 0.45);
     transition: width 0.2s ease;
+  }
+
+  .mp-sealed {
+    position: absolute;
+    top: 1.5px;
+    right: 0;
+    bottom: 1.5px;
+    background: repeating-linear-gradient(
+      -45deg,
+      rgba(128, 52, 196, 0.88),
+      rgba(128, 52, 196, 0.88) 4px,
+      rgba(48, 18, 78, 0.94) 4px,
+      rgba(48, 18, 78, 0.94) 8px
+    );
+    border-left: 1.5px solid #d49bff;
+    transition: width 0.2s ease;
+    pointer-events: none;
   }
 
   .bar-num {
@@ -847,9 +869,15 @@
     letter-spacing: 0.05em;
     color: var(--parchment);
   }
-  .hero-stat-line { font-size: 10.5px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+  .hero-stat-line { font-size: 10.5px; color: var(--muted); font-weight: 600; margin-top: 2px; border-radius: 3px; transition: color 0.18s; }
   .hero-stat-line strong { color: var(--text); }
   .hero-stat-line .warn-txt { color: var(--danger); font-weight: 800; }
+  .hero-stat-line .bonus-txt { color: var(--gold); font-weight: 800; }
+  @keyframes statLineFlash {
+    0% { background: rgba(242, 190, 84, 0.32); }
+    100% { background: transparent; }
+  }
+  .hero-stat-line.stat-pulse { animation: statLineFlash 0.65s ease-out; }
 
   .gold-inline {
     display: inline-flex;
@@ -1030,7 +1058,7 @@
     pointer-events: none;
   }
   .slot .s-tag.top-right { bottom: auto; top: 1px; right: 3px; }
-  .slot.cursed-slot {
+  .slot.cursed-slot, .q-btn.cursed-slot {
     border-color: #b5334d;
     box-shadow: inset 0 0 10px rgba(232, 46, 77, 0.45), inset 0 2px 5px rgba(0, 0, 0, 0.85);
   }
@@ -1260,7 +1288,23 @@
     padding: 0;
     text-align: left;
   }
-  .slot-pick-main canvas { width: 42px; height: 42px; flex-shrink: 0; }
+  .slot-pick-ico {
+    position: relative;
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    border-radius: 3px;
+    background: #101420;
+    border: 1px solid #353f59;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .slot-pick-ico.cursed-slot {
+    border-color: #b5334d;
+    box-shadow: inset 0 0 8px rgba(232, 46, 77, 0.48);
+  }
+  .slot-pick-main canvas { width: 38px; height: 38px; flex-shrink: 0; display: block; }
   .slot-pick-meta { flex: 1; min-width: 0; }
   .slot-pick-name { font-size: 12px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .slot-pick-stat { font-size: 10.5px; color: #8af2b8; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1793,6 +1837,7 @@
         </div>
         <div class="mp-shell">
           <div class="mp-fill" id="uiMpBar" style="width:100%"></div>
+          <div class="mp-sealed" id="uiMpSealed" style="width:0%"></div>
           <div class="bar-num" id="uiMpText">10 / 10</div>
         </div>
         <div class="status-badges" id="uiStatusBadges"></div>
@@ -11353,6 +11398,7 @@
       let bonusMagicPowerPct = 0;
       let spellMpDiscount = 0;
       let manaOnHit = 0;
+      let bonusHp = 0;
       let bonusMp = 0;
       let bonusMaxWeight = 0;
       let bonusMaxSpeed = 0;
@@ -11392,6 +11438,7 @@
         }
         if (it.spellMpDiscount) spellMpDiscount += it.spellMpDiscount;
         if (it.manaOnHit) manaOnHit += it.manaOnHit;
+        if (it.bonusHp) bonusHp += it.bonusHp;
         if (it.bonusMp) bonusMp += it.bonusMp;
         if (it.bonusMaxWeight) bonusMaxWeight += it.bonusMaxWeight;
         if (it.bonusMaxSpeed) bonusMaxSpeed += it.bonusMaxSpeed;
@@ -11482,6 +11529,7 @@
         maxSpeed: Math.max(1, agi + bonusMaxSpeed + (off.maxSpeed ?? 0)),
         noiseRange,
         stealth,
+        bonusHp,
         bonusMp,
         bonusMaxWeight,
         bonusMaxSpeed,
@@ -11542,7 +11590,7 @@
       } else if (key === "hp") {
         h.hp = Math.max(1, Math.min(h.maxHp, h.hp + delta));
       } else if (key === "mp") {
-        h.mp = Math.max(0, Math.min(h.maxMp, h.mp + delta));
+        h.mp = Math.max(0, Math.min(this.getEffectiveMaxMp(), h.mp + delta));
       } else if (key === "speed") {
         h.speed = Math.max(0, Math.min(h.maxSpeed, h.speed + delta));
       } else if (key === "hunger") {
@@ -11852,13 +11900,20 @@
       const h = this.state.hero;
       const st = this.getHeroStats();
       const off = h.statOffsets ?? {};
+      const eq = this.getEquippedItems();
+      let gearStr = 0;
       let bonusHp = 0;
-      for (const it of this.getEquippedItems()) {
+      for (const it of eq) {
+        if (it.bonusStr) gearStr += it.bonusStr;
         if (it.bonusHp) bonusHp += it.bonusHp;
       }
-      const nextMaxHp = Math.max(1, 20 + (h.level - 1) * 4 + st.str * 5 + bonusHp - st.bloodCurseStacks * 10 + (off.maxHp ?? 0));
+      const realStr = h.str + gearStr;
+      const nextMaxHp = Math.max(1, 20 + (h.level - 1) * 4 + realStr * 5 + bonusHp - st.bloodCurseStacks * 10 + (off.maxHp ?? 0));
       if (h.golemForm) {
+        const savedDiff = nextMaxHp - h.golemForm.savedMaxHp;
         h.golemForm.savedMaxHp = nextMaxHp;
+        if (savedDiff > 0) h.golemForm.savedHp = Math.min(nextMaxHp, h.golemForm.savedHp + savedDiff);
+        else if (h.golemForm.savedHp > nextMaxHp) h.golemForm.savedHp = nextMaxHp;
         h.maxHp = h.golemForm.golemMaxHp;
         h.hp = fill ? h.golemForm.golemMaxHp : Math.min(h.golemForm.golemMaxHp, h.golemForm.golemHp);
         h.golemForm.golemHp = h.hp;
@@ -12303,10 +12358,11 @@
           this.addLog(gained > 0 ? `${prefix} (+${gained} Can)` : `${prefix} (Can\u0131n zaten tamd\u0131!)`, "good");
         } else if (eff === "mana") {
           const before = h.mp;
-          h.mp = Math.min(h.maxMp, h.mp + 10);
+          const cap = this.getEffectiveMaxMp();
+          h.mp = Math.min(cap, h.mp + 10);
           const gained = h.mp - before;
           this.emit({ type: "heal", phase: "hero", x: h.x, y: h.y, value: Math.max(gained, 1), itemVisual: item.visual, text: gained > 0 ? `+${gained} Mana` : "Tam Mana!" });
-          this.addLog(`${prefix} (+${gained} Mana)`, "memory");
+          this.addLog(gained > 0 ? `${prefix} (+${gained} Mana)` : `${prefix} (Kullan\u0131labilir Manan zaten tam!)`, "memory");
         } else if (eff === "fire" || eff === "frost") {
           this.addLog(`${prefix} Yanl\u0131\u015Fl\u0131kla kendi \xFCzerine patlatt\u0131n!`, "danger");
           this.triggerPotionEffectAt(eff, h.x, h.y, color, true);
@@ -12620,7 +12676,8 @@
         this.emit({ type: "heal_burst", phase: "hero", x, y, value: gain, text: gain > 0 ? `+${gain}` : void 0 });
         this.addLog(gain > 0 ? `\u015Eifa iksirinden yararland\u0131n (+${gain} Can).` : "\u015Eifa iksiri \xFCzerine da\u011F\u0131ld\u0131 (Can\u0131n zaten tam).", "good");
       } else {
-        const gain = Math.min(h.maxMp - h.mp, 10);
+        const cap = this.getEffectiveMaxMp();
+        const gain = Math.max(0, Math.min(cap - h.mp, 10));
         h.mp += gain;
         this.emit({ type: "mana_burst", phase: "hero", x, y, value: gain, text: gain > 0 ? `+${gain}` : void 0 });
         this.addLog(gain > 0 ? `Mana iksirinden yararland\u0131n (+${gain} Mana).` : "Mana iksiri \xFCzerine da\u011F\u0131ld\u0131 (Manan zaten tam).", "memory");
@@ -12954,7 +13011,7 @@
           h.x = snap.x;
           h.y = snap.y;
           h.hp = Math.min(h.maxHp, snap.hp);
-          h.mp = Math.min(h.maxMp, snap.mp);
+          h.mp = Math.min(this.getEffectiveMaxMp(), snap.mp);
         }
         h.hourglassUsedDepth = this.state.floor.depth;
         this.refreshVisionAndEchoes();
@@ -16474,9 +16531,10 @@
           this.applyRawHpLoss(3, "Patlama Laneti", true);
         }
       }
-      if (!isRangedShot && st.manaOnHit > 0 && h.mp < h.maxMp) {
+      const effMpCap = this.getEffectiveMaxMp();
+      if (!isRangedShot && st.manaOnHit > 0 && h.mp < effMpCap) {
         const beforeMp = h.mp;
-        h.mp = Math.min(h.maxMp, h.mp + st.manaOnHit);
+        h.mp = Math.min(effMpCap, h.mp + st.manaOnHit);
         const mpGain = h.mp - beforeMp;
         if (mpGain > 0) {
           this.addLog(`Asa vuru\u015Fu +${mpGain} Mana kazand\u0131rd\u0131.`, "memory");
@@ -16751,7 +16809,7 @@
         h.statPoints += 1;
         this.recalcDerivedVitals(false);
         h.hp = Math.min(h.maxHp, h.hp + 6);
-        h.mp = h.maxMp;
+        h.mp = this.getEffectiveMaxMp();
         gained++;
       }
       if (gained > 0) {
@@ -40700,6 +40758,7 @@
   var uiHpBar = document.getElementById("uiHpBar");
   var uiHpText = document.getElementById("uiHpText");
   var uiMpBar = document.getElementById("uiMpBar");
+  var uiMpSealed = document.getElementById("uiMpSealed");
   var uiMpText = document.getElementById("uiMpText");
   var uiXpBar = document.getElementById("uiXpBar");
   var uiStatusBadges = document.getElementById("uiStatusBadges");
@@ -41189,10 +41248,12 @@
       }
       if (!item) {
         btn.classList.add("empty");
+        btn.classList.remove("cursed-slot");
         btn.style.background = "";
         continue;
       }
       btn.classList.remove("empty");
+      btn.classList.toggle("cursed-slot", engine.isItemKnownCursed(item));
       btn.style.background = getItemSlotBackground(item);
       const cv = document.createElement("canvas");
       cv.width = 68;
@@ -41208,7 +41269,12 @@
         engine.getIdentifiedScrollEffect(item)
       );
       btn.appendChild(cv);
-      if (engine.isItemIdentified(item) && item.enchant && item.enchant > 0) {
+      if (!engine.isItemIdentified(item)) {
+        const ub = document.createElement("span");
+        ub.className = "unid-badge";
+        ub.textContent = "?";
+        btn.appendChild(ub);
+      } else if (item.enchant && item.enchant > 0) {
         const eb = document.createElement("span");
         eb.className = "enchant-badge";
         eb.textContent = `+${item.enchant}`;
@@ -41283,13 +41349,16 @@
     drawModularPortraitOn(hudHeroCtx);
     uiLevel.textContent = String(h.level);
     btnHeroPortrait.classList.toggle("has-stat-points", h.statPoints > 0);
-    const hpPct = Math.max(0, Math.min(100, h.hp / h.maxHp * 100));
+    const hpPct = h.maxHp > 0 ? Math.max(0, Math.min(100, h.hp / h.maxHp * 100)) : 0;
     uiHpBar.style.width = `${hpPct}%`;
-    uiHpText.textContent = `${h.hp} / ${h.maxHp}`;
+    uiHpBar.classList.toggle("golem-hp", !!h.golemForm);
+    uiHpText.textContent = h.golemForm ? `\u{1FAA8} ${h.hp} / ${h.maxHp}` : `${h.hp} / ${h.maxHp}`;
     const sealedMp = engine.getTotalSealedMana();
     const effMaxMp = engine.getEffectiveMaxMp();
     const mpPct = h.maxMp > 0 ? Math.max(0, Math.min(100, h.mp / h.maxMp * 100)) : 0;
+    const sealedPct = h.maxMp > 0 ? Math.max(0, Math.min(100, sealedMp / h.maxMp * 100)) : 0;
     uiMpBar.style.width = `${mpPct}%`;
+    uiMpSealed.style.width = `${sealedPct}%`;
     uiMpText.textContent = sealedMp > 0 ? `${h.mp} / ${effMaxMp} (-${sealedMp})` : `${h.mp} / ${h.maxMp}`;
     const xpPct = Math.max(0, Math.min(100, h.xp / h.nextXp * 100));
     uiXpBar.style.width = `${xpPct}%`;
@@ -41354,6 +41423,11 @@
     }
     merchantBtn.classList.toggle("show", nearMerchant && !onStairs && !nearActiveForge && !nearActiveArmory);
     syncModeSwitcherUI();
+    if (bagOverlay.classList.contains("show") && !dragState) renderBag();
+    if (statsOverlay.classList.contains("show")) renderStatsSheet();
+    if (itemPopupOverlay.classList.contains("show") && popupItemId !== null && engine.getItemById(popupItemId)) {
+      renderItemPopup();
+    }
     if (s.victory) {
       cancelWalk();
       victoryOverlay.classList.add("show");
@@ -41412,8 +41486,18 @@
     statsDepthLine.textContent = `${depthLbl} \xB7 Tur ${engine.state.turn}`;
     const magicPowerText = st.magicPowerPct < 0 ? `-%${Math.abs(st.magicPowerPct)}` : `%${st.magicPowerPct}`;
     const defTxt = String(st.prot);
-    const weightTxt = `${st.weight} / ${st.maxWeight}${st.encumbered ? " !" : ""}`;
+    const baseMaxWeight = Math.max(1, 6 + h.str * 2 + (h.statOffsets?.maxWeight ?? 0));
+    const gearWeightBonus = st.maxWeight - baseMaxWeight;
+    const weightTxt = `${st.weight} / ${st.maxWeight}${gearWeightBonus > 0 ? ` (+${gearWeightBonus})` : ""}${st.encumbered ? " !" : ""}`;
+    const sealedMp = engine.getTotalSealedMana();
+    const effMaxMp = engine.getEffectiveMaxMp();
     const dmgSub = st.isRanged ? `${DMG_TYPE_LABELS[st.dmgType]} \xB7 M${st.range}` : DMG_TYPE_LABELS[st.dmgType];
+    const gearStrBonus = st.str - h.str;
+    const gearAgiBonus = st.agi - h.agi;
+    const gearIntBonus = st.int - h.int;
+    const gearHpBonus = st.bonusHp + gearStrBonus * 5;
+    const gearMpBonus = st.bonusMp + gearIntBonus * 5;
+    const gearSpdBonus = st.bonusMaxSpeed + gearAgiBonus;
     const ledgerRow = (label, valText, statKey, step, color = "#eef3fc", ttKey) => `
     <div class="sl-row"${ttKey ? ` data-tt="${ttKey}"` : ""}>
       <span class="k">${label}</span>
@@ -41434,22 +41518,35 @@
       </span>
     </div>
   `;
-    const attrRow = (attr, label, value) => `
+    const attrRow = (attr, label, value, gearBonus = 0) => `
       <div class="attr-line" data-tt="${attr}">
         <div class="attr-left"><span class="attr-lbl">${label}</span><span class="attr-q">?</span></div>
         <div class="attr-right">
           ${isSandbox ? `<button class="st-btn minus" data-adj="${attr}" data-delta="-1">\u2212</button>` : ""}
-          <span class="attr-num">${value}</span>
+          <span class="attr-num">${value}${gearBonus > 0 ? `<small style="color:#f2be54;font-size:10px;margin-left:3px;">(+${gearBonus})</small>` : ""}</span>
           ${isSandbox ? `<button class="st-btn plus" data-adj="${attr}" data-delta="1">+</button>` : h.statPoints > 0 ? `<button class="st-btn plus" data-alloc="${attr}">+</button>` : ""}
         </div>
       </div>
   `;
+    const passiveBadges = [];
+    if (st.lifesteal > 0) passiveBadges.push(`+${st.lifesteal} Can \xC7alma`);
+    if (st.onHitKnockback > 0) passiveBadges.push(`+${st.onHitKnockback} \u0130ttirme`);
+    if (st.waterSplashLevel > 0) passiveBadges.push(`${st.waterSplashLevel * 2 - 1}\xD7${st.waterSplashLevel * 2 - 1} Su Banyosu`);
+    if (st.armorPenPct > 0) passiveBadges.push(`%${st.armorPenPct} Z\u0131rh Delme`);
+    if (st.magicPenPct > 0) passiveBadges.push(`%${st.magicPenPct} BK K\u0131rma`);
+    if (st.luckDropPct > 0) passiveBadges.push(`+%${st.luckDropPct} \u015Eans`);
+    if (st.manaOnHit > 0) passiveBadges.push(`+${st.manaOnHit} MP/Vuru\u015F`);
+    if (st.spellMpDiscount > 0) passiveBadges.push(`-${st.spellMpDiscount} B\xFCy\xFC MP`);
+    for (const el of Object.keys(st.elementDmgBonus)) {
+      const bv = st.elementDmgBonus[el];
+      if (bv > 0) passiveBadges.push(`+%${bv} ${ELEMENT_META[el].label}`);
+    }
     statsBody.innerHTML = `
     <div class="st-top">
       <div class="st-portrait"><canvas id="statsHeroCanvas" width="100" height="100"></canvas></div>
       <div class="st-vitals">
-        <div class="st-vitals-title">\u0130nsan \xB7 Seviye ${h.level}</div>
-        <div>Can <strong>${h.hp}/${h.maxHp}</strong> \xB7 Mana <strong>${h.mp}/${h.maxMp}</strong> \xB7 Alt\u0131n <strong>${h.gold}</strong></div>
+        <div class="st-vitals-title">\u0130nsan \xB7 Seviye ${h.level}${h.golemForm ? " \xB7 \u{1FAA8} Golem" : ""}</div>
+        <div>Can <strong>${h.hp}/${h.maxHp}</strong> \xB7 Mana <strong>${sealedMp > 0 ? `${h.mp}/${effMaxMp} (-${sealedMp})` : `${h.mp}/${h.maxMp}`}</strong> \xB7 Alt\u0131n <strong>${h.gold}</strong></div>
         <div>H\u0131z <strong style="color:${st.encumbered ? "#ff7a92" : "#6be4ff"}">${st.encumbered ? "K\u0130L\u0130TL\u0130" : `${h.speed}/${h.maxSpeed}`}</strong> \xB7 \xC7anta <strong>${engine.getUnequippedInventory().length}/${h.bagCapacity}</strong></div>
       </div>
     </div>
@@ -41464,19 +41561,19 @@
     </div>` : ""}
 
     <div class="attr-strip">
-      ${attrRow("str", "G\xDC\xC7", st.str)}
-      ${attrRow("agi", "\xC7EV\u0130KL\u0130K", st.agi)}
-      ${attrRow("int", "ZEKA", st.int)}
+      ${attrRow("str", "G\xDC\xC7", st.str, gearStrBonus)}
+      ${attrRow("agi", "\xC7EV\u0130KL\u0130K", st.agi, gearAgiBonus)}
+      ${attrRow("int", "ZEKA", st.int, gearIntBonus)}
     </div>
 
     <div class="elem-head">Kaynaklar &amp; Hayati Statlar</div>
     <div class="stat-ledger">
-      ${ledgerRow("Mevcut Can", `${h.hp}`, "hp", 5, "#ff8599")}
-      ${ledgerRow("Maks. Can", `${h.maxHp}`, "maxHp", 5, "#ff8599")}
-      ${ledgerRow("Mevcut Mana", `${h.mp}`, "mp", 5, "#6be4ff")}
-      ${ledgerRow("Maks. Mana", `${h.maxMp}`, "maxMp", 5, "#6be4ff")}
+      ${ledgerRow("Mevcut Can", `${h.hp}`, "hp", 5, h.golemForm ? "#ffd470" : "#ff8599")}
+      ${ledgerRow("Maks. Can", `${h.maxHp}${!h.golemForm && gearHpBonus > 0 ? ` (+${gearHpBonus})` : ""}`, "maxHp", 5, "#ff8599")}
+      ${ledgerRow("Mevcut Mana", sealedMp > 0 ? `${h.mp} (${sealedMp} M\xFCh\xFCrl\xFC)` : `${h.mp}`, "mp", 5, "#6be4ff")}
+      ${ledgerRow("Maks. Mana", `${h.maxMp}${gearMpBonus > 0 ? ` (+${gearMpBonus})` : ""}`, "maxMp", 5, "#6be4ff")}
       ${ledgerRow("H\u0131z Puan\u0131 (SP)", `${h.speed}`, "speed", 1, "#6be4ff")}
-      ${ledgerRow("Maks. H\u0131z (SP)", `${h.maxSpeed}`, "maxSpeed", 1, "#6be4ff")}
+      ${ledgerRow("Maks. H\u0131z (SP)", `${h.maxSpeed}${gearSpdBonus > 0 ? ` (+${gearSpdBonus})` : ""}`, "maxSpeed", 1, "#6be4ff")}
       ${ledgerRow("Tokluk", `${Math.round(h.hunger)}`, "hunger", 10, h.hunger < 30 ? "#ff7a92" : "#8af2b8", "hunger")}
       ${ledgerRow("Seviye", `${h.level}`, "level", 1, "#f2be54")}
       ${ledgerRow("Alt\u0131n", `${h.gold}`, "gold", 100, "#f2be54")}
@@ -41491,10 +41588,15 @@
       ${ledgerRow("Ka\xE7\u0131nma", `%${st.evade}`, "evade", 5, "#8af2b8", "evade")}
       ${ledgerRow("B\xFCy\xFC Korumas\u0131", `%${st.protection}`, "protection", 5, "#6be4ff", "prot")}
       ${ledgerRow("B\xFCy\xFC G\xFCc\xFC", magicPowerText, "magicPowerPct", 5, st.encumbered ? "#ff7a92" : "#6be4ff", "mag")}
-      ${ledgerRow("Ta\u015F\u0131ma Kapasitesi", weightTxt, "maxWeight", 2, st.encumbered ? "#ff7a92" : "#eef3fc", "weight")}
+      ${ledgerRow("Ta\u015F\u0131ma Kapasitesi", weightTxt, "maxWeight", 2, st.encumbered ? "#ff7a92" : gearWeightBonus > 0 ? "#f2be54" : "#eef3fc", "weight")}
       ${ledgerRow("G\xFCr\xFClt\xFC", `${st.noiseRange} Kare`, "noise", 1, st.noiseRange === 0 ? "#8af2b8" : "#6be4ff", "noise")}
       ${ledgerRow("G\xF6r\xFC\u015F Menzili", `${st.sight}`, "sight", 1, "#6be4ff", "sight")}
     </div>
+    ${passiveBadges.length > 0 ? `
+    <div class="elem-head">Aktif Ekipman Pasifleri</div>
+    <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
+      ${passiveBadges.map((b) => `<span style="padding:3px 7px;border-radius:6px;background:rgba(242,190,84,0.14);border:1px solid rgba(242,190,84,0.38);color:#ffe599;font-size:10.5px;font-weight:700;">\u25C6 ${b}</span>`).join("")}
+    </div>` : ""}
 
     <div class="elem-head">7 B\xFCy\xFC Elementi Diren\xE7leri${isSandbox ? " (\xB1%10)" : ""}</div>
     <div class="elem-grid">
@@ -41855,6 +41957,47 @@
         tag.textContent = `\xD7${item.qty}`;
       } else if (engine.isItemIdentified(item) && item.prot !== void 0 && item.prot > 0) {
         tag.textContent = `${item.prot}`;
+      } else if (engine.isItemIdentified(item) && item.kind === "trinket") {
+        if (item.bonusMaxWeight) {
+          tag.textContent = `+${item.bonusMaxWeight}Y`;
+          tag.style.color = "#f2be54";
+        } else if (item.bonusStr) {
+          tag.textContent = `+${item.bonusStr}G`;
+          tag.style.color = "#f2be54";
+        } else if (item.bonusInt) {
+          tag.textContent = `+${item.bonusInt}Z`;
+          tag.style.color = "#6be4ff";
+        } else if (item.bonusAgi) {
+          tag.textContent = `+${item.bonusAgi}\xC7`;
+          tag.style.color = "#8af2b8";
+        } else if (item.bonusHp) {
+          tag.textContent = `+${item.bonusHp}C`;
+          tag.style.color = "#ff8599";
+        } else if (item.bonusMp) {
+          tag.textContent = `+${item.bonusMp}M`;
+          tag.style.color = "#6be4ff";
+        } else if (item.bonusMaxSpeed) {
+          tag.textContent = `+${item.bonusMaxSpeed}H`;
+          tag.style.color = "#6be4ff";
+        } else if (item.bonusCritChance) {
+          tag.textContent = `%${item.bonusCritChance}K`;
+          tag.style.color = "#f2be54";
+        } else if (item.bonusCritDmg) {
+          tag.textContent = `+${item.bonusCritDmg}%`;
+          tag.style.color = "#f2be54";
+        } else if (item.bonusStealth) {
+          tag.textContent = `-${item.bonusStealth}S`;
+          tag.style.color = "#8af2b8";
+        } else if (item.bonusProtection) {
+          tag.textContent = `%${item.bonusProtection}`;
+          tag.style.color = "#6be4ff";
+        } else if (item.lifesteal) {
+          tag.textContent = `+${item.lifesteal}\u2665`;
+          tag.style.color = "#ff7890";
+        } else if (item.onHitKnockback) {
+          tag.textContent = `+${item.onHitKnockback}\u0130`;
+          tag.style.color = "#9bf5d8";
+        }
       }
       if (tag.textContent) el.appendChild(tag);
     }
@@ -41972,8 +42115,19 @@
     bagEquipStack.style.display = "flex";
     bagTabsEl.style.display = "grid";
     bagTitle.textContent = `\xC7ANTA \xB7 ${getLocationLabel().toUpperCase()}`;
-    const weightHtml = st.encumbered ? `<span class="warn-txt">Y\xFCk ${st.weight}/${st.maxWeight} (A\u011EIR!)</span>` : `Y\xFCk <strong>${st.weight}/${st.maxWeight}</strong>`;
+    const baseCap = Math.max(1, 6 + h.str * 2 + (h.statOffsets?.maxWeight ?? 0));
+    const capBonus = st.maxWeight - baseCap;
+    const bonusSpan = capBonus > 0 ? ` <span class="bonus-txt">(+${capBonus})</span>` : "";
+    const weightHtml = st.encumbered ? `<span class="warn-txt">Ta\u015F\u0131ma Y\xFCk\xFC ${st.weight}/${st.maxWeight} (A\u011EIR!)</span>${bonusSpan}` : `Ta\u015F\u0131ma Y\xFCk\xFC <strong>${st.weight}/${st.maxWeight}</strong>${bonusSpan}`;
+    const prevBagKey = bagStats.dataset.wkey ?? "";
+    const nextBagKey = `${st.weight}/${st.maxWeight}`;
     bagStats.innerHTML = `<strong>${unequipped.length}/${h.bagCapacity}</strong> Yuva \xB7 ${weightHtml}`;
+    bagStats.dataset.wkey = nextBagKey;
+    if (prevBagKey && prevBagKey !== nextBagKey) {
+      bagStats.classList.remove("stat-pulse");
+      void bagStats.offsetWidth;
+      bagStats.classList.add("stat-pulse");
+    }
     equipRowMain.innerHTML = "";
     for (const key of ["weapon", "head", "body", "boots"]) {
       equipRowMain.appendChild(makeVisualSlot(engine.getItemById(h.equipment[key]), { slotKey: key }));
@@ -42045,12 +42199,15 @@
         const sDmg = engine.getSpellScaledDmg(item);
         const mpCost = engine.getSpellEffectiveMpCost(item);
         primaryLabel = `${item.spellName ?? item.name} (${meta.label})`;
-        primaryVal = `${sDmg} Hasar`;
+        primaryVal = (item.dmg ?? 0) > 0 ? `${sDmg} Hasar` : item.selfCast ? "Destek / D\xF6n\xFC\u015F\xFCm" : "Kontrol / \xC7a\u011Fr\u0131";
         primaryCls = "mag";
         rows.push({ lbl: "Kitap Tipi", val: BOOK_TIER_LABELS[tier], color: "#f2be54" });
         rows.push({ lbl: "Zeka Gereksinimi", val: `${req} (Sen: ${heroInt})`, color: heroInt >= req ? "#8af2b8" : "#ff6b86" });
         rows.push({ lbl: "Mana Bedeli", val: `${mpCost} MP`, color: engine.state.hero.mp >= mpCost ? "#6be4ff" : "#ff6b86" });
-        rows.push({ lbl: "Menzil", val: String(item.range ?? 4), color: "#6be4ff" });
+        if (item.castTurns) rows.push({ lbl: "Yo\u011Funla\u015Fma (Cast)", val: `${item.castTurns} Tur`, color: "#ffe082" });
+        if (item.cooldown) rows.push({ lbl: "Bekleme S\xFCresi", val: `${item.cooldown} Tur`, color: "#9bf5d8" });
+        if (item.sealedMp) rows.push({ lbl: "M\xFCh\xFCrl\xFC Mana", val: `~${item.sealedMp} MP`, color: "#c796ff" });
+        rows.push({ lbl: "Menzil", val: item.selfCast ? "Kendisi" : String(item.range ?? 4), color: "#6be4ff" });
         rows.push({ lbl: "Element", val: meta.label, color: meta.color });
         passives.push("\xD6\u011Frenilince kal\u0131c\u0131 olarak B\xFCy\xFCler sekmesine eklenir");
       }
@@ -42162,7 +42319,7 @@
     if (item.luckDropPct || item.luckHighTierPct) {
       passives.push(`E\u015Fya d\xFC\u015Fme +%${item.luckDropPct ?? 0} \xB7 Y\xFCksek kalite +%${item.luckHighTierPct ?? 0}`);
     }
-    const allElemVal = item.resistFire && item.resistFire === item.resistWater && item.resistFire === item.resistEarth && item.resistFire === item.resistAir && item.resistFire === item.resistDark && item.resistFire === item.resistLight ? item.resistFire : 0;
+    const allElemVal = item.resistFire && item.resistFire === item.resistWater && item.resistFire === item.resistEarth && item.resistFire === item.resistAir && item.resistFire === item.resistElectric && item.resistFire === item.resistDark && item.resistFire === item.resistLight ? item.resistFire : 0;
     if (allElemVal > 0) {
       rows.push({ lbl: "T\xFCm Element Direnci", val: `+%${allElemVal}`, color: "#9bf5d8" });
     } else {
@@ -42240,8 +42397,8 @@
     if (item.bonusMp) bits.push(`+${item.bonusMp} Mana`);
     if (item.bonusMaxWeight) bits.push(`+${item.bonusMaxWeight} Y\xFCk Kap.`);
     if (item.bonusMaxSpeed) bits.push(`+${item.bonusMaxSpeed} H\u0131z`);
-    if (item.bonusMinDmg !== void 0) bits.push(`+${item.bonusMinDmg} Taban`);
-    if (item.bonusMaxDmg !== void 0) bits.push(`+${item.bonusMaxDmg} Tavan`);
+    if (item.bonusMinDmg !== void 0) bits.push(item.bonusMinDmg === 0 ? "+0 (+1/Gel.) Taban" : `+${item.bonusMinDmg} Taban`);
+    if (item.bonusMaxDmg !== void 0) bits.push(item.bonusMaxDmg === 0 ? "+0 (+1/Gel.) Tavan" : `+${item.bonusMaxDmg} Tavan`);
     if (item.bonusCritChance) bits.push(`+%${item.bonusCritChance} Krit`);
     if (item.bonusCritDmg) bits.push(`+%${item.bonusCritDmg} Krit Hasar`);
     if (item.bonusStr) bits.push(`+${item.bonusStr} G\xFC\xE7`);
@@ -42259,7 +42416,7 @@
     if (item.armorPenPct) bits.push(`%${item.armorPenPct} Z\u0131rh Delme`);
     if (item.magicPenPct) bits.push(`%${item.magicPenPct} BK K\u0131rma`);
     if (item.luckDropPct) bits.push(`+%${item.luckDropPct} \u015Eans`);
-    const allElQuick = item.resistFire && item.resistFire === item.resistWater && item.resistFire === item.resistEarth && item.resistFire === item.resistAir && item.resistFire === item.resistDark && item.resistFire === item.resistLight ? item.resistFire : 0;
+    const allElQuick = item.resistFire && item.resistFire === item.resistWater && item.resistFire === item.resistEarth && item.resistFire === item.resistAir && item.resistFire === item.resistElectric && item.resistFire === item.resistDark && item.resistFire === item.resistLight ? item.resistFire : 0;
     if (allElQuick > 0) {
       bits.push(`+%${allElQuick} T\xFCm Element`);
     } else {
@@ -42290,11 +42447,27 @@
         row.className = "slot-pick-row";
         const mainBtn = document.createElement("button");
         mainBtn.className = "slot-pick-main";
+        const icoWrap = document.createElement("div");
+        icoWrap.className = `slot-pick-ico${engine.isItemKnownCursed(it) ? " cursed-slot" : ""}`;
+        const slotBg = getItemSlotBackground(it);
+        if (slotBg) icoWrap.style.background = slotBg;
         const cv = document.createElement("canvas");
         cv.width = 68;
         cv.height = 68;
-        drawItemIcon(cv.getContext("2d"), it.visual, 68, it.quality ?? -1, null, it.bonusElement);
-        mainBtn.appendChild(cv);
+        drawItemIcon(cv.getContext("2d"), it.visual, 68, it.quality ?? -1, null, it.bonusElement, it.bookTier ?? 1);
+        icoWrap.appendChild(cv);
+        if (!engine.isItemIdentified(it)) {
+          const ub = document.createElement("span");
+          ub.className = "unid-badge";
+          ub.textContent = "?";
+          icoWrap.appendChild(ub);
+        } else if (it.enchant && it.enchant > 0) {
+          const eb = document.createElement("span");
+          eb.className = "enchant-badge";
+          eb.textContent = `+${it.enchant}`;
+          icoWrap.appendChild(eb);
+        }
+        mainBtn.appendChild(icoWrap);
         const meta = document.createElement("div");
         meta.className = "slot-pick-meta";
         const nameEl = document.createElement("div");
@@ -42754,6 +42927,7 @@
     modePopover.classList.remove("show");
     cancelWalk();
     speedArmed = false;
+    spellBeltCycleSlot = 0;
     setBeltAssignMode(null);
     clearRangedLock();
     engine.restart(void 0, mode, depth, starter);
@@ -43995,6 +44169,11 @@
     e.stopPropagation();
     if (isTransitioning) return;
     syncModeSwitcherUI();
+    if (bagOverlay.classList.contains("show") && !dragState) renderBag();
+    if (statsOverlay.classList.contains("show")) renderStatsSheet();
+    if (itemPopupOverlay.classList.contains("show") && popupItemId !== null && engine.getItemById(popupItemId)) {
+      renderItemPopup();
+    }
     modePopover.classList.toggle("show");
   });
   modePopover.querySelectorAll(".mode-opt").forEach((btn) => {

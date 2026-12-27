@@ -683,6 +683,7 @@ export interface HeroStatsSummary {
   maxSpeed: number;
   noiseRange: number;
   stealth: number;
+  bonusHp: number;
   bonusMp: number;
   bonusMaxWeight: number;
   bonusMaxSpeed: number;
