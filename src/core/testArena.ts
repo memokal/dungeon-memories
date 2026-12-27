@@ -182,10 +182,10 @@ export function buildAllShowcaseItems(
     place({ id: nextId++, ...bp }, ax++, 5);
   }
 
-  // ROW y = 7: 6 SPELLBOOKS + ALL 15 RINGS + ALL 8 NECKLACES + 3 ARTIFACTS (fits x = 5..40 cleanly!)
+  // ROW y = 7: 7 TIER-1 SPELLBOOKS + ALL 15 RINGS + ALL 8 NECKLACES + 3 ARTIFACTS
   let sx = 5;
-  for (const sp of SPELLBOOK_CATALOG) {
-    place(createSpellbookItem(nextId++, sp.spellElement), sx++, 7);
+  for (const sp of SPELLBOOK_CATALOG.filter((s) => s.bookTier === 1)) {
+    place(createSpellbookItem(nextId++, sp.spellElement, 1), sx++, 7);
   }
   sx += 1;
   for (const tr of TRINKET_CATALOG) {
@@ -245,13 +245,13 @@ export function buildAllShowcaseItems(
   ux += 2;
   place(createChestItem(nextId++, 'food', ux, 9, 1), ux, 9);
 
-  // ROW y = 11: ALL 6 ANCIENT-GLYPH SCROLLS (×3) + TIER-2 & TIER-3 SPELLBOOKS + 7 MATERIAL SWORDS + 4 CURSED/UNID TEST ITEMS!
+  // ROW y = 11: ALL 6 ANCIENT-GLYPH SCROLLS (×3) + 7 TIER-2 & 7 TIER-3 SPELLBOOKS + 7 MATERIAL SWORDS + 4 CURSED/UNID TEST ITEMS!
   let rx = 5;
   for (const glyph of activeScrollGlyphs) {
     place(createScrollItem(nextId++, glyph, 3), rx++, 11);
   }
   rx += 1;
-  const bookElems: MagicElement[] = ['fire', 'water', 'earth', 'air', 'light', 'dark'];
+  const bookElems: MagicElement[] = ['fire', 'water', 'earth', 'air', 'electric', 'light', 'dark'];
   for (const el of bookElems) {
     place(createSpellbookItem(nextId++, el, 2), rx++, 11);
   }

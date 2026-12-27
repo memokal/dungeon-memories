@@ -3505,6 +3505,32 @@
       osc.start(now);
       osc.stop(now + 0.18);
     }
+    castChannelTick(element) {
+      const ctx = this.getCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const baseFreq = {
+        fire: 220,
+        water: 360,
+        earth: 130,
+        air: 420,
+        electric: 540,
+        light: 660,
+        dark: 190
+      };
+      const f0 = baseFreq[element] ?? 300;
+      const osc = ctx.createOscillator();
+      osc.type = element === "electric" ? "sawtooth" : element === "earth" ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(f0 * 1.28, now + 0.16);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(5e-3, now);
+      g.gain.linearRampToValueAtTime(0.09, now + 0.03);
+      g.gain.exponentialRampToValueAtTime(1e-3, now + 0.19);
+      osc.connect(g).connect(this.sfxOut(ctx));
+      osc.start(now);
+      osc.stop(now + 0.2);
+    }
     castSpell(element) {
       const ctx = this.getCtx();
       if (!ctx) return;
@@ -3597,6 +3623,32 @@
           osc.connect(g).connect(this.sfxOut(ctx));
           osc.start(st);
           osc.stop(st + 0.36);
+        });
+      } else if (element === "electric") {
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuffer(ctx, 0.24);
+        const filt = ctx.createBiquadFilter();
+        filt.type = "bandpass";
+        filt.frequency.setValueAtTime(3200, now);
+        filt.frequency.exponentialRampToValueAtTime(1100, now + 0.22);
+        filt.Q.value = 3.2;
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.24, now);
+        ng.gain.exponentialRampToValueAtTime(1e-3, now + 0.24);
+        src.connect(filt).connect(ng).connect(this.sfxOut(ctx));
+        src.start(now);
+        [880, 1320, 660].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          osc.type = "sawtooth";
+          const st = now + i * 0.025;
+          osc.frequency.setValueAtTime(freq, st);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.45, st + 0.14);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.09, st);
+          g.gain.exponentialRampToValueAtTime(1e-3, st + 0.15);
+          osc.connect(g).connect(this.sfxOut(ctx));
+          osc.start(st);
+          osc.stop(st + 0.16);
         });
       } else {
         const osc = ctx.createOscillator();
@@ -4520,7 +4572,7 @@
     const spec = getItemMaterialSpec(material, quality);
     return `radial-gradient(circle at 50% 48%, ${spec.slotBg} 0%, rgba(10, 13, 21, 0) 80%), linear-gradient(180deg, #0a0d15 0%, #141926 100%)`;
   }
-  var ROBE_ELEMENTS = ["fire", "water", "earth", "air", "light", "dark"];
+  var ROBE_ELEMENTS = ["fire", "water", "earth", "air", "electric", "light", "dark"];
   function isRobeSetVisual(visual) {
     return visual === "head_robe" || visual === "robe" || visual === "crimson";
   }
@@ -4596,6 +4648,24 @@
       glove: "#19786b",
       slotBg: "rgba(126, 242, 220, 0.22)",
       badgeColor: "#9bf5d8"
+    },
+    electric: {
+      element: "electric",
+      name: "Y\u0131ld\u0131r\u0131m F\u0131rt\u0131na C\xFCbbesi",
+      headName: "Y\u0131ld\u0131r\u0131m F\u0131rt\u0131na Ba\u015Fl\u0131\u011F\u0131",
+      bootsName: "Y\u0131ld\u0131r\u0131m F\u0131rt\u0131na \xC7izmesi",
+      label: "Elektrik",
+      hi: "#7de6ff",
+      mid: "#2358c8",
+      dk: "#10205c",
+      trim: "#ffe866",
+      gem: "#b5f6ff",
+      stoleDk: "#0e1d52",
+      cloakHi: "#1f4eb5",
+      cloakDk: "#0d1a4a",
+      glove: "#1c449e",
+      slotBg: "rgba(107, 214, 255, 0.25)",
+      badgeColor: "#6be8ff"
     },
     light: {
       element: "light",
@@ -4719,8 +4789,8 @@
     },
     ooze: {
       name: "Bal\xE7\u0131k",
-      hint: "Ezildik\xE7e toparlan\u0131r; kesince b\xF6l\xFCn\xFCr, so\u011Fukta kat\u0131la\u015F\u0131r.",
-      affinity: { slash: 1.5, crush: 0.5, water: 1.5, light: 1.5, dark: 0.5, poison: 0 }
+      hint: "Ezildik\xE7e toparlan\u0131r; kesince b\xF6l\xFCn\xFCr, elektrik ve so\u011Fukta sars\u0131l\u0131r.",
+      affinity: { slash: 1.5, crush: 0.5, water: 1.5, electric: 1.5, light: 1.5, dark: 0.5, poison: 0 }
     },
     spirit: {
       name: "Hayalet",
@@ -4729,8 +4799,8 @@
     },
     construct: {
       name: "Yap\u0131",
-      hint: "Ta\u015F ve metal: a\u011F\u0131r darbeyle k\u0131r\u0131l\u0131r, b\u0131\xE7ak ve ok s\u0131y\u0131r\u0131r.",
-      affinity: { crush: 2, slash: 0.5, pierce: 0.5, earth: 1.5, fire: 0.5, dark: 0.5, poison: 0 }
+      hint: "Ta\u015F ve metal: a\u011F\u0131r darbeyle k\u0131r\u0131l\u0131r, elektrik metali yakar, ok s\u0131y\u0131r\u0131r.",
+      affinity: { crush: 2, slash: 0.5, pierce: 0.5, earth: 1.5, electric: 1.5, fire: 0.5, dark: 0.5, poison: 0 }
     },
     human: {
       name: "\u0130nsan",
@@ -4740,7 +4810,7 @@
     ember: {
       name: "Kor",
       hint: "Ate\u015F onu besler; su s\xF6nd\xFCr\xFCr.",
-      affinity: { water: 2, fire: 0, earth: 1.5, air: 0.5, poison: 0.5 }
+      affinity: { water: 2, fire: 0, earth: 1.5, electric: 0.5, air: 0.5, poison: 0.5 }
     },
     fungus: {
       name: "Mantar",
@@ -4749,8 +4819,8 @@
     },
     deep: {
       name: "Derin Su",
-      hint: "Islak ve kaygan: z\u0131pk\u0131n gibi delen i\u015Fler, ate\u015F tutmaz.",
-      affinity: { pierce: 1.5, air: 2, earth: 1.5, crush: 0.5, water: 0.5, fire: 0.5 }
+      hint: "Islak ve kaygan: elektrik ve z\u0131pk\u0131n a\u011F\u0131r i\u015Fler, ate\u015F tutmaz.",
+      affinity: { pierce: 1.5, electric: 2, air: 2, earth: 1.5, crush: 0.5, water: 0.5, fire: 0.5 }
     }
   };
   function getEnemyScale(depth) {
@@ -4758,44 +4828,58 @@
   }
   var KIND_SPECS = {
     // --- Unutulmuş Mahzen ---
-    rat: { family: "beast", threat: 1 },
-    crypt_bat: { family: "beast", threat: 1, affinity: { crush: 0.5, air: 2 }, flying: true },
-    slime: { family: "ooze", threat: 1.2 },
-    skeleton: { family: "undead", threat: 2 },
-    crypt_archer: { family: "undead", threat: 1.8 },
-    wraith: { family: "spirit", threat: 1.6 },
-    grave_priest: { family: "human", threat: 1.6, affinity: { light: 1.5, dark: 0.5 } },
-    warden: { family: "construct", threat: 2.6, affinity: { slash: 1, pierce: 1, crush: 1.5, water: 2, light: 2, earth: 1 } },
-    chain_warden: { family: "construct", threat: 10 },
+    rat: { family: "beast", threat: 1, str: 2, int: 1, agi: 4 },
+    crypt_bat: { family: "beast", threat: 1, str: 2, int: 1, agi: 6, affinity: { crush: 0.5, air: 2 }, flying: true },
+    slime: { family: "ooze", threat: 1.2, str: 3, int: 1, agi: 1 },
+    skeleton: { family: "undead", threat: 2, str: 5, int: 2, agi: 3 },
+    crypt_archer: { family: "undead", threat: 1.8, str: 4, int: 3, agi: 5 },
+    wraith: { family: "spirit", threat: 1.6, str: 4, int: 5, agi: 6 },
+    grave_priest: { family: "human", threat: 1.6, str: 3, int: 8, agi: 3, affinity: { light: 1.5, dark: 0.5 } },
+    warden: { family: "construct", threat: 2.6, str: 9, int: 6, agi: 3, affinity: { slash: 1, pierce: 1, crush: 1.5, water: 2, light: 2, earth: 1 } },
+    chain_warden: { family: "construct", threat: 10, str: 13, int: 8, agi: 4 },
     // --- Boğuk Sarnıç ---
-    cistern_stalker: { family: "deep", threat: 2 },
-    drowned_bellman: { family: "undead", threat: 2, affinity: { slash: 1.5, pierce: 1, crush: 0.5, fire: 0.5, water: 0.5 } },
-    cistern_crab: { family: "deep", threat: 2.2, affinity: { crush: 1.5, pierce: 1, slash: 0.5 } },
-    spore_sac: { family: "fungus", threat: 1.2 },
-    cistern_mother: { family: "deep", threat: 12, affinity: { crush: 1 } },
-    // yavruları zaten ezmeye dirençli
+    cistern_stalker: { family: "deep", threat: 2, str: 6, int: 3, agi: 5 },
+    drowned_bellman: { family: "undead", threat: 2, str: 6, int: 4, agi: 2, affinity: { slash: 1.5, pierce: 1, crush: 0.5, fire: 0.5, water: 0.5 } },
+    cistern_crab: { family: "deep", threat: 2.2, str: 7, int: 2, agi: 2, affinity: { crush: 1.5, pierce: 1, slash: 0.5 } },
+    spore_sac: { family: "fungus", threat: 1.2, str: 2, int: 1, agi: 1 },
+    cistern_mother: { family: "deep", threat: 12, str: 14, int: 10, agi: 5, affinity: { crush: 1 } },
     // --- Köz Ocakları ---
-    ember_beetle: { family: "ember", threat: 1.3, affinity: { crush: 1.5 } },
-    cinder_hound: { family: "ember", threat: 1.9, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5 } },
-    rune_golem: { family: "construct", threat: 3 },
-    forge_master: { family: "ember", threat: 14, affinity: { crush: 0.5 } },
+    ember_beetle: { family: "ember", threat: 1.3, str: 4, int: 1, agi: 3, affinity: { crush: 1.5 } },
+    cinder_hound: { family: "ember", threat: 1.9, str: 6, int: 2, agi: 6, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5 } },
+    rune_golem: { family: "construct", threat: 3, str: 11, int: 7, agi: 2 },
+    forge_master: { family: "ember", threat: 14, str: 16, int: 11, agi: 5, affinity: { crush: 0.5 } },
     // --- Ay Tapınağı ---
-    moon_monk: { family: "human", threat: 2.4, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5, light: 0.5, dark: 2 } },
-    mirror_wraith: { family: "spirit", threat: 2.2, affinity: { crush: 2, pierce: 1, slash: 1, light: 0.5, dark: 1.5, earth: 1.5, air: 1 } },
-    moon_moth: { family: "beast", threat: 1.5, affinity: { fire: 2, crush: 0.5, light: 0.5, dark: 1.5 }, flying: true },
-    eclipsed_priestess: { family: "human", threat: 16 },
-    // ışık/karanlık direnci evresine göre: getAffinity
+    moon_monk: { family: "human", threat: 2.4, str: 7, int: 9, agi: 7, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5, light: 0.5, dark: 2 } },
+    mirror_wraith: { family: "spirit", threat: 2.2, str: 5, int: 9, agi: 7, affinity: { crush: 2, pierce: 1, slash: 1, light: 0.5, dark: 1.5, earth: 1.5, air: 1 } },
+    moon_moth: { family: "beast", threat: 1.5, str: 3, int: 3, agi: 7, affinity: { fire: 2, crush: 0.5, light: 0.5, dark: 1.5 }, flying: true },
+    eclipsed_priestess: { family: "human", threat: 16, str: 10, int: 15, agi: 9 },
     // --- Hatıra Sarayı ---
-    memory_echo: { family: "spirit", threat: 2, affinity: { pierce: 1, crush: 1, light: 1, air: 1, earth: 1, dark: 1 } },
-    // son yediği vuruşa direnir
-    memory_self: { family: "spirit", threat: 18, affinity: { pierce: 1, crush: 1, light: 1.5, air: 1, earth: 1 } },
-    // --- Özel odalar ---
-    statue: { family: "construct", threat: 2.6 },
-    duelist: { family: "human", threat: 3.6, affinity: { slash: 1, fire: 2, water: 2, earth: 2, air: 2, light: 2, dark: 2 } },
-    duelist_archer: { family: "human", threat: 1.8 },
-    deer: { family: "beast", threat: 0 },
-    dummy: { family: null, threat: 0 }
+    memory_echo: { family: "spirit", threat: 2, str: 8, int: 10, agi: 7, affinity: { pierce: 1, crush: 1, light: 1, air: 1, earth: 1, dark: 1 } },
+    memory_self: { family: "spirit", threat: 18, str: 14, int: 14, agi: 12, affinity: { pierce: 1, crush: 1, light: 1.5, air: 1, earth: 1 } },
+    // --- Özel odalar & Çağrılanlar ---
+    statue: { family: "construct", threat: 2.6, str: 10, int: 4, agi: 1 },
+    duelist: { family: "human", threat: 3.6, str: 10, int: 7, agi: 9, affinity: { slash: 1, fire: 2, water: 2, earth: 2, air: 2, electric: 2, light: 2, dark: 2 } },
+    duelist_archer: { family: "human", threat: 1.8, str: 6, int: 6, agi: 8 },
+    deer: { family: "beast", threat: 0, str: 3, int: 1, agi: 6 },
+    shadow_servant: { family: "spirit", threat: 2.2, str: 7, int: 4, agi: 6, affinity: { dark: 0.5, light: 1.5, poison: 0 } },
+    dummy: { family: null, threat: 0, str: 0, int: 0, agi: 0 }
   };
+  function isUndeadOrSpirit(kind) {
+    const fam = KIND_SPECS[kind]?.family;
+    return fam === "undead" || fam === "spirit";
+  }
+  function getDominationRestriction(enemy) {
+    if (enemy.isBoss) return "Patronlar domine edilemez!";
+    if (enemy.kind === "dummy") return "E\u011Fitim Kuklas\u0131 domine edilemez!";
+    if (enemy.summonedServant) return "\xC7a\u011Fr\u0131lm\u0131\u015F hizmetkar zaten senin emrinde!";
+    if (enemy.passiveUntilHit) return `${enemy.name} \u015Fu an domine edilemez!`;
+    const spec = KIND_SPECS[enemy.kind];
+    const eInt = enemy.int ?? spec?.int ?? 1;
+    const eStr = enemy.str ?? spec?.str ?? 1;
+    if (eInt >= 6) return `${enemy.name} \xE7ok y\xFCksek zekaya sahip (Zeka ${eInt}) \u2014 zihnine girilemedi!`;
+    if (eStr >= 9 || spec && spec.threat >= 2.6) return `${enemy.name} \xE7ok g\xFC\xE7l\xFC bir canavar (G\xFC\xE7 ${eStr}) \u2014 domine edilemez!`;
+    return null;
+  }
   function softenForBoss(m) {
     return m > 1 ? 1 + (m - 1) * 0.5 : 1 - (1 - m) * 0.5;
   }
@@ -5877,10 +5961,52 @@
     return { potionTable, potionShapes, activePotionColors };
   }
   function createEnemyForDepth(kind, depth, id, x, y) {
+    const e = buildEnemyForDepth(kind, depth, id, x, y);
+    const spec = KIND_SPECS[kind];
+    if (spec) {
+      e.str = e.str ?? spec.str;
+      e.int = e.int ?? spec.int;
+      e.agi = e.agi ?? spec.agi;
+    }
+    return e;
+  }
+  function buildEnemyForDepth(kind, depth, id, x, y) {
     const scale = getEnemyScale(depth);
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     const [lookDx, lookDy] = dirs[Math.floor(Math.random() * dirs.length)];
     const facing = lookDx < 0 ? -1 : 1;
+    if (kind === "shadow_servant") {
+      const hp2 = Math.round(28 + depth * 2);
+      return {
+        id,
+        kind,
+        name: "G\xF6lge Hizmetkar\u0131",
+        x,
+        y,
+        hp: hp2,
+        maxHp: hp2,
+        dmg: Math.round(8 + depth * 0.55),
+        dmgType: "slash",
+        magicElement: "dark",
+        prot: 2,
+        xpValue: 0,
+        state: "hunting",
+        lastSeenX: x,
+        lastSeenY: y,
+        echoX: null,
+        echoY: null,
+        charging: false,
+        hitFlash: 0,
+        sawHeroLastTurn: true,
+        summonedServant: true,
+        visionRange: 7,
+        sleepNoticeDist: 3,
+        hearingRange: 6,
+        lookDx,
+        lookDy,
+        facing
+      };
+    }
     if (kind === "rat") {
       const hp2 = Math.round(9 * scale);
       return {
@@ -7063,6 +7189,7 @@
     3: "Tip 3 \xB7 Kadim M\xFCh\xFCr"
   };
   var SPELLBOOK_CATALOG = [
+    // ==================== ATEŞ (FIRE) ====================
     {
       visual: "tome_fire",
       spellId: "fire_bolt",
@@ -7075,8 +7202,41 @@
       dmg: 6,
       mpCost: 4,
       range: 5,
+      castTurns: 0,
       rarity: "common"
     },
+    {
+      visual: "tome_fire",
+      spellId: "fireball",
+      bookTier: 2,
+      intReq: 3,
+      spellElement: "fire",
+      name: "Alev Topu Cildi",
+      spellName: "Alev Topu",
+      desc: "Se\xE7ilen kare ve etraf\u0131ndaki 1 karede (3\xD73) \u015Fiddetli patlama olu\u015Fturur; y\xFCksek ate\u015F hasar\u0131 verir ve vurulanlar\u0131 tutu\u015Fturur.",
+      dmg: 12,
+      mpCost: 8,
+      range: 5,
+      castTurns: 0,
+      rarity: "rare"
+    },
+    {
+      visual: "tome_fire",
+      spellId: "magma_ground",
+      bookTier: 3,
+      intReq: 5,
+      spellElement: "fire",
+      name: "Magma M\xFChr\xFC",
+      spellName: "Magma Zemin",
+      desc: "2 tur yo\u011Funla\u015Farak 3\xD73 alan\u0131 k\u0131zg\u0131n lava d\xF6n\xFC\u015Ft\xFCr\xFCr. Lav \xFCst\xFCndekiler a\u011F\u0131r ate\u015F hasar\u0131 al\u0131r ve yanar; su ilk temasta buharla\u015F\u0131r, ikinci temasta lav so\u011Fuyup kara ta\u015Fa d\xF6ner.",
+      dmg: 10,
+      mpCost: 12,
+      range: 5,
+      castTurns: 2,
+      cooldown: 5,
+      rarity: "memory"
+    },
+    // ==================== SU (WATER) ====================
     {
       visual: "tome_water",
       spellId: "frost_needle",
@@ -7089,8 +7249,41 @@
       dmg: 5,
       mpCost: 4,
       range: 5,
+      castTurns: 0,
       rarity: "common"
     },
+    {
+      visual: "tome_water",
+      spellId: "water_prison",
+      bookTier: 2,
+      intReq: 3,
+      spellElement: "water",
+      name: "Su Hapsi Cildi",
+      spellName: "Su Hapsi",
+      desc: "Su zemininde 1 tur yo\u011Funla\u015F\u0131r; rakip o karede kal\u0131rsa 3 tur (+1/5 Zeka) su baloncu\u011Funda hapsedip her tur 2 hasar verir (d\u0131\u015Far\u0131dan vurulabilir). Su yoksa an\u0131nda \u0131slat\u0131p Su hasar\u0131na +%25 zay\u0131flat\u0131r.",
+      dmg: 2,
+      mpCost: 7,
+      range: 5,
+      castTurns: 1,
+      rarity: "rare"
+    },
+    {
+      visual: "tome_water",
+      spellId: "tsunami",
+      bookTier: 3,
+      intReq: 5,
+      spellElement: "water",
+      name: "Tsunami M\xFChr\xFC",
+      spellName: "Tsunami",
+      desc: "1 tur yo\u011Funla\u015F\u0131r; \xF6n\xFCndeki 5 karelik dik hattan 2 kare derinli\u011Finde dev dalga \xE7\u0131kar\u0131r ve her tur 1 kare ilerler. \xC7arpt\u0131klar\u0131na a\u011F\u0131r su hasar\u0131 ve 1 tur sersemletme verir.",
+      dmg: 14,
+      mpCost: 13,
+      range: 6,
+      castTurns: 1,
+      cooldown: 6,
+      rarity: "memory"
+    },
+    // ==================== TOPRAK (EARTH) ====================
     {
       visual: "tome_earth",
       spellId: "stone_snare",
@@ -7103,8 +7296,42 @@
       dmg: 7,
       mpCost: 5,
       range: 4,
+      castTurns: 0,
       rarity: "rare"
     },
+    {
+      visual: "tome_earth",
+      spellId: "boulder_kick",
+      bookTier: 2,
+      intReq: 3,
+      spellElement: "earth",
+      name: "Kaya Tekmesi Cildi",
+      spellName: "Kaya Tekmesi",
+      desc: "1 tur yo\u011Funla\u015F\u0131p yerden dev kaya \xE7\u0131kar\u0131r ve rakibe tekmeleyip f\u0131rlat\u0131r. Ezme+Toprak saf hasar\u0131 vurur (z\u0131rh yok sayar), 2 kare geri iter ve kayay\u0131 par\xE7alar.",
+      dmg: 11,
+      mpCost: 7,
+      range: 5,
+      castTurns: 1,
+      rarity: "rare"
+    },
+    {
+      visual: "tome_earth",
+      spellId: "golem_form",
+      bookTier: 3,
+      intReq: 5,
+      spellElement: "earth",
+      name: "Golem M\xFChr\xFC",
+      spellName: "Golem D\xF6n\xFC\u015F\xFCm\xFC",
+      desc: "2 tur yo\u011Funla\u015F\u0131p bedeni kayadan z\u0131rhla kaplar: 7 Koruma, 8 G\xFC\xE7, 45 Golem Can\u0131 ve a\u011F\u0131r ezme vuru\u015Flar\u0131 (12 tur). Golem can\u0131 biterse z\u0131rh par\xE7alan\u0131r ve eski h\xE2line d\xF6nersin.",
+      dmg: 11,
+      mpCost: 14,
+      range: 0,
+      castTurns: 2,
+      cooldown: 10,
+      selfCast: true,
+      rarity: "memory"
+    },
+    // ==================== HAVA (AIR) ====================
     {
       visual: "tome_air",
       spellId: "wind_blast",
@@ -7117,8 +7344,90 @@
       dmg: 4,
       mpCost: 3,
       range: 5,
+      castTurns: 0,
       rarity: "common"
     },
+    {
+      visual: "tome_air",
+      spellId: "cyclone_vortex",
+      bookTier: 2,
+      intReq: 3,
+      spellElement: "air",
+      name: "Hortum Cildi",
+      spellName: "Hortum",
+      desc: "2 tur yo\u011Funla\u015F\u0131p 4\xD74 alanda 5 tur s\xFCren \xE7ekici hortum a\xE7ar. Merkeze yakla\u015Ft\u0131k\xE7a herkesi ortaya toplar (\xFCst \xFCste binebilirler); 4. karedeki rakipler 2 turda 1 ad\u0131m atacak kadar yava\u015Flar.",
+      dmg: 0,
+      mpCost: 9,
+      range: 5,
+      castTurns: 2,
+      cooldown: 5,
+      rarity: "rare"
+    },
+    {
+      visual: "tome_air",
+      spellId: "gale_force",
+      bookTier: 3,
+      intReq: 5,
+      spellElement: "air",
+      name: "F\u0131rt\u0131na M\xFChr\xFC",
+      spellName: "G\xFC\xE7l\xFC \u0130ttirme",
+      desc: "7 kare menzilden se\xE7ilen hedefi diledi\u011Fin y\xF6ne 4 kare boyunca hava bas\u0131nc\u0131yla f\u0131rlat\u0131r. Duvara veya d\xFC\u015Fmana \xE7arp\u0131nca a\u011F\u0131r Ezme hasar\u0131 vurur ve 2 tur \u015Ea\u015Fk\u0131n b\u0131rak\u0131r.",
+      dmg: 6,
+      mpCost: 10,
+      range: 7,
+      castTurns: 0,
+      cooldown: 3,
+      rarity: "memory"
+    },
+    // ==================== ELEKTRİK (ELECTRIC) ====================
+    {
+      visual: "tome_electric",
+      spellId: "chain_lightning",
+      bookTier: 1,
+      intReq: 1,
+      spellElement: "electric",
+      name: "K\u0131v\u0131lc\u0131m Kitab\u0131",
+      spellName: "Zincir Y\u0131ld\u0131r\u0131m",
+      desc: "Rakipler aras\u0131nda 2\u20133 kez s\u0131\xE7rayan zincirleme y\u0131ld\u0131r\u0131m atar. Tekli hasar\u0131 d\xFC\u015F\xFCkt\xFCr ama kalabal\u0131klara \xE7ok etkilidir; sudaki hedefler a\u011F\u0131r hasar al\u0131r.",
+      dmg: 4,
+      mpCost: 4,
+      range: 5,
+      castTurns: 0,
+      rarity: "common"
+    },
+    {
+      visual: "tome_electric",
+      spellId: "shock_imbue",
+      bookTier: 2,
+      intReq: 3,
+      spellElement: "electric",
+      name: "Y\u0131ld\u0131r\u0131m Y\xFCkleme Cildi",
+      spellName: "Y\u0131ld\u0131r\u0131m Y\xFCklemesi",
+      desc: "Silah\u0131n\u0131 10 tur boyunca elektrikle doldurur: her silah vuru\u015Funa +1\u20135 Elektrik hasar\u0131 ve %5 ihtimalle 1 tur Sersemletme ekler.",
+      dmg: 5,
+      mpCost: 6,
+      range: 0,
+      castTurns: 0,
+      selfCast: true,
+      rarity: "rare"
+    },
+    {
+      visual: "tome_electric",
+      spellId: "thunder_dash",
+      bookTier: 3,
+      intReq: 5,
+      spellElement: "electric",
+      name: "Y\u0131ld\u0131r\u0131m At\u0131l\u0131\u015F\u0131 M\xFChr\xFC",
+      spellName: "Y\u0131ld\u0131r\u0131m At\u0131l\u0131\u015F\u0131",
+      desc: "1 tur yo\u011Funla\u015F\u0131p se\xE7ilen y\xF6ne 4 kare boyunca d\xFC\u015Fmanlar\u0131n i\xE7inden y\u0131ld\u0131r\u0131mla at\u0131l\u0131r. Yolundaki herkese y\xFCksek elektrik hasar\u0131, %5 1t Sersemletme ve %5 3t \u015Ea\u015Fk\u0131nl\u0131k verir. D\xFC\u015F\xFCk mana ve bekleme s\xFCresi.",
+      dmg: 11,
+      mpCost: 7,
+      range: 4,
+      castTurns: 1,
+      cooldown: 3,
+      rarity: "memory"
+    },
+    // ==================== AYDINLIK (LIGHT) ====================
     {
       visual: "tome_light",
       spellId: "dawn_seal",
@@ -7126,13 +7435,47 @@
       intReq: 1,
       spellElement: "light",
       name: "I\u015F\u0131k Kitab\u0131",
-      spellName: "\u015Eafak M\xFCh\xFCr\xFC",
+      spellName: "\u015Eafak M\xFChr\xFC",
       desc: "\xD6l\xFCms\xFCzlere ve hayaletlere a\u011F\u0131r i\u015Fler; 3\xD73 alan\u0131 ayd\u0131nlatarak gizli tuzak ve kap\u0131lar\u0131 a\xE7\u0131\u011Fa \xE7\u0131kar\u0131r.",
       dmg: 5,
       mpCost: 5,
       range: 4,
+      castTurns: 0,
       rarity: "rare"
     },
+    {
+      visual: "tome_light",
+      spellId: "radiant_sanctum",
+      bookTier: 2,
+      intReq: 3,
+      spellElement: "light",
+      name: "Kutsal Ayd\u0131nl\u0131k Cildi",
+      spellName: "Kutsal Ayd\u0131nl\u0131k",
+      desc: "2 tur yo\u011Funla\u015F\u0131p 4\xD74 alan\u0131 7 tur boyunca kutsal \u0131\u015F\u0131kla ayd\u0131nlat\u0131r. \u0130\xE7erideki \xF6l\xFCms\xFCz/hayaletler her tur 4\u20135 \u0131\u015F\u0131k hasar\u0131 al\u0131r; bu alandayken silah\u0131n parlar ve +2\u20134 Ayd\u0131nl\u0131k hasar\u0131 vurur.",
+      dmg: 5,
+      mpCost: 9,
+      range: 4,
+      castTurns: 2,
+      cooldown: 6,
+      rarity: "rare"
+    },
+    {
+      visual: "tome_light",
+      spellId: "solar_flash",
+      bookTier: 3,
+      intReq: 5,
+      spellElement: "light",
+      name: "Fla\u015F Patlama M\xFChr\xFC",
+      spellName: "Fla\u015F Patlama",
+      desc: "1 tur yo\u011Funla\u015F\u0131p bakt\u0131\u011F\u0131n y\xF6nde 4 karelik fener konisinde g\xF6z kama\u015Ft\u0131ran patlama yapar. A\u011F\u0131r \u0131\u015F\u0131k hasar\u0131 vurur; hortlak/hayaletleri 5 tur, di\u011Ferlerini 3 tur K\xF6r eder (rastgele gezip birbirlerine sald\u0131r\u0131rlar), dostlar\u0131 ar\u0131nd\u0131r\u0131r.",
+      dmg: 12,
+      mpCost: 11,
+      range: 4,
+      castTurns: 1,
+      cooldown: 5,
+      rarity: "memory"
+    },
+    // ==================== KARANLIK (DARK) ====================
     {
       visual: "tome_dark",
       spellId: "soul_drain",
@@ -7145,42 +7488,45 @@
       dmg: 6,
       mpCost: 6,
       range: 4,
+      castTurns: 0,
+      rarity: "memory"
+    },
+    {
+      visual: "tome_dark",
+      spellId: "dominate",
+      bookTier: 2,
+      intReq: 3,
+      spellElement: "dark",
+      name: "Domine Cildi",
+      spellName: "Domine Et",
+      desc: "1 tur yo\u011Funla\u015F\u0131p bir canavar\u0131 kal\u0131c\u0131 dostun yapar (en fazla 3; patron, y\xFCksek zekal\u0131 ve \xE7ok g\xFC\xE7l\xFCler hari\xE7). Dost ya\u015Farken manan\u0131n bir k\u0131sm\u0131n\u0131 m\xFCh\xFCrler; 4. domine ilkini, kendi dominene kullanmak onu serbest b\u0131rak\u0131r.",
+      dmg: 0,
+      mpCost: 5,
+      range: 5,
+      castTurns: 1,
+      sealedMp: 6,
+      rarity: "rare"
+    },
+    {
+      visual: "tome_dark",
+      spellId: "summon_servants",
+      bookTier: 3,
+      intReq: 5,
+      spellElement: "dark",
+      name: "Hizmetkar M\xFChr\xFC",
+      spellName: "Hizmetkar \xC7a\u011F\u0131r",
+      desc: "1 tur yo\u011Funla\u015F\u0131p senin i\xE7in sava\u015Fan ve seni takip eden 2 g\xFC\xE7l\xFC G\xF6lge Hizmetkar\u0131 \xE7a\u011F\u0131r\u0131r (ayn\u0131 anda en fazla 2). Mana harcar ve hizmetkar ba\u015F\u0131na 6 Mana m\xFCh\xFCrler.",
+      dmg: 0,
+      mpCost: 10,
+      range: 3,
+      castTurns: 1,
+      cooldown: 4,
+      sealedMp: 6,
       rarity: "memory"
     }
   ];
-  var ELEM_BOOK_PREFIX = {
-    fire: "Ate\u015F",
-    water: "Su",
-    earth: "Toprak",
-    air: "Hava",
-    light: "Ayd\u0131nl\u0131k",
-    dark: "Karanl\u0131k"
-  };
   function createSpellbookItem(id, element, bookTier = 1) {
-    if (bookTier > 1) {
-      const vis = `tome_${element}`;
-      const req = bookTier === 2 ? 3 : 5;
-      const tierTitle = bookTier === 2 ? "Usta Cildi" : "Kadim M\xFCh\xFCrl\xFC Kitap";
-      return {
-        id,
-        kind: "spellbook",
-        visual: vis,
-        spellId: `blank_${element}_t${bookTier}`,
-        bookTier,
-        intReq: req,
-        isBlankBook: true,
-        name: `${ELEM_BOOK_PREFIX[element]} ${tierTitle}`,
-        spellName: "Taslak B\xFCy\xFC (Bo\u015F)",
-        spellElement: element,
-        desc: `${BOOK_TIER_LABELS[bookTier]} (${ELEM_BOOK_PREFIX[element]}). B\xFCy\xFC tan\u0131m\u0131 eklendi\u011Finde ${req} Zeka ile \xF6\u011Frenilebilecek.`,
-        power: 0,
-        dmg: 0,
-        mpCost: 0,
-        range: 4,
-        rarity: bookTier === 3 ? "memory" : "rare"
-      };
-    }
-    const bp = SPELLBOOK_CATALOG.find((s) => s.spellElement === element) ?? SPELLBOOK_CATALOG[0];
+    const bp = SPELLBOOK_CATALOG.find((s) => s.spellElement === element && s.bookTier === bookTier) ?? SPELLBOOK_CATALOG.find((s) => s.spellElement === element) ?? SPELLBOOK_CATALOG[0];
     return {
       id,
       kind: "spellbook",
@@ -7196,6 +7542,10 @@
       dmg: bp.dmg,
       mpCost: bp.mpCost,
       range: bp.range,
+      castTurns: bp.castTurns,
+      cooldown: bp.cooldown,
+      selfCast: bp.selfCast,
+      sealedMp: bp.sealedMp,
       rarity: bp.rarity
     };
   }
@@ -7283,6 +7633,7 @@
       resistWater: 5,
       resistEarth: 5,
       resistAir: 5,
+      resistElectric: 5,
       resistDark: 5,
       resistLight: 5,
       rarity: "rare"
@@ -7302,6 +7653,7 @@
       resistWater: 15,
       resistEarth: 15,
       resistAir: 15,
+      resistElectric: 15,
       resistDark: 15,
       resistLight: 15,
       rarity: "rare"
@@ -7321,6 +7673,7 @@
       resistWater: 5,
       resistEarth: 5,
       resistAir: 5,
+      resistElectric: 5,
       resistDark: 5,
       resistLight: 5,
       rarity: "rare"
@@ -7344,6 +7697,7 @@
       resistWater: 5,
       resistEarth: 5,
       resistAir: 5,
+      resistElectric: 5,
       resistDark: 5,
       resistLight: 5,
       isSpecial: true,
@@ -7362,6 +7716,7 @@
       resistWater: 15,
       resistEarth: 15,
       resistAir: 15,
+      resistElectric: 15,
       resistDark: 15,
       resistLight: 15,
       isSpecial: true,
@@ -7381,6 +7736,7 @@
       resistWater: 5,
       resistEarth: 5,
       resistAir: 5,
+      resistElectric: 5,
       resistDark: 5,
       resistLight: 5,
       isSpecial: true,
@@ -7422,6 +7778,7 @@
     water: "Su",
     earth: "Toprak",
     air: "Hava",
+    electric: "Elektrik",
     light: "Ayd\u0131nl\u0131k",
     dark: "Karanl\u0131k"
   };
@@ -7457,6 +7814,7 @@
     else if (elem === "water") item.resistWater = pct;
     else if (elem === "earth") item.resistEarth = pct;
     else if (elem === "air") item.resistAir = pct;
+    else if (elem === "electric") item.resistElectric = pct;
     else if (elem === "light") item.resistLight = pct;
     else item.resistDark = pct;
   }
@@ -7606,7 +7964,7 @@
     { id: "traveler_body", category: "armor", label: "Gezgin Pelerini", sub: "3 Koruma \xB7 +%3 Ka\xE7\u0131nma \xB7 6 Y\xFCk", visual: "tunic", quality: -3 },
     { id: "traveler_boots", category: "armor", label: "Gezgin \xC7izmesi", sub: "1 Koruma \xB7 +%8 Ka\xE7\u0131nma \xB7 3 Y\xFCk", visual: "leather", quality: -3 },
     // Büyü Kitabı (Element seçilebilir!)
-    { id: "spellbook", category: "magic", label: "Element B\xFCy\xFC Kitab\u0131", sub: "6 elementten birini se\xE7erek ba\u015Fla", visual: "tome_fire", quality: -1 }
+    { id: "spellbook", category: "magic", label: "Element B\xFCy\xFC Kitab\u0131", sub: "7 elementten birini se\xE7erek ba\u015Fla", visual: "tome_fire", quality: -1 }
   ];
   function createStarterItem(choice, id) {
     if (choice.id === "spellbook") {
@@ -7768,8 +8126,13 @@
     }
     roll -= band.trinketWeight;
     if (roll < band.spellbookWeight) {
-      const bp = pick(SPELLBOOK_CATALOG);
-      return createSpellbookItem(id, bp.spellElement, 1);
+      let tier = 1;
+      const tRoll = Math.random();
+      if (depth >= 6 && tRoll < 0.25) tier = 3;
+      else if (depth >= 3 && tRoll < 0.62) tier = 2;
+      const pool = SPELLBOOK_CATALOG.filter((s) => s.bookTier === tier);
+      const bp = pick(pool.length ? pool : SPELLBOOK_CATALOG);
+      return createSpellbookItem(id, bp.spellElement, bp.bookTier);
     }
     return rollArtifact(id);
   }
@@ -7802,6 +8165,7 @@
     duelist: 1,
     duelist_archer: 1,
     deer: 0,
+    shadow_servant: 0,
     dummy: 0
   };
   function buildFloorMerchant(depth, x, y, allocId, activePotionColors, activeScrollGlyphs) {
@@ -9785,8 +10149,8 @@
       place({ id: nextId++, ...bp }, ax++, 5);
     }
     let sx = 5;
-    for (const sp of SPELLBOOK_CATALOG) {
-      place(createSpellbookItem(nextId++, sp.spellElement), sx++, 7);
+    for (const sp of SPELLBOOK_CATALOG.filter((s) => s.bookTier === 1)) {
+      place(createSpellbookItem(nextId++, sp.spellElement, 1), sx++, 7);
     }
     sx += 1;
     for (const tr of TRINKET_CATALOG) {
@@ -9849,7 +10213,7 @@
       place(createScrollItem(nextId++, glyph, 3), rx++, 11);
     }
     rx += 1;
-    const bookElems = ["fire", "water", "earth", "air", "light", "dark"];
+    const bookElems = ["fire", "water", "earth", "air", "electric", "light", "dark"];
     for (const el of bookElems) {
       place(createSpellbookItem(nextId++, el, 2), rx++, 11);
     }
@@ -10873,12 +11237,36 @@
       }
       return true;
     }
+    isHeroAlly(e) {
+      return !!(e.dominatedByHero || e.summonedServant || e.allyTurns && e.allyTurns > 0);
+    }
+    getTotalSealedMana() {
+      let total = 0;
+      for (const e of this.state.enemies) {
+        if (e.hp > 0 && (e.dominatedByHero || e.summonedServant) && (e.sealedMana ?? 0) > 0) {
+          total += e.sealedMana;
+        }
+      }
+      return total;
+    }
+    getEffectiveMaxMp() {
+      return Math.max(0, this.state.hero.maxMp - this.getTotalSealedMana());
+    }
+    isHeroInLightZone() {
+      const h = this.state.hero;
+      return (this.state.floor.lightZones ?? []).some(
+        (z) => h.x >= z.cx - 1 && h.x <= z.cx + 2 && h.y >= z.cy - 1 && h.y <= z.cy + 2
+      );
+    }
+    getSpellCooldown(spellId) {
+      return Math.max(0, this.state.hero.spellCooldowns?.[spellId] ?? 0);
+    }
     findNearestVisibleEnemyInRange(maxRange) {
       const h = this.state.hero;
       let best = null;
       let bestDist = Infinity;
       for (const e of this.state.enemies) {
-        if (e.hp <= 0 || e.passiveUntilHit) continue;
+        if (e.hp <= 0 || e.passiveUntilHit || this.isHeroAlly(e)) continue;
         if (!this.isVisible(e.x, e.y)) continue;
         const d = Math.hypot(e.x - h.x, e.y - h.y);
         if (d <= maxRange + 0.5 && d < bestDist && this.hasClearShotTilePath(h.x, h.y, e.x, e.y)) {
@@ -10926,6 +11314,7 @@
       let resistWater = 0;
       let resistEarth = 0;
       let resistAir = 0;
+      let resistElectric = 0;
       let sight = 7;
       let rawStealth = 0;
       let bonusMagicPowerPct = 0;
@@ -10944,7 +11333,7 @@
       let luckDropPct = 0;
       let luckHighTierPct = 0;
       const physPassive = { slash: 0, pierce: 0, crush: 0 };
-      const elementDmgBonus = { fire: 0, water: 0, earth: 0, air: 0, light: 0, dark: 0 };
+      const elementDmgBonus = { fire: 0, water: 0, earth: 0, air: 0, electric: 0, light: 0, dark: 0 };
       for (const it of eq) {
         if (it.bonusStr) str += it.bonusStr;
         if (it.bonusInt) int += it.bonusInt;
@@ -10961,6 +11350,7 @@
         if (it.resistWater) resistWater += it.resistWater;
         if (it.resistEarth) resistEarth += it.resistEarth;
         if (it.resistAir) resistAir += it.resistAir;
+        if (it.resistElectric) resistElectric += it.resistElectric;
         if (it.bonusSight) sight += it.bonusSight;
         if (it.bonusStealth) rawStealth += it.bonusStealth;
         if (it.bonusMagicPowerPct) bonusMagicPowerPct += it.bonusMagicPowerPct;
@@ -11007,16 +11397,22 @@
       const halfIfBrittle = (v) => hasBrittleCurse ? Math.floor(v / 2) : v;
       const totalEvade = halfIfBrittle(Math.max(0, Math.min(95, agi * 5 + rawEvade - weightEvadePen + (off.evade ?? 0))));
       const totalProtection = halfIfBrittle(Math.max(0, Math.min(95, int * 5 + protection + (off.protection ?? 0))));
-      const isRanged = !!w?.ranged;
-      const range = w?.range ?? (w?.ranged ? 4 : 1);
-      const dmgType = (h.anvilHeartTurns ?? 0) > 0 ? "crush" : w?.dmgType ?? "crush";
+      const inGolem = !!h.golemForm;
+      if (inGolem) {
+        str = Math.max(str, 8);
+      }
+      const isRanged = inGolem ? false : !!w?.ranged;
+      const range = inGolem ? 1 : w?.range ?? (w?.ranged ? 4 : 1);
+      const dmgType = inGolem || (h.anvilHeartTurns ?? 0) > 0 ? "crush" : w?.dmgType ?? "crush";
       const anvilProt = (h.anvilHeartTurns ?? 0) > 0 ? 6 : 0;
-      const baseMin = w ? w.minDmg ?? w.dmg ?? 1 : 1;
-      const baseMax = w ? w.maxDmg ?? w.dmg ?? 2 : 2;
-      const dullPen = hasDullCurse ? 1 : 0;
+      const baseMin = inGolem ? 7 : w ? w.minDmg ?? w.dmg ?? 1 : 1;
+      const baseMax = inGolem ? 11 : w ? w.maxDmg ?? w.dmg ?? 2 : 2;
+      const dullPen = !inGolem && hasDullCurse ? 1 : 0;
       const minDmg = Math.max(1, baseMin + agi + bonusMinDmg - dullPen + (off.dmg ?? 0));
       const maxDmg = Math.max(minDmg, baseMax + str + bonusMaxDmg - dullPen + (off.dmg ?? 0));
       const magicPowerPct = Math.max(-90, int * 5 + bonusMagicPowerPct - overweight * 10 + (off.magicPowerPct ?? 0));
+      const rawProt = Math.max(0, prot + anvilProt + (off.prot ?? 0));
+      const effProt = inGolem ? Math.max(7, rawProt) : rawProt;
       return {
         str,
         int,
@@ -11029,7 +11425,7 @@
         maxDmg,
         dmg: maxDmg,
         dmgType,
-        weaponTrait: w?.weaponTrait,
+        weaponTrait: inGolem ? "knockback" : w?.weaponTrait,
         isRanged,
         range,
         magicPowerPct,
@@ -11038,7 +11434,7 @@
         manaOnHit,
         critChance,
         critDmgPct,
-        prot: halfIfBrittle(Math.max(0, prot + anvilProt + (off.prot ?? 0))),
+        prot: halfIfBrittle(effProt),
         physPassive,
         protection: totalProtection,
         evade: totalEvade,
@@ -11048,6 +11444,7 @@
         resistWater: halfIfBrittle(Math.max(0, Math.min(100, resistWater + (off.resistWater ?? 0)))),
         resistEarth: halfIfBrittle(Math.max(0, Math.min(100, resistEarth + (off.resistEarth ?? 0)))),
         resistAir: halfIfBrittle(Math.max(0, Math.min(100, resistAir + (off.resistAir ?? 0)))),
+        resistElectric: halfIfBrittle(Math.max(0, Math.min(100, resistElectric + (off.resistElectric ?? 0)))),
         sight: Math.max(1, Math.min(20, sight + (off.sight ?? 0))),
         maxSpeed: Math.max(1, agi + bonusMaxSpeed + (off.maxSpeed ?? 0)),
         noiseRange,
@@ -11427,17 +11824,25 @@
         if (it.bonusHp) bonusHp += it.bonusHp;
       }
       const nextMaxHp = Math.max(1, 20 + (h.level - 1) * 4 + st.str * 5 + bonusHp - st.bloodCurseStacks * 10 + (off.maxHp ?? 0));
-      const hpDiff = nextMaxHp - h.maxHp;
-      h.maxHp = nextMaxHp;
-      if (fill) h.hp = nextMaxHp;
-      else if (hpDiff > 0) h.hp = Math.min(h.maxHp, h.hp + hpDiff);
-      else if (h.hp > h.maxHp) h.hp = h.maxHp;
+      if (h.golemForm) {
+        h.golemForm.savedMaxHp = nextMaxHp;
+        h.maxHp = h.golemForm.golemMaxHp;
+        h.hp = fill ? h.golemForm.golemMaxHp : Math.min(h.golemForm.golemMaxHp, h.golemForm.golemHp);
+        h.golemForm.golemHp = h.hp;
+      } else {
+        const hpDiff = nextMaxHp - h.maxHp;
+        h.maxHp = nextMaxHp;
+        if (fill) h.hp = nextMaxHp;
+        else if (hpDiff > 0) h.hp = Math.min(h.maxHp, h.hp + hpDiff);
+        else if (h.hp > h.maxHp) h.hp = h.maxHp;
+      }
       const nextMaxMp = Math.max(0, 5 + st.int * 5 + st.bonusMp + (off.maxMp ?? 0));
       const mpDiff = nextMaxMp - h.maxMp;
       h.maxMp = nextMaxMp;
-      if (fill) h.mp = nextMaxMp;
-      else if (mpDiff > 0) h.mp = Math.min(h.maxMp, h.mp + mpDiff);
-      else if (h.mp > h.maxMp) h.mp = h.maxMp;
+      const effMaxMp = this.getEffectiveMaxMp();
+      if (fill) h.mp = effMaxMp;
+      else if (mpDiff > 0) h.mp = Math.min(effMaxMp, h.mp + mpDiff);
+      else if (h.mp > effMaxMp) h.mp = effMaxMp;
       const spDiff = st.maxSpeed - h.maxSpeed;
       h.maxSpeed = st.maxSpeed;
       if (fill) h.speed = h.maxSpeed;
@@ -11483,6 +11888,9 @@
     }
     getEnemyAt(x, y) {
       return this.state.enemies.find((e) => e.hp > 0 && e.x === x && e.y === y);
+    }
+    getEnemiesAt(x, y) {
+      return this.state.enemies.filter((e) => e.hp > 0 && e.x === x && e.y === y);
     }
     getItemAt(x, y) {
       return this.state.groundItems.find((it) => it.x === x && it.y === y);
@@ -12073,7 +12481,23 @@
     }
     pourWaterAt(x, y, waterTile = 3 /* Water */) {
       const t = this.getTile(x, y);
-      if (t === 2 /* Floor */ || t === 19 /* GrassTrampled */) {
+      if (t === 32 /* Lava */) {
+        this.setTile(x, y, 33 /* LavaSteamed */);
+        this.emit({ type: "steam_hiss", phase: "hero", x, y, text: "BUHAR!" });
+        if (this.isVisible(x, y)) {
+          this.addLog("Lav suya temas etti ve buhara d\xF6n\xFC\u015Ft\xFC! (Tekrar su de\u011Ferse so\u011Fuyacak)", "memory");
+        }
+        return;
+      }
+      if (t === 33 /* LavaSteamed */) {
+        this.setTile(x, y, 34 /* CooledLava */);
+        this.emit({ type: "steam_hiss", phase: "hero", x, y, text: "SO\u011EUDU!" });
+        if (this.isVisible(x, y)) {
+          this.addLog("Lav so\u011Fuyup kara ta\u015Fa d\xF6n\xFC\u015Ft\xFC \u2014 art\u0131k yakm\u0131yor!", "good");
+        }
+        return;
+      }
+      if (t === 2 /* Floor */ || t === 19 /* GrassTrampled */ || t === 34 /* CooledLava */) {
         this.setTile(x, y, waterTile);
       }
       this.cleanAshWithWater(x, y);
@@ -12126,6 +12550,10 @@
         const existing2 = f.hazards.find((hz) => hz.x === x && hz.y === y && hz.kind === "fire");
         if (existing2) existing2.turns = Math.max(existing2.turns, dur);
         else f.hazards.push({ x, y, kind: "fire", turns: dur });
+        return true;
+      }
+      if (t === 32 /* Lava */ || t === 33 /* LavaSteamed */) {
+        this.pourWaterAt(x, y, 3 /* Water */);
         return true;
       }
       if (mat.freezesTo !== void 0) {
@@ -12649,8 +13077,23 @@
       const nx = h.x + dx;
       const ny = h.y + dy;
       if (dx !== 0) h.facing = dx > 0 ? 1 : -1;
+      if (h.casting) {
+        return { acted: false, stopAutoWalk: true };
+      }
       const targetEnemy = this.getEnemyAt(nx, ny);
       if (targetEnemy) {
+        if (this.isHeroAlly(targetEnemy)) {
+          const ox = h.x;
+          const oy = h.y;
+          h.x = nx;
+          h.y = ny;
+          targetEnemy.x = ox;
+          targetEnemy.y = oy;
+          this.refreshVisionAndEchoes();
+          this.emit({ type: "hero_step", phase: "hero", fromX: ox, fromY: oy, x: h.x, y: h.y, surface: "stone" });
+          this.endHeroTurn(false);
+          return { acted: true, stopAutoWalk: false };
+        }
         this.heroAttack(targetEnemy, false);
         this.endHeroTurn(true);
         return { acted: true, stopAutoWalk: true };
@@ -13185,7 +13628,11 @@
         visual: item.visual,
         dmg: item.dmg ?? 4,
         mpCost: item.mpCost ?? item.power ?? 4,
-        range: item.range ?? 4
+        range: item.range ?? 4,
+        castTurns: item.castTurns,
+        cooldown: item.cooldown,
+        selfCast: item.selfCast,
+        sealedMp: item.sealedMp
       };
       learned.push(newSpell);
       for (let p = 0; p < 3; p++) {
@@ -13411,6 +13858,7 @@
         if (item.resistWater) item.resistWater += delta;
         if (item.resistEarth) item.resistEarth += delta;
         if (item.resistAir) item.resistAir += delta;
+        if (item.resistElectric) item.resistElectric += delta;
         if (item.resistDark) item.resistDark += delta;
         if (item.resistLight) item.resistLight += delta;
       };
@@ -13518,24 +13966,829 @@
       const rawMp = "mpCost" in spell && spell.mpCost !== void 0 ? spell.mpCost : "power" in spell ? spell.power : 4;
       return Math.max(1, rawMp - st.spellMpDiscount);
     }
-    /**
-     * 6-Element Spellcasting Engine (casts from hero.learnedSpells!):
+    /** Control spells (Su Hapsi, Tsunami stun, Güçlü İttirme şaşırma, Flaş körlük, vb.):
+     *  - Every 5 INT adds +1 turn to duration.
+     *  - Target's effective magic protection reduces chance to succeed AND reduces duration (% rounded UP with Math.ceil).
      */
-    castSpellAtTile(spellIdOrItemId, gx, gy) {
+    computeControlSpell(baseTurns, enemy) {
+      const st = this.getHeroStats();
+      const rawTurns = baseTurns + Math.floor(st.int / 5);
+      const rawMProt = enemy.magicProt ?? 0;
+      const effMProt = rawMProt > 0 ? Math.max(0, Math.round(rawMProt * (1 - st.magicPenPct / 100))) : 0;
+      if (effMProt > 0 && Math.random() * 100 < effMProt) {
+        return { landed: false, turns: 0 };
+      }
+      const finalTurns = Math.max(1, Math.ceil(rawTurns * (1 - effMProt / 100)));
+      return { landed: true, turns: finalTurns };
+    }
+    /** Computes preview/affected tiles for AoE & directional spells (used during aim preview AND casting telegraph!). */
+    getSpellPreviewTiles(spellId, gx, gy) {
+      const h = this.state.hero;
+      const f = this.state.floor;
+      const inBounds = (x, y) => x >= 0 && y >= 0 && x < f.width && y < f.height;
+      const out = [];
+      if (spellId === "fireball" || spellId === "magma_ground") {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const x = gx + dx, y = gy + dy;
+            if (inBounds(x, y) && isWalkableTile(this.getTile(x, y))) out.push({ x, y });
+          }
+        }
+        return out;
+      }
+      if (spellId === "cyclone_vortex" || spellId === "radiant_sanctum") {
+        for (let dy = -1; dy <= 2; dy++) {
+          for (let dx = -1; dx <= 2; dx++) {
+            const x = gx + dx, y = gy + dy;
+            if (inBounds(x, y) && isWalkableTile(this.getTile(x, y))) out.push({ x, y });
+          }
+        }
+        return out;
+      }
+      if (spellId === "tsunami") {
+        const adx = gx - h.x;
+        const ady = gy - h.y;
+        const dirX = Math.abs(adx) >= Math.abs(ady) ? adx >= 0 ? 1 : -1 : 0;
+        const dirY = dirX === 0 ? ady >= 0 ? 1 : -1 : 0;
+        const perpX = -dirY;
+        const perpY = dirX;
+        const sx = h.x + dirX;
+        const sy = h.y + dirY;
+        for (let i = -2; i <= 2; i++) {
+          const x = sx + perpX * i;
+          const y = sy + perpY * i;
+          if (inBounds(x, y) && isWalkableTile(this.getTile(x, y))) out.push({ x, y });
+        }
+        return out;
+      }
+      if (spellId === "thunder_dash") {
+        const ddx = Math.sign(gx - h.x);
+        const ddy = Math.sign(gy - h.y);
+        if (ddx === 0 && ddy === 0) return [{ x: h.x, y: h.y }];
+        for (let step = 1; step <= 4; step++) {
+          const x = h.x + ddx * step;
+          const y = h.y + ddy * step;
+          if (!inBounds(x, y)) break;
+          const t = this.getTile(x, y);
+          if (!isWalkableTile(t) || t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */) break;
+          out.push({ x, y });
+        }
+        return out;
+      }
+      if (spellId === "solar_flash") {
+        const adx = gx - h.x;
+        const ady = gy - h.y;
+        let dirX = 0, dirY = 0;
+        if (adx === 0 && ady === 0) {
+          dirX = h.facing ?? 1;
+        } else if (Math.abs(adx) >= Math.abs(ady)) {
+          dirX = adx >= 0 ? 1 : -1;
+        } else {
+          dirY = ady >= 0 ? 1 : -1;
+        }
+        const perpX = -dirY;
+        const perpY = dirX;
+        for (let d = 1; d <= 4; d++) {
+          const halfW = d === 1 ? 0 : d <= 3 ? 1 : 2;
+          for (let w = -halfW; w <= halfW; w++) {
+            const x = h.x + dirX * d + perpX * w;
+            const y = h.y + dirY * d + perpY * w;
+            if (inBounds(x, y) && isWalkableTile(this.getTile(x, y)) && hasLineOfSight(f, h.x, h.y, x, y)) {
+              out.push({ x, y });
+            }
+          }
+        }
+        return out;
+      }
+      if (spellId === "golem_form" || spellId === "shock_imbue") {
+        return [{ x: h.x, y: h.y }];
+      }
+      if (inBounds(gx, gy)) out.push({ x: gx, y: gy });
+      return out;
+    }
+    isHeroCasting() {
+      return this.state.alive && !!this.state.hero.casting;
+    }
+    interruptHeroCast(reason = "B\xFCy\xFC yo\u011Funla\u015Fman bozuldu!") {
+      const h = this.state.hero;
+      if (!h.casting) return;
+      const prev = h.casting;
+      h.casting = void 0;
+      this.emit({
+        type: "spell_cast_interrupt",
+        phase: "enemy",
+        x: h.x,
+        y: h.y,
+        element: prev.element,
+        spellId: prev.spellId,
+        text: "B\xDCY\xDC BOZULDU!"
+      });
+      this.addLog(reason, "danger");
+      saveGame(this.state);
+    }
+    /** Called every 0.30s by the main loop while hero is in an unstoppable casting state. */
+    advanceCastingTurn() {
+      const h = this.state.hero;
+      if (!this.state.alive || !h.casting) return false;
+      if ((h.stunTurns ?? 0) > 0 || h.frozenTurns > 0) {
+        this.interruptHeroCast("Sersemledi\u011Fin veya dondu\u011Fun i\xE7in b\xFCy\xFC yo\u011Funla\u015Fman bozuldu!");
+        return true;
+      }
+      const cast = h.casting;
+      cast.turnsRemaining = Math.max(0, cast.turnsRemaining - 1);
+      const stage = cast.totalTurns - cast.turnsRemaining;
+      this.emit({
+        type: "spell_cast_tick",
+        phase: "hero",
+        x: h.x,
+        y: h.y,
+        targetX: cast.targetX,
+        targetY: cast.targetY,
+        element: cast.element,
+        spellId: cast.spellId,
+        castStage: stage,
+        castTotal: cast.totalTurns,
+        areaTiles: cast.previewTiles,
+        text: cast.turnsRemaining > 0 ? `HAZIRLIK ${stage}/${cast.totalTurns}` : void 0
+      });
+      this.endHeroTurn(true);
+      if (!this.state.alive) {
+        h.casting = void 0;
+        return true;
+      }
+      if ((h.stunTurns ?? 0) > 0 || h.frozenTurns > 0) {
+        this.interruptHeroCast("Darbe al\u0131p sersemledi\u011Fin i\xE7in b\xFCy\xFC yo\u011Funla\u015Fman bozuldu!");
+        return true;
+      }
+      if (h.casting && h.casting.turnsRemaining <= 0) {
+        const done = h.casting;
+        h.casting = void 0;
+        this.resolveCompletedCast(done);
+        this.refreshVisionAndEchoes();
+        saveGame(this.state);
+      }
+      return true;
+    }
+    /** Applies single-target elemental spell hit (handles affinity, wet +25% water bonus, magicProt, reflect, death). */
+    applyElementalSpellDamage(target, rawDmg, elem, spellName, opts) {
+      const h = this.state.hero;
+      const stCast = this.getHeroStats();
+      let aff = opts?.pureCrushEarth ? Math.max(getAffinity(target, "earth"), getAffinity(target, "crush")) : getAffinity(target, elem);
+      this.recordDiscoveredAffinity(target.kind, elem, aff);
+      if (opts?.pureCrushEarth) this.recordDiscoveredAffinity(target.kind, "crush", getAffinity(target, "crush"));
+      const wetMul = elem === "water" && (target.wetTurns ?? 0) > 0 ? 1.25 : 1;
+      const waterCondMul = elem === "electric" && (isWaterMaterial(this.getTile(target.x, target.y)) || (target.wetTurns ?? 0) > 0) ? 1.25 : 1;
+      const rawEnemyMProt = opts?.ignoreMagicProt ? 0 : target.magicProt ?? 0;
+      const effEnemyMProt = rawEnemyMProt > 0 ? Math.max(0, Math.round(rawEnemyMProt * (1 - stCast.magicPenPct / 100))) : 0;
+      const immune = aff === 0;
+      if (immune || effEnemyMProt > 0 && Math.random() * 100 < effEnemyMProt) {
+        this.provokeEnemy(target);
+        target.state = "hunting";
+        target.lastSeenX = h.x;
+        target.lastSeenY = h.y;
+        this.emit({
+          type: "damage",
+          phase: "hero",
+          target: "enemy",
+          x: target.x,
+          y: target.y,
+          actorId: target.id,
+          enemyKind: target.kind,
+          value: 0,
+          zeroReason: "stopped",
+          text: "DURDURULDU!"
+        });
+        return { landed: false, dmg: 0, killed: false, aff };
+      }
+      this.provokeEnemy(target);
+      target.state = "hunting";
+      target.lastSeenX = h.x;
+      target.lastSeenY = h.y;
+      target.sawHeroLastTurn = true;
+      if (h.x !== target.x) target.facing = h.x > target.x ? 1 : -1;
+      if (opts?.pureCrushEarth) this.crackShell(target);
+      const dmg = Math.max(1, Math.round(rawDmg * aff * wetMul * waterCondMul));
+      target.hp -= dmg;
+      target.hitFlash = 1;
+      if (target.submerged) target.submerged = false;
+      if (elem === "water" && KIND_SPECS[target.kind].family === "ember" && !target.soaked) {
+        target.soaked = true;
+        if (target.kind === "forge_master") target.prot = 1;
+      }
+      if (target.eliteMod === "reflecting" && dmg > 0 && aff > 0) {
+        const refDmg = Math.max(1, Math.round(dmg * 0.35));
+        this.applyRawHpLoss(refDmg, `${target.name} Yans\u0131tmas\u0131`, true);
+        this.addLog(`${target.name} b\xFCy\xFCn\xFCn bir k\u0131sm\u0131n\u0131 sana yans\u0131tt\u0131 (-${refDmg} Can)!`, "warn");
+      }
+      if (target.kind === "dummy" && target.hp <= 100) target.hp = target.maxHp;
+      const killed = target.kind !== "dummy" && target.hp <= 0;
+      this.recordBestHit(dmg, spellName);
+      this.onEnemyWounded(target, elem);
+      if (killed) {
+        this.onEnemyKilled(target, elem === "fire" ? "fire" : "magic");
+      }
+      return { landed: true, dmg, killed, aff };
+    }
+    resolveCompletedCast(cast) {
+      const h = this.state.hero;
+      const f = this.state.floor;
+      const sp = this.getLearnedSpellById(cast.learnedId);
+      const baseDmg = sp ? this.getSpellScaledDmg(sp) : 10;
+      h.lastCastElement = cast.element;
+      if (cast.spellId === "magma_ground") {
+        const lavaTiles = [];
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const tx = cast.targetX + dx;
+            const ty = cast.targetY + dy;
+            if (tx < 1 || ty < 1 || tx >= f.width - 1 || ty >= f.height - 1) continue;
+            const t = this.getTile(tx, ty);
+            if (!isWalkableTile(t) || t === 7 /* StairsDown */ || t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */) continue;
+            if (isWaterMaterial(t)) {
+              this.setTile(tx, ty, 33 /* LavaSteamed */);
+              this.emit({ type: "steam_hiss", phase: "hero", x: tx, y: ty, text: "BUHAR!" });
+            } else {
+              this.setTile(tx, ty, 32 /* Lava */);
+            }
+            lavaTiles.push({ x: tx, y: ty });
+            for (const en of [...this.getEnemiesAt(tx, ty)]) {
+              if (this.isHeroAlly(en) || isFlying(en.kind)) continue;
+              const res = this.applyElementalSpellDamage(en, baseDmg, "fire", cast.spellName);
+              if (res.landed) {
+                if (!res.killed && getAffinity(en, "fire") > 0) en.burnTurns = Math.max(en.burnTurns ?? 0, 3);
+                this.emit({ type: "damage", phase: "hero", target: "enemy", x: tx, y: ty, actorId: en.id, enemyKind: en.kind, value: res.dmg, affinity: res.aff, text: `LAV -${res.dmg}!` });
+              }
+            }
+          }
+        }
+        this.emit({ type: "magma_erupt", phase: "hero", x: cast.targetX, y: cast.targetY, element: "fire", areaTiles: lavaTiles, text: "MAGMA ZEM\u0130N!" });
+        this.emitNoise(cast.targetX, cast.targetY, 7);
+        this.addLog("Zemin yar\u0131ld\u0131 \u2014 3\xD73 alan k\u0131zg\u0131n lava d\xF6n\xFC\u015Ft\xFC!", "memory");
+        return;
+      }
+      if (cast.spellId === "water_prison") {
+        const tx = cast.targetX;
+        const ty = cast.targetY;
+        const targets = this.getEnemiesAt(tx, ty).filter((e) => !this.isHeroAlly(e));
+        if (targets.length === 0) {
+          this.emit({ type: "water_prison_cast", phase: "hero", x: tx, y: ty, element: "water", text: "BO\u015EA \xC7IKTI!" });
+          this.addLog("Su Hapsi tamamland\u0131 ama rakip o kareden uzakla\u015Fm\u0131\u015Ft\u0131!", "warn");
+          return;
+        }
+        for (const en of targets) {
+          const ctrl = this.computeControlSpell(3, en);
+          if (!ctrl.landed) {
+            this.emit({ type: "damage", phase: "hero", target: "enemy", x: tx, y: ty, actorId: en.id, value: 0, zeroReason: "stopped", text: "DURDURULDU!" });
+            this.addLog(`${en.name} b\xFCy\xFC korumas\u0131yla Su Hapsi b\xFCy\xFCs\xFCn\xFC durdurdu!`, "warn");
+            continue;
+          }
+          const dur = en.isBoss ? 1 : ctrl.turns;
+          en.waterPrisonTurns = Math.max(en.waterPrisonTurns ?? 0, dur);
+          en.burnTurns = 0;
+          en.charging = false;
+          en.pendingSpell = void 0;
+          this.provokeEnemy(en);
+          this.emit({ type: "water_prison_cast", phase: "hero", x: tx, y: ty, actorId: en.id, enemyKind: en.kind, element: "water", text: `SU HAPS\u0130 (${dur}T)!` });
+          this.addLog(`${en.name} ${dur} tur boyunca Su Hapsi baloncu\u011Funa y\xFCkseldi (her tur 2 hasar, d\u0131\u015Far\u0131dan vurulabilir)!`, "memory");
+        }
+        return;
+      }
+      if (cast.spellId === "tsunami") {
+        if (!f.tsunamis) f.tsunamis = [];
+        const dirX = cast.dirX ?? 1;
+        const dirY = cast.dirY ?? 0;
+        const wave = {
+          id: this.state.nextEntityId++,
+          frontX: h.x + dirX,
+          frontY: h.y + dirY,
+          dirX,
+          dirY,
+          turnsRemaining: 5,
+          dmg: baseDmg,
+          hitEnemyIds: []
+        };
+        f.tsunamis.push(wave);
+        this.applyTsunamiBand(wave);
+        this.emitNoise(wave.frontX, wave.frontY, 8);
+        this.addLog("Dev Tsunami dalgas\u0131 y\xFCkselip ileri at\u0131ld\u0131!", "memory");
+        return;
+      }
+      if (cast.spellId === "boulder_kick") {
+        let landX = cast.targetX;
+        let landY = cast.targetY;
+        let hitEnemy;
+        const line = this.traceLineTiles(h.x, h.y, cast.targetX, cast.targetY);
+        let prevX = h.x;
+        let prevY = h.y;
+        for (const pt of line) {
+          if (Math.hypot(pt.x - h.x, pt.y - h.y) > 5.5) break;
+          const t = this.getTile(pt.x, pt.y);
+          if (t === 22 /* DoorFrozen */) {
+            if (f.doorHp) delete f.doorHp[`${pt.x},${pt.y}`];
+            this.setTile(pt.x, pt.y, 2 /* Floor */);
+            this.setDecal(pt.x, pt.y, "ice_shards");
+            this.emit({ type: "ice_shatter", phase: "hero", x: pt.x, y: pt.y, text: "PAR\xC7ALANDI!" });
+          } else if (!isWalkableTile(t) || t === 4 /* DoorClosed */) {
+            landX = prevX;
+            landY = prevY;
+            break;
+          }
+          landX = pt.x;
+          landY = pt.y;
+          const en = this.getEnemiesAt(pt.x, pt.y).find((e) => !this.isHeroAlly(e));
+          if (en) {
+            hitEnemy = en;
+            break;
+          }
+          prevX = pt.x;
+          prevY = pt.y;
+        }
+        if (!hitEnemy) {
+          const direct = this.getEnemiesAt(cast.targetX, cast.targetY).find((e) => !this.isHeroAlly(e));
+          if (direct && hasLineOfSight(f, h.x, h.y, cast.targetX, cast.targetY)) {
+            hitEnemy = direct;
+            landX = direct.x;
+            landY = direct.y;
+          }
+        }
+        if (hitEnemy) {
+          const res = this.applyElementalSpellDamage(hitEnemy, baseDmg, "earth", cast.spellName, { ignoreMagicProt: true, pureCrushEarth: true });
+          let kbWallBonus = 0;
+          const fromX = hitEnemy.x;
+          const fromY = hitEnemy.y;
+          if (!res.killed && hitEnemy.kind !== "dummy" && !hitEnemy.isBoss) {
+            const kdx = Math.sign(hitEnemy.x - h.x) || (h.facing ?? 1);
+            const kdy = Math.sign(hitEnemy.y - h.y);
+            for (let step = 0; step < 2; step++) {
+              const nx = hitEnemy.x + kdx;
+              const ny = hitEnemy.y + kdy;
+              const nt = this.getTile(nx, ny);
+              const blocked = !isWalkableTile(nt) || nt === 4 /* DoorClosed */ || nt === 22 /* DoorFrozen */ || !!this.getEnemyAt(nx, ny) || nx === h.x && ny === h.y;
+              if (blocked) {
+                kbWallBonus = 4;
+                hitEnemy.hp -= kbWallBonus;
+                break;
+              }
+              hitEnemy.x = nx;
+              hitEnemy.y = ny;
+            }
+            if (hitEnemy.hp <= 0) this.onEnemyKilled(hitEnemy, "wall");
+          }
+          this.emit({
+            type: "boulder_kick",
+            phase: "hero",
+            fromX: h.x,
+            fromY: h.y,
+            x: landX,
+            y: landY,
+            targetX: landX,
+            targetY: landY,
+            actorId: hitEnemy.id,
+            enemyKind: hitEnemy.kind,
+            element: "earth",
+            value: res.dmg + kbWallBonus,
+            affinity: res.aff,
+            text: `KAYA -${res.dmg + kbWallBonus}!`
+          });
+          if (hitEnemy.x !== fromX || hitEnemy.y !== fromY || kbWallBonus > 0) {
+            this.emit({
+              type: "knockback",
+              phase: "hero",
+              fromX,
+              fromY,
+              x: hitEnemy.x,
+              y: hitEnemy.y,
+              actorId: hitEnemy.id,
+              value: kbWallBonus,
+              text: kbWallBonus > 0 ? `\xC7ARPMA -${kbWallBonus}!` : "2 KARE \u0130T\u0130LD\u0130!"
+            });
+          }
+          this.addLog(`Dev kayay\u0131 tekmeledin! ${hitEnemy.name} -${res.dmg} saf Ezme/Toprak hasar\u0131 ald\u0131 ve savruldu!`, "memory");
+        } else {
+          this.emit({ type: "boulder_kick", phase: "hero", fromX: h.x, fromY: h.y, x: landX, y: landY, targetX: landX, targetY: landY, element: "earth", value: 0, text: "PAR\xC7ALANDI!" });
+          this.addLog("Dev kayay\u0131 f\u0131rlatt\u0131n ve engele \xE7arp\u0131p par\xE7aland\u0131!", "info");
+        }
+        this.emitNoise(landX, landY, 7);
+        return;
+      }
+      if (cast.spellId === "golem_form") {
+        const savedHp = h.golemForm ? h.golemForm.savedHp : h.hp;
+        const savedMaxHp = h.golemForm ? h.golemForm.savedMaxHp : h.maxHp;
+        h.golemForm = {
+          turnsRemaining: 12,
+          golemHp: 45,
+          golemMaxHp: 45,
+          savedHp,
+          savedMaxHp
+        };
+        h.maxHp = 45;
+        h.hp = 45;
+        this.emit({ type: "golem_transform", phase: "hero", x: h.x, y: h.y, element: "earth", text: "GOLEM FORMU! (45 CAN)" });
+        this.emitNoise(h.x, h.y, 6);
+        this.addLog("Kaya z\u0131rh t\xFCm bedenini sard\u0131! 12 tur boyunca Golem Formu: 7 Koruma \xB7 8 G\xFC\xE7 \xB7 45 Can!", "memory");
+        return;
+      }
+      if (cast.spellId === "cyclone_vortex") {
+        if (!f.vortices) f.vortices = [];
+        const vortex = {
+          id: this.state.nextEntityId++,
+          cx: cast.targetX,
+          cy: cast.targetY,
+          turnsRemaining: 5,
+          maxTurns: 5
+        };
+        f.vortices.push(vortex);
+        this.applyVortexPull(vortex);
+        this.emitNoise(vortex.cx, vortex.cy, 7);
+        this.addLog("\u015Eiddetli Hortum a\xE7\u0131ld\u0131! 5 tur boyunca \xE7evredeki d\xFC\u015Fmanlar\u0131 merkeze \xE7ekecek!", "memory");
+        return;
+      }
+      if (cast.spellId === "thunder_dash") {
+        const startX = h.x;
+        const startY = h.y;
+        const pathTiles = this.getSpellPreviewTiles("thunder_dash", cast.targetX, cast.targetY);
+        const hitIds = /* @__PURE__ */ new Set();
+        let landX = startX;
+        let landY = startY;
+        for (const pt of pathTiles) {
+          for (const en of [...this.getEnemiesAt(pt.x, pt.y)]) {
+            if (this.isHeroAlly(en) || hitIds.has(en.id)) continue;
+            hitIds.add(en.id);
+            const res = this.applyElementalSpellDamage(en, baseDmg, "electric", cast.spellName);
+            if (res.landed) {
+              let note = "";
+              if (!res.killed && Math.random() < 0.05 && this.applyControl(en, "stun", 1)) {
+                note += " \xB7 SERSEM!";
+                this.emit({ type: "stun", phase: "hero", x: en.x, y: en.y, actorId: en.id, text: "SERSEM!" });
+              }
+              if (!res.killed && Math.random() < 0.05) {
+                en.confusedTurns = Math.max(en.confusedTurns ?? 0, 3);
+                note += " \xB7 \u015EA\u015EIRDI!";
+              }
+              this.emit({ type: "damage", phase: "hero", target: "enemy", x: en.x, y: en.y, actorId: en.id, enemyKind: en.kind, value: res.dmg, affinity: res.aff, text: `\u26A1 -${res.dmg}${note}` });
+            }
+          }
+          if (this.getEnemiesAt(pt.x, pt.y).length === 0) {
+            landX = pt.x;
+            landY = pt.y;
+          }
+        }
+        h.x = landX;
+        h.y = landY;
+        if (landX !== startX) h.facing = landX > startX ? 1 : -1;
+        this.emit({
+          type: "thunder_dash",
+          phase: "hero",
+          fromX: startX,
+          fromY: startY,
+          x: landX,
+          y: landY,
+          targetX: landX,
+          targetY: landY,
+          element: "electric",
+          areaTiles: pathTiles,
+          text: "YILDIRIM ATILI\u015EI!"
+        });
+        this.emitNoise(landX, landY, 6);
+        this.addLog(`Y\u0131ld\u0131r\u0131m gibi at\u0131ld\u0131n (${hitIds.size} d\xFC\u015Fman \xE7arp\u0131ld\u0131)!`, "memory");
+        return;
+      }
+      if (cast.spellId === "radiant_sanctum") {
+        if (!f.lightZones) f.lightZones = [];
+        const zone = {
+          id: this.state.nextEntityId++,
+          cx: cast.targetX,
+          cy: cast.targetY,
+          turnsRemaining: 7,
+          maxTurns: 7
+        };
+        f.lightZones.push(zone);
+        const tiles = [];
+        for (let dy = -1; dy <= 2; dy++) {
+          for (let dx = -1; dx <= 2; dx++) {
+            const rx = zone.cx + dx;
+            const ry = zone.cy + dy;
+            if (rx < 0 || ry < 0 || rx >= f.width || ry >= f.height) continue;
+            const rt = this.getTile(rx, ry);
+            if (rt === 16 /* SecretDoor */) {
+              this.setTile(rx, ry, 4 /* DoorClosed */);
+              this.emit({ type: "trap_found", phase: "hero", x: rx, y: ry, text: "G\u0130ZL\u0130 KAPI!" });
+            }
+            if (rt === 10 /* TrapHidden */) {
+              this.setTile(rx, ry, 11 /* TrapRevealed */);
+              this.emit({ type: "trap_found", phase: "hero", x: rx, y: ry, text: "TUZAK!" });
+            }
+            if (isWalkableTile(rt)) tiles.push({ x: rx, y: ry });
+          }
+        }
+        this.emit({ type: "light_sanctum", phase: "hero", x: zone.cx, y: zone.cy, element: "light", areaTiles: tiles, text: "KUTSAL AYDINLIK (7T)!" });
+        this.addLog("4\xD74 alan 7 tur boyunca Kutsal Ayd\u0131nl\u0131k ile parlad\u0131 \u2014 \xF6l\xFCms\xFCzler yanacak ve silah\u0131n bu alanda parlayacak!", "memory");
+        return;
+      }
+      if (cast.spellId === "solar_flash") {
+        const cone = this.getSpellPreviewTiles("solar_flash", cast.targetX, cast.targetY);
+        const hitSet = /* @__PURE__ */ new Set();
+        let cleansed = 0;
+        if (h.burnTurns > 0 || h.bleedTurns > 0 || (h.confusedTurns ?? 0) > 0 || (h.rootTurns ?? 0) > 0) {
+          h.burnTurns = 0;
+          h.bleedTurns = 0;
+          h.confusedTurns = 0;
+          h.rootTurns = 0;
+          cleansed++;
+        }
+        for (const pt of cone) {
+          for (const en of [...this.getEnemiesAt(pt.x, pt.y)]) {
+            if (hitSet.has(en.id)) continue;
+            hitSet.add(en.id);
+            if (this.isHeroAlly(en)) {
+              en.burnTurns = 0;
+              en.chillTurns = 0;
+              en.frozenTurns = 0;
+              en.stunTurns = 0;
+              en.confusedTurns = 0;
+              en.blindTurns = 0;
+              en.slowedTurns = 0;
+              en.waterPrisonTurns = 0;
+              cleansed++;
+              this.emit({ type: "curse_cleanse", phase: "hero", x: en.x, y: en.y, text: "ARINDIRILDI!" });
+              continue;
+            }
+            const res = this.applyElementalSpellDamage(en, baseDmg, "light", cast.spellName);
+            if (res.landed) {
+              let blindNote = "";
+              if (!res.killed) {
+                const baseBlind = isUndeadOrSpirit(en.kind) ? 5 : 3;
+                const ctrl = this.computeControlSpell(baseBlind, en);
+                if (ctrl.landed) {
+                  const dur = en.isBoss ? Math.min(2, ctrl.turns) : ctrl.turns;
+                  en.blindTurns = Math.max(en.blindTurns ?? 0, dur);
+                  blindNote = ` \xB7 K\xD6R ${dur}T!`;
+                }
+              }
+              this.emit({ type: "damage", phase: "hero", target: "enemy", x: en.x, y: en.y, actorId: en.id, enemyKind: en.kind, value: res.dmg, affinity: res.aff, text: `\u2726 -${res.dmg}${blindNote}` });
+            }
+          }
+        }
+        this.emit({ type: "solar_flash", phase: "hero", fromX: h.x, fromY: h.y, x: cast.targetX, y: cast.targetY, element: "light", areaTiles: cone, text: "FLA\u015E PATLAMA!" });
+        this.emitNoise(h.x, h.y, 7);
+        this.addLog(`Fla\u015F Patlama koniyi k\xF6r edici \u0131\u015F\u0131kla doldurdu!${cleansed > 0 ? ` (${cleansed} dost ar\u0131nd\u0131r\u0131ld\u0131)` : ""}`, "memory");
+        return;
+      }
+      if (cast.spellId === "dominate") {
+        const target = this.getEnemiesAt(cast.targetX, cast.targetY).find((e) => !this.isHeroAlly(e));
+        if (!target) {
+          this.addLog("Domine Et tamamland\u0131 ama hedef o kareden ayr\u0131lm\u0131\u015Ft\u0131!", "warn");
+          return;
+        }
+        const restrict = getDominationRestriction(target);
+        if (restrict) {
+          this.addLog(restrict, "warn");
+          return;
+        }
+        const sealedCost = Math.max(4, Math.min(10, Math.round(target.maxHp / 5 + (target.str ?? 3) * 0.5)));
+        const dominated = this.state.enemies.filter((e) => e.hp > 0 && e.dominatedByHero).sort((a, b) => (a.dominateOrder ?? 0) - (b.dominateOrder ?? 0));
+        let freedMana = 0;
+        if (dominated.length >= 3) {
+          const oldest = dominated[0];
+          freedMana = oldest.sealedMana ?? 0;
+          oldest.dominatedByHero = false;
+          oldest.sealedMana = 0;
+          oldest.state = "hunting";
+          this.addLog(`En eski dominen ${oldest.name} serbest b\u0131rak\u0131ld\u0131 (+${freedMana} Mana m\xFChr\xFC a\xE7\u0131ld\u0131).`, "info");
+        }
+        if (this.getTotalSealedMana() + sealedCost > h.maxMp) {
+          this.addLog(`Yeterli maksimum Mana yok! (${target.name} i\xE7in ${sealedCost} Mana m\xFCh\xFCrlenmeli)`, "warn");
+          return;
+        }
+        h.dominateSeq = (h.dominateSeq ?? 0) + 1;
+        target.dominatedByHero = true;
+        target.dominateOrder = h.dominateSeq;
+        target.sealedMana = sealedCost;
+        target.passiveUntilHit = false;
+        target.state = "hunting";
+        target.charging = false;
+        target.pendingSpell = void 0;
+        h.mp = Math.min(h.mp, this.getEffectiveMaxMp());
+        this.emit({ type: "dominate_bind", phase: "hero", fromX: h.x, fromY: h.y, x: target.x, y: target.y, actorId: target.id, element: "dark", text: `DOM\u0130NE ED\u0130LD\u0130! (${sealedCost} MP)` });
+        this.addLog(`${target.name} art\u0131k senin dostun! (${sealedCost} Mana m\xFCh\xFCrlendi)`, "memory");
+        return;
+      }
+      if (cast.spellId === "summon_servants") {
+        const oldServants = this.state.enemies.filter((e) => e.hp > 0 && e.summonedServant);
+        if (oldServants.length > 0) {
+          this.state.enemies = this.state.enemies.filter((e) => !e.summonedServant);
+        }
+        const perServantSeal = 6;
+        const spawnedTiles = [];
+        const cx = cast.targetX;
+        const cy = cast.targetY;
+        const candidates = [];
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const sx = cx + dx;
+            const sy = cy + dy;
+            if (sx === h.x && sy === h.y) continue;
+            if (sx < 1 || sy < 1 || sx >= f.width - 1 || sy >= f.height - 1) continue;
+            const t = this.getTile(sx, sy);
+            if (!isWalkableTile(t) || t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */ || this.getEnemyAt(sx, sy)) continue;
+            candidates.push({ x: sx, y: sy, dist: Math.hypot(sx - cx, sy - cy) });
+          }
+        }
+        candidates.sort((a, b) => a.dist - b.dist);
+        for (let i = 0; i < 2 && i < candidates.length; i++) {
+          if (this.getTotalSealedMana() + perServantSeal > h.maxMp) break;
+          const spot = candidates[i];
+          const serv = createEnemyForDepth("shadow_servant", Math.max(1, f.depth), this.state.nextEntityId++, spot.x, spot.y);
+          serv.summonedServant = true;
+          serv.sealedMana = perServantSeal;
+          serv.name = `G\xF6lge Hizmetkar\u0131 ${i + 1}`;
+          this.state.enemies.push(serv);
+          spawnedTiles.push({ x: spot.x, y: spot.y });
+        }
+        h.mp = Math.min(h.mp, this.getEffectiveMaxMp());
+        this.emit({ type: "summon_servants", phase: "hero", x: cx, y: cy, element: "dark", areaTiles: spawnedTiles, text: `${spawnedTiles.length} H\u0130ZMETKAR \xC7A\u011ERILDI!` });
+        this.addLog(
+          spawnedTiles.length > 0 ? `${spawnedTiles.length} G\xF6lge Hizmetkar\u0131 karanl\u0131ktan y\xFCkseldi (${spawnedTiles.length * perServantSeal} Mana m\xFCh\xFCrlendi)!` : "Hizmetkar \xE7a\u011F\u0131rmak i\xE7in yeterli bo\u015F alan veya m\xFCh\xFCrlenebilir Mana yok!",
+          spawnedTiles.length > 0 ? "memory" : "warn"
+        );
+        return;
+      }
+    }
+    /** Executes 1 Tsunami wave band hit + wetting + lava cooling across its 5×2 footprint. */
+    applyTsunamiBand(wave) {
+      const f = this.state.floor;
+      const perpX = -wave.dirY;
+      const perpY = wave.dirX;
+      const waveTiles = [];
+      for (let depthOff = 0; depthOff <= 1; depthOff++) {
+        const bx = wave.frontX - wave.dirX * depthOff;
+        const by = wave.frontY - wave.dirY * depthOff;
+        for (let i = -2; i <= 2; i++) {
+          const tx = bx + perpX * i;
+          const ty = by + perpY * i;
+          if (tx < 1 || ty < 1 || tx >= f.width - 1 || ty >= f.height - 1) continue;
+          const t = this.getTile(tx, ty);
+          if (!isWalkableTile(t) || t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */) continue;
+          waveTiles.push({ x: tx, y: ty });
+          if (f.hazards) f.hazards = f.hazards.filter((hz) => !(hz.x === tx && hz.y === ty && hz.kind === "fire"));
+          this.pourWaterAt(tx, ty, 3 /* Water */);
+          for (const en of [...this.getEnemiesAt(tx, ty)]) {
+            if (this.isHeroAlly(en) || wave.hitEnemyIds.includes(en.id)) continue;
+            wave.hitEnemyIds.push(en.id);
+            const res = this.applyElementalSpellDamage(en, wave.dmg, "water", "Tsunami");
+            if (res.landed) {
+              let stunNote = "";
+              if (!res.killed) {
+                const ctrl = this.computeControlSpell(1, en);
+                if (ctrl.landed && this.applyControl(en, "stun", ctrl.turns)) {
+                  stunNote = ` \xB7 SERSEM ${en.stunTurns}T!`;
+                }
+              }
+              this.emit({ type: "damage", phase: "hero", target: "enemy", x: tx, y: ty, actorId: en.id, enemyKind: en.kind, value: res.dmg, affinity: res.aff, text: `TSUNAM\u0130 -${res.dmg}${stunNote}` });
+            }
+          }
+        }
+      }
+      if (waveTiles.length > 0) {
+        this.emit({ type: "tsunami_surge", phase: "hero", x: wave.frontX, y: wave.frontY, targetX: wave.frontX + wave.dirX, targetY: wave.frontY + wave.dirY, element: "water", areaTiles: waveTiles });
+      }
+    }
+    /** Pulls enemies inside a 4×4 Vortex toward center (allowing center stacking!) and slows the 4-tile outer ring. */
+    applyVortexPull(vortex) {
+      const h = this.state.hero;
+      const pullTiles = [];
+      for (let dy = -1; dy <= 2; dy++) {
+        for (let dx = -1; dx <= 2; dx++) {
+          pullTiles.push({ x: vortex.cx + dx, y: vortex.cy + dy });
+        }
+      }
+      for (const en of this.state.enemies) {
+        if (en.hp <= 0 || this.isHeroAlly(en) || en.kind === "dummy" || en.isBoss) continue;
+        const dist = Math.hypot(en.x - vortex.cx, en.y - vortex.cy);
+        const in4x4 = en.x >= vortex.cx - 1 && en.x <= vortex.cx + 2 && en.y >= vortex.cy - 1 && en.y <= vortex.cy + 2;
+        if (in4x4) {
+          const steps = dist <= 1.6 ? 2 : 1;
+          for (let s = 0; s < steps; s++) {
+            if (en.x === vortex.cx && en.y === vortex.cy) break;
+            const nx = en.x + Math.sign(vortex.cx - en.x);
+            const ny = en.y + Math.sign(vortex.cy - en.y);
+            const nt = this.getTile(nx, ny);
+            if (!isWalkableTile(nt) || nt === 4 /* DoorClosed */ || nt === 22 /* DoorFrozen */) break;
+            if (nx === h.x && ny === h.y) break;
+            if ((nx !== vortex.cx || ny !== vortex.cy) && this.getEnemyAt(nx, ny)) break;
+            en.x = nx;
+            en.y = ny;
+            en.charging = false;
+          }
+          this.provokeEnemy(en);
+        } else if (dist <= 4.2) {
+          en.slowedTurns = Math.max(en.slowedTurns ?? 0, 2);
+        }
+      }
+      this.emit({ type: "vortex_pull", phase: "hero", x: vortex.cx, y: vortex.cy, element: "air", areaTiles: pullTiles });
+    }
+    /** When a Vortex expires, gently separates stacked enemies onto adjacent free walkable tiles! */
+    scatterStackedEnemiesAt(cx, cy) {
+      const h = this.state.hero;
+      const stacked = this.getEnemiesAt(cx, cy);
+      if (stacked.length <= 1) return;
+      const offsets = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+        [1, 1],
+        [-1, 1],
+        [1, -1],
+        [-1, -1],
+        [2, 0],
+        [-2, 0],
+        [0, 2],
+        [0, -2]
+      ];
+      for (let i = 1; i < stacked.length; i++) {
+        const en = stacked[i];
+        for (const [dx, dy] of offsets) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx === h.x && ny === h.y) continue;
+          const t = this.getTile(nx, ny);
+          if (!isWalkableTile(t) || t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */) continue;
+          if (this.getEnemyAt(nx, ny)) continue;
+          en.x = nx;
+          en.y = ny;
+          break;
+        }
+      }
+    }
+    /**
+     * 7-Element Spellcasting Engine (casts from hero.learnedSpells!):
+     * Supports instant spells, unstoppable multi-turn Casting spells, self-buffs, and directional pushes!
+     */
+    castSpellAtTile(spellIdOrItemId, gx, gy, pushDir) {
       if (!this.state.alive) return { cast: false, hitEnemyId: null };
       const h = this.state.hero;
+      if (h.casting) {
+        this.addLog("\u015Eu an ba\u015Fka bir b\xFCy\xFC i\xE7in yo\u011Funla\u015F\u0131yorsun!", "warn");
+        return { cast: false, hitEnemyId: null };
+      }
       if (h.frozenTurns > 0) {
         this.addLog(`Donmu\u015F haldesin! B\xFCy\xFC yapam\u0131yorsun (${h.frozenTurns} tur).`, "warn");
         this.endHeroTurn(false);
         return { cast: true, hitEnemyId: null };
       }
+      if ((h.stunTurns ?? 0) > 0) {
+        this.addLog(`Sersem haldesin! B\xFCy\xFC yapam\u0131yorsun (${h.stunTurns} tur).`, "warn");
+        this.endHeroTurn(false);
+        return { cast: true, hitEnemyId: null };
+      }
       const learned = this.getLearnedSpellById(spellIdOrItemId);
-      const spell = learned ? learned : (() => {
+      const spell = learned ? {
+        id: learned.id,
+        spellId: learned.spellId,
+        name: learned.name,
+        spellElement: learned.spellElement,
+        dmg: learned.dmg,
+        mpCost: learned.mpCost,
+        range: learned.range,
+        castTurns: learned.castTurns ?? 0,
+        cooldown: learned.cooldown ?? 0,
+        selfCast: !!learned.selfCast
+      } : (() => {
         const it = this.getItemById(spellIdOrItemId);
         if (!it || it.kind !== "spellbook" || !it.spellElement || it.isBlankBook) return null;
-        return { name: it.spellName ?? it.name, spellElement: it.spellElement, dmg: it.dmg ?? 4, mpCost: it.mpCost ?? it.power ?? 4, range: it.range ?? 4 };
+        return {
+          id: it.id,
+          spellId: it.spellId ?? `${it.spellElement}_${it.bookTier ?? 1}`,
+          name: it.spellName ?? it.name,
+          spellElement: it.spellElement,
+          dmg: it.dmg ?? 4,
+          mpCost: it.mpCost ?? it.power ?? 4,
+          range: it.range ?? 4,
+          castTurns: it.castTurns ?? 0,
+          cooldown: it.cooldown ?? 0,
+          selfCast: !!it.selfCast
+        };
       })();
       if (!spell) return { cast: false, hitEnemyId: null };
+      const cdLeft = this.getSpellCooldown(spell.spellId);
+      if (cdLeft > 0) {
+        this.addLog(`${spell.name} hen\xFCz haz\u0131r de\u011Fil (${cdLeft} tur bekleme s\xFCresi).`, "warn");
+        return { cast: false, hitEnemyId: null };
+      }
+      if (spell.spellId === "dominate") {
+        const ownDom = this.getEnemiesAt(gx, gy).find((e) => e.dominatedByHero);
+        if (ownDom) {
+          const freed = ownDom.sealedMana ?? 0;
+          ownDom.dominatedByHero = false;
+          ownDom.sealedMana = 0;
+          ownDom.state = "hunting";
+          this.emit({ type: "curse_cleanse", phase: "hero", x: ownDom.x, y: ownDom.y, text: `SERBEST (+${freed} MP)` });
+          this.addLog(`${ownDom.name} serbest b\u0131rak\u0131ld\u0131 (+${freed} m\xFCh\xFCrl\xFC Mana a\xE7\u0131ld\u0131).`, "info");
+          this.endHeroTurn(false);
+          return { cast: true, hitEnemyId: null };
+        }
+      }
       const mpCost = this.getSpellEffectiveMpCost(learned ?? this.getItemById(spellIdOrItemId));
       if (h.mp < mpCost) {
         this.addLog(`Yetersiz Mana! ${spell.name} i\xE7in ${mpCost} Mana gerekli (Mevcut: ${h.mp}).`, "warn");
@@ -13543,13 +14796,292 @@
       }
       const elem = spell.spellElement;
       const maxR = spell.range ?? 4;
-      if (gx === h.x && gy === h.y && elem !== "light") {
+      if (!spell.selfCast && gx === h.x && gy === h.y && elem !== "light" && spell.spellId !== "cyclone_vortex" && spell.spellId !== "magma_ground" && spell.spellId !== "summon_servants") {
         this.addLog("Bu b\xFCy\xFCy\xFC kendi \xFCzerine atamazs\u0131n \u2014 bir hedef kare se\xE7!", "warn");
         return { cast: false, hitEnemyId: null };
       }
-      if (Math.hypot(gx - h.x, gy - h.y) > maxR + 0.5) {
+      if (!spell.selfCast && Math.hypot(gx - h.x, gy - h.y) > maxR + 0.5) {
         this.addLog(`Menzil d\u0131\u015F\u0131! (${spell.name} menzili: ${maxR} kare)`, "warn");
         return { cast: false, hitEnemyId: null };
+      }
+      const startCooldown = () => {
+        if (spell.cooldown > 0) {
+          if (!h.spellCooldowns) h.spellCooldowns = {};
+          h.spellCooldowns[spell.spellId] = spell.cooldown;
+        }
+      };
+      if (spell.spellId === "water_prison") {
+        const targetTile = this.getTile(gx, gy);
+        if (!isWaterMaterial(targetTile)) {
+          const wetTargets = this.getEnemiesAt(gx, gy).filter((e) => !this.isHeroAlly(e));
+          if (wetTargets.length === 0) {
+            this.addLog("Su Hapsi i\xE7in su zemini veya \u0131slat\u0131lacak bir rakip se\xE7melisin!", "warn");
+            return { cast: false, hitEnemyId: null };
+          }
+          h.mp = Math.max(0, h.mp - mpCost);
+          if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
+          h.lastCastElement = "water";
+          for (const en of wetTargets) {
+            en.wetTurns = Math.max(en.wetTurns ?? 0, 5);
+            en.burnTurns = 0;
+            this.provokeEnemy(en);
+            this.emit({ type: "hero_spell", phase: "hero", fromX: h.x, fromY: h.y, x: en.x, y: en.y, targetX: en.x, targetY: en.y, element: "water", actorId: en.id, value: 0, text: "ISLANDI (+%25 SU)!" });
+            this.addLog(`Zeminde su yok \u2014 ${en.name} 5 tur boyunca \u0131sland\u0131 (Su hasar\u0131na +%25 zay\u0131f)!`, "memory");
+          }
+          this.endHeroTurn(true);
+          return { cast: true, hitEnemyId: wetTargets[0].id };
+        }
+      }
+      if (spell.spellId === "dominate") {
+        const target = this.getEnemiesAt(gx, gy).find((e) => !this.isHeroAlly(e));
+        if (!target) {
+          this.addLog("Domine Et i\xE7in bir d\xFC\u015Fman canavar se\xE7melisin!", "warn");
+          return { cast: false, hitEnemyId: null };
+        }
+        const restrict = getDominationRestriction(target);
+        if (restrict) {
+          this.addLog(restrict, "warn");
+          return { cast: false, hitEnemyId: null };
+        }
+        const sealedCost = Math.max(4, Math.min(10, Math.round(target.maxHp / 5 + (target.str ?? 3) * 0.5)));
+        const dominated = this.state.enemies.filter((e) => e.hp > 0 && e.dominatedByHero).sort((a, b) => (a.dominateOrder ?? 0) - (b.dominateOrder ?? 0));
+        const freedIfFull = dominated.length >= 3 ? dominated[0].sealedMana ?? 0 : 0;
+        if (this.getTotalSealedMana() - freedIfFull + sealedCost > h.maxMp) {
+          this.addLog(`Yeterli Mana kapasitesi yok! ${target.name} ${sealedCost} Mana m\xFCh\xFCrler (Maks: ${h.maxMp}).`, "warn");
+          return { cast: false, hitEnemyId: null };
+        }
+      }
+      if (spell.spellId === "shock_imbue") {
+        h.mp = Math.max(0, h.mp - mpCost);
+        h.electricWeaponTurns = 11;
+        h.lastCastElement = "electric";
+        startCooldown();
+        this.emit({ type: "shock_imbue", phase: "hero", x: h.x, y: h.y, element: "electric", text: "ELEKTR\u0130KL\u0130 S\u0130LAH (10T)!" });
+        this.addLog("Silah\u0131n 10 tur boyunca elektrikle y\xFCklendi (+1\u20135 Elektrik hasar\u0131, %5 sersemletme)!", "memory");
+        this.endHeroTurn(false);
+        return { cast: true, hitEnemyId: null };
+      }
+      if (spell.spellId === "fireball") {
+        h.mp = Math.max(0, h.mp - mpCost);
+        if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
+        h.lastCastElement = "fire";
+        startCooldown();
+        const dmgBase = this.getSpellScaledDmg(learned ?? this.getItemById(spellIdOrItemId));
+        const blastTiles = [];
+        let hitCount = 0;
+        let firstSurvivor = null;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const tx = gx + dx;
+            const ty = gy + dy;
+            const t = this.getTile(tx, ty);
+            if (!isWalkableTile(t) && t !== 4 /* DoorClosed */ && t !== 22 /* DoorFrozen */) continue;
+            blastTiles.push({ x: tx, y: ty });
+            if (isWaterMaterial(t)) {
+              this.emit({ type: "steam_hiss", phase: "hero", x: tx, y: ty });
+            } else {
+              this.addOrRefreshHazard(tx, ty, "fire", 3);
+            }
+            for (const en of [...this.getEnemiesAt(tx, ty)]) {
+              if (this.isHeroAlly(en)) continue;
+              const onWater = isWaterMaterial(t);
+              const effDmg = onWater ? Math.max(1, Math.round(dmgBase * 0.75)) : dmgBase;
+              const res = this.applyElementalSpellDamage(en, effDmg, "fire", spell.name);
+              if (res.landed) {
+                hitCount++;
+                if (!res.killed) {
+                  if (firstSurvivor === null) firstSurvivor = en.id;
+                  if (!onWater && getAffinity(en, "fire") > 0) {
+                    en.burnTurns = Math.max(en.burnTurns ?? 0, 3);
+                    en.frozenTurns = 0;
+                    en.chillTurns = 0;
+                  }
+                }
+                this.emit({ type: "damage", phase: "hero", target: "enemy", x: tx, y: ty, actorId: en.id, enemyKind: en.kind, value: res.dmg, affinity: res.aff, text: affinityText(res.aff, res.dmg) ?? `-${res.dmg}!` });
+              }
+            }
+          }
+        }
+        this.emit({ type: "fireball_blast", phase: "hero", fromX: h.x, fromY: h.y, x: gx, y: gy, targetX: gx, targetY: gy, element: "fire", areaTiles: blastTiles, text: "ALEV TOPU!" });
+        this.emitNoise(gx, gy, 8);
+        this.addLog(`Alev Topu 3\xD73 alanda patlad\u0131 (${hitCount} hedef vuruldu ve tutu\u015Ftu)!`, "memory");
+        this.endHeroTurn(hitCount > 0);
+        return { cast: true, hitEnemyId: firstSurvivor };
+      }
+      if (spell.spellId === "gale_force") {
+        const targets = this.getEnemiesAt(gx, gy).filter((e) => !this.isHeroAlly(e));
+        if (targets.length === 0) {
+          this.addLog("G\xFC\xE7l\xFC \u0130ttirme i\xE7in bir rakip se\xE7melisin!", "warn");
+          return { cast: false, hitEnemyId: null };
+        }
+        h.mp = Math.max(0, h.mp - mpCost);
+        if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
+        h.lastCastElement = "air";
+        startCooldown();
+        const target = targets[0];
+        const pdx = pushDir && (pushDir.dx !== 0 || pushDir.dy !== 0) ? Math.sign(pushDir.dx) : Math.sign(target.x - h.x) || (h.facing ?? 1);
+        const pdy = pushDir && (pushDir.dx !== 0 || pushDir.dy !== 0) ? Math.sign(pushDir.dy) : Math.sign(target.y - h.y);
+        const startX = target.x;
+        const startY = target.y;
+        const baseBlast = this.getSpellScaledDmg(learned ?? this.getItemById(spellIdOrItemId));
+        const res0 = this.applyElementalSpellDamage(target, baseBlast, "air", spell.name);
+        let slammed = false;
+        let collidedEnemy;
+        if (!res0.killed && target.kind !== "dummy" && !target.isBoss) {
+          for (let step = 0; step < 4; step++) {
+            const nx = target.x + pdx;
+            const ny = target.y + pdy;
+            const nt = this.getTile(nx, ny);
+            const blocker = this.getEnemiesAt(nx, ny).find((e) => e.id !== target.id);
+            const blocked = !isWalkableTile(nt) || nt === 4 /* DoorClosed */ || nt === 22 /* DoorFrozen */ || !!blocker || nx === h.x && ny === h.y;
+            if (blocked) {
+              slammed = true;
+              collidedEnemy = blocker;
+              break;
+            }
+            target.x = nx;
+            target.y = ny;
+            if (nt === 9 /* Grass */) this.setTile(nx, ny, 19 /* GrassTrampled */);
+            if (nt === 10 /* TrapHidden */ || nt === 11 /* TrapRevealed */) {
+              this.setTile(nx, ny, 12 /* TrapTriggered */);
+              target.hp -= 4;
+              this.emit({ type: "trap", phase: "hero", x: nx, y: ny, value: 4, text: "TUZAK -4!" });
+              break;
+            }
+          }
+        }
+        let slamDmg = 0;
+        if (slammed && target.hp > 0) {
+          this.crackShell(target);
+          const crushAff = getAffinity(target, "crush");
+          this.recordDiscoveredAffinity(target.kind, "crush", crushAff);
+          slamDmg = Math.max(1, Math.round(7 * crushAff * (1 + this.getHeroStats().magicPowerPct / 200)));
+          target.hp -= slamDmg;
+          target.hitFlash = 1;
+          const ctrl = this.computeControlSpell(2, target);
+          if (ctrl.landed) target.confusedTurns = Math.max(target.confusedTurns ?? 0, ctrl.turns);
+          if (target.kind !== "dummy" && target.hp <= 0) this.onEnemyKilled(target, "wall");
+          if (collidedEnemy && collidedEnemy.hp > 0) {
+            this.crackShell(collidedEnemy);
+            const cAff = getAffinity(collidedEnemy, "crush");
+            const cDmg = Math.max(1, Math.round(7 * cAff));
+            collidedEnemy.hp -= cDmg;
+            collidedEnemy.hitFlash = 1;
+            const cCtrl = this.computeControlSpell(2, collidedEnemy);
+            if (cCtrl.landed) collidedEnemy.confusedTurns = Math.max(collidedEnemy.confusedTurns ?? 0, cCtrl.turns);
+            this.emit({ type: "damage", phase: "hero", target: "enemy", x: collidedEnemy.x, y: collidedEnemy.y, actorId: collidedEnemy.id, enemyKind: collidedEnemy.kind, value: cDmg, text: `\xC7ARPMA -${cDmg} \xB7 \u015EA\u015EIRDI!` });
+            if (collidedEnemy.kind !== "dummy" && collidedEnemy.hp <= 0) this.onEnemyKilled(collidedEnemy, "wall");
+          }
+        }
+        this.emit({
+          type: "gale_push",
+          phase: "hero",
+          fromX: startX,
+          fromY: startY,
+          x: target.x,
+          y: target.y,
+          targetX: target.x,
+          targetY: target.y,
+          actorId: target.id,
+          enemyKind: target.kind,
+          element: "air",
+          value: res0.dmg + slamDmg,
+          text: slammed ? `\xC7ARPMA -${res0.dmg + slamDmg} \xB7 \u015EA\u015EIRDI!` : `SAVRULDU -${res0.dmg}`
+        });
+        this.emitNoise(target.x, target.y, 7);
+        this.addLog(
+          slammed ? `G\xFC\xE7l\xFC \u0130ttirme ${target.name} d\xFC\u015Fman\u0131n\u0131 f\u0131rlat\u0131p \xE7arpt\u0131rd\u0131 (-${res0.dmg + slamDmg} & 2 tur \u015Ea\u015Fk\u0131n)!` : `G\xFC\xE7l\xFC \u0130ttirme ${target.name} d\xFC\u015Fman\u0131n\u0131 hava bas\u0131nc\u0131yla savurdu (-${res0.dmg})!`,
+          "memory"
+        );
+        this.endHeroTurn(true);
+        return { cast: true, hitEnemyId: target.hp > 0 ? target.id : null };
+      }
+      if (spell.spellId === "chain_lightning") {
+        const primary = this.getEnemiesAt(gx, gy).find((e) => !this.isHeroAlly(e));
+        h.mp = Math.max(0, h.mp - mpCost);
+        if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
+        h.lastCastElement = "electric";
+        const baseDmg = this.getSpellScaledDmg(learned ?? this.getItemById(spellIdOrItemId));
+        const chainPts = [{ x: h.x, y: h.y }];
+        if (!primary) {
+          chainPts.push({ x: gx, y: gy });
+          this.emit({ type: "chain_lightning", phase: "hero", fromX: h.x, fromY: h.y, x: gx, y: gy, element: "electric", chainPoints: chainPts, value: 0 });
+          this.addLog("Zincir Y\u0131ld\u0131r\u0131m bo\u015F kareye d\xFC\u015Ft\xFC.", "info");
+          this.endHeroTurn(false);
+          return { cast: true, hitEnemyId: null };
+        }
+        const hitList = [primary];
+        let cur = primary;
+        const maxTargets = 3;
+        while (hitList.length < maxTargets) {
+          const jumpRange = isWaterMaterial(this.getTile(cur.x, cur.y)) ? 4.2 : 3.2;
+          const next = this.state.enemies.filter((e) => e.hp > 0 && !this.isHeroAlly(e) && !hitList.includes(e) && Math.hypot(e.x - cur.x, e.y - cur.y) <= jumpRange).sort((a, b) => Math.hypot(a.x - cur.x, a.y - cur.y) - Math.hypot(b.x - cur.x, b.y - cur.y))[0];
+          if (!next) break;
+          hitList.push(next);
+          cur = next;
+        }
+        let survivorId = null;
+        for (const en of hitList) {
+          chainPts.push({ x: en.x, y: en.y });
+          const res = this.applyElementalSpellDamage(en, baseDmg, "electric", spell.name);
+          if (res.landed) {
+            if (!res.killed && survivorId === null) survivorId = en.id;
+            this.emit({ type: "damage", phase: "hero", target: "enemy", x: en.x, y: en.y, actorId: en.id, enemyKind: en.kind, value: res.dmg, affinity: res.aff, text: `\u26A1 -${res.dmg}` });
+          }
+        }
+        this.emit({ type: "chain_lightning", phase: "hero", fromX: h.x, fromY: h.y, x: primary.x, y: primary.y, element: "electric", chainPoints: chainPts, value: baseDmg });
+        this.emitNoise(primary.x, primary.y, 6);
+        this.addLog(`Zincir Y\u0131ld\u0131r\u0131m ${hitList.length} d\xFC\u015Fmana s\u0131\xE7rad\u0131!`, "memory");
+        this.endHeroTurn(true);
+        return { cast: true, hitEnemyId: survivorId };
+      }
+      if (spell.castTurns > 0) {
+        h.mp = Math.max(0, h.mp - mpCost);
+        if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
+        startCooldown();
+        const previewTiles = this.getSpellPreviewTiles(spell.spellId, gx, gy);
+        let dirX;
+        let dirY;
+        if (spell.spellId === "tsunami" || spell.spellId === "solar_flash") {
+          const adx = gx - h.x;
+          const ady = gy - h.y;
+          dirX = Math.abs(adx) >= Math.abs(ady) ? adx >= 0 ? 1 : -1 : 0;
+          dirY = dirX === 0 ? ady >= 0 ? 1 : -1 : 0;
+        } else if (spell.spellId === "thunder_dash") {
+          dirX = Math.sign(gx - h.x);
+          dirY = Math.sign(gy - h.y);
+        }
+        h.casting = {
+          spellId: spell.spellId,
+          learnedId: spell.id,
+          spellName: spell.name,
+          element: elem,
+          targetX: gx,
+          targetY: gy,
+          dirX,
+          dirY,
+          turnsRemaining: spell.castTurns,
+          totalTurns: spell.castTurns,
+          mpCost,
+          previewTiles
+        };
+        this.emit({
+          type: "spell_cast_tick",
+          phase: "hero",
+          x: h.x,
+          y: h.y,
+          targetX: gx,
+          targetY: gy,
+          element: elem,
+          spellId: spell.spellId,
+          castStage: 0,
+          castTotal: spell.castTurns,
+          areaTiles: previewTiles,
+          text: `${spell.name.toUpperCase()} (${spell.castTurns}T)...`
+        });
+        this.addLog(`${spell.name} i\xE7in yo\u011Funla\u015F\u0131yorsun (${spell.castTurns} tur \u2014 hareket edemezsin, sersemlersen bozulur)!`, "memory");
+        saveGame(this.state);
+        return { cast: true, hitEnemyId: null, startedCasting: true };
       }
       let landX = gx;
       let landY = gy;
@@ -13700,7 +15232,9 @@
       const spellAff = hitEnemy ? getAffinity(hitEnemy, elem) : 1;
       if (hitEnemy) {
         this.recordDiscoveredAffinity(hitEnemy.kind, elem, spellAff);
-        dmg = Math.round(dmg * spellAff);
+        const wetMul = elem === "water" && (hitEnemy.wetTurns ?? 0) > 0 ? 1.25 : 1;
+        dmg = Math.round(dmg * spellAff * wetMul);
+        if (wetMul > 1) extraNote += " (Islak +%25!)";
         if (spellAff > 1) extraNote += ` (Zaaf ${String(spellAff).replace(".", ",")}\xD7!)`;
         else if (spellAff < 1 && spellAff > 0) extraNote += " (Direndi)";
         if (elem === "water" && KIND_SPECS[hitEnemy.kind].family === "ember" && !hitEnemy.soaked) {
@@ -14338,11 +15872,32 @@
       }
       const gen = generateFloor(nextDepth, this.state.nextEntityId, this.state.activePotionColors, this.state.difficulty, this.state.activeScrollGlyphs ?? [], goingRichHard);
       this.state.nextEntityId = gen.nextId;
+      const carryAllies = this.state.enemies.filter((e) => e.hp > 0 && (e.dominatedByHero || e.summonedServant));
       this.state.floor = gen.floor;
       this.state.enemies = gen.enemies;
       this.state.groundItems = gen.items;
       h.x = gen.floor.spawnX;
       h.y = gen.floor.spawnY;
+      for (const ally of carryAllies) {
+        let placed = false;
+        for (let rad = 1; rad <= 3 && !placed; rad++) {
+          for (let dy = -rad; dy <= rad && !placed; dy++) {
+            for (let dx = -rad; dx <= rad && !placed; dx++) {
+              const ax = h.x + dx;
+              const ay = h.y + dy;
+              if (ax === h.x && ay === h.y) continue;
+              const at = this.getTile(ax, ay);
+              if (!isWalkableTile(at) || at === 4 /* DoorClosed */ || this.getEnemyAt(ax, ay)) continue;
+              ally.x = ax;
+              ally.y = ay;
+              ally.echoX = ax;
+              ally.echoY = ay;
+              this.state.enemies.push(ally);
+              placed = true;
+            }
+          }
+        }
+      }
       if (nextDepth === 25) {
         const mirror = this.state.enemies.find((e) => e.kind === "memory_self");
         if (mirror) {
@@ -14603,6 +16158,53 @@
           text: `BUZ KIRILDI +${shatterBonus}!`
         });
       }
+      let electricBonus = 0;
+      let electricStunned = false;
+      if ((h.electricWeaponTurns ?? 0) > 0 && enemy.hp > 0) {
+        const eAff = getAffinity(enemy, "electric");
+        this.recordDiscoveredAffinity(enemy.kind, "electric", eAff);
+        const waterBoost = isWaterMaterial(enemyTile) || (enemy.wetTurns ?? 0) > 0 ? 1.25 : 1;
+        electricBonus = Math.max(0, Math.round(randInt2(1, 5) * eAff * waterBoost));
+        if (electricBonus > 0) {
+          dmg += electricBonus;
+          this.emit({
+            type: "chain_lightning",
+            phase: "hero",
+            fromX: h.x,
+            fromY: h.y,
+            x: enemy.x,
+            y: enemy.y,
+            targetX: enemy.x,
+            targetY: enemy.y,
+            element: "electric",
+            value: electricBonus,
+            chainPoints: [{ x: h.x, y: h.y }, { x: enemy.x, y: enemy.y }],
+            text: `\u26A1 +${electricBonus}`
+          });
+        }
+        if (Math.random() < 0.05 && this.applyControl(enemy, "stun", 1)) {
+          electricStunned = true;
+          this.emit({ type: "stun", phase: "hero", x: enemy.x, y: enemy.y, actorId: enemy.id, text: "\u015EOK SERSEM!" });
+        }
+      }
+      let radiantBonus = 0;
+      if (this.isHeroInLightZone() && enemy.hp > 0) {
+        const lAff = getAffinity(enemy, "light");
+        this.recordDiscoveredAffinity(enemy.kind, "light", lAff);
+        radiantBonus = Math.max(0, Math.round(randInt2(2, 4) * lAff));
+        if (radiantBonus > 0) {
+          dmg += radiantBonus;
+          this.emit({
+            type: "spark",
+            phase: "hero",
+            x: enemy.x,
+            y: enemy.y,
+            element: "light",
+            value: radiantBonus,
+            text: `\u2726 +${radiantBonus}`
+          });
+        }
+      }
       enemy.hp -= dmg;
       enemy.hitFlash = 1;
       if (enemy.submerged) enemy.submerged = false;
@@ -14701,7 +16303,7 @@
       if (killed) {
         this.onEnemyKilled(enemy, "physical");
       } else {
-        const shatterNote = shatterBonus > 0 ? ` (+${shatterBonus} Buz K\u0131r\u0131lmas\u0131!)` : "";
+        const shatterNote = (shatterBonus > 0 ? ` (+${shatterBonus} Buz K\u0131r\u0131lmas\u0131!)` : "") + (electricBonus > 0 ? ` (+${electricBonus} Elektrik${electricStunned ? " & Sersem!" : ""})` : "") + (radiantBonus > 0 ? ` (+${radiantBonus} Ayd\u0131nl\u0131k)` : "");
         this.addLog(
           isSurprise ? `S\xDCRPR\u0130Z KR\u0130T\u0130K (${typeLabel})! ${enemy.name} -${dmg} hasar ald\u0131!${shatterNote}` : isUnstable ? `DENGES\u0130Z ZEM\u0130N KR\u0130T\u0130\u011E\u0130! ${enemy.name} -${dmg} hasar ald\u0131!${shatterNote}` : isCrit ? `KR\u0130T\u0130K ${typeLabel}! ${enemy.name} -${dmg} hasar ald\u0131!${shatterNote}` : `${enemy.name} -${dmg} ${typeLabel} hasar\u0131 ald\u0131.${shatterNote}`,
           isCrit || shatterBonus > 0 ? "memory" : "info"
@@ -14780,6 +16382,24 @@
     }
     onEnemyKilled(enemy, cause = "physical") {
       const h = this.state.hero;
+      if (this.isHeroAlly(enemy)) {
+        const freed = enemy.sealedMana ?? 0;
+        this.state.enemies = this.state.enemies.filter((e) => e.id !== enemy.id);
+        this.addLog(`${enemy.name} d\xFC\u015Ft\xFC!${freed > 0 ? ` (+${freed} m\xFCh\xFCrl\xFC Mana a\xE7\u0131ld\u0131)` : ""}`, "warn");
+        this.emit({
+          type: "enemy_death",
+          phase: "enemy",
+          actorId: enemy.id,
+          enemyKind: enemy.kind,
+          facing: enemy.facing ?? 1,
+          x: enemy.x,
+          y: enemy.y,
+          fromX: h.x,
+          fromY: h.y,
+          deathCause: cause
+        });
+        return;
+      }
       h.kills++;
       this.state.enemies = this.state.enemies.filter((e) => e.id !== enemy.id);
       this.addLog(`${enemy.name} yenildi (+${enemy.xpValue} TP).`, "good");
@@ -15069,7 +16689,8 @@
         fire: st.resistFire,
         water: st.resistWater,
         earth: st.resistEarth,
-        air: st.resistAir
+        air: st.resistAir,
+        electric: st.resistElectric
       };
       const elemResist = resistMap[element] ?? 0;
       dmg = dmg * (1 - elemResist / 100);
@@ -15109,7 +16730,8 @@
           fire: "Ate\u015F",
           water: "Su",
           earth: "Toprak",
-          air: "Hava"
+          air: "Hava",
+          electric: "Elektrik"
         };
         this.addLog(`${sourceName} ${nameMap[element]} b\xFCy\xFCs\xFC att\u0131 (-${finalDmg} Can).`, "danger");
         this.advanceEquipmentIdentification("hit_taken");
@@ -15120,12 +16742,31 @@
     applyRawHpLoss(amount, sourceName, emitDirect = true) {
       const h = this.state.hero;
       const god = !!this.state.sandbox?.godMode;
+      if (h.golemForm) {
+        h.golemForm.golemHp = Math.max(0, h.golemForm.golemHp - amount);
+        h.hp = h.golemForm.golemHp;
+        h.hitFlash = 1;
+        if (emitDirect) {
+          this.emit({ type: "damage", phase: "enemy", target: "hero", x: h.x, y: h.y, value: amount, text: `-${amount}` });
+        }
+        if (h.golemForm.golemHp <= 0) {
+          const gf = h.golemForm;
+          h.golemForm = void 0;
+          h.maxHp = gf.savedMaxHp;
+          h.hp = Math.max(1, Math.min(gf.savedMaxHp, gf.savedHp));
+          this.recalcDerivedVitals(false);
+          this.emit({ type: "golem_shatter", phase: "enemy", x: h.x, y: h.y, text: "GOLEM ZIRHI PAR\xC7ALANDI!" });
+          this.addLog("Golem z\u0131rh\u0131n par\xE7aland\u0131 \u2014 eski h\xE2line geri d\xF6nd\xFCn!", "warn");
+        }
+        return;
+      }
       h.hp = Math.max(god ? 1 : 0, h.hp - amount);
       h.hitFlash = 1;
       if (emitDirect) {
         this.emit({ type: "damage", phase: "enemy", target: "hero", x: h.x, y: h.y, value: amount, text: `-${amount}` });
       }
       if (!god && h.hp <= 0) {
+        h.casting = void 0;
         this.state.alive = false;
         this.state.deathCause = sourceName;
         this.emit({ type: "death", phase: "enemy", x: h.x, y: h.y });
@@ -15163,6 +16804,28 @@
       if (h.lanternBoostTurns > 0) h.lanternBoostTurns--;
       if ((h.spellReflectTurns ?? 0) > 0) h.spellReflectTurns--;
       if ((h.anvilHeartTurns ?? 0) > 0) h.anvilHeartTurns--;
+      if ((h.electricWeaponTurns ?? 0) > 0) {
+        h.electricWeaponTurns--;
+        if (h.electricWeaponTurns === 0) this.addLog("Silah\u0131ndaki elektrik y\xFCk\xFC s\xF6nd\xFC.", "info");
+      }
+      if (h.spellCooldowns) {
+        for (const k of Object.keys(h.spellCooldowns)) {
+          if (h.spellCooldowns[k] > 0) h.spellCooldowns[k]--;
+          if (h.spellCooldowns[k] <= 0) delete h.spellCooldowns[k];
+        }
+      }
+      if (h.golemForm) {
+        h.golemForm.turnsRemaining--;
+        if (h.golemForm.turnsRemaining <= 0) {
+          const gf = h.golemForm;
+          h.golemForm = void 0;
+          h.maxHp = gf.savedMaxHp;
+          h.hp = Math.max(1, Math.min(gf.savedMaxHp, gf.savedHp));
+          this.recalcDerivedVitals(false);
+          this.emit({ type: "golem_shatter", phase: "hero", x: h.x, y: h.y, text: "GOLEM FORMU B\u0130TT\u0130" });
+          this.addLog("Golem z\u0131rh\u0131 da\u011F\u0131ld\u0131 ve normal h\xE2line d\xF6nd\xFCn.", "info");
+        }
+      }
       if (!h.timeHistory) h.timeHistory = [];
       h.timeHistory.unshift({ x: h.x, y: h.y, hp: h.hp, mp: h.mp });
       if (h.timeHistory.length > 4) h.timeHistory.length = 4;
@@ -15193,9 +16856,10 @@
           const adj = this.state.enemies.some((e) => e.hp > 0 && Math.max(Math.abs(e.x - h.x), Math.abs(e.y - h.y)) <= 1);
           if (!adj && h.hp < h.maxHp) h.hp++;
         }
-        if (this.state.turn % 4 === 0 && h.mp < h.maxMp) h.mp++;
+        const effMaxMp = this.getEffectiveMaxMp();
+        if (this.state.turn % 4 === 0 && h.mp < effMaxMp) h.mp++;
       }
-      if (getBiome(this.state.floor.depth).id === "moon" && h.mp < h.maxMp && this.isInMoonbeam(h.x, h.y)) h.mp++;
+      if (getBiome(this.state.floor.depth).id === "moon" && h.mp < this.getEffectiveMaxMp() && this.isInMoonbeam(h.x, h.y)) h.mp++;
       h.speedRegenCounter++;
       if (h.speedRegenCounter >= 6) {
         h.speedRegenCounter = 0;
@@ -15319,6 +16983,14 @@
       } else {
         h.chillTurns = 0;
       }
+      if ((heroTile === 32 /* Lava */ || heroTile === 33 /* LavaSteamed */) && !this.state.sandbox?.godMode) {
+        const stL = this.getHeroStats();
+        const lavaDmg = Math.max(1, Math.round(randInt2(5, 8) * (1 - stL.resistFire / 100)));
+        h.burnTurns = Math.max(h.burnTurns, 3);
+        this.addLog(`K\u0131zg\u0131n lav ayaklar\u0131n\u0131 yak\u0131yor! (-${lavaDmg} Ate\u015F)`, "danger");
+        this.applyRawHpLoss(lavaDmg, "Magma Lav\u0131", true);
+        if (!this.state.alive) return;
+      }
       if (h.burnTurns > 0) {
         const st = this.getHeroStats();
         const rawFire = randInt2(2, 4);
@@ -15354,6 +17026,22 @@
         }
         if (eHazard?.kind === "fire" && getAffinity(enemy, "fire") <= 0) {
           enemy.burnTurns = 0;
+        } else if ((eTile === 32 /* Lava */ || eTile === 33 /* LavaSteamed */) && !isFlying(enemy.kind) && getAffinity(enemy, "fire") > 0) {
+          this.provokeEnemy(enemy);
+          const lavaAff = getAffinity(enemy, "fire");
+          const lDmg = Math.max(1, Math.round(randInt2(8, 12) * lavaAff));
+          enemy.hp -= lDmg;
+          enemy.hitFlash = 1;
+          enemy.burnTurns = Math.max(enemy.burnTurns ?? 0, 3);
+          if (enemy.kind === "dummy" && enemy.hp <= 100) enemy.hp = enemy.maxHp;
+          if (this.isVisible(enemy.x, enemy.y)) {
+            this.emit({ type: "damage", phase: "hero", target: "enemy", x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind, value: lDmg, affinity: lavaAff, text: `LAV -${lDmg}!` });
+          }
+          if (enemy.kind !== "dummy" && enemy.hp <= 0) {
+            this.addLog(`${enemy.name} k\u0131zg\u0131n lavda eridi!`, "good");
+            this.onEnemyKilled(enemy, "fire");
+            continue;
+          }
         } else if (eHazard?.kind === "fire" && !isWaterMaterial(eTile)) {
           this.provokeEnemy(enemy);
           enemy.burnTurns = 2;
@@ -15417,6 +17105,71 @@
             continue;
           }
         }
+        if ((enemy.waterPrisonTurns ?? 0) > 0 && enemy.hp > 0) {
+          const wAff = getAffinity(enemy, "water");
+          const wetMul = (enemy.wetTurns ?? 0) > 0 ? 1.25 : 1;
+          const wpDmg = Math.max(1, Math.round(2 * wAff * wetMul));
+          enemy.hp -= wpDmg;
+          enemy.hitFlash = 1;
+          if (enemy.kind === "dummy" && enemy.hp <= 100) enemy.hp = enemy.maxHp;
+          if (this.isVisible(enemy.x, enemy.y)) {
+            this.emit({ type: "damage", phase: "hero", target: "enemy", x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind, value: wpDmg, text: `HAPS -${wpDmg}` });
+          }
+          if (enemy.kind !== "dummy" && enemy.hp <= 0) {
+            this.addLog(`${enemy.name} Su Hapsi i\xE7inde bo\u011Fuldu!`, "good");
+            this.onEnemyKilled(enemy, "magic");
+            continue;
+          }
+        }
+        if ((enemy.wetTurns ?? 0) > 0) {
+          enemy.wetTurns--;
+        }
+      }
+      if (f.tsunamis && f.tsunamis.length > 0) {
+        const nextWaves2 = [];
+        for (const wv of f.tsunamis) {
+          wv.turnsRemaining--;
+          if (wv.turnsRemaining <= 0) continue;
+          wv.frontX += wv.dirX;
+          wv.frontY += wv.dirY;
+          if (wv.frontX < 1 || wv.frontY < 1 || wv.frontX >= f.width - 1 || wv.frontY >= f.height - 1) continue;
+          this.applyTsunamiBand(wv);
+          nextWaves2.push(wv);
+        }
+        f.tsunamis = nextWaves2;
+      }
+      if (f.vortices && f.vortices.length > 0) {
+        const nextVortices = [];
+        for (const vx of f.vortices) {
+          vx.turnsRemaining--;
+          if (vx.turnsRemaining <= 0) {
+            this.scatterStackedEnemiesAt(vx.cx, vx.cy);
+            this.addLog("Hortum dindi \u2014 toplanan d\xFC\u015Fmanlar etrafa da\u011F\u0131ld\u0131.", "info");
+            continue;
+          }
+          this.applyVortexPull(vx);
+          nextVortices.push(vx);
+        }
+        f.vortices = nextVortices;
+      }
+      if (f.lightZones && f.lightZones.length > 0) {
+        const nextZones = [];
+        for (const lz of f.lightZones) {
+          lz.turnsRemaining--;
+          if (lz.turnsRemaining <= 0) continue;
+          for (const en of [...this.state.enemies]) {
+            if (en.hp <= 0 || this.isHeroAlly(en) || !isUndeadOrSpirit(en.kind)) continue;
+            if (en.x >= lz.cx - 1 && en.x <= lz.cx + 2 && en.y >= lz.cy - 1 && en.y <= lz.cy + 2) {
+              const rawL = randInt2(4, 5);
+              const res = this.applyElementalSpellDamage(en, rawL, "light", "Kutsal Ayd\u0131nl\u0131k");
+              if (res.landed && this.isVisible(en.x, en.y)) {
+                this.emit({ type: "damage", phase: "hero", target: "enemy", x: en.x, y: en.y, actorId: en.id, enemyKind: en.kind, value: res.dmg, affinity: res.aff, text: `\u2726 -${res.dmg}` });
+              }
+            }
+          }
+          nextZones.push(lz);
+        }
+        f.lightZones = nextZones;
       }
       for (const gi of this.state.groundItems) {
         if (gi.visual === "food_raw_meat" && gi.x !== void 0 && gi.y !== void 0) {
@@ -15593,18 +17346,29 @@
       const h = this.state.hero;
       for (const enemy of [...this.state.enemies]) {
         if (enemy.hp <= 0 || !this.state.alive) continue;
-        if ((enemy.allyTurns ?? 0) > 0) {
-          enemy.allyTurns--;
-          if (enemy.allyTurns <= 0) {
-            enemy.hp = 0;
-            this.state.enemies = this.state.enemies.filter((x) => x.id !== enemy.id);
-            this.addLog(`${enemy.name} s\xFCresi doldu ve da\u011F\u0131ld\u0131.`, "info");
+        if (this.isHeroAlly(enemy)) {
+          if ((enemy.allyTurns ?? 0) > 0) {
+            enemy.allyTurns--;
+            if (enemy.allyTurns <= 0) {
+              enemy.hp = 0;
+              this.state.enemies = this.state.enemies.filter((x) => x.id !== enemy.id);
+              this.addLog(`${enemy.name} s\xFCresi doldu ve da\u011F\u0131ld\u0131.`, "info");
+              continue;
+            }
+          }
+          if ((enemy.stunTurns ?? 0) > 0) {
+            enemy.stunTurns--;
             continue;
           }
-          const foe = this.state.enemies.filter((o) => o.id !== enemy.id && o.hp > 0 && !(o.allyTurns && o.allyTurns > 0) && o.kind !== "dummy" && o.kind !== "deer").sort((a, b) => Math.hypot(a.x - enemy.x, a.y - enemy.y) - Math.hypot(b.x - enemy.x, b.y - enemy.y))[0];
-          if (foe) {
+          if ((enemy.frozenTurns ?? 0) > 0) {
+            enemy.frozenTurns--;
+            continue;
+          }
+          const foe = this.state.enemies.filter((o) => o.id !== enemy.id && o.hp > 0 && !this.isHeroAlly(o) && !o.passiveUntilHit && o.kind !== "dummy" && o.kind !== "deer").sort((a, b) => Math.hypot(a.x - enemy.x, a.y - enemy.y) - Math.hypot(b.x - enemy.x, b.y - enemy.y))[0];
+          if (foe && Math.hypot(foe.x - enemy.x, foe.y - enemy.y) <= 8) {
             const d = Math.max(Math.abs(foe.x - enemy.x), Math.abs(foe.y - enemy.y));
             if (d <= 1) {
+              if (foe.x !== enemy.x) enemy.facing = foe.x > enemy.x ? 1 : -1;
               const admg = Math.max(1, enemy.dmg - foe.prot);
               foe.hp -= admg;
               foe.hitFlash = 1;
@@ -15613,6 +17377,8 @@
             } else {
               this.moveEnemyOneStepToward(enemy, foe.x, foe.y);
             }
+          } else if (Math.hypot(h.x - enemy.x, h.y - enemy.y) > 1.8) {
+            this.moveEnemyOneStepToward(enemy, h.x, h.y);
           }
           continue;
         }
@@ -15621,6 +17387,9 @@
           enemy.sawHeroLastTurn = true;
           if ((enemy.frozenTurns ?? 0) > 0) enemy.frozenTurns--;
           if ((enemy.stunTurns ?? 0) > 0) enemy.stunTurns--;
+          if ((enemy.waterPrisonTurns ?? 0) > 0) enemy.waterPrisonTurns--;
+          if ((enemy.confusedTurns ?? 0) > 0) enemy.confusedTurns--;
+          if ((enemy.blindTurns ?? 0) > 0) enemy.blindTurns--;
           continue;
         }
         if (enemy.passiveUntilHit) {
@@ -15650,6 +17419,76 @@
           enemy.stunTurns--;
           enemy.charging = false;
           enemy.sawHeroLastTurn = false;
+          continue;
+        }
+        if ((enemy.waterPrisonTurns ?? 0) > 0) {
+          enemy.waterPrisonTurns--;
+          enemy.charging = false;
+          enemy.sawHeroLastTurn = false;
+          continue;
+        }
+        if ((enemy.slowedTurns ?? 0) > 0) {
+          enemy.slowedTurns--;
+          enemy.slowParity = (enemy.slowParity ?? 0) ^ 1;
+          if (enemy.slowParity === 1) {
+            continue;
+          }
+        }
+        if ((enemy.blindTurns ?? 0) > 0) {
+          enemy.blindTurns--;
+          enemy.charging = false;
+          enemy.sawHeroLastTurn = false;
+          const adjEnemies = this.state.enemies.filter(
+            (o) => o.id !== enemy.id && o.hp > 0 && o.kind !== "dummy" && Math.max(Math.abs(o.x - enemy.x), Math.abs(o.y - enemy.y)) <= 1
+          );
+          const heroAdj = Math.max(Math.abs(h.x - enemy.x), Math.abs(h.y - enemy.y)) <= 1;
+          const wildTargets = [];
+          if (heroAdj) wildTargets.push({ kind: "hero" });
+          for (const ae of adjEnemies) wildTargets.push({ kind: "enemy", target: ae });
+          if (wildTargets.length > 0 && Math.random() < 0.72) {
+            const picked = wildTargets[Math.floor(Math.random() * wildTargets.length)];
+            if (picked.kind === "hero") {
+              this.applyPhysicalDamageToHero(Math.max(1, enemy.dmg), enemy.dmgType, `${enemy.name} (K\xF6r Sald\u0131r\u0131)`, false, enemy);
+            } else {
+              const t = picked.target;
+              const wdmg = Math.max(1, enemy.dmg - t.prot);
+              t.hp -= wdmg;
+              t.hitFlash = 1;
+              if (this.isVisible(t.x, t.y)) {
+                this.emit({ type: "damage", phase: "enemy", target: "enemy", x: t.x, y: t.y, actorId: t.id, enemyKind: t.kind, value: wdmg, text: `K\xD6R -${wdmg}` });
+                this.addLog(`K\xF6r olan ${enemy.name} etrafa savrulup ${t.name} hedefine vurdu (-${wdmg})!`, "memory");
+              }
+              if (t.hp <= 0) this.onEnemyKilled(t, "physical");
+            }
+          } else {
+            const rdx = randInt2(-1, 1);
+            const rdy = randInt2(-1, 1);
+            if (rdx !== 0 || rdy !== 0) this.tryMoveEnemy(enemy, enemy.x + rdx, enemy.y + rdy);
+          }
+          continue;
+        }
+        if ((enemy.confusedTurns ?? 0) > 0) {
+          enemy.confusedTurns--;
+          enemy.charging = false;
+          enemy.sawHeroLastTurn = false;
+          const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+          const shuffled = dirs.sort(() => Math.random() - 0.5);
+          for (const [cdx, cdy] of shuffled) {
+            if (this.tryMoveEnemy(enemy, enemy.x + cdx, enemy.y + cdy)) break;
+          }
+          continue;
+        }
+        const adjAlly = this.state.enemies.find(
+          (a) => a.id !== enemy.id && a.hp > 0 && this.isHeroAlly(a) && Math.max(Math.abs(a.x - enemy.x), Math.abs(a.y - enemy.y)) <= 1
+        );
+        if (adjAlly && Math.max(Math.abs(h.x - enemy.x), Math.abs(h.y - enemy.y)) > 1) {
+          const admg = Math.max(1, enemy.dmg - adjAlly.prot);
+          adjAlly.hp -= admg;
+          adjAlly.hitFlash = 1;
+          if (this.isVisible(adjAlly.x, adjAlly.y)) {
+            this.emit({ type: "damage", phase: "enemy", target: "enemy", x: adjAlly.x, y: adjAlly.y, actorId: adjAlly.id, enemyKind: adjAlly.kind, value: admg, text: `-${admg}` });
+          }
+          if (adjAlly.hp <= 0) this.onEnemyKilled(adjAlly, "physical");
           continue;
         }
         if ((enemy.shellTurns ?? 0) > 0) {
@@ -19264,6 +21103,93 @@
       ctx.translate(100, 0);
       ctx.scale(-1, 1);
     }
+    if (opts?.golemForm) {
+      const INK_G = "#0a0b12";
+      const gBob = Math.sin(t * 2.8) * 1.3 + (effWalkFrame === 1 ? -2.4 : effWalkFrame === 2 ? -1.4 : 0);
+      const atkP = opts?.attackPhase ?? 0;
+      const smash = atkP > 0 ? Math.sin(atkP * Math.PI) : 0;
+      const pulse = 0.55 + 0.45 * Math.sin(t * 5.2);
+      const sh = ctx.createRadialGradient(50, 91, 6, 50, 91, 32);
+      sh.addColorStop(0, "rgba(3,4,10,0.78)");
+      sh.addColorStop(1, "rgba(3,4,10,0)");
+      ctx.fillStyle = sh;
+      ctx.beginPath();
+      ctx.ellipse(50, 91, 32, 8.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = INK_G;
+      ctx.lineWidth = 3.4;
+      const legL = effWalkFrame === 1 ? -4 : effWalkFrame === 2 ? 3 : 0;
+      const legR = -legL;
+      fillGradRect(ctx, 32 + legL * 0.5, 70, 15, 20, "#857867", "#3f3830", 4);
+      ctx.stroke();
+      fillGradRect(ctx, 53 + legR * 0.5, 70, 15, 20, "#968773", "#473f36", 4);
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(50, 62 + gBob);
+      ctx.rotate(smash * 0.16);
+      ctx.translate(-50, -(62 + gBob));
+      fillGradRect(ctx, 16, 46 + gBob, 16, 26, "#756858", "#383129", 6);
+      ctx.stroke();
+      const cg = ctx.createLinearGradient(26, 30 + gBob, 74, 74 + gBob);
+      cg.addColorStop(0, "#aba08e");
+      cg.addColorStop(0.55, "#6e6254");
+      cg.addColorStop(1, "#3b332b");
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.moveTo(28, 36 + gBob);
+      ctx.lineTo(50, 28 + gBob);
+      ctx.lineTo(72, 36 + gBob);
+      ctx.lineTo(76, 58 + gBob);
+      ctx.lineTo(66, 74 + gBob);
+      ctx.lineTo(34, 74 + gBob);
+      ctx.lineTo(24, 58 + gBob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 198, 92, ${(0.65 + pulse * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(50, 42 + gBob);
+      ctx.lineTo(44, 53 + gBob);
+      ctx.lineTo(50, 63 + gBob);
+      ctx.lineTo(56, 53 + gBob);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(255, 214, 118, ${(0.55 + pulse * 0.35).toFixed(2)})`;
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(44, 53 + gBob);
+      ctx.lineTo(34, 48 + gBob);
+      ctx.moveTo(56, 53 + gBob);
+      ctx.lineTo(66, 49 + gBob);
+      ctx.stroke();
+      ctx.strokeStyle = INK_G;
+      ctx.lineWidth = 3.2;
+      fillGradRect(ctx, 18, 32 + gBob, 18, 17, "#a39785", "#4f463c", 5);
+      ctx.stroke();
+      fillGradRect(ctx, 64, 32 + gBob, 18, 17, "#b5a895", "#574e42", 5);
+      ctx.stroke();
+      fillGradRect(ctx, 37, 14 + gBob, 26, 22, "#aba08e", "#4d443a", 6);
+      ctx.stroke();
+      ctx.fillStyle = "#181410";
+      ctx.fillRect(42, 22 + gBob, 17, 6);
+      ctx.fillStyle = "#ffcf5c";
+      ctx.fillRect(44, 23.5 + gBob, 5, 3);
+      ctx.fillRect(53, 23.5 + gBob, 5, 3);
+      const fistX = 68 + smash * 14;
+      const fistY = 47 + gBob - smash * 8;
+      fillGradRect(ctx, fistX, fistY, 18, 26, "#b8ab97", "#52493f", 6);
+      ctx.stroke();
+      ctx.strokeStyle = "#ffcf66";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(fistX + 5, fistY + 8);
+      ctx.lineTo(fistX + 13, fistY + 14);
+      ctx.stroke();
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
     const isRangedVisual = (gear.weapon ?? "runeblade") === "bow" || (gear.weapon ?? "runeblade") === "bone_bow" || (gear.weapon ?? "runeblade") === "longbow" || (gear.weapon ?? "runeblade") === "crossbow";
     const isSpearVisual2 = (gear.weapon ?? "runeblade") === "spear" || (gear.weapon ?? "runeblade") === "trident" || (gear.weapon ?? "runeblade") === "halberd" || (gear.weapon ?? "runeblade") === "dragon_lance";
     const isSwordVisual = (gear.weapon ?? "runeblade") === "runeblade" || (gear.weapon ?? "runeblade") === "sword_curved" || (gear.weapon ?? "runeblade") === "greatsword" || (gear.weapon ?? "runeblade") === "sword_special";
@@ -21128,6 +23054,7 @@
           water: ["#eefcff", "#48caff"],
           earth: ["#f0d69e", "#997142"],
           air: ["#eafff6", "#72ebcb"],
+          electric: ["#ffffff", "#52d6ff"],
           light: ["#fffce0", "#ffd452"],
           dark: ["#e8ccff", "#8f44eb"]
         };
@@ -21229,6 +23156,25 @@
           ctx.fillStyle = cCore;
           ctx.beginPath();
           ctx.arc(vfxX, vfxY, 3.8 * chargeGlow, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (castElem === "electric") {
+          ctx.strokeStyle = cOuter;
+          ctx.lineWidth = 2.6;
+          for (let bi = 0; bi < 3; bi++) {
+            const ang = t * 18 + bi * 2.1;
+            const bx = vfxX + Math.cos(ang) * 12;
+            const by = vfxY + Math.sin(ang) * 11;
+            const mx = (vfxX + bx) * 0.5 + Math.sin(t * 36 + bi) * 3.5;
+            const my = (vfxY + by) * 0.5 + Math.cos(t * 32 + bi) * 3.5;
+            ctx.beginPath();
+            ctx.moveTo(vfxX, vfxY);
+            ctx.lineTo(mx, my);
+            ctx.lineTo(bx, by);
+            ctx.stroke();
+          }
+          ctx.fillStyle = cCore;
+          ctx.beginPath();
+          ctx.arc(vfxX, vfxY, 4.4 * chargeGlow, 0, Math.PI * 2);
           ctx.fill();
         } else {
           ctx.strokeStyle = cOuter;
@@ -22630,6 +24576,49 @@
         }
       }
     }
+    if (opts?.electricWeapon && gear.weapon !== null) {
+      ctx.save();
+      ctx.strokeStyle = "#5ee6ff";
+      ctx.lineWidth = 2;
+      const baseWx = 72;
+      const baseWy = 52 + br;
+      for (let i = 0; i < 3; i++) {
+        const ph = t * 22 + i * 2.3;
+        const sx = baseWx + Math.cos(ph) * 6;
+        const sy = baseWy - 10 + i * 9;
+        const mx = sx + Math.sin(ph * 1.7) * 5;
+        const my = sy - 4 + Math.cos(ph * 1.3) * 4;
+        const ex = sx + Math.cos(ph * 1.9) * 8;
+        const ey = sy - 8;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(baseWx - 3, baseWy + 4);
+      ctx.lineTo(baseWx + 3 + Math.sin(t * 35) * 3, baseWy - 4);
+      ctx.lineTo(baseWx - 2 + Math.cos(t * 31) * 3, baseWy - 13);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (opts?.radiantWeapon && gear.weapon !== null) {
+      ctx.save();
+      const gPulse = 0.55 + 0.45 * Math.sin(t * 8);
+      const rg = ctx.createRadialGradient(73, 48 + br, 2, 73, 48 + br, 16);
+      rg.addColorStop(0, `rgba(255, 250, 196, ${(0.72 * gPulse).toFixed(2)})`);
+      rg.addColorStop(0.5, `rgba(255, 214, 92, ${(0.35 * gPulse).toFixed(2)})`);
+      rg.addColorStop(1, "rgba(255, 214, 92, 0)");
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(73, 48 + br, 16, 0, Math.PI * 2);
+      ctx.fill();
+      drawGlintStar(ctx, 73 + Math.sin(t * 5) * 3, 42 + br, 4.2 * gPulse, "#fffce0");
+      ctx.restore();
+    }
     ctx.restore();
     ctx.restore();
   }
@@ -22759,6 +24748,59 @@
       ctx.beginPath();
       ctx.arc(50, 52, 48, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (kind === "shadow_servant") {
+      const hover = Math.sin(t * 4.4) * 2.2;
+      const sw = mCoil * 9;
+      const cg = ctx.createLinearGradient(28, 28 + hover, 72, 86 + hover);
+      cg.addColorStop(0, "#4f2a80");
+      cg.addColorStop(0.55, "#251042");
+      cg.addColorStop(1, "#10061f");
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.moveTo(32, 36 + hover);
+      ctx.quadraticCurveTo(50, 26 + hover, 68, 36 + hover);
+      ctx.lineTo(74, 82 + hover);
+      ctx.quadraticCurveTo(60, 76 + hover, 50, 85 + hover);
+      ctx.quadraticCurveTo(40, 76 + hover, 26, 82 + hover);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      fillGradRect(ctx, 24, 34 + hover, 15, 13, "#6e40ad", "#281247", 4);
+      ctx.stroke();
+      fillGradRect(ctx, 61, 34 + hover, 15, 13, "#7b49bd", "#2d1552", 4);
+      ctx.stroke();
+      fillGradRect(ctx, 36, 15 + hover, 28, 22, "#3d1c6b", "#17082b", 7);
+      ctx.stroke();
+      ctx.fillStyle = "#090412";
+      ctx.fillRect(41, 23 + hover, 18, 7);
+      ctx.fillStyle = "#d99eff";
+      ctx.fillRect(43, 25 + hover, 5, 3);
+      ctx.fillRect(52, 25 + hover, 5, 3);
+      ctx.save();
+      ctx.translate(72 + sw, 52 + hover);
+      ctx.rotate(-0.35 + mCoil * 0.65);
+      ctx.fillStyle = "#9a5eff";
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(0, 12);
+      ctx.lineTo(-4, -20);
+      ctx.lineTo(3, -28);
+      ctx.lineTo(6, -16);
+      ctx.lineTo(4, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "#f0d9ff";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(1, 6);
+      ctx.lineTo(1, -22);
+      ctx.stroke();
+      ctx.restore();
+      ctx.restore();
+      return;
     }
     if (kind === "dummy") {
       const wob = opts?.wobble ?? 0;
@@ -26559,6 +28601,7 @@
       case "tome_water":
       case "tome_earth":
       case "tome_air":
+      case "tome_electric":
       case "tome_light":
       case "tome_dark": {
         const palettes = {
@@ -26566,6 +28609,7 @@
           tome_water: { cover: "#16456e", coverHi: "#246fb0", spine: "#0c2742", trim: "#a6e4ff", glow: "#4dc8ff", sym: "#e8fbff" },
           tome_earth: { cover: "#543c24", coverHi: "#855f38", spine: "#302112", trim: "#c9a66b", glow: "#d4a359", sym: "#f7e1b5" },
           tome_air: { cover: "#1f5954", coverHi: "#2f8a82", spine: "#103330", trim: "#b8f7e4", glow: "#66f0c8", sym: "#ecfff9" },
+          tome_electric: { cover: "#1a2f73", coverHi: "#2d55b8", spine: "#0d1740", trim: "#ffe866", glow: "#5ee6ff", sym: "#fff599" },
           tome_light: { cover: "#8c6d24", coverHi: "#cfa438", spine: "#543f11", trim: "#fff2b0", glow: "#ffe775", sym: "#ffffff" },
           tome_dark: { cover: "#3a1d5c", coverHi: "#623199", spine: "#1e0d33", trim: "#c796ff", glow: "#a966ff", sym: "#f0e0ff" }
         };
@@ -26609,6 +28653,16 @@
             ctx.moveTo(-5, 2.5);
             ctx.quadraticCurveTo(0, -0.5, 5, 2.5);
             ctx.stroke();
+          } else if (visual === "tome_electric") {
+            ctx.beginPath();
+            ctx.moveTo(1.5, -6.6);
+            ctx.lineTo(-4.2, 0.8);
+            ctx.lineTo(-0.2, 0.8);
+            ctx.lineTo(-1.8, 6.6);
+            ctx.lineTo(4.4, -0.8);
+            ctx.lineTo(0.4, -0.8);
+            ctx.closePath();
+            ctx.fill();
           } else if (visual === "tome_light") {
             drawGlintStar(ctx, 0, 0, 6.2, pal.sym);
           } else {
@@ -30959,6 +33013,12 @@
       __publicField(this, "lightSeals", []);
       __publicField(this, "soulTethers", []);
       __publicField(this, "floorTraps", []);
+      __publicField(this, "fireballBlasts", []);
+      __publicField(this, "boulderShots", []);
+      __publicField(this, "chainArcs", []);
+      __publicField(this, "flashCones", []);
+      __publicField(this, "dashTrails", []);
+      __publicField(this, "golemBursts", []);
       __publicField(this, "levelUpVfx", null);
       __publicField(this, "stairsIris", null);
       __publicField(this, "shakeTimer", 0);
@@ -31043,6 +33103,12 @@
       this.lightSeals = [];
       this.soulTethers = [];
       this.floorTraps = [];
+      this.fireballBlasts = [];
+      this.boulderShots = [];
+      this.chainArcs = [];
+      this.flashCones = [];
+      this.dashTrails = [];
+      this.golemBursts = [];
       this.waterRipples = [];
       this.grassBends.clear();
       this.cachedFloorRef = null;
@@ -31567,6 +33633,7 @@
             water: { hex: "#6be4ff", rgb: "107, 228, 255" },
             earth: { hex: "#d4a359", rgb: "212, 163, 89" },
             air: { hex: "#8ef5d4", rgb: "142, 245, 212" },
+            electric: { hex: "#5ee6ff", rgb: "94, 230, 255" },
             light: { hex: "#ffe885", rgb: "255, 232, 133" },
             dark: { hex: "#b678ff", rgb: "182, 120, 255" }
           };
@@ -31954,7 +34021,8 @@
             fire: { hex: "#ff784f", rgb: "255, 120, 79" },
             water: { hex: "#4dc8ff", rgb: "77, 200, 255" },
             earth: { hex: "#c99c5b", rgb: "201, 156, 91" },
-            air: { hex: "#9bf5d8", rgb: "155, 245, 216" }
+            air: { hex: "#9bf5d8", rgb: "155, 245, 216" },
+            electric: { hex: "#5ee6ff", rgb: "94, 230, 255" }
           };
           const pal = elemColors[elem] ?? elemColors.dark;
           const windupDur = 0.2;
@@ -32286,6 +34354,180 @@
             this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.5, "spark", 12, "#7ef4ff");
             this.triggerShake(ev.x - state.hero.x, ev.y - state.hero.y, 3, 0.11);
           });
+        } else if (ev.type === "spell_cast_tick") {
+          const elem = ev.element ?? "fire";
+          this.heroCastAnim = { age: 0, duration: 0.36, element: elem };
+          sfx.castChannelTick(elem);
+          if (ev.text) {
+            this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.14, text: ev.text, color: "#ffe588", age: 0, duration: 0.65, subtle: true });
+          }
+        } else if (ev.type === "spell_cast_interrupt") {
+          this.heroCastAnim = null;
+          sfx.telegraphWarn();
+          this.triggerShake(1, 0, 3.2, 0.12);
+          this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.16, text: ev.text ?? "B\xDCY\xDC BOZULDU!", color: "#ff5470", age: 0, duration: 1.05 });
+        } else if (ev.type === "fireball_blast") {
+          const fx = ev.fromX ?? state.hero.x;
+          const fy = ev.fromY ?? state.hero.y;
+          const tx = ev.targetX ?? ev.x;
+          const ty = ev.targetY ?? ev.y;
+          this.heroCastAnim = { age: 0, duration: 0.48, element: "fire" };
+          sfx.castSpell("fire");
+          const travelDur = Math.max(0.11, Math.min(0.2, Math.hypot(tx - fx, ty - fy) * 0.035));
+          this.projectiles.push({ x1: fx + 0.5, y1: fy + 0.45, x2: tx + 0.5, y2: ty + 0.45, color: "#ff8a3d", age: 0, duration: travelDur, kind: "spell", element: "fire" });
+          this.schedule(travelDur, () => {
+            sfx.fireBurst();
+            this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
+            this.triggerShake(tx - fx, ty - fy, 5.2, 0.18);
+            this.fireballBlasts.push({ x: tx, y: ty, tiles: ev.areaTiles ?? [{ x: tx, y: ty }], age: 0, duration: 0.68 });
+            for (let si = 0; si < 5; si++) {
+              const ang = si / 5 * Math.PI * 2;
+              this.smokePuffs.push({ x: tx + 0.5 + Math.cos(ang) * 0.6, y: ty + 0.5 + Math.sin(ang) * 0.5, vx: Math.cos(ang) * 0.55, vy: -0.75 - si * 0.08, age: 0, duration: 0.56, r: 10 + si % 3 * 3, dark: si % 2 === 0 });
+            }
+            this.spawnMaterialBurst(tx + 0.5, ty + 0.5, "ash", 18, "#ff9836", 0, -1, 1.45);
+          });
+        } else if (ev.type === "magma_erupt") {
+          this.heroCastAnim = { age: 0, duration: 0.52, element: "fire" };
+          sfx.fireBurst();
+          sfx.castSpell("earth");
+          this.triggerShake(0, 1, 5.5, 0.22);
+          this.fireballBlasts.push({ x: ev.x, y: ev.y, tiles: ev.areaTiles ?? [], age: 0, duration: 0.72 });
+          for (const pt of ev.areaTiles ?? []) {
+            this.spawnMaterialBurst(pt.x + 0.5, pt.y + 0.5, "ash", 5, "#ff7b24", 0, -1, 1.1);
+          }
+          if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.15, text: ev.text, color: "#ff9c47", age: 0, duration: 1 });
+        } else if (ev.type === "water_prison_cast") {
+          this.heroCastAnim = { age: 0, duration: 0.44, element: "water" };
+          sfx.castSpell("water");
+          this.waterRipples.push({ x: ev.x + 0.5, y: ev.y + 0.55, age: 0, duration: 0.85 });
+          this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.5, "water", 14, "#7ef4ff", 0, -1, 1.2);
+          if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.16, text: ev.text, color: "#7ef4ff", age: 0, duration: 1 });
+        } else if (ev.type === "tsunami_surge") {
+          sfx.castSpell("water");
+          this.triggerShake((ev.targetX ?? ev.x) - ev.x, (ev.targetY ?? ev.y) - ev.y, 3.8, 0.16);
+          for (const pt of ev.areaTiles ?? []) {
+            if (Math.random() < 0.45) this.waterRipples.push({ x: pt.x + 0.5, y: pt.y + 0.55, age: 0, duration: 0.65 });
+            this.spawnMaterialBurst(pt.x + 0.5, pt.y + 0.5, "water", 3, "#a6f0ff", (ev.targetX ?? ev.x) - ev.x, (ev.targetY ?? ev.y) - ev.y, 0.9);
+          }
+        } else if (ev.type === "boulder_kick") {
+          const fx = ev.fromX ?? state.hero.x;
+          const fy = ev.fromY ?? state.hero.y;
+          const tx = ev.targetX ?? ev.x;
+          const ty = ev.targetY ?? ev.y;
+          this.heroAttackAnim = { fromX: fx, fromY: fy, toX: tx, toY: ty, age: 0, duration: 0.3, isKick: true };
+          sfx.castSpell("earth");
+          const travelDur = Math.max(0.14, Math.min(0.26, Math.hypot(tx - fx, ty - fy) * 0.048));
+          this.boulderShots.push({ x1: fx + 0.5, y1: fy + 0.55, x2: tx + 0.5, y2: ty + 0.55, age: 0, duration: travelDur, hit: (ev.value ?? 0) > 0 });
+          this.schedule(travelDur, () => {
+            sfx.knockbackThud();
+            this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
+            this.triggerShake(tx - fx, ty - fy, 5.4, 0.18);
+            this.spawnMaterialBurst(tx + 0.5, ty + 0.5, "stone", 18, "#c9b48f", tx - fx, ty - fy, 1.5);
+            if (ev.actorId !== void 0) {
+              const evis = this.enemyVis.get(ev.actorId);
+              if (evis) {
+                evis.squashX = 1.38;
+                evis.squashY = 0.66;
+                evis.flash = 0.08;
+                evis.recoilX = Math.sign(tx - fx) * 0.3;
+                evis.recoilY = Math.sign(ty - fy) * 0.22;
+              }
+            }
+            if (ev.text) this.pushFloat({ x: tx + 0.5, y: ty + 0.05, text: ev.text, color: "#f2c879", age: 0, duration: 0.95 });
+          });
+        } else if (ev.type === "golem_transform" || ev.type === "golem_shatter") {
+          const out = ev.type === "golem_shatter";
+          sfx.castSpell("earth");
+          if (out) sfx.knockbackThud();
+          this.triggerShake(0, 1, out ? 5.2 : 4, 0.2);
+          this.golemBursts.push({ x: ev.x + 0.5, y: ev.y + 0.5, outward: out, age: 0, duration: 0.62 });
+          this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.5, "stone", 16, "#b8a688", 0, out ? -1 : 0.4, 1.35);
+          if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.18, text: ev.text, color: out ? "#ff9466" : "#ffe082", age: 0, duration: 1.1 });
+        } else if (ev.type === "vortex_pull") {
+          sfx.castSpell("air");
+          for (const pt of ev.areaTiles ?? []) {
+            if (Math.random() < 0.35) this.spawnBurst(pt.x + 0.5, pt.y + 0.5, "#9bf5d8", 2);
+          }
+        } else if (ev.type === "gale_push") {
+          const fx = ev.fromX ?? state.hero.x;
+          const fy = ev.fromY ?? state.hero.y;
+          this.heroCastAnim = { age: 0, duration: 0.4, element: "air" };
+          sfx.castSpell("air");
+          this.airGusts.push({ x1: fx + 0.5, y1: fy + 0.5, x2: ev.x + 0.5, y2: ev.y + 0.5, age: 0, duration: 0.38 });
+          this.schedule(0.12, () => {
+            this.syncEnemyDisplayedState(ev.actorId, state);
+            if ((ev.value ?? 0) > 6) {
+              sfx.knockbackThud();
+              this.triggerShake(ev.x - fx, ev.y - fy, 4.4, 0.15);
+              this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.5, "stone", 12, "#c8bba4");
+            }
+            if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.12, text: ev.text, color: "#9bf5d8", age: 0, duration: 0.95 });
+          });
+        } else if (ev.type === "chain_lightning") {
+          this.heroCastAnim = { age: 0, duration: 0.38, element: "electric" };
+          sfx.castSpell("electric");
+          const pts = ev.chainPoints ?? [{ x: ev.fromX ?? state.hero.x, y: ev.fromY ?? state.hero.y }, { x: ev.x, y: ev.y }];
+          this.chainArcs.push({ points: pts, age: 0, duration: 0.36 });
+          for (let ci = 1; ci < pts.length; ci++) {
+            this.spawnMaterialBurst(pts[ci].x + 0.5, pts[ci].y + 0.5, "spark", 9, "#6be8ff");
+          }
+          if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.12, text: ev.text, color: "#7ef4ff", age: 0, duration: 0.78 });
+        } else if (ev.type === "shock_imbue") {
+          this.heroCastAnim = { age: 0, duration: 0.42, element: "electric" };
+          sfx.castSpell("electric");
+          this.rings.push({ x: ev.x + 0.5, y: ev.y + 0.5, age: 0, duration: 0.42, color: "94, 230, 255" });
+          this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.45, "spark", 14, "#7ef4ff");
+          if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.16, text: ev.text, color: "#7ef4ff", age: 0, duration: 1 });
+        } else if (ev.type === "thunder_dash") {
+          sfx.castSpell("electric");
+          this.triggerShake((ev.targetX ?? ev.x) - (ev.fromX ?? ev.x), (ev.targetY ?? ev.y) - (ev.fromY ?? ev.y), 4.6, 0.16);
+          this.dashTrails.push({
+            tiles: ev.areaTiles ?? [],
+            fromX: (ev.fromX ?? state.hero.x) + 0.5,
+            fromY: (ev.fromY ?? state.hero.y) + 0.5,
+            toX: ev.x + 0.5,
+            toY: ev.y + 0.5,
+            age: 0,
+            duration: 0.46
+          });
+          const pts = [{ x: ev.fromX ?? state.hero.x, y: ev.fromY ?? state.hero.y }, ...ev.areaTiles ?? [], { x: ev.x, y: ev.y }];
+          this.chainArcs.push({ points: pts, age: 0, duration: 0.42 });
+          this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.5, "spark", 16, "#ffe866");
+          if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.16, text: ev.text, color: "#7ef4ff", age: 0, duration: 0.95 });
+        } else if (ev.type === "light_sanctum") {
+          this.heroCastAnim = { age: 0, duration: 0.48, element: "light" };
+          sfx.castSpell("light");
+          this.lightSeals.push({ x: ev.x, y: ev.y, age: 0, duration: 0.85 });
+          for (const pt of ev.areaTiles ?? []) {
+            if (Math.random() < 0.4) this.spawnBurst(pt.x + 0.5, pt.y + 0.5, "#ffe885", 2);
+          }
+          if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.16, text: ev.text, color: "#ffe885", age: 0, duration: 1.05 });
+        } else if (ev.type === "solar_flash") {
+          this.heroCastAnim = { age: 0, duration: 0.46, element: "light" };
+          sfx.castSpell("light");
+          this.triggerShake(ev.x - (ev.fromX ?? state.hero.x), ev.y - (ev.fromY ?? state.hero.y), 3.6, 0.14);
+          this.flashCones.push({
+            fromX: (ev.fromX ?? state.hero.x) + 0.5,
+            fromY: (ev.fromY ?? state.hero.y) + 0.5,
+            tiles: ev.areaTiles ?? [],
+            age: 0,
+            duration: 0.58
+          });
+          if (ev.text) this.pushFloat({ x: state.hero.x + 0.5, y: state.hero.y - 0.18, text: ev.text, color: "#fff5b8", age: 0, duration: 1 });
+        } else if (ev.type === "dominate_bind") {
+          this.heroCastAnim = { age: 0, duration: 0.46, element: "dark" };
+          sfx.castSpell("dark");
+          this.soulTethers.push({ x1: (ev.fromX ?? state.hero.x) + 0.5, y1: (ev.fromY ?? state.hero.y) + 0.45, x2: ev.x + 0.5, y2: ev.y + 0.45, age: 0, duration: 0.65 });
+          this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.5, "spark", 14, "#c78cff");
+          if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.18, text: ev.text, color: "#d9a6ff", age: 0, duration: 1.1 });
+        } else if (ev.type === "summon_servants") {
+          this.heroCastAnim = { age: 0, duration: 0.5, element: "dark" };
+          sfx.castSpell("dark");
+          for (const pt of ev.areaTiles ?? []) {
+            this.rings.push({ x: pt.x + 0.5, y: pt.y + 0.5, age: 0, duration: 0.55, color: "182, 120, 255" });
+            this.spawnMaterialBurst(pt.x + 0.5, pt.y + 0.5, "spark", 12, "#b678ff");
+          }
+          if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.18, text: ev.text, color: "#d9a6ff", age: 0, duration: 1.05 });
         } else if (ev.type === "enemy_death" && ev.enemyKind) {
           const impactTime = (ev.actorId !== void 0 ? impactDelayByActor.get(ev.actorId) : void 0) ?? (ev.deathCause === "fire" || ev.deathCause === "trap" ? hasHeroCombat ? enemyPhaseDelay : 0.1 : 0.08);
           const animDur = this.getDeathDuration(ev.enemyKind);
@@ -32830,7 +35072,31 @@
         if (this.hoverTile) {
           const { x, y } = this.hoverTile;
           const d = Math.hypot(x - hx0, y - hy0);
-          if ((allowSelf || d > 0) && d <= range + 0.5 && x >= 0 && y >= 0 && x < f.width && y < f.height && f.visible[y * f.width + x] === 1) {
+          if (this.aimPreview.pushOrigin) {
+            const orig = this.aimPreview.pushOrigin;
+            const pdx = Math.sign(x - orig.x);
+            const pdy = Math.sign(y - orig.y);
+            const [ox, oy] = tileToCss(orig.x + 0.5, orig.y + 0.5);
+            ctx.globalAlpha = 0.92;
+            ctx.strokeStyle = "#9bf5d8";
+            ctx.lineWidth = 3;
+            for (let step = 1; step <= 4; step++) {
+              const tx = orig.x + pdx * step;
+              const ty = orig.y + pdy * step;
+              if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height) break;
+              const [rx, ry] = tileToCss(tx, ty);
+              ctx.fillStyle = "rgba(155, 245, 216, 0.28)";
+              ctx.fillRect(rx + 2, ry + 2, ts - 4, ts - 4);
+              ctx.strokeRect(rx + 3, ry + 3, ts - 6, ts - 6);
+            }
+            if (pdx !== 0 || pdy !== 0) {
+              const [ex, ey] = tileToCss(orig.x + pdx * 4 + 0.5, orig.y + pdy * 4 + 0.5);
+              ctx.beginPath();
+              ctx.moveTo(ox, oy);
+              ctx.lineTo(ex, ey);
+              ctx.stroke();
+            }
+          } else if ((allowSelf || d > 0) && d <= range + 0.5 && x >= 0 && y >= 0 && x < f.width && y < f.height && f.visible[y * f.width + x] === 1) {
             const [x1, y1] = tileToCss(hx0 + 0.5, hy0 + 0.5);
             const [x2, y2] = tileToCss(x + 0.5, y + 0.5);
             ctx.globalAlpha = 0.72;
@@ -32842,9 +35108,15 @@
             ctx.lineTo(x2, y2);
             ctx.stroke();
             ctx.setLineDash([]);
-            const [rx, ry] = tileToCss(x, y);
-            ctx.globalAlpha = 0.9;
-            ctx.strokeRect(rx + 2, ry + 2, ts - 4, ts - 4);
+            const areaPts = this.aimPreview.previewFn ? this.aimPreview.previewFn(x, y) : [{ x, y }];
+            for (const pt of areaPts) {
+              const [rx, ry] = tileToCss(pt.x, pt.y);
+              ctx.fillStyle = color;
+              ctx.globalAlpha = 0.26;
+              ctx.fillRect(rx + 2, ry + 2, ts - 4, ts - 4);
+              ctx.globalAlpha = 0.9;
+              ctx.strokeRect(rx + 2, ry + 2, ts - 4, ts - 4);
+            }
           }
         }
         ctx.restore();
@@ -34100,9 +36372,25 @@
         const isAngryDuelist = e.kind === "duelist" && !!e.passiveUntilHit && (e.angryTurns ?? 0) > 0;
         const angerShakeX = isAngryDuelist ? Math.sin(t * 42) * 0.055 : 0;
         const hop = isAngryDuelist ? Math.abs(Math.sin(t * 14)) * 3.8 : 0;
-        const drawRecX = e.kind === "dummy" ? 0 : v.recoilX;
-        const drawRecY = e.kind === "dummy" ? 0 : v.recoilY;
-        drawDirectionalShadow(v.x + drawRecX, v.y + drawRecY, e.kind === "chain_warden" ? 1.42 : e.kind === "warden" ? 1.25 : e.kind === "cistern_crab" ? 1.2 : e.kind === "rat" ? 0.78 : e.kind === "crypt_bat" || e.kind === "moon_moth" ? 0.62 : 1);
+        const sameTileGroup = state.enemies.filter((o) => o.hp > 0 && o.x === e.x && o.y === e.y);
+        const stackIdx = sameTileGroup.length > 1 ? sameTileGroup.findIndex((o) => o.id === e.id) : 0;
+        const stackOffX = sameTileGroup.length > 1 ? (stackIdx - (sameTileGroup.length - 1) / 2) * 0.18 : 0;
+        const wpLift = (e.waterPrisonTurns ?? 0) > 0 ? -0.22 + Math.sin(t * 4.2 + e.id) * 0.05 : 0;
+        const drawRecX = (e.kind === "dummy" ? 0 : v.recoilX) + stackOffX;
+        const drawRecY = (e.kind === "dummy" ? 0 : v.recoilY) + wpLift;
+        const isAlly = !!(e.dominatedByHero || e.summonedServant || e.allyTurns && e.allyTurns > 0);
+        if (isAlly) {
+          const [ax, ay] = tileToCss(v.x + drawRecX, v.y + v.recoilY);
+          const ts = this.tileCssPx;
+          ctx.save();
+          ctx.strokeStyle = e.summonedServant ? "rgba(186, 128, 255, 0.88)" : "rgba(94, 242, 164, 0.88)";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.ellipse(ax + ts * 0.5, ay + ts * 0.84, ts * 0.36, ts * 0.14, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        drawDirectionalShadow(v.x + drawRecX, v.y + (e.kind === "dummy" ? 0 : v.recoilY), e.kind === "chain_warden" ? 1.42 : e.kind === "warden" ? 1.25 : e.kind === "cistern_crab" ? 1.2 : e.kind === "rat" ? 0.78 : e.kind === "crypt_bat" || e.kind === "moon_moth" ? 0.62 : 1);
         drawEntityAt(v.x + drawRecX + angerShakeX, v.y + drawRecY, (c) => {
           if (Math.abs(v.squashX - 1) > 0.01 || Math.abs(v.squashY - 1) > 0.01) {
             c.translate(50, 90);
@@ -34136,6 +36424,112 @@
         });
         const [ex, ey] = tileToCss(v.x + drawRecX + angerShakeX, v.y + drawRecY);
         drawEntityStatusOverlay(ex, ey, v.shownBurn, v.shownChill, v.shownFrozen, v.freezeRise);
+        {
+          const ts = this.tileCssPx;
+          if ((e.waterPrisonTurns ?? 0) > 0) {
+            ctx.save();
+            const bcx = ex + ts * 0.5;
+            const bcy = ey + ts * 0.48;
+            const brad = ts * 0.52 + Math.sin(t * 5 + e.id) * 1.4;
+            const bg = ctx.createRadialGradient(bcx - brad * 0.3, bcy - brad * 0.3, 2, bcx, bcy, brad);
+            bg.addColorStop(0, "rgba(225, 252, 255, 0.55)");
+            bg.addColorStop(0.55, "rgba(64, 198, 255, 0.32)");
+            bg.addColorStop(1, "rgba(20, 128, 210, 0.62)");
+            ctx.fillStyle = bg;
+            ctx.beginPath();
+            ctx.arc(bcx, bcy, brad, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(186, 245, 255, 0.92)";
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(bcx, bcy, brad * 0.76, -2.4, -1.65);
+            ctx.stroke();
+            for (let bi = 0; bi < 3; bi++) {
+              const by = bcy + brad * 0.6 - (t * 24 + bi * 13 + e.id * 5) % (brad * 1.2);
+              const bx = bcx + Math.sin(t * 4 + bi * 2) * brad * 0.42;
+              ctx.fillStyle = "rgba(230, 252, 255, 0.82)";
+              ctx.beginPath();
+              ctx.arc(bx, by, 1.8, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+          if ((e.wetTurns ?? 0) > 0 && (e.waterPrisonTurns ?? 0) <= 0) {
+            ctx.save();
+            ctx.fillStyle = "rgba(92, 214, 255, 0.92)";
+            ctx.strokeStyle = "rgba(220, 250, 255, 0.85)";
+            ctx.lineWidth = 1;
+            for (let di = 0; di < 4; di++) {
+              const dropP = (t * 1.65 + di * 0.27 + e.id * 0.13) % 1;
+              const dxp = ex + ts * (0.24 + di * 0.18);
+              const dyp = ey + ts * (0.18 + dropP * 0.68);
+              ctx.globalAlpha = dropP < 0.15 ? dropP / 0.15 : dropP > 0.8 ? (1 - dropP) / 0.2 : 0.92;
+              ctx.beginPath();
+              ctx.moveTo(dxp, dyp - 4.2);
+              ctx.quadraticCurveTo(dxp + 3, dyp + 0.5, dxp, dyp + 2.8);
+              ctx.quadraticCurveTo(dxp - 3, dyp + 0.5, dxp, dyp - 4.2);
+              ctx.fill();
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+          if ((e.confusedTurns ?? 0) > 0) {
+            ctx.save();
+            const cx = ex + ts * 0.5;
+            const cy = ey + ts * 0.04;
+            ctx.font = "bold 12px system-ui, sans-serif";
+            ctx.textAlign = "center";
+            for (let qi = 0; qi < 2; qi++) {
+              const ang = t * 4.4 + qi * Math.PI;
+              const qx = cx + Math.cos(ang) * ts * 0.28;
+              const qy = cy + Math.sin(ang) * ts * 0.1 - 2;
+              ctx.fillStyle = "#090b12";
+              ctx.fillText("?", qx + 1, qy + 1);
+              ctx.fillStyle = qi === 0 ? "#ffe566" : "#9bf5d8";
+              ctx.fillText("?", qx, qy);
+            }
+            ctx.strokeStyle = "rgba(255, 229, 102, 0.72)";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy - 1, ts * 0.26, ts * 0.08, Math.sin(t * 3) * 0.2, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+          if ((e.blindTurns ?? 0) > 0) {
+            ctx.save();
+            const cx = ex + ts * 0.5;
+            const cy = ey + ts * 0.14;
+            const bp = 0.6 + 0.4 * Math.sin(t * 10);
+            ctx.fillStyle = `rgba(255, 248, 196, ${(0.85 * bp).toFixed(2)})`;
+            ctx.strokeStyle = "#141022";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, ts * 0.26, ts * 0.1, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.strokeStyle = "#ff6b4a";
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(cx - 6, cy - 4);
+            ctx.lineTo(cx + 6, cy + 4);
+            ctx.moveTo(cx + 6, cy - 4);
+            ctx.lineTo(cx - 6, cy + 4);
+            ctx.stroke();
+            ctx.restore();
+          }
+          if ((e.slowedTurns ?? 0) > 0) {
+            ctx.save();
+            ctx.strokeStyle = "rgba(155, 245, 216, 0.65)";
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.ellipse(ex + ts * 0.5, ey + ts * 0.82, ts * 0.34, ts * 0.12, 0, t * 3, t * 3 + Math.PI * 1.35);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
         if (e.pendingSpell || e.charging && (e.kind === "eclipsed_priestess" || e.kind === "cistern_mother" || e.kind === "memory_self" || e.kind === "wraith" || e.kind === "grave_priest")) {
           const pElem = e.pendingSpell?.element ?? (e.kind === "cistern_mother" ? "water" : e.kind === "eclipsed_priestess" ? (e.bossPhase ?? 1) === 1 ? "light" : "dark" : "dark");
           const pPal = {
@@ -34143,6 +36537,7 @@
             water: ["#e8fcff", "#48caff"],
             earth: ["#f2d9a2", "#b88446"],
             air: ["#ebfff7", "#6be8c8"],
+            electric: ["#ffffff", "#5ee6ff"],
             light: ["#fffce0", "#ffd85c"],
             dark: ["#ecd4ff", "#9c52f2"]
           };
@@ -34273,6 +36668,10 @@
             c.translate(-50, -88);
           }
           const heroDrawFacing = activeChestHeroDir && activeChestHeroDir.dx !== 0 ? activeChestHeroDir.dx > 0 ? 1 : -1 : state.hero.facing ?? 1;
+          const heroInLightZone = (f.lightZones ?? []).some(
+            (z) => state.hero.x >= z.cx - 1 && state.hero.x <= z.cx + 2 && state.hero.y >= z.cy - 1 && state.hero.y <= z.cy + 2
+          );
+          const activeCastOpt = state.hero.casting ? { phase: 0.25 + 0.16 * Math.sin(t * 7), element: state.hero.casting.element } : this.heroCastAnim ? { phase: Math.min(1, this.heroCastAnim.age / this.heroCastAnim.duration), element: this.heroCastAnim.element } : void 0;
           drawHeroModular(c, heroGear, t, {
             flash: this.heroFlashTimer > 0,
             invisible: state.hero.invisibleTurns > 0,
@@ -34286,11 +36685,28 @@
             searchPhase,
             bowPhase,
             stairsPhase: stairsDescP,
-            castSpell: this.heroCastAnim ? { phase: Math.min(1, this.heroCastAnim.age / this.heroCastAnim.duration), element: this.heroCastAnim.element } : void 0
+            castSpell: activeCastOpt,
+            golemForm: !!state.hero.golemForm,
+            electricWeapon: (state.hero.electricWeaponTurns ?? 0) > 0,
+            radiantWeapon: heroInLightZone
           });
         });
         const [hex, hey] = tileToCss(this.heroVisX + this.heroRecoilX, this.heroVisY + this.heroRecoilY);
         drawEntityStatusOverlay(hex, hey, state.hero.burnTurns ?? 0, state.hero.chillTurns ?? 0, state.hero.frozenTurns ?? 0);
+        if (state.hero.casting) {
+          const cast = state.hero.casting;
+          const ts = this.tileCssPx;
+          const pct = Math.max(0.08, (cast.totalTurns - cast.turnsRemaining) / Math.max(1, cast.totalTurns));
+          const bw = ts * 0.92;
+          const bx = hex + (ts - bw) / 2;
+          const by = hey - 12;
+          ctx.save();
+          ctx.fillStyle = "rgba(8, 10, 18, 0.86)";
+          ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+          ctx.fillStyle = "#ffe066";
+          ctx.fillRect(bx, by, bw * pct, 5);
+          ctx.restore();
+        }
         if ((state.hero.stunTurns ?? 0) > 0) {
           drawStunOrbitStars(hex + this.tileCssPx / 2, hey - 2);
         }
@@ -34838,6 +37254,337 @@
           ctx.strokeStyle = "#a864ff";
           ctx.lineWidth = 1.6;
           ctx.stroke();
+        }
+        ctx.restore();
+      }
+      {
+        const ts = this.tileCssPx;
+        for (const lz of f.lightZones ?? []) {
+          ctx.save();
+          const pulse = 0.72 + 0.28 * Math.sin(t * 4.5);
+          for (let dy = -1; dy <= 2; dy++) {
+            for (let dx = -1; dx <= 2; dx++) {
+              const tx = lz.cx + dx, ty = lz.cy + dy;
+              if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height || f.visible[ty * f.width + tx] !== 1) continue;
+              const [px, py] = tileToCss(tx, ty);
+              ctx.fillStyle = `rgba(255, 232, 133, ${(0.18 * pulse).toFixed(3)})`;
+              ctx.fillRect(px, py, ts, ts);
+              const my = (t * 18 + tx * 11 + ty * 17) % ts;
+              ctx.fillStyle = `rgba(255, 250, 200, ${(0.72 * pulse).toFixed(2)})`;
+              ctx.fillRect(px + ts * 0.45 + Math.sin(t * 3 + tx) * 4, py + ts - my, 2, 2);
+            }
+          }
+          const [ox, oy] = tileToCss(lz.cx - 1, lz.cy - 1);
+          ctx.strokeStyle = `rgba(255, 234, 138, ${(0.72 * pulse).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(ox + 2, oy + 2, ts * 4 - 4, ts * 4 - 4);
+          ctx.restore();
+        }
+        for (const vx of f.vortices ?? []) {
+          const [cx, cy] = tileToCss(vx.cx + 0.5, vx.cy + 0.5);
+          ctx.save();
+          for (let ring = 0; ring < 4; ring++) {
+            const rad = ts * (0.45 + ring * 0.48);
+            const rot = t * (6.8 - ring * 1.1) + ring * 1.3;
+            ctx.strokeStyle = ring === 0 ? "rgba(220, 255, 245, 0.82)" : `rgba(145, 242, 214, ${(0.52 - ring * 0.09).toFixed(2)})`;
+            ctx.lineWidth = ring === 0 ? 3.2 : 2.1;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rad, rad * 0.72, 0, rot, rot + Math.PI * 1.35);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rad * 0.88, rad * 0.62, 0, rot + Math.PI, rot + Math.PI * 2.1);
+            ctx.stroke();
+          }
+          const eyeG = ctx.createRadialGradient(cx, cy, 2, cx, cy, ts * 0.65);
+          eyeG.addColorStop(0, "rgba(230, 255, 248, 0.46)");
+          eyeG.addColorStop(1, "rgba(130, 235, 210, 0)");
+          ctx.fillStyle = eyeG;
+          ctx.beginPath();
+          ctx.arc(cx, cy, ts * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        for (const wv of f.tsunamis ?? []) {
+          const perpX = -wv.dirY;
+          const perpY = wv.dirX;
+          ctx.save();
+          for (let depthOff = 0; depthOff <= 1; depthOff++) {
+            const bx = wv.frontX - wv.dirX * depthOff;
+            const by = wv.frontY - wv.dirY * depthOff;
+            for (let i = -2; i <= 2; i++) {
+              const tx = bx + perpX * i;
+              const ty = by + perpY * i;
+              if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height || f.visible[ty * f.width + tx] !== 1) continue;
+              const [px, py] = tileToCss(tx, ty);
+              const crest = depthOff === 0 ? 1 : 0.62;
+              const wg = ctx.createLinearGradient(px, py, px, py + ts);
+              wg.addColorStop(0, `rgba(210, 248, 255, ${(0.88 * crest).toFixed(2)})`);
+              wg.addColorStop(0.35, `rgba(56, 178, 240, ${(0.78 * crest).toFixed(2)})`);
+              wg.addColorStop(1, `rgba(18, 92, 168, ${(0.72 * crest).toFixed(2)})`);
+              ctx.fillStyle = wg;
+              ctx.fillRect(px + 1, py + 1 - (depthOff === 0 ? 5 : 0), ts - 2, ts - 2 + (depthOff === 0 ? 5 : 0));
+              if (depthOff === 0) {
+                ctx.fillStyle = "rgba(245, 253, 255, 0.92)";
+                const waveBob = Math.sin(t * 14 + i * 1.4) * 2.5;
+                ctx.fillRect(px + 2, py - 4 + waveBob, ts - 4, 5);
+              }
+            }
+          }
+          ctx.restore();
+        }
+        if (state.hero.casting) {
+          const cast = state.hero.casting;
+          const prog = Math.max(0.25, (cast.totalTurns - cast.turnsRemaining + 0.5) / Math.max(1, cast.totalTurns));
+          const pulse = 0.65 + 0.35 * Math.sin(t * 11);
+          ctx.save();
+          for (const pt of cast.previewTiles) {
+            if (pt.x < 0 || pt.y < 0 || pt.x >= f.width || pt.y >= f.height) continue;
+            const [px, py] = tileToCss(pt.x, pt.y);
+            if (cast.spellId === "magma_ground") {
+              ctx.fillStyle = `rgba(255, 86, 20, ${(0.22 + 0.38 * prog * pulse).toFixed(2)})`;
+              ctx.fillRect(px + 1, py + 1, ts - 2, ts - 2);
+              ctx.strokeStyle = `rgba(255, 224, 102, ${(0.55 + 0.45 * prog).toFixed(2)})`;
+              ctx.lineWidth = 1.6 + prog * 1.4;
+              ctx.beginPath();
+              ctx.moveTo(px + ts * 0.2, py + ts * 0.25);
+              ctx.lineTo(px + ts * 0.52, py + ts * 0.52);
+              ctx.lineTo(px + ts * 0.82, py + ts * 0.35);
+              ctx.moveTo(px + ts * 0.52, py + ts * 0.52);
+              ctx.lineTo(px + ts * 0.38, py + ts * 0.84);
+              ctx.stroke();
+            } else if (cast.spellId === "water_prison") {
+              ctx.strokeStyle = `rgba(126, 244, 255, ${(0.82 * pulse).toFixed(2)})`;
+              ctx.lineWidth = 2.6;
+              ctx.beginPath();
+              ctx.ellipse(px + ts * 0.5, py + ts * 0.62, ts * 0.42 * pulse, ts * 0.22, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.fillStyle = "rgba(72, 202, 255, 0.28)";
+              ctx.fill();
+            } else if (cast.spellId === "tsunami") {
+              ctx.fillStyle = `rgba(64, 198, 255, ${(0.35 + 0.25 * pulse).toFixed(2)})`;
+              ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+              ctx.fillStyle = "rgba(230, 252, 255, 0.85)";
+              const hRise = ts * (0.25 + 0.35 * pulse);
+              ctx.fillRect(px + ts * 0.3, py + ts - hRise, ts * 0.4, hRise);
+            } else if (cast.spellId === "cyclone_vortex") {
+              ctx.strokeStyle = `rgba(155, 245, 216, ${(0.52 + 0.35 * prog).toFixed(2)})`;
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              ctx.arc(px + ts * 0.5, py + ts * 0.5, ts * 0.36, t * 7, t * 7 + Math.PI * 1.2);
+              ctx.stroke();
+            } else if (cast.spellId === "thunder_dash") {
+              ctx.fillStyle = `rgba(94, 230, 255, ${(0.24 * pulse).toFixed(2)})`;
+              ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+              ctx.strokeStyle = "#ffe866";
+              ctx.lineWidth = 2;
+              ctx.strokeRect(px + 3, py + 3, ts - 6, ts - 6);
+            } else if (cast.spellId === "radiant_sanctum" || cast.spellId === "solar_flash") {
+              ctx.fillStyle = `rgba(255, 236, 138, ${(0.26 + 0.22 * prog * pulse).toFixed(2)})`;
+              ctx.fillRect(px + 1, py + 1, ts - 2, ts - 2);
+            } else {
+              ctx.strokeStyle = cast.element === "dark" ? "#c78cff" : "#f2be54";
+              ctx.lineWidth = 2;
+              ctx.strokeRect(px + 3, py + 3, ts - 6, ts - 6);
+            }
+          }
+          if (cast.spellId === "boulder_kick") {
+            const bDir = Math.sign(cast.targetX - state.hero.x) || (state.hero.facing ?? 1);
+            const [bx, by] = tileToCss(state.hero.x + 0.5 + bDir * 0.46, state.hero.y + 0.62);
+            ctx.fillStyle = "#7d6e5c";
+            ctx.strokeStyle = "#0a0b12";
+            ctx.lineWidth = 2.6;
+            const br = ts * (0.28 + 0.14 * prog);
+            ctx.beginPath();
+            ctx.moveTo(bx - br, by + br * 0.4);
+            ctx.lineTo(bx - br * 0.65, by - br * 0.85);
+            ctx.lineTo(bx + br * 0.45, by - br);
+            ctx.lineTo(bx + br, by - br * 0.15);
+            ctx.lineTo(bx + br * 0.7, by + br * 0.55);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+          if (cast.spellId === "golem_form") {
+            const [hx, hy] = tileToCss(state.hero.x + 0.5, state.hero.y + 0.5);
+            for (let ri = 0; ri < 5; ri++) {
+              const ang = t * 6 + ri * (Math.PI * 2 / 5);
+              const rad = ts * (0.62 - 0.34 * prog);
+              ctx.fillStyle = "#998873";
+              ctx.strokeStyle = "#0a0b12";
+              ctx.lineWidth = 2;
+              ctx.fillRect(hx + Math.cos(ang) * rad - 5, hy + Math.sin(ang) * rad - 4, 10, 8);
+              ctx.strokeRect(hx + Math.cos(ang) * rad - 5, hy + Math.sin(ang) * rad - 4, 10, 8);
+            }
+          }
+          ctx.restore();
+        }
+      }
+      for (let i = this.fireballBlasts.length - 1; i >= 0; i--) {
+        const fb = this.fireballBlasts[i];
+        fb.age += rawDt;
+        if (fb.age >= fb.duration) {
+          this.fireballBlasts.splice(i, 1);
+          continue;
+        }
+        const p = fb.age / fb.duration;
+        const alpha = p < 0.22 ? p / 0.22 : Math.max(0, 1 - (p - 0.22) / 0.78);
+        const ts = this.tileCssPx;
+        ctx.save();
+        for (const pt of fb.tiles) {
+          const [px, py] = tileToCss(pt.x + 0.5, pt.y + 0.5);
+          const rad = ts * (0.45 + 0.55 * Math.sin(Math.min(1, p * 1.4) * Math.PI * 0.5));
+          const g = ctx.createRadialGradient(px, py, 2, px, py, rad);
+          g.addColorStop(0, `rgba(255, 250, 196, ${(0.92 * alpha).toFixed(2)})`);
+          g.addColorStop(0.42, `rgba(255, 118, 28, ${(0.76 * alpha).toFixed(2)})`);
+          g.addColorStop(1, "rgba(180, 24, 0, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      for (let i = this.boulderShots.length - 1; i >= 0; i--) {
+        const bs = this.boulderShots[i];
+        bs.age += rawDt;
+        if (bs.age >= bs.duration) {
+          this.boulderShots.splice(i, 1);
+          continue;
+        }
+        const p = bs.age / bs.duration;
+        const [x1, y1] = tileToCss(bs.x1, bs.y1);
+        const [x2, y2] = tileToCss(bs.x2, bs.y2);
+        const bx = x1 + (x2 - x1) * p;
+        const by = y1 + (y2 - y1) * p - Math.sin(p * Math.PI) * 14;
+        const r = this.tileCssPx * 0.38;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(p * 11);
+        ctx.fillStyle = "#8c7a64";
+        ctx.strokeStyle = "#0a0b12";
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(-r, 2);
+        ctx.lineTo(-r * 0.6, -r * 0.9);
+        ctx.lineTo(r * 0.5, -r);
+        ctx.lineTo(r, -2);
+        ctx.lineTo(r * 0.65, r * 0.85);
+        ctx.lineTo(-r * 0.5, r * 0.78);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#c4b196";
+        ctx.beginPath();
+        ctx.arc(-r * 0.25, -r * 0.3, r * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      for (let i = this.chainArcs.length - 1; i >= 0; i--) {
+        const ca = this.chainArcs[i];
+        ca.age += rawDt;
+        if (ca.age >= ca.duration) {
+          this.chainArcs.splice(i, 1);
+          continue;
+        }
+        const p = ca.age / ca.duration;
+        const alpha = Math.max(0, 1 - p * p);
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        for (let seg = 0; seg < ca.points.length - 1; seg++) {
+          const [ax, ay] = tileToCss(ca.points[seg].x + 0.5, ca.points[seg].y + 0.45);
+          const [bx, by] = tileToCss(ca.points[seg + 1].x + 0.5, ca.points[seg + 1].y + 0.45);
+          const dx = bx - ax, dy = by - ay;
+          const len = Math.hypot(dx, dy) || 1;
+          const nx = -dy / len, ny = dx / len;
+          const steps = 5;
+          const pts = [[ax, ay]];
+          for (let k = 1; k < steps; k++) {
+            const u = k / steps;
+            const jitter = Math.sin(t * 70 + k * 9 + seg * 5) * 9;
+            pts.push([ax + dx * u + nx * jitter, ay + dy * u + ny * jitter]);
+          }
+          pts.push([bx, by]);
+          ctx.strokeStyle = `rgba(74, 214, 255, ${(0.55 * alpha).toFixed(2)})`;
+          ctx.lineWidth = 7.5;
+          ctx.beginPath();
+          pts.forEach(([px, py], idx) => idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py));
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(255, 255, 255, ${(0.95 * alpha).toFixed(2)})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          pts.forEach(([px, py], idx) => idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py));
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      for (let i = this.dashTrails.length - 1; i >= 0; i--) {
+        const dtV = this.dashTrails[i];
+        dtV.age += rawDt;
+        if (dtV.age >= dtV.duration) {
+          this.dashTrails.splice(i, 1);
+          continue;
+        }
+        const p = dtV.age / dtV.duration;
+        const alpha = Math.max(0, 1 - p);
+        const [x1, y1] = tileToCss(dtV.fromX, dtV.fromY);
+        const [x2, y2] = tileToCss(dtV.toX, dtV.toY);
+        ctx.save();
+        ctx.strokeStyle = `rgba(94, 230, 255, ${(0.65 * alpha).toFixed(2)})`;
+        ctx.lineWidth = 14 * alpha + 3;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 245, 166, ${(0.95 * alpha).toFixed(2)})`;
+        ctx.lineWidth = 4 * alpha + 1;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      for (let i = this.flashCones.length - 1; i >= 0; i--) {
+        const fc2 = this.flashCones[i];
+        fc2.age += rawDt;
+        if (fc2.age >= fc2.duration) {
+          this.flashCones.splice(i, 1);
+          continue;
+        }
+        const p = fc2.age / fc2.duration;
+        const alpha = p < 0.16 ? p / 0.16 : Math.max(0, 1 - (p - 0.16) / 0.84);
+        const ts = this.tileCssPx;
+        ctx.save();
+        for (const pt of fc2.tiles) {
+          const [px, py] = tileToCss(pt.x, pt.y);
+          ctx.fillStyle = `rgba(255, 250, 200, ${(0.62 * alpha).toFixed(2)})`;
+          ctx.fillRect(px, py, ts, ts);
+        }
+        ctx.restore();
+      }
+      for (let i = this.golemBursts.length - 1; i >= 0; i--) {
+        const gb = this.golemBursts[i];
+        gb.age += rawDt;
+        if (gb.age >= gb.duration) {
+          this.golemBursts.splice(i, 1);
+          continue;
+        }
+        const p = gb.age / gb.duration;
+        const [cx, cy] = tileToCss(gb.x, gb.y);
+        const ts = this.tileCssPx;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - p * 0.9);
+        for (let k = 0; k < 8; k++) {
+          const ang = k / 8 * Math.PI * 2 + p * 1.4;
+          const dist = gb.outward ? ts * (0.15 + p * 0.95) : ts * (0.95 - p * 0.8);
+          const rx = cx + Math.cos(ang) * dist;
+          const ry = cy + Math.sin(ang) * dist;
+          ctx.fillStyle = k % 2 === 0 ? "#9c8c76" : "#5e5345";
+          ctx.strokeStyle = "#0a0b12";
+          ctx.lineWidth = 1.8;
+          ctx.fillRect(rx - 5, ry - 4, 10, 8);
+          ctx.strokeRect(rx - 5, ry - 4, 10, 8);
         }
         ctx.restore();
       }
@@ -35892,6 +38639,20 @@
         ctx.fillRect(x + 9 + wave2, y + 16, 6, 1);
         ctx.fillStyle = hi;
         ctx.fillRect(x + 8 + wave1, y + 8, 2, 1);
+      } else if (tile === 32 /* Lava */ || tile === 33 /* LavaSteamed */) {
+        const pulse = 0.65 + 0.35 * Math.sin(t * 3.4 + gx * 1.1 + gy * 0.9);
+        const shift = Math.round(Math.sin(t * 1.4 + gx + gy) * 2);
+        ctx.fillStyle = `rgba(255, 224, 88, ${(0.85 * pulse).toFixed(2)})`;
+        ctx.fillRect(x + 4 + shift, y + 7, 6, 2);
+        ctx.fillRect(x + 12 - shift, y + 15, 7, 2);
+        ctx.fillStyle = `rgba(255, 118, 24, ${(0.75 * pulse).toFixed(2)})`;
+        ctx.fillRect(x + 8, y + 11, 5, 2);
+        if (tile === 33 /* LavaSteamed */) {
+          const stY = Math.round((t * 12 + gx * 5 + gy * 7) % 12);
+          ctx.fillStyle = "rgba(225, 240, 250, 0.55)";
+          ctx.fillRect(x + 6 + shift, y + 14 - stY, 4, 3);
+          ctx.fillRect(x + 14 - shift, y + 18 - stY, 5, 3);
+        }
       } else if (tile === 9 /* Grass */) {
         const burning = fireTileSet.has(`${gx},${gy}`);
         const bendRec = this.grassBends.get(`${gx},${gy}`);
@@ -36470,6 +39231,28 @@
         ctx.fillStyle = "#2c6887";
         ctx.fillRect(x + 11, y + 10, 5, 1);
         ctx.fillRect(x + 13, y + 11, 1, 4);
+      } else if (tile === 32 /* Lava */ || tile === 33 /* LavaSteamed */) {
+        ctx.fillStyle = tile === 33 /* LavaSteamed */ ? "#40241c" : "#631b0e";
+        ctx.fillRect(x, y, ts, ts);
+        ctx.fillStyle = tile === 33 /* LavaSteamed */ ? "#993616" : "#d44211";
+        ctx.fillRect(x + 2, y + 2, ts - 4, ts - 4);
+        ctx.fillStyle = tile === 33 /* LavaSteamed */ ? "#d9691e" : "#ff8c24";
+        ctx.fillRect(x + 4, y + 5, 8, 4);
+        ctx.fillRect(x + 11, y + 13, 9, 4);
+        ctx.fillStyle = tile === 33 /* LavaSteamed */ ? "#302420" : "#421912";
+        ctx.fillRect(x + 13, y + 4, 6, 5);
+        ctx.fillRect(x + 3, y + 14, 6, 5);
+      } else if (tile === 34 /* CooledLava */) {
+        ctx.fillStyle = "#181a22";
+        ctx.fillRect(x, y, ts, ts);
+        ctx.fillStyle = "#252936";
+        ctx.fillRect(x + 2, y + 2, ts - 4, ts - 4);
+        ctx.fillStyle = "#101218";
+        ctx.fillRect(x + 5, y + 7, 10, 1);
+        ctx.fillRect(x + 11, y + 8, 1, 8);
+        ctx.fillStyle = "#383e52";
+        ctx.fillRect(x + 6, y + 6, 4, 1);
+        ctx.fillRect(x + 14, y + 16, 4, 1);
       } else if (tile === 8 /* Bridge */) {
         ctx.fillStyle = "#174857";
         ctx.fillRect(x, y, ts, ts);
@@ -37292,19 +40075,23 @@
   var throwingItemId = null;
   var rangedAimWeaponId = null;
   var spellAimItemId = null;
+  var galePushOrigin = null;
   var lockedWeaponId = null;
   var lockedEnemyId = null;
+  var castTickTimer = 0;
   var ELEMENT_META = {
     fire: { label: "Ate\u015F", color: "#ff8a3d" },
     water: { label: "Su / Buz", color: "#6be4ff" },
     earth: { label: "Toprak", color: "#d4a359" },
     air: { label: "Hava", color: "#8ef5d4" },
+    electric: { label: "Elektrik", color: "#5ee6ff" },
     light: { label: "Ayd\u0131nl\u0131k", color: "#ffe885" },
     dark: { label: "Karanl\u0131k", color: "#c796ff" }
   };
   function clearRangedLock() {
     rangedAimWeaponId = null;
     spellAimItemId = null;
+    galePushOrigin = null;
     lockedWeaponId = null;
     lockedEnemyId = null;
     renderer.lockedTargetId = null;
@@ -37422,7 +40209,8 @@
     el_fire: ["ATE\u015E D\u0130RENC\u0130", "Ate\u015F b\xFCy\xFC hasar\u0131n\u0131 y\xFCzdesel azalt\u0131r."],
     el_water: ["SU D\u0130RENC\u0130", "Su ve buz b\xFCy\xFC hasar\u0131n\u0131 y\xFCzdesel azalt\u0131r."],
     el_earth: ["TOPRAK D\u0130RENC\u0130", "Toprak b\xFCy\xFC hasar\u0131n\u0131 y\xFCzdesel azalt\u0131r."],
-    el_air: ["HAVA D\u0130RENC\u0130", "Hava b\xFCy\xFC hasar\u0131n\u0131 y\xFCzdesel azalt\u0131r."]
+    el_air: ["HAVA D\u0130RENC\u0130", "Hava b\xFCy\xFC hasar\u0131n\u0131 y\xFCzdesel azalt\u0131r."],
+    el_electric: ["ELEKTR\u0130K D\u0130RENC\u0130", "Elektrik ve y\u0131ld\u0131r\u0131m b\xFCy\xFC hasar\u0131n\u0131 y\xFCzdesel azalt\u0131r."]
   };
   function getLocationLabel() {
     const mode = engine.getGameMode();
@@ -37554,7 +40342,12 @@
       bootsQuality: boots?.quality,
       bootsElement: boots?.bonusElement,
       weaponQuality: weapon?.quality
-    }, 0, { facing: engine.state.hero.facing ?? 1 });
+    }, 0, {
+      facing: engine.state.hero.facing ?? 1,
+      golemForm: !!engine.state.hero.golemForm,
+      electricWeapon: (engine.state.hero.electricWeaponTurns ?? 0) > 0,
+      radiantWeapon: engine.isHeroInLightZone()
+    });
     ctx.restore();
   }
   function renderQuickBelt() {
@@ -37695,9 +40488,11 @@
     const hpPct = Math.max(0, Math.min(100, h.hp / h.maxHp * 100));
     uiHpBar.style.width = `${hpPct}%`;
     uiHpText.textContent = `${h.hp} / ${h.maxHp}`;
-    const mpPct = Math.max(0, Math.min(100, h.mp / h.maxMp * 100));
+    const sealedMp = engine.getTotalSealedMana();
+    const effMaxMp = engine.getEffectiveMaxMp();
+    const mpPct = h.maxMp > 0 ? Math.max(0, Math.min(100, h.mp / h.maxMp * 100)) : 0;
     uiMpBar.style.width = `${mpPct}%`;
-    uiMpText.textContent = `${h.mp} / ${h.maxMp}`;
+    uiMpText.textContent = sealedMp > 0 ? `${h.mp} / ${effMaxMp} (-${sealedMp})` : `${h.mp} / ${h.maxMp}`;
     const xpPct = Math.max(0, Math.min(100, h.xp / h.nextXp * 100));
     uiXpBar.style.width = `${xpPct}%`;
     cntBag.textContent = String(engine.getUnequippedInventory().length);
@@ -37712,6 +40507,12 @@
       }
     }
     uiStatusBadges.innerHTML = "";
+    if (h.casting) uiStatusBadges.innerHTML += `<span class="s-chip light">Yo\u011Funla\u015Fma ${h.casting.turnsRemaining}T</span>`;
+    if (h.golemForm) uiStatusBadges.innerHTML += `<span class="s-chip buff">Golem ${h.golemForm.turnsRemaining}T</span>`;
+    if ((h.electricWeaponTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">\u26A1 Silah ${h.electricWeaponTurns}T</span>`;
+    if (engine.isHeroInLightZone()) uiStatusBadges.innerHTML += `<span class="s-chip light">\u2726 Kutsal Silah</span>`;
+    const allyCnt = engine.state.enemies.filter((e) => e.hp > 0 && engine.isHeroAlly(e)).length;
+    if (allyCnt > 0) uiStatusBadges.innerHTML += `<span class="s-chip buff">Dost \xD7${allyCnt}</span>`;
     if (h.invisibleTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip cloak">G\xF6lge ${h.invisibleTurns}</span>`;
     if (h.lanternBoostTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">Fener ${h.lanternBoostTurns}</span>`;
     if ((h.spellReflectTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">Ay Aynas\u0131 ${h.spellReflectTurns}</span>`;
@@ -37897,7 +40698,7 @@
       ${ledgerRow("G\xF6r\xFC\u015F Menzili", `${st.sight}`, "sight", 1, "#6be4ff", "sight")}
     </div>
 
-    <div class="elem-head">6 B\xFCy\xFC Elementi Diren\xE7leri${isSandbox ? " (\xB1%10)" : ""}</div>
+    <div class="elem-head">7 B\xFCy\xFC Elementi Diren\xE7leri${isSandbox ? " (\xB1%10)" : ""}</div>
     <div class="elem-grid">
       ${elemCell("#b678ff", "Karanl\u0131k", st.resistDark, "resistDark", "el_dark")}
       ${elemCell("#ffe787", "Ayd\u0131nl\u0131k", st.resistLight, "resistLight", "el_light")}
@@ -37905,6 +40706,7 @@
       ${elemCell("#4dc8ff", "Su", st.resistWater, "resistWater", "el_water")}
       ${elemCell("#c99c5b", "Toprak", st.resistEarth, "resistEarth", "el_earth")}
       ${elemCell("#9bf5d8", "Hava", st.resistAir, "resistAir", "el_air")}
+      ${elemCell("#5ee6ff", "Elektrik", st.resistElectric, "resistElectric", "el_electric")}
     </div>
   `;
     const scv = document.getElementById("statsHeroCanvas");
@@ -38501,6 +41303,7 @@
       if (item.resistWater) rows.push({ lbl: "Su Direnci", val: `+%${item.resistWater}`, color: "#4dc8ff" });
       if (item.resistEarth) rows.push({ lbl: "Toprak Direnci", val: `+%${item.resistEarth}`, color: "#c99c5b" });
       if (item.resistAir) rows.push({ lbl: "Hava Direnci", val: `+%${item.resistAir}`, color: "#9bf5d8" });
+      if (item.resistElectric) rows.push({ lbl: "Elektrik Direnci", val: `+%${item.resistElectric}`, color: "#5ee6ff" });
     }
     if (item.enchant && item.enchant > 0) {
       rows.push({ lbl: "Geli\u015Ftirme", val: `+${item.enchant} / +${MAX_ENCHANT}`, color: "#5ef59b" });
@@ -38595,6 +41398,7 @@
       if (item.resistWater) bits.push(`+%${item.resistWater} Su`);
       if (item.resistEarth) bits.push(`+%${item.resistEarth} Toprak`);
       if (item.resistAir) bits.push(`+%${item.resistAir} Hava`);
+      if (item.resistElectric) bits.push(`+%${item.resistElectric} Elektrik`);
       if (item.resistDark) bits.push(`+%${item.resistDark} Karanl\u0131k`);
       if (item.resistLight) bits.push(`+%${item.resistLight} Ayd\u0131nl\u0131k`);
     }
@@ -38704,10 +41508,14 @@
     itemPopupBody.appendChild(desc);
     const box = document.createElement("div");
     box.className = "item-stat-list";
+    const cdLeft = engine.getSpellCooldown(sp.spellId);
     box.innerHTML = `
-    <div class="is-primary mag"><span>Hasar (${meta.label})</span><span>${sDmg}</span></div>
+    ${sp.dmg > 0 ? `<div class="is-primary mag"><span>Hasar (${meta.label})</span><span>${sDmg}</span></div>` : `<div class="is-primary mag"><span>Rol</span><span>${sp.selfCast ? "Destek / D\xF6n\xFC\u015F\xFCm" : "Kontrol / \xC7a\u011Fr\u0131"}</span></div>`}
     <div class="is-row"><span class="lbl">Mana Bedeli</span><span class="val" style="color:${engine.state.hero.mp >= mpCost ? "#6be4ff" : "#ff6b86"}">${mpCost} MP</span></div>
-    <div class="is-row"><span class="lbl">Menzil</span><span class="val" style="color:#6be4ff">${sp.range}</span></div>
+    ${sp.castTurns ? `<div class="is-row"><span class="lbl">Yo\u011Funla\u015Fma (Cast)</span><span class="val" style="color:#ffe082">${sp.castTurns} Tur</span></div>` : ""}
+    ${sp.cooldown ? `<div class="is-row"><span class="lbl">Bekleme S\xFCresi</span><span class="val" style="color:${cdLeft > 0 ? "#ff7a92" : "#9bf5d8"}">${cdLeft > 0 ? `${cdLeft} / ${sp.cooldown} Tur` : `${sp.cooldown} Tur`}</span></div>` : ""}
+    ${sp.sealedMp ? `<div class="is-row"><span class="lbl">M\xFCh\xFCrl\xFC Mana</span><span class="val" style="color:#c796ff">~${sp.sealedMp} MP</span></div>` : ""}
+    <div class="is-row"><span class="lbl">Menzil</span><span class="val" style="color:#6be4ff">${sp.selfCast ? "Kendisi" : sp.range}</span></div>
     <div class="is-row"><span class="lbl">Element</span><span class="val" style="color:${meta.color}">${meta.label}</span></div>
   `;
     itemPopupBody.appendChild(box);
@@ -39108,6 +41916,7 @@
     { el: "water", label: "Su / Buz", spell: "Ayaz \u0130\u011Fnesi", visual: "tome_water" },
     { el: "earth", label: "Toprak", spell: "Ta\u015F Kapan\u0131", visual: "tome_earth" },
     { el: "air", label: "Hava", spell: "Hava Darbesi", visual: "tome_air" },
+    { el: "electric", label: "Elektrik", spell: "Zincir Y\u0131ld\u0131r\u0131m", visual: "tome_electric" },
     { el: "light", label: "Ayd\u0131nl\u0131k", spell: "\u015Eafak M\xFChr\xFC", visual: "tome_light" },
     { el: "dark", label: "Karanl\u0131k", spell: "Ruh S\xF6m\xFCr\xFCs\xFC", visual: "tome_dark" }
   ];
@@ -39988,7 +42797,7 @@
       renderer.skipHeroDeath();
       return;
     }
-    if (!engine.state.alive || isTransitioning || hasOpenModal() || renderer.isAnimatingCombat()) return;
+    if (!engine.state.alive || isTransitioning || hasOpenModal() || renderer.isAnimatingCombat() || engine.isHeroCasting()) return;
     if (throwingItemId !== null) {
       const id = throwingItemId;
       if (engine.throwItem(id, tile.x, tile.y)) {
@@ -40002,6 +42811,39 @@
     if (spellAimItemId !== null) {
       const sid = spellAimItemId;
       const h0 = engine.state.hero;
+      const spObj = engine.getLearnedSpellById(sid);
+      if (spObj?.spellId === "gale_force") {
+        if (galePushOrigin === null) {
+          if (tile.x === h0.x && tile.y === h0.y) {
+            clearRangedLock();
+            renderQuickBelt();
+            return;
+          }
+          const en = engine.getEnemiesAt(tile.x, tile.y).find((e) => !engine.isHeroAlly(e));
+          if (!en || Math.hypot(tile.x - h0.x, tile.y - h0.y) > (spObj.range ?? 7) + 0.5) {
+            engine.addLog("G\xFC\xE7l\xFC \u0130ttirme i\xE7in menzil i\xE7inde bir rakip se\xE7!", "warn");
+            syncHUD();
+            return;
+          }
+          galePushOrigin = { x: tile.x, y: tile.y };
+          if (renderer.aimPreview) renderer.aimPreview.pushOrigin = galePushOrigin;
+          sfx.searchPing();
+          rangedAimText.textContent = `G\xFC\xE7l\xFC \u0130ttirme (${en.name}): \u0130tmek istedi\u011Fin y\xF6ne dokun! (Ayn\u0131 kare = senden uza\u011Fa)`;
+          return;
+        } else {
+          const orig = galePushOrigin;
+          const pdx = tile.x === orig.x && tile.y === orig.y ? Math.sign(orig.x - h0.x) : Math.sign(tile.x - orig.x);
+          const pdy = tile.x === orig.x && tile.y === orig.y ? Math.sign(orig.y - h0.y) : Math.sign(tile.y - orig.y);
+          const res2 = engine.castSpellAtTile(sid, orig.x, orig.y, { dx: pdx, dy: pdy });
+          if (res2.cast) {
+            clearRangedLock();
+            flushEventsAndSyncUI();
+          } else {
+            syncHUD();
+          }
+          return;
+        }
+      }
       if (tile.x === h0.x && tile.y === h0.y && !renderer.aimPreview?.allowSelf) {
         clearRangedLock();
         renderQuickBelt();
@@ -40113,6 +42955,7 @@
     ["water", "Su"],
     ["earth", "Toprak"],
     ["air", "Hava"],
+    ["electric", "Elektrik"],
     ["light", "I\u015F\u0131k"],
     ["dark", "Karanl\u0131k"],
     ["poison", "Zehir"]
@@ -40145,7 +42988,12 @@
     enemyInfoName.textContent = enemy.name;
     enemyInfoFamily.textContent = fam ? `T\xFCr: ${fam.name}` : "T\xFCr: Kukla";
     const eliteBit = enemy.eliteMod ? ` \xB7 ${ELITE_LABELS[enemy.eliteMod] ?? enemy.eliteMod}` : "";
-    enemyInfoStats.textContent = `Can ${enemy.hp}/${enemy.maxHp} \xB7 Hasar ${enemy.dmg} \xB7 Koruma ${enemy.prot}${eliteBit}`;
+    const eStr = enemy.str ?? spec?.str ?? 1;
+    const eInt = enemy.int ?? spec?.int ?? 1;
+    const eAgi = enemy.agi ?? spec?.agi ?? 1;
+    const domRest = getDominationRestriction(enemy);
+    const domNote = enemy.dominatedByHero ? " \xB7 DOM\u0130NE DOST" : enemy.summonedServant ? " \xB7 H\u0130ZMETKAR" : domRest ? "" : " \xB7 Domine Edilebilir";
+    enemyInfoStats.textContent = `Can ${enemy.hp}/${enemy.maxHp} \xB7 Hasar ${enemy.dmg} \xB7 Koruma ${enemy.prot} \xB7 G\xFC\xE7 ${eStr} / Zeka ${eInt} / \xC7ev ${eAgi}${eliteBit}${domNote}`;
     enemyInfoHint.textContent = fam ? `${fam.hint}${enemy.kind === "memory_echo" && enemy.rememberedHit ? ` (Son hat\u0131rlanan: ${enemy.rememberedHit})` : ""}` : "Hasar testleri i\xE7in hareketsiz e\u011Fitim kuklas\u0131.";
     const disc = engine.state.discoveredAffinities?.[enemy.kind] ?? {};
     enemyInfoAffGrid.innerHTML = "";
@@ -40529,7 +43377,7 @@
       renderGroundPickupButton();
       return;
     }
-    if (isTransitioning || hasOpenModal() || renderer.isAnimatingCombat()) return;
+    if (isTransitioning || hasOpenModal() || renderer.isAnimatingCombat() || engine.isHeroCasting()) return;
     cancelWalk();
     engine.waitTurn();
     flushEventsAndSyncUI();
@@ -40540,7 +43388,7 @@
       renderGroundPickupButton();
       return;
     }
-    if (isTransitioning || hasOpenModal() || renderer.isAnimatingCombat()) return;
+    if (isTransitioning || hasOpenModal() || renderer.isAnimatingCombat() || engine.isHeroCasting()) return;
     cancelWalk();
     engine.searchArea();
     flushEventsAndSyncUI();
@@ -40572,22 +43420,45 @@
     renderQuickBelt();
   });
   function enterSpellAimMode(spell) {
-    if (!spell.spellElement) return;
+    if (!spell.spellElement || engine.isHeroCasting()) return;
     const spName = "spellName" in spell ? spell.spellName ?? spell.name : spell.name;
+    const spId = spell.spellId ?? `${spell.spellElement}_${spell.bookTier ?? 1}`;
+    const cdLeft = engine.getSpellCooldown(spId);
+    if (cdLeft > 0) {
+      engine.addLog(`${spName} hen\xFCz haz\u0131r de\u011Fil (${cdLeft} tur bekleme s\xFCresi).`, "warn");
+      syncHUD();
+      return;
+    }
     const mpCost = engine.getSpellEffectiveMpCost(spell);
     if (engine.state.hero.mp < mpCost) {
       engine.addLog(`Yetersiz Mana! ${spName} i\xE7in ${mpCost} Mana gerekli.`, "warn");
       syncHUD();
       return;
     }
+    if (spell.selfCast) {
+      clearRangedLock();
+      const h = engine.state.hero;
+      const res = engine.castSpellAtTile(spell.id, h.x, h.y);
+      if (res.cast) flushEventsAndSyncUI();
+      else syncHUD();
+      return;
+    }
     setThrowMode(null);
     rangedAimWeaponId = null;
+    galePushOrigin = null;
     spellAimItemId = spell.id;
     const maxR = spell.range ?? 4;
     const elemMeta = ELEMENT_META[spell.spellElement];
-    renderer.aimPreview = { range: maxR, color: elemMeta.color, allowSelf: spell.spellElement === "light" };
-    const nearest = engine.findNearestVisibleEnemyInRange(maxR);
-    if (nearest) {
+    const allowSelf = spell.spellElement === "light" || spId === "cyclone_vortex" || spId === "magma_ground" || spId === "summon_servants";
+    renderer.aimPreview = {
+      range: maxR,
+      color: elemMeta.color,
+      allowSelf,
+      spellId: spId,
+      previewFn: (gx, gy) => engine.getSpellPreviewTiles(spId, gx, gy)
+    };
+    const nearest = spId === "gale_force" ? null : engine.findNearestVisibleEnemyInRange(maxR);
+    if (nearest && spId !== "magma_ground" && spId !== "cyclone_vortex" && spId !== "radiant_sanctum" && spId !== "summon_servants") {
       if (nearest.x !== engine.state.hero.x) engine.state.hero.facing = nearest.x > engine.state.hero.x ? 1 : -1;
       lockedWeaponId = spell.id;
       lockedEnemyId = nearest.id;
@@ -40599,7 +43470,7 @@
       lockedEnemyId = null;
       renderer.lockedTargetId = null;
       sfx.searchPing();
-      rangedAimText.textContent = `${spName} (${mpCost} MP): Haritada hedef kare se\xE7`;
+      rangedAimText.textContent = spId === "gale_force" ? `${spName} (${mpCost} MP): \xD6nce itmek istedi\u011Fin rakibi se\xE7` : `${spName} (${mpCost} MP): Haritada hedef kare/y\xF6n se\xE7`;
     }
     rangedAimBanner.classList.add("show");
     syncHUD();
@@ -40944,7 +43815,7 @@
       renderer.skipHeroDeath();
       return;
     }
-    if (isTransitioning || renderer.isAnimatingCombat()) return;
+    if (isTransitioning || renderer.isAnimatingCombat() || engine.isHeroCasting()) return;
     if (!engine.state.alive) {
       if (e.key === "Enter" || e.key === " ") {
         startFreshMode(engine.getGameMode(), 1);
@@ -41084,7 +43955,18 @@
     const dt = Math.min(0.05, (now - lastNow) / 1e3);
     lastNow = now;
     simTime += dt;
-    if ((walkQueue.length > 0 || pendingInteractTarget !== null) && engine.state.alive && !isTransitioning && !renderer.isAnimatingCombat()) {
+    if (engine.isHeroCasting() && !isTransitioning && !hasOpenModal()) {
+      castTickTimer += dt;
+      if (castTickTimer >= 0.3) {
+        castTickTimer = 0;
+        if (engine.advanceCastingTurn()) {
+          flushEventsAndSyncUI();
+        }
+      }
+    } else {
+      castTickTimer = 0;
+    }
+    if ((walkQueue.length > 0 || pendingInteractTarget !== null) && engine.state.alive && !isTransitioning && !renderer.isAnimatingCombat() && !engine.isHeroCasting()) {
       walkTimer += dt;
       if (walkTimer >= 0.125) {
         walkTimer = 0;

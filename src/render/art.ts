@@ -142,6 +142,12 @@ export interface HeroAnimOptions {
   /** Optional explicit 2.5D yaw (-1..+1) & back-facing override for inspection/cutscenes */
   yawOverride?: number;
   backFacingOverride?: boolean;
+  /** Toprak 3 — Golem Dönüşümü: kahramanı kaya zırhlı golemlere çevirir */
+  golemForm?: boolean;
+  /** Elektrik 2 — Silah elektrikli parlar */
+  electricWeapon?: boolean;
+  /** Aydınlık 2 — Kutsal Aydınlık alanında silah altın ışıkla parlar */
+  radiantWeapon?: boolean;
 }
 
 /**
@@ -446,6 +452,83 @@ export function drawHeroModular(
   if (facing === -1) {
     ctx.translate(100, 0);
     ctx.scale(-1, 1);
+  }
+
+  // TOPRAK 3 — GOLEM DÖNÜŞÜMÜ: Imposing Stone-Armor Titan form!
+  if (opts?.golemForm) {
+    const INK_G = '#0a0b12';
+    const gBob = Math.sin(t * 2.8) * 1.3 + (effWalkFrame === 1 ? -2.4 : effWalkFrame === 2 ? -1.4 : 0);
+    const atkP = opts?.attackPhase ?? 0;
+    const smash = atkP > 0 ? Math.sin(atkP * Math.PI) : 0;
+    const pulse = 0.55 + 0.45 * Math.sin(t * 5.2);
+
+    // Ground shadow
+    const sh = ctx.createRadialGradient(50, 91, 6, 50, 91, 32);
+    sh.addColorStop(0, 'rgba(3,4,10,0.78)'); sh.addColorStop(1, 'rgba(3,4,10,0)');
+    ctx.fillStyle = sh; ctx.beginPath(); ctx.ellipse(50, 91, 32, 8.5, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.strokeStyle = INK_G;
+    ctx.lineWidth = 3.4;
+
+    // Massive Stone Legs
+    const legL = effWalkFrame === 1 ? -4 : effWalkFrame === 2 ? 3 : 0;
+    const legR = -legL;
+    fillGradRect(ctx, 32 + legL * 0.5, 70, 15, 20, '#857867', '#3f3830', 4); ctx.stroke();
+    fillGradRect(ctx, 53 + legR * 0.5, 70, 15, 20, '#968773', '#473f36', 4); ctx.stroke();
+
+    // Heavy Stone Torso & Pauldrons
+    ctx.save();
+    ctx.translate(50, 62 + gBob);
+    ctx.rotate(smash * 0.16);
+    ctx.translate(-50, -(62 + gBob));
+
+    // Back Left Stone Fist
+    fillGradRect(ctx, 16, 46 + gBob, 16, 26, '#756858', '#383129', 6); ctx.stroke();
+
+    // Broad Cracked Boulder Chest
+    const cg = ctx.createLinearGradient(26, 30 + gBob, 74, 74 + gBob);
+    cg.addColorStop(0, '#aba08e'); cg.addColorStop(0.55, '#6e6254'); cg.addColorStop(1, '#3b332b');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.moveTo(28, 36 + gBob); ctx.lineTo(50, 28 + gBob); ctx.lineTo(72, 36 + gBob);
+    ctx.lineTo(76, 58 + gBob); ctx.lineTo(66, 74 + gBob); ctx.lineTo(34, 74 + gBob); ctx.lineTo(24, 58 + gBob);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Glowing Earth-Amber Runic Core & Fissures
+    ctx.strokeStyle = `rgba(255, 198, 92, ${(0.65 + pulse * 0.35).toFixed(2)})`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(50, 42 + gBob); ctx.lineTo(44, 53 + gBob); ctx.lineTo(50, 63 + gBob); ctx.lineTo(56, 53 + gBob); ctx.closePath();
+    ctx.fillStyle = `rgba(255, 214, 118, ${(0.55 + pulse * 0.35).toFixed(2)})`;
+    ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(44, 53 + gBob); ctx.lineTo(34, 48 + gBob);
+    ctx.moveTo(56, 53 + gBob); ctx.lineTo(66, 49 + gBob);
+    ctx.stroke();
+
+    // Jagged Shoulder Boulders
+    ctx.strokeStyle = INK_G; ctx.lineWidth = 3.2;
+    fillGradRect(ctx, 18, 32 + gBob, 18, 17, '#a39785', '#4f463c', 5); ctx.stroke();
+    fillGradRect(ctx, 64, 32 + gBob, 18, 17, '#b5a895', '#574e42', 5); ctx.stroke();
+
+    // Stone Helm Head with glowing amber eyes
+    fillGradRect(ctx, 37, 14 + gBob, 26, 22, '#aba08e', '#4d443a', 6); ctx.stroke();
+    ctx.fillStyle = '#181410';
+    ctx.fillRect(42, 22 + gBob, 17, 6);
+    ctx.fillStyle = '#ffcf5c';
+    ctx.fillRect(44, 23.5 + gBob, 5, 3);
+    ctx.fillRect(53, 23.5 + gBob, 5, 3);
+
+    // Lead Smashing Stone Gauntlet
+    const fistX = 68 + smash * 14;
+    const fistY = 47 + gBob - smash * 8;
+    fillGradRect(ctx, fistX, fistY, 18, 26, '#b8ab97', '#52493f', 6); ctx.stroke();
+    ctx.strokeStyle = '#ffcf66'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(fistX + 5, fistY + 8); ctx.lineTo(fistX + 13, fistY + 14); ctx.stroke();
+
+    ctx.restore();
+    ctx.restore();
+    return;
   }
 
   // Ground contact shadow directly under boots (y = 91) — stays firmly anchored on tile!
@@ -1809,6 +1892,7 @@ export function drawHeroModular(
         water: ['#eefcff', '#48caff'],
         earth: ['#f0d69e', '#997142'],
         air:   ['#eafff6', '#72ebcb'],
+        electric: ['#ffffff', '#52d6ff'],
         light: ['#fffce0', '#ffd452'],
         dark:  ['#e8ccff', '#8f44eb'],
       };
@@ -1876,6 +1960,21 @@ export function drawHeroModular(
         ctx.moveTo(vfxX + r * 0.62, vfxY - r * 0.62); ctx.lineTo(vfxX - r * 0.62, vfxY + r * 0.62);
         ctx.stroke();
         ctx.fillStyle = cCore; ctx.beginPath(); ctx.arc(vfxX, vfxY, 3.8 * chargeGlow, 0, Math.PI * 2); ctx.fill();
+      } else if (castElem === 'electric') {
+        // Crackling forked cyan-gold lightning bolt arcs dancing around the caster's palm!
+        ctx.strokeStyle = cOuter; ctx.lineWidth = 2.6;
+        for (let bi = 0; bi < 3; bi++) {
+          const ang = t * 18 + bi * 2.1;
+          const bx = vfxX + Math.cos(ang) * 12;
+          const by = vfxY + Math.sin(ang) * 11;
+          const mx = (vfxX + bx) * 0.5 + Math.sin(t * 36 + bi) * 3.5;
+          const my = (vfxY + by) * 0.5 + Math.cos(t * 32 + bi) * 3.5;
+          ctx.beginPath();
+          ctx.moveTo(vfxX, vfxY); ctx.lineTo(mx, my); ctx.lineTo(bx, by);
+          ctx.stroke();
+        }
+        ctx.fillStyle = cCore;
+        ctx.beginPath(); ctx.arc(vfxX, vfxY, 4.4 * chargeGlow, 0, Math.PI * 2); ctx.fill();
       } else {
         // Dark soul tendrils curling cleanly from ahead into the reaching/clenching hand!
         ctx.strokeStyle = cOuter; ctx.lineWidth = 2.1;
@@ -2894,6 +2993,47 @@ export function drawHeroModular(
     }
   }
 
+  // Weapon Buff Visuals: Elektrik 2 (crackling arcs on weapon!) & Aydınlık 2 (golden weapon shine!)
+  if (opts?.electricWeapon && gear.weapon !== null) {
+    ctx.save();
+    ctx.strokeStyle = '#5ee6ff';
+    ctx.lineWidth = 2.0;
+    const baseWx = 72;
+    const baseWy = 52 + br;
+    for (let i = 0; i < 3; i++) {
+      const ph = t * 22 + i * 2.3;
+      const sx = baseWx + Math.cos(ph) * 6;
+      const sy = baseWy - 10 + i * 9;
+      const mx = sx + Math.sin(ph * 1.7) * 5;
+      const my = sy - 4 + Math.cos(ph * 1.3) * 4;
+      const ex = sx + Math.cos(ph * 1.9) * 8;
+      const ey = sy - 8;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy); ctx.lineTo(mx, my); ctx.lineTo(ex, ey);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(baseWx - 3, baseWy + 4);
+    ctx.lineTo(baseWx + 3 + Math.sin(t * 35) * 3, baseWy - 4);
+    ctx.lineTo(baseWx - 2 + Math.cos(t * 31) * 3, baseWy - 13);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (opts?.radiantWeapon && gear.weapon !== null) {
+    ctx.save();
+    const gPulse = 0.55 + 0.45 * Math.sin(t * 8);
+    const rg = ctx.createRadialGradient(73, 48 + br, 2, 73, 48 + br, 16);
+    rg.addColorStop(0, `rgba(255, 250, 196, ${(0.72 * gPulse).toFixed(2)})`);
+    rg.addColorStop(0.5, `rgba(255, 214, 92, ${(0.35 * gPulse).toFixed(2)})`);
+    rg.addColorStop(1, 'rgba(255, 214, 92, 0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(73, 48 + br, 16, 0, Math.PI * 2); ctx.fill();
+    drawGlintStar(ctx, 73 + Math.sin(t * 5) * 3, 42 + br, 4.2 * gPulse, '#fffce0');
+    ctx.restore();
+  }
+
   ctx.restore(); // End torso/head lean pivot
   ctx.restore();
 }
@@ -3054,6 +3194,51 @@ export function drawMonsterCraft(
     cg.addColorStop(1, 'rgba(255, 42, 90, 0)');
     ctx.fillStyle = cg;
     ctx.beginPath(); ctx.arc(50, 52, 48, 0, Math.PI * 2); ctx.fill();
+  }
+
+  if (kind === 'shadow_servant') {
+    // Karanlık 3 — Gölge Hizmetkarı: dark spectral knight with glowing amethyst visor & shadowy saber!
+    const hover = Math.sin(t * 4.4) * 2.2;
+    const sw = mCoil * 9;
+    // Swirling shadow cloak base
+    const cg = ctx.createLinearGradient(28, 28 + hover, 72, 86 + hover);
+    cg.addColorStop(0, '#4f2a80'); cg.addColorStop(0.55, '#251042'); cg.addColorStop(1, '#10061f');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.moveTo(32, 36 + hover);
+    ctx.quadraticCurveTo(50, 26 + hover, 68, 36 + hover);
+    ctx.lineTo(74, 82 + hover);
+    ctx.quadraticCurveTo(60, 76 + hover, 50, 85 + hover);
+    ctx.quadraticCurveTo(40, 76 + hover, 26, 82 + hover);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Dark Plate Shoulder Pauldrons
+    fillGradRect(ctx, 24, 34 + hover, 15, 13, '#6e40ad', '#281247', 4); ctx.stroke();
+    fillGradRect(ctx, 61, 34 + hover, 15, 13, '#7b49bd', '#2d1552', 4); ctx.stroke();
+
+    // Hooded Spectral Helm + Glowing Amethyst Eyes
+    fillGradRect(ctx, 36, 15 + hover, 28, 22, '#3d1c6b', '#17082b', 7); ctx.stroke();
+    ctx.fillStyle = '#090412';
+    ctx.fillRect(41, 23 + hover, 18, 7);
+    ctx.fillStyle = '#d99eff';
+    ctx.fillRect(43, 25 + hover, 5, 3);
+    ctx.fillRect(52, 25 + hover, 5, 3);
+
+    // Shadow Blade held forward
+    ctx.save();
+    ctx.translate(72 + sw, 52 + hover);
+    ctx.rotate(-0.35 + mCoil * 0.65);
+    ctx.fillStyle = '#9a5eff';
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(0, 12); ctx.lineTo(-4, -20); ctx.lineTo(3, -28); ctx.lineTo(6, -16); ctx.lineTo(4, 12);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#f0d9ff'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(1, 6); ctx.lineTo(1, -22); ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+    return;
   }
 
   if (kind === 'dummy') {
@@ -5516,15 +5701,17 @@ function drawItemInk48(ctx: CanvasRenderingContext2D, visual: VisualStyleId, siz
     case 'tome_water':
     case 'tome_earth':
     case 'tome_air':
+    case 'tome_electric':
     case 'tome_light':
     case 'tome_dark': {
       const palettes: Record<string, { cover: string; coverHi: string; spine: string; trim: string; glow: string; sym: string }> = {
-        tome_fire:  { cover: '#7d201c', coverHi: '#b5342b', spine: '#4a100e', trim: '#f2be54', glow: '#ff7a36', sym: '#ffe88a' },
-        tome_water: { cover: '#16456e', coverHi: '#246fb0', spine: '#0c2742', trim: '#a6e4ff', glow: '#4dc8ff', sym: '#e8fbff' },
-        tome_earth: { cover: '#543c24', coverHi: '#855f38', spine: '#302112', trim: '#c9a66b', glow: '#d4a359', sym: '#f7e1b5' },
-        tome_air:   { cover: '#1f5954', coverHi: '#2f8a82', spine: '#103330', trim: '#b8f7e4', glow: '#66f0c8', sym: '#ecfff9' },
-        tome_light: { cover: '#8c6d24', coverHi: '#cfa438', spine: '#543f11', trim: '#fff2b0', glow: '#ffe775', sym: '#ffffff' },
-        tome_dark:  { cover: '#3a1d5c', coverHi: '#623199', spine: '#1e0d33', trim: '#c796ff', glow: '#a966ff', sym: '#f0e0ff' },
+        tome_fire:     { cover: '#7d201c', coverHi: '#b5342b', spine: '#4a100e', trim: '#f2be54', glow: '#ff7a36', sym: '#ffe88a' },
+        tome_water:    { cover: '#16456e', coverHi: '#246fb0', spine: '#0c2742', trim: '#a6e4ff', glow: '#4dc8ff', sym: '#e8fbff' },
+        tome_earth:    { cover: '#543c24', coverHi: '#855f38', spine: '#302112', trim: '#c9a66b', glow: '#d4a359', sym: '#f7e1b5' },
+        tome_air:      { cover: '#1f5954', coverHi: '#2f8a82', spine: '#103330', trim: '#b8f7e4', glow: '#66f0c8', sym: '#ecfff9' },
+        tome_electric: { cover: '#1a2f73', coverHi: '#2d55b8', spine: '#0d1740', trim: '#ffe866', glow: '#5ee6ff', sym: '#fff599' },
+        tome_light:    { cover: '#8c6d24', coverHi: '#cfa438', spine: '#543f11', trim: '#fff2b0', glow: '#ffe775', sym: '#ffffff' },
+        tome_dark:     { cover: '#3a1d5c', coverHi: '#623199', spine: '#1e0d33', trim: '#c796ff', glow: '#a966ff', sym: '#f0e0ff' },
       };
       const pal = palettes[visual];
 
@@ -5552,6 +5739,11 @@ function drawItemInk48(ctx: CanvasRenderingContext2D, visual: VisualStyleId, siz
           ctx.strokeStyle = pal.sym; ctx.lineWidth = 2.1; ctx.lineCap = 'round';
           ctx.beginPath(); ctx.moveTo(-5, -2); ctx.quadraticCurveTo(0, -5, 5, -2); ctx.stroke();
           ctx.beginPath(); ctx.moveTo(-5, 2.5); ctx.quadraticCurveTo(0, -0.5, 5, 2.5); ctx.stroke();
+        } else if (visual === 'tome_electric') {
+          ctx.beginPath();
+          ctx.moveTo(1.5, -6.6); ctx.lineTo(-4.2, 0.8); ctx.lineTo(-0.2, 0.8);
+          ctx.lineTo(-1.8, 6.6); ctx.lineTo(4.4, -0.8); ctx.lineTo(0.4, -0.8);
+          ctx.closePath(); ctx.fill();
         } else if (visual === 'tome_light') {
           drawGlintStar(ctx, 0, 0, 6.2, pal.sym);
         } else {

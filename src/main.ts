@@ -4,7 +4,7 @@ import { Point } from './core/fov';
 import { canEquipInSlot, canReinforceArmor, canSharpenWeapon, canUpgradeTrinket, GameEngine, MAX_ENCHANT } from './core/game';
 import { getItemMaterialSpec, getMaterialSlotBg, getQualityLabel, getRobeElementSlotBg, isRobeSetVisual, MATERIAL_TIERS } from './core/materials';
 import { getFloorStone } from './core/biomes';
-import { DamageKind, FAMILIES, KIND_SPECS } from './core/bestiary';
+import { DamageKind, FAMILIES, getDominationRestriction, KIND_SPECS } from './core/bestiary';
 import { getBiome } from './core/biomes';
 import { getRegionInfo, ROOM_REGISTRY } from './core/rooms';
 import { hasSavedGame, loadRecords, saveGame } from './core/save';
@@ -346,14 +346,17 @@ let throwingItemId: number | null = null;
 // Quick-Belt Ranged Weapon & Spellbook Free-Aim & Auto-Target Lock!
 let rangedAimWeaponId: number | null = null;
 let spellAimItemId: number | null = null;
+let galePushOrigin: Point | null = null;
 let lockedWeaponId: number | null = null;
 let lockedEnemyId: number | null = null;
+let castTickTimer = 0;
 
 const ELEMENT_META: Record<MagicElement, { label: string; color: string }> = {
   fire:  { label: 'Ateş', color: '#ff8a3d' },
   water: { label: 'Su / Buz', color: '#6be4ff' },
   earth: { label: 'Toprak', color: '#d4a359' },
   air:   { label: 'Hava', color: '#8ef5d4' },
+  electric: { label: 'Elektrik', color: '#5ee6ff' },
   light: { label: 'Aydınlık', color: '#ffe885' },
   dark:  { label: 'Karanlık', color: '#c796ff' },
 };
@@ -361,6 +364,7 @@ const ELEMENT_META: Record<MagicElement, { label: string; color: string }> = {
 function clearRangedLock(): void {
   rangedAimWeaponId = null;
   spellAimItemId = null;
+  galePushOrigin = null;
   lockedWeaponId = null;
   lockedEnemyId = null;
   renderer.lockedTargetId = null;
@@ -501,6 +505,7 @@ const STAT_TOOLTIPS: Record<string, [string, string]> = {
   el_water: ['SU DİRENCİ', 'Su ve buz büyü hasarını yüzdesel azaltır.'],
   el_earth: ['TOPRAK DİRENCİ', 'Toprak büyü hasarını yüzdesel azaltır.'],
   el_air: ['HAVA DİRENCİ', 'Hava büyü hasarını yüzdesel azaltır.'],
+  el_electric: ['ELEKTRİK DİRENCİ', 'Elektrik ve yıldırım büyü hasarını yüzdesel azaltır.'],
 };
 
 function getLocationLabel(): string {
@@ -662,7 +667,12 @@ function drawModularPortraitOn(ctx: CanvasRenderingContext2D): void {
     bootsQuality: boots?.quality,
     bootsElement: boots?.bonusElement,
     weaponQuality: weapon?.quality,
-  }, 0, { facing: engine.state.hero.facing ?? 1 });
+  }, 0, {
+    facing: engine.state.hero.facing ?? 1,
+    golemForm: !!engine.state.hero.golemForm,
+    electricWeapon: (engine.state.hero.electricWeaponTurns ?? 0) > 0,
+    radiantWeapon: engine.isHeroInLightZone(),
+  });
   ctx.restore();
 }
 
@@ -811,9 +821,11 @@ function syncHUD(): void {
   uiHpBar.style.width = `${hpPct}%`;
   uiHpText.textContent = `${h.hp} / ${h.maxHp}`;
 
-  const mpPct = Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100));
+  const sealedMp = engine.getTotalSealedMana();
+  const effMaxMp = engine.getEffectiveMaxMp();
+  const mpPct = h.maxMp > 0 ? Math.max(0, Math.min(100, (h.mp / h.maxMp) * 100)) : 0;
   uiMpBar.style.width = `${mpPct}%`;
-  uiMpText.textContent = `${h.mp} / ${h.maxMp}`;
+  uiMpText.textContent = sealedMp > 0 ? `${h.mp} / ${effMaxMp} (-${sealedMp})` : `${h.mp} / ${h.maxMp}`;
 
   const xpPct = Math.max(0, Math.min(100, (h.xp / h.nextXp) * 100));
   uiXpBar.style.width = `${xpPct}%`;
@@ -833,6 +845,12 @@ function syncHUD(): void {
   }
 
   uiStatusBadges.innerHTML = '';
+  if (h.casting) uiStatusBadges.innerHTML += `<span class="s-chip light">Yoğunlaşma ${h.casting.turnsRemaining}T</span>`;
+  if (h.golemForm) uiStatusBadges.innerHTML += `<span class="s-chip buff">Golem ${h.golemForm.turnsRemaining}T</span>`;
+  if ((h.electricWeaponTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">⚡ Silah ${h.electricWeaponTurns}T</span>`;
+  if (engine.isHeroInLightZone()) uiStatusBadges.innerHTML += `<span class="s-chip light">✦ Kutsal Silah</span>`;
+  const allyCnt = engine.state.enemies.filter((e) => e.hp > 0 && engine.isHeroAlly(e)).length;
+  if (allyCnt > 0) uiStatusBadges.innerHTML += `<span class="s-chip buff">Dost ×${allyCnt}</span>`;
   if (h.invisibleTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip cloak">Gölge ${h.invisibleTurns}</span>`;
   if (h.lanternBoostTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">Fener ${h.lanternBoostTurns}</span>`;
   if ((h.spellReflectTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">Ay Aynası ${h.spellReflectTurns}</span>`;
@@ -1054,7 +1072,7 @@ function renderStatsSheet(): void {
       ${ledgerRow('Görüş Menzili', `${st.sight}`, 'sight', 1, '#6be4ff', 'sight')}
     </div>
 
-    <div class="elem-head">6 Büyü Elementi Dirençleri${isSandbox ? ' (±%10)' : ''}</div>
+    <div class="elem-head">7 Büyü Elementi Dirençleri${isSandbox ? ' (±%10)' : ''}</div>
     <div class="elem-grid">
       ${elemCell('#b678ff', 'Karanlık', st.resistDark, 'resistDark', 'el_dark')}
       ${elemCell('#ffe787', 'Aydınlık', st.resistLight, 'resistLight', 'el_light')}
@@ -1062,6 +1080,7 @@ function renderStatsSheet(): void {
       ${elemCell('#4dc8ff', 'Su', st.resistWater, 'resistWater', 'el_water')}
       ${elemCell('#c99c5b', 'Toprak', st.resistEarth, 'resistEarth', 'el_earth')}
       ${elemCell('#9bf5d8', 'Hava', st.resistAir, 'resistAir', 'el_air')}
+      ${elemCell('#5ee6ff', 'Elektrik', st.resistElectric, 'resistElectric', 'el_electric')}
     </div>
   `;
 
@@ -1741,6 +1760,7 @@ function buildStructuredStatBlock(item: Item): HTMLElement | null {
     if (item.resistWater) rows.push({ lbl: 'Su Direnci', val: `+%${item.resistWater}`, color: '#4dc8ff' });
     if (item.resistEarth) rows.push({ lbl: 'Toprak Direnci', val: `+%${item.resistEarth}`, color: '#c99c5b' });
     if (item.resistAir) rows.push({ lbl: 'Hava Direnci', val: `+%${item.resistAir}`, color: '#9bf5d8' });
+    if (item.resistElectric) rows.push({ lbl: 'Elektrik Direnci', val: `+%${item.resistElectric}`, color: '#5ee6ff' });
   }
   if (item.enchant && item.enchant > 0) {
     rows.push({ lbl: 'Geliştirme', val: `+${item.enchant} / +${MAX_ENCHANT}`, color: '#5ef59b' });
@@ -1849,6 +1869,7 @@ function summarizeItemQuickStat(item: Item): string {
     if (item.resistWater) bits.push(`+%${item.resistWater} Su`);
     if (item.resistEarth) bits.push(`+%${item.resistEarth} Toprak`);
     if (item.resistAir) bits.push(`+%${item.resistAir} Hava`);
+    if (item.resistElectric) bits.push(`+%${item.resistElectric} Elektrik`);
     if (item.resistDark) bits.push(`+%${item.resistDark} Karanlık`);
     if (item.resistLight) bits.push(`+%${item.resistLight} Aydınlık`);
   }
@@ -1977,10 +1998,14 @@ function renderLearnedSpellPopup(sp: LearnedSpell): void {
 
   const box = document.createElement('div');
   box.className = 'item-stat-list';
+  const cdLeft = engine.getSpellCooldown(sp.spellId);
   box.innerHTML = `
-    <div class="is-primary mag"><span>Hasar (${meta.label})</span><span>${sDmg}</span></div>
+    ${sp.dmg > 0 ? `<div class="is-primary mag"><span>Hasar (${meta.label})</span><span>${sDmg}</span></div>` : `<div class="is-primary mag"><span>Rol</span><span>${sp.selfCast ? 'Destek / Dönüşüm' : 'Kontrol / Çağrı'}</span></div>`}
     <div class="is-row"><span class="lbl">Mana Bedeli</span><span class="val" style="color:${engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86'}">${mpCost} MP</span></div>
-    <div class="is-row"><span class="lbl">Menzil</span><span class="val" style="color:#6be4ff">${sp.range}</span></div>
+    ${sp.castTurns ? `<div class="is-row"><span class="lbl">Yoğunlaşma (Cast)</span><span class="val" style="color:#ffe082">${sp.castTurns} Tur</span></div>` : ''}
+    ${sp.cooldown ? `<div class="is-row"><span class="lbl">Bekleme Süresi</span><span class="val" style="color:${cdLeft > 0 ? '#ff7a92' : '#9bf5d8'}">${cdLeft > 0 ? `${cdLeft} / ${sp.cooldown} Tur` : `${sp.cooldown} Tur`}</span></div>` : ''}
+    ${sp.sealedMp ? `<div class="is-row"><span class="lbl">Mühürlü Mana</span><span class="val" style="color:#c796ff">~${sp.sealedMp} MP</span></div>` : ''}
+    <div class="is-row"><span class="lbl">Menzil</span><span class="val" style="color:#6be4ff">${sp.selfCast ? 'Kendisi' : sp.range}</span></div>
     <div class="is-row"><span class="lbl">Element</span><span class="val" style="color:${meta.color}">${meta.label}</span></div>
   `;
   itemPopupBody.appendChild(box);
@@ -2421,13 +2446,14 @@ function startFreshMode(mode: GameMode, depth = 1, starter?: StarterChoice): voi
 let selectedStarterId: StarterItemId = 'sword';
 let selectedStarterElem: MagicElement = 'fire';
 
-const STARTER_ELEMENTS: Array<{ el: MagicElement; label: string; spell: string; visual: 'tome_fire' | 'tome_water' | 'tome_earth' | 'tome_air' | 'tome_light' | 'tome_dark' }> = [
-  { el: 'fire',  label: 'Ateş',     spell: 'Alev Oku',     visual: 'tome_fire' },
-  { el: 'water', label: 'Su / Buz', spell: 'Ayaz İğnesi',  visual: 'tome_water' },
-  { el: 'earth', label: 'Toprak',   spell: 'Taş Kapanı',   visual: 'tome_earth' },
-  { el: 'air',   label: 'Hava',     spell: 'Hava Darbesi', visual: 'tome_air' },
-  { el: 'light', label: 'Aydınlık', spell: 'Şafak Mührü',  visual: 'tome_light' },
-  { el: 'dark',  label: 'Karanlık', spell: 'Ruh Sömürüsü', visual: 'tome_dark' },
+const STARTER_ELEMENTS: Array<{ el: MagicElement; label: string; spell: string; visual: 'tome_fire' | 'tome_water' | 'tome_earth' | 'tome_air' | 'tome_electric' | 'tome_light' | 'tome_dark' }> = [
+  { el: 'fire',     label: 'Ateş',     spell: 'Alev Oku',       visual: 'tome_fire' },
+  { el: 'water',    label: 'Su / Buz', spell: 'Ayaz İğnesi',    visual: 'tome_water' },
+  { el: 'earth',    label: 'Toprak',   spell: 'Taş Kapanı',     visual: 'tome_earth' },
+  { el: 'air',      label: 'Hava',     spell: 'Hava Darbesi',   visual: 'tome_air' },
+  { el: 'electric', label: 'Elektrik', spell: 'Zincir Yıldırım', visual: 'tome_electric' },
+  { el: 'light',    label: 'Aydınlık', spell: 'Şafak Mührü',    visual: 'tome_light' },
+  { el: 'dark',     label: 'Karanlık', spell: 'Ruh Sömürüsü',   visual: 'tome_dark' },
 ];
 
 function renderStarterPicker(): void {
@@ -3359,7 +3385,7 @@ function handleTapTile(tile: Point): void {
     renderer.skipHeroDeath();
     return;
   }
-  if (!engine.state.alive || isTransitioning || hasOpenModal() || renderer.isAnimatingCombat()) return;
+  if (!engine.state.alive || isTransitioning || hasOpenModal() || renderer.isAnimatingCombat() || engine.isHeroCasting()) return;
 
   // Map Throw-Target Mode: tapping any tile throws the selected item right toward that tile!
   if (throwingItemId !== null) {
@@ -3373,10 +3399,43 @@ function handleTapTile(tile: Point): void {
     return;
   }
 
-  // Free-Aim Spell Mode: tapping hero cancels non-self spells (mobile-friendly!); tapping target tile casts ONCE & exits!
+  // Free-Aim Spell Mode: tapping hero cancels non-self spells; supports 2-step Gale Force direction push!
   if (spellAimItemId !== null) {
     const sid = spellAimItemId;
     const h0 = engine.state.hero;
+    const spObj = engine.getLearnedSpellById(sid);
+    if (spObj?.spellId === 'gale_force') {
+      if (galePushOrigin === null) {
+        if (tile.x === h0.x && tile.y === h0.y) {
+          clearRangedLock();
+          renderQuickBelt();
+          return;
+        }
+        const en = engine.getEnemiesAt(tile.x, tile.y).find((e) => !engine.isHeroAlly(e));
+        if (!en || Math.hypot(tile.x - h0.x, tile.y - h0.y) > (spObj.range ?? 7) + 0.5) {
+          engine.addLog('Güçlü İttirme için menzil içinde bir rakip seç!', 'warn');
+          syncHUD();
+          return;
+        }
+        galePushOrigin = { x: tile.x, y: tile.y };
+        if (renderer.aimPreview) renderer.aimPreview.pushOrigin = galePushOrigin;
+        sfx.searchPing();
+        rangedAimText.textContent = `Güçlü İttirme (${en.name}): İtmek istediğin yöne dokun! (Aynı kare = senden uzağa)`;
+        return;
+      } else {
+        const orig = galePushOrigin;
+        const pdx = tile.x === orig.x && tile.y === orig.y ? Math.sign(orig.x - h0.x) : Math.sign(tile.x - orig.x);
+        const pdy = tile.x === orig.x && tile.y === orig.y ? Math.sign(orig.y - h0.y) : Math.sign(tile.y - orig.y);
+        const res = engine.castSpellAtTile(sid, orig.x, orig.y, { dx: pdx, dy: pdy });
+        if (res.cast) {
+          clearRangedLock();
+          flushEventsAndSyncUI();
+        } else {
+          syncHUD();
+        }
+        return;
+      }
+    }
     if (tile.x === h0.x && tile.y === h0.y && !renderer.aimPreview?.allowSelf) {
       clearRangedLock();
       renderQuickBelt();
@@ -3497,7 +3556,7 @@ canvas.addEventListener('pointerleave', () => { renderer.hoverTile = null; });
 const DMG_KIND_LABELS: Array<[DamageKind, string]> = [
   ['slash', 'Kesme'], ['pierce', 'Delme'], ['crush', 'Ezme'],
   ['fire', 'Ateş'], ['water', 'Su'], ['earth', 'Toprak'],
-  ['air', 'Hava'], ['light', 'Işık'], ['dark', 'Karanlık'], ['poison', 'Zehir'],
+  ['air', 'Hava'], ['electric', 'Elektrik'], ['light', 'Işık'], ['dark', 'Karanlık'], ['poison', 'Zehir'],
 ];
 
 const ELITE_LABELS: Record<string, string> = {
@@ -3530,7 +3589,12 @@ function openEnemyInfoModal(enemy: Enemy): void {
   enemyInfoName.textContent = enemy.name;
   enemyInfoFamily.textContent = fam ? `Tür: ${fam.name}` : 'Tür: Kukla';
   const eliteBit = enemy.eliteMod ? ` · ${ELITE_LABELS[enemy.eliteMod] ?? enemy.eliteMod}` : '';
-  enemyInfoStats.textContent = `Can ${enemy.hp}/${enemy.maxHp} · Hasar ${enemy.dmg} · Koruma ${enemy.prot}${eliteBit}`;
+  const eStr = enemy.str ?? spec?.str ?? 1;
+  const eInt = enemy.int ?? spec?.int ?? 1;
+  const eAgi = enemy.agi ?? spec?.agi ?? 1;
+  const domRest = getDominationRestriction(enemy);
+  const domNote = enemy.dominatedByHero ? ' · DOMİNE DOST' : enemy.summonedServant ? ' · HİZMETKAR' : domRest ? '' : ' · Domine Edilebilir';
+  enemyInfoStats.textContent = `Can ${enemy.hp}/${enemy.maxHp} · Hasar ${enemy.dmg} · Koruma ${enemy.prot} · Güç ${eStr} / Zeka ${eInt} / Çev ${eAgi}${eliteBit}${domNote}`;
   enemyInfoHint.textContent = fam
     ? `${fam.hint}${enemy.kind === 'memory_echo' && enemy.rememberedHit ? ` (Son hatırlanan: ${enemy.rememberedHit})` : ''}`
     : 'Hasar testleri için hareketsiz eğitim kuklası.';
@@ -3911,7 +3975,7 @@ btnReopenGame.addEventListener('click', () => {
 // Bottom dock actions
 btnWait.addEventListener('click', () => {
   if (beltAssignItemId !== null) { setBeltAssignMode(null); renderGroundPickupButton(); return; }
-  if (isTransitioning || hasOpenModal() || renderer.isAnimatingCombat()) return;
+  if (isTransitioning || hasOpenModal() || renderer.isAnimatingCombat() || engine.isHeroCasting()) return;
   cancelWalk();
   engine.waitTurn();
   flushEventsAndSyncUI();
@@ -3919,7 +3983,7 @@ btnWait.addEventListener('click', () => {
 
 btnSearch.addEventListener('click', () => {
   if (beltAssignItemId !== null) { setBeltAssignMode(null); renderGroundPickupButton(); return; }
-  if (isTransitioning || hasOpenModal() || renderer.isAnimatingCombat()) return;
+  if (isTransitioning || hasOpenModal() || renderer.isAnimatingCombat() || engine.isHeroCasting()) return;
   cancelWalk();
   engine.searchArea();
   flushEventsAndSyncUI();
@@ -3951,23 +4015,47 @@ btnQuickPage.addEventListener('click', () => {
 });
 
 function enterSpellAimMode(spell: Item | LearnedSpell): void {
-  if (!spell.spellElement) return;
+  if (!spell.spellElement || engine.isHeroCasting()) return;
   const spName = 'spellName' in spell ? (spell.spellName ?? spell.name) : spell.name;
+  const spId = spell.spellId ?? `${spell.spellElement}_${spell.bookTier ?? 1}`;
+  const cdLeft = engine.getSpellCooldown(spId);
+  if (cdLeft > 0) {
+    engine.addLog(`${spName} henüz hazır değil (${cdLeft} tur bekleme süresi).`, 'warn');
+    syncHUD();
+    return;
+  }
   const mpCost = engine.getSpellEffectiveMpCost(spell);
   if (engine.state.hero.mp < mpCost) {
     engine.addLog(`Yetersiz Mana! ${spName} için ${mpCost} Mana gerekli.`, 'warn');
     syncHUD();
     return;
   }
+  // Instant Self-Cast spells (Golem Dönüşümü, Yıldırım Yüklemesi): trigger immediately on activation!
+  if (spell.selfCast) {
+    clearRangedLock();
+    const h = engine.state.hero;
+    const res = engine.castSpellAtTile(spell.id, h.x, h.y);
+    if (res.cast) flushEventsAndSyncUI();
+    else syncHUD();
+    return;
+  }
   setThrowMode(null);
   rangedAimWeaponId = null;
+  galePushOrigin = null;
   spellAimItemId = spell.id;
   const maxR = spell.range ?? 4;
   const elemMeta = ELEMENT_META[spell.spellElement];
-  renderer.aimPreview = { range: maxR, color: elemMeta.color, allowSelf: spell.spellElement === 'light' };
+  const allowSelf = spell.spellElement === 'light' || spId === 'cyclone_vortex' || spId === 'magma_ground' || spId === 'summon_servants';
+  renderer.aimPreview = {
+    range: maxR,
+    color: elemMeta.color,
+    allowSelf,
+    spellId: spId,
+    previewFn: (gx, gy) => engine.getSpellPreviewTiles(spId, gx, gy),
+  };
 
-  const nearest = engine.findNearestVisibleEnemyInRange(maxR);
-  if (nearest) {
+  const nearest = spId === 'gale_force' ? null : engine.findNearestVisibleEnemyInRange(maxR);
+  if (nearest && spId !== 'magma_ground' && spId !== 'cyclone_vortex' && spId !== 'radiant_sanctum' && spId !== 'summon_servants') {
     if (nearest.x !== engine.state.hero.x) engine.state.hero.facing = nearest.x > engine.state.hero.x ? 1 : -1;
     lockedWeaponId = spell.id;
     lockedEnemyId = nearest.id;
@@ -3979,7 +4067,9 @@ function enterSpellAimMode(spell: Item | LearnedSpell): void {
     lockedEnemyId = null;
     renderer.lockedTargetId = null;
     sfx.searchPing();
-    rangedAimText.textContent = `${spName} (${mpCost} MP): Haritada hedef kare seç`;
+    rangedAimText.textContent = spId === 'gale_force'
+      ? `${spName} (${mpCost} MP): Önce itmek istediğin rakibi seç`
+      : `${spName} (${mpCost} MP): Haritada hedef kare/yön seç`;
   }
   rangedAimBanner.classList.add('show');
   syncHUD();
@@ -4367,7 +4457,7 @@ window.addEventListener('keydown', (e) => {
     renderer.skipHeroDeath();
     return;
   }
-  if (isTransitioning || renderer.isAnimatingCombat()) return;
+  if (isTransitioning || renderer.isAnimatingCombat() || engine.isHeroCasting()) return;
   if (!engine.state.alive) {
     if (e.key === 'Enter' || e.key === ' ') {
       startFreshMode(engine.getGameMode(), 1);
@@ -4501,7 +4591,20 @@ function loop(now: number): void {
   lastNow = now;
   simTime += dt;
 
-  if ((walkQueue.length > 0 || pendingInteractTarget !== null) && engine.state.alive && !isTransitioning && !renderer.isAnimatingCombat()) {
+  // Unstoppable Casting Auto-Advance (0.30s per casting turn!)
+  if (engine.isHeroCasting() && !isTransitioning && !hasOpenModal()) {
+    castTickTimer += dt;
+    if (castTickTimer >= 0.30) {
+      castTickTimer = 0;
+      if (engine.advanceCastingTurn()) {
+        flushEventsAndSyncUI();
+      }
+    }
+  } else {
+    castTickTimer = 0;
+  }
+
+  if ((walkQueue.length > 0 || pendingInteractTarget !== null) && engine.state.alive && !isTransitioning && !renderer.isAnimatingCombat() && !engine.isHeroCasting()) {
     walkTimer += dt;
     if (walkTimer >= 0.125) {
       walkTimer = 0;

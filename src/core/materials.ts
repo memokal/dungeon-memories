@@ -257,7 +257,7 @@ export interface RobeElementStyle {
   badgeColor: string;
 }
 
-export const ROBE_ELEMENTS: MagicElement[] = ['fire', 'water', 'earth', 'air', 'light', 'dark'];
+export const ROBE_ELEMENTS: MagicElement[] = ['fire', 'water', 'earth', 'air', 'electric', 'light', 'dark'];
 
 export function isRobeSetVisual(visual: string | null | undefined): boolean {
   return visual === 'head_robe' || visual === 'robe' || visual === 'crimson';
@@ -335,6 +335,24 @@ export const ROBE_ELEMENT_STYLES: Record<MagicElement, RobeElementStyle> = {
     glove: '#19786b',
     slotBg: 'rgba(126, 242, 220, 0.22)',
     badgeColor: '#9bf5d8',
+  },
+  electric: {
+    element: 'electric',
+    name: 'Yıldırım Fırtına Cübbesi',
+    headName: 'Yıldırım Fırtına Başlığı',
+    bootsName: 'Yıldırım Fırtına Çizmesi',
+    label: 'Elektrik',
+    hi: '#7de6ff',
+    mid: '#2358c8',
+    dk: '#10205c',
+    trim: '#ffe866',
+    gem: '#b5f6ff',
+    stoleDk: '#0e1d52',
+    cloakHi: '#1f4eb5',
+    cloakDk: '#0d1a4a',
+    glove: '#1c449e',
+    slotBg: 'rgba(107, 214, 255, 0.25)',
+    badgeColor: '#6be8ff',
   },
   light: {
     element: 'light',

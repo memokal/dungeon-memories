@@ -1411,7 +1411,28 @@ class SoundEngine {
     osc.stop(now + 0.18);
   }
 
-  castSpell(element: 'fire' | 'water' | 'earth' | 'air' | 'light' | 'dark'): void {
+  castChannelTick(element: 'fire' | 'water' | 'earth' | 'air' | 'electric' | 'light' | 'dark'): void {
+    const ctx = this.getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const baseFreq: Record<string, number> = {
+      fire: 220, water: 360, earth: 130, air: 420, electric: 540, light: 660, dark: 190,
+    };
+    const f0 = baseFreq[element] ?? 300;
+    const osc = ctx.createOscillator();
+    osc.type = element === 'electric' ? 'sawtooth' : element === 'earth' ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(f0 * 1.28, now + 0.16);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.005, now);
+    g.gain.linearRampToValueAtTime(0.09, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    osc.connect(g).connect(this.sfxOut(ctx));
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
+  castSpell(element: 'fire' | 'water' | 'earth' | 'air' | 'electric' | 'light' | 'dark'): void {
     const ctx = this.getCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -1504,6 +1525,33 @@ class SoundEngine {
         osc.connect(g).connect(this.sfxOut(ctx));
         osc.start(st);
         osc.stop(st + 0.36);
+      });
+    } else if (element === 'electric') {
+      // Crisp high-voltage snap + buzzing forked thunder crackle!
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer(ctx, 0.24);
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.setValueAtTime(3200, now);
+      filt.frequency.exponentialRampToValueAtTime(1100, now + 0.22);
+      filt.Q.value = 3.2;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.24, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      src.connect(filt).connect(ng).connect(this.sfxOut(ctx));
+      src.start(now);
+      [880, 1320, 660].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        const st = now + i * 0.025;
+        osc.frequency.setValueAtTime(freq, st);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.45, st + 0.14);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.09, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.15);
+        osc.connect(g).connect(this.sfxOut(ctx));
+        osc.start(st);
+        osc.stop(st + 0.16);
       });
     } else {
       // Dark soul drain: resonant descending undertone + glassy whisper

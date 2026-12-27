@@ -222,10 +222,34 @@ export function createShuffledPotionSession(): {
 }
 
 export function createEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: number, y: number): Enemy {
+  const e = buildEnemyForDepth(kind, depth, id, x, y);
+  const spec = KIND_SPECS[kind];
+  if (spec) {
+    e.str = e.str ?? spec.str;
+    e.int = e.int ?? spec.int;
+    e.agi = e.agi ?? spec.agi;
+  }
+  return e;
+}
+
+function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: number, y: number): Enemy {
   const scale = getEnemyScale(depth);
   const dirs: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const [lookDx, lookDy] = dirs[Math.floor(Math.random() * dirs.length)];
   const facing: 1 | -1 = lookDx < 0 ? -1 : 1;
+
+  if (kind === 'shadow_servant') {
+    const hp = Math.round(28 + depth * 2);
+    return {
+      id, kind, name: 'Gölge Hizmetkarı', x, y, hp, maxHp: hp,
+      dmg: Math.round(8 + depth * 0.55), dmgType: 'slash', magicElement: 'dark',
+      prot: 2, xpValue: 0, state: 'hunting',
+      lastSeenX: x, lastSeenY: y, echoX: null, echoY: null,
+      charging: false, hitFlash: 0, sawHeroLastTurn: true,
+      summonedServant: true,
+      visionRange: 7, sleepNoticeDist: 3, hearingRange: 6, lookDx, lookDy, facing,
+    };
+  }
 
   if (kind === 'rat') {
     const hp = Math.round(9 * scale);
@@ -890,13 +914,17 @@ export interface SpellbookBlueprint {
   spellId: string;
   bookTier: SpellBookTier;
   intReq: number;
-  spellElement: 'fire' | 'water' | 'earth' | 'air' | 'light' | 'dark';
+  spellElement: MagicElement;
   name: string;
   spellName: string;
   desc: string;
   dmg: number;
   mpCost: number;
   range: number;
+  castTurns?: number;
+  cooldown?: number;
+  selfCast?: boolean;
+  sealedMp?: number;
   isBlankBook?: boolean;
   rarity: 'common' | 'rare' | 'memory';
 }
@@ -908,6 +936,7 @@ export const BOOK_TIER_LABELS: Record<SpellBookTier, string> = {
 };
 
 export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
+  // ==================== ATEŞ (FIRE) ====================
   {
     visual: 'tome_fire',
     spellId: 'fire_bolt',
@@ -917,8 +946,32 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     name: 'Köz Kitabı',
     spellName: 'Alev Oku',
     desc: 'Ateş büyüsü fırlatır; çim/ahşap kapıyı tutuşturur, buzu eritip buhar çıkarır ve hedefi yakar.',
-    dmg: 6, mpCost: 4, range: 5, rarity: 'common',
+    dmg: 6, mpCost: 4, range: 5, castTurns: 0, rarity: 'common',
   },
+  {
+    visual: 'tome_fire',
+    spellId: 'fireball',
+    bookTier: 2,
+    intReq: 3,
+    spellElement: 'fire',
+    name: 'Alev Topu Cildi',
+    spellName: 'Alev Topu',
+    desc: 'Seçilen kare ve etrafındaki 1 karede (3×3) şiddetli patlama oluşturur; yüksek ateş hasarı verir ve vurulanları tutuşturur.',
+    dmg: 12, mpCost: 8, range: 5, castTurns: 0, rarity: 'rare',
+  },
+  {
+    visual: 'tome_fire',
+    spellId: 'magma_ground',
+    bookTier: 3,
+    intReq: 5,
+    spellElement: 'fire',
+    name: 'Magma Mührü',
+    spellName: 'Magma Zemin',
+    desc: '2 tur yoğunlaşarak 3×3 alanı kızgın lava dönüştürür. Lav üstündekiler ağır ateş hasarı alır ve yanar; su ilk temasta buharlaşır, ikinci temasta lav soğuyup kara taşa döner.',
+    dmg: 10, mpCost: 12, range: 5, castTurns: 2, cooldown: 5, rarity: 'memory',
+  },
+
+  // ==================== SU (WATER) ====================
   {
     visual: 'tome_water',
     spellId: 'frost_needle',
@@ -928,8 +981,32 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     name: 'Buzul Kitabı',
     spellName: 'Ayaz İğnesi',
     desc: 'Hedefi üşütür; sudaki veya üşümüş hedefi dondurur. Suyu/kapıyı dondurur, ateşi söndürür.',
-    dmg: 5, mpCost: 4, range: 5, rarity: 'common',
+    dmg: 5, mpCost: 4, range: 5, castTurns: 0, rarity: 'common',
   },
+  {
+    visual: 'tome_water',
+    spellId: 'water_prison',
+    bookTier: 2,
+    intReq: 3,
+    spellElement: 'water',
+    name: 'Su Hapsi Cildi',
+    spellName: 'Su Hapsi',
+    desc: 'Su zemininde 1 tur yoğunlaşır; rakip o karede kalırsa 3 tur (+1/5 Zeka) su baloncuğunda hapsedip her tur 2 hasar verir (dışarıdan vurulabilir). Su yoksa anında ıslatıp Su hasarına +%25 zayıflatır.',
+    dmg: 2, mpCost: 7, range: 5, castTurns: 1, rarity: 'rare',
+  },
+  {
+    visual: 'tome_water',
+    spellId: 'tsunami',
+    bookTier: 3,
+    intReq: 5,
+    spellElement: 'water',
+    name: 'Tsunami Mührü',
+    spellName: 'Tsunami',
+    desc: '1 tur yoğunlaşır; önündeki 5 karelik dik hattan 2 kare derinliğinde dev dalga çıkarır ve her tur 1 kare ilerler. Çarptıklarına ağır su hasarı ve 1 tur sersemletme verir.',
+    dmg: 14, mpCost: 13, range: 6, castTurns: 1, cooldown: 6, rarity: 'memory',
+  },
+
+  // ==================== TOPRAK (EARTH) ====================
   {
     visual: 'tome_earth',
     spellId: 'stone_snare',
@@ -939,8 +1016,32 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     name: 'Kaya Kitabı',
     spellName: 'Taş Kapanı',
     desc: 'Yerden sivri kaya fışkırtır; hedefi 1 tur sersemletir, ağır şarjı bozar ve buz kapıyı tek vuruşta kırar.',
-    dmg: 7, mpCost: 5, range: 4, rarity: 'rare',
+    dmg: 7, mpCost: 5, range: 4, castTurns: 0, rarity: 'rare',
   },
+  {
+    visual: 'tome_earth',
+    spellId: 'boulder_kick',
+    bookTier: 2,
+    intReq: 3,
+    spellElement: 'earth',
+    name: 'Kaya Tekmesi Cildi',
+    spellName: 'Kaya Tekmesi',
+    desc: '1 tur yoğunlaşıp yerden dev kaya çıkarır ve rakibe tekmeleyip fırlatır. Ezme+Toprak saf hasarı vurur (zırh yok sayar), 2 kare geri iter ve kayayı parçalar.',
+    dmg: 11, mpCost: 7, range: 5, castTurns: 1, rarity: 'rare',
+  },
+  {
+    visual: 'tome_earth',
+    spellId: 'golem_form',
+    bookTier: 3,
+    intReq: 5,
+    spellElement: 'earth',
+    name: 'Golem Mührü',
+    spellName: 'Golem Dönüşümü',
+    desc: '2 tur yoğunlaşıp bedeni kayadan zırhla kaplar: 7 Koruma, 8 Güç, 45 Golem Canı ve ağır ezme vuruşları (12 tur). Golem canı biterse zırh parçalanır ve eski hâline dönersin.',
+    dmg: 11, mpCost: 14, range: 0, castTurns: 2, cooldown: 10, selfCast: true, rarity: 'memory',
+  },
+
+  // ==================== HAVA (AIR) ====================
   {
     visual: 'tome_air',
     spellId: 'wind_blast',
@@ -950,8 +1051,67 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     name: 'Rüzgar Kitabı',
     spellName: 'Hava Darbesi',
     desc: 'Düşük mana ile hedefi 2 kare geriye savurur; duvara çarparsa +3 hasar alır, tuzak ve alevleri tetikler.',
-    dmg: 4, mpCost: 3, range: 5, rarity: 'common',
+    dmg: 4, mpCost: 3, range: 5, castTurns: 0, rarity: 'common',
   },
+  {
+    visual: 'tome_air',
+    spellId: 'cyclone_vortex',
+    bookTier: 2,
+    intReq: 3,
+    spellElement: 'air',
+    name: 'Hortum Cildi',
+    spellName: 'Hortum',
+    desc: '2 tur yoğunlaşıp 4×4 alanda 5 tur süren çekici hortum açar. Merkeze yaklaştıkça herkesi ortaya toplar (üst üste binebilirler); 4. karedeki rakipler 2 turda 1 adım atacak kadar yavaşlar.',
+    dmg: 0, mpCost: 9, range: 5, castTurns: 2, cooldown: 5, rarity: 'rare',
+  },
+  {
+    visual: 'tome_air',
+    spellId: 'gale_force',
+    bookTier: 3,
+    intReq: 5,
+    spellElement: 'air',
+    name: 'Fırtına Mührü',
+    spellName: 'Güçlü İttirme',
+    desc: '7 kare menzilden seçilen hedefi dilediğin yöne 4 kare boyunca hava basıncıyla fırlatır. Duvara veya düşmana çarpınca ağır Ezme hasarı vurur ve 2 tur Şaşkın bırakır.',
+    dmg: 6, mpCost: 10, range: 7, castTurns: 0, cooldown: 3, rarity: 'memory',
+  },
+
+  // ==================== ELEKTRİK (ELECTRIC) ====================
+  {
+    visual: 'tome_electric',
+    spellId: 'chain_lightning',
+    bookTier: 1,
+    intReq: 1,
+    spellElement: 'electric',
+    name: 'Kıvılcım Kitabı',
+    spellName: 'Zincir Yıldırım',
+    desc: 'Rakipler arasında 2–3 kez sıçrayan zincirleme yıldırım atar. Tekli hasarı düşüktür ama kalabalıklara çok etkilidir; sudaki hedefler ağır hasar alır.',
+    dmg: 4, mpCost: 4, range: 5, castTurns: 0, rarity: 'common',
+  },
+  {
+    visual: 'tome_electric',
+    spellId: 'shock_imbue',
+    bookTier: 2,
+    intReq: 3,
+    spellElement: 'electric',
+    name: 'Yıldırım Yükleme Cildi',
+    spellName: 'Yıldırım Yüklemesi',
+    desc: 'Silahını 10 tur boyunca elektrikle doldurur: her silah vuruşuna +1–5 Elektrik hasarı ve %5 ihtimalle 1 tur Sersemletme ekler.',
+    dmg: 5, mpCost: 6, range: 0, castTurns: 0, selfCast: true, rarity: 'rare',
+  },
+  {
+    visual: 'tome_electric',
+    spellId: 'thunder_dash',
+    bookTier: 3,
+    intReq: 5,
+    spellElement: 'electric',
+    name: 'Yıldırım Atılışı Mührü',
+    spellName: 'Yıldırım Atılışı',
+    desc: '1 tur yoğunlaşıp seçilen yöne 4 kare boyunca düşmanların içinden yıldırımla atılır. Yolundaki herkese yüksek elektrik hasarı, %5 1t Sersemletme ve %5 3t Şaşkınlık verir. Düşük mana ve bekleme süresi.',
+    dmg: 11, mpCost: 7, range: 4, castTurns: 1, cooldown: 3, rarity: 'memory',
+  },
+
+  // ==================== AYDINLIK (LIGHT) ====================
   {
     visual: 'tome_light',
     spellId: 'dawn_seal',
@@ -959,10 +1119,34 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     intReq: 1,
     spellElement: 'light',
     name: 'Işık Kitabı',
-    spellName: 'Şafak Mühürü',
+    spellName: 'Şafak Mührü',
     desc: 'Ölümsüzlere ve hayaletlere ağır işler; 3×3 alanı aydınlatarak gizli tuzak ve kapıları açığa çıkarır.',
-    dmg: 5, mpCost: 5, range: 4, rarity: 'rare',
+    dmg: 5, mpCost: 5, range: 4, castTurns: 0, rarity: 'rare',
   },
+  {
+    visual: 'tome_light',
+    spellId: 'radiant_sanctum',
+    bookTier: 2,
+    intReq: 3,
+    spellElement: 'light',
+    name: 'Kutsal Aydınlık Cildi',
+    spellName: 'Kutsal Aydınlık',
+    desc: '2 tur yoğunlaşıp 4×4 alanı 7 tur boyunca kutsal ışıkla aydınlatır. İçerideki ölümsüz/hayaletler her tur 4–5 ışık hasarı alır; bu alandayken silahın parlar ve +2–4 Aydınlık hasarı vurur.',
+    dmg: 5, mpCost: 9, range: 4, castTurns: 2, cooldown: 6, rarity: 'rare',
+  },
+  {
+    visual: 'tome_light',
+    spellId: 'solar_flash',
+    bookTier: 3,
+    intReq: 5,
+    spellElement: 'light',
+    name: 'Flaş Patlama Mührü',
+    spellName: 'Flaş Patlama',
+    desc: '1 tur yoğunlaşıp baktığın yönde 4 karelik fener konisinde göz kamaştıran patlama yapar. Ağır ışık hasarı vurur; hortlak/hayaletleri 5 tur, diğerlerini 3 tur Kör eder (rastgele gezip birbirlerine saldırırlar), dostları arındırır.',
+    dmg: 12, mpCost: 11, range: 4, castTurns: 1, cooldown: 5, rarity: 'memory',
+  },
+
+  // ==================== KARANLIK (DARK) ====================
   {
     visual: 'tome_dark',
     spellId: 'soul_drain',
@@ -972,44 +1156,37 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     name: 'Gölge Kitabı',
     spellName: 'Ruh Sömürüsü',
     desc: 'Karanlık büyüyle hedefi yıpratır ve verilen hasarın %50\'sini (en az +2) Can olarak emer.',
-    dmg: 6, mpCost: 6, range: 4, rarity: 'memory',
+    dmg: 6, mpCost: 6, range: 4, castTurns: 0, rarity: 'memory',
+  },
+  {
+    visual: 'tome_dark',
+    spellId: 'dominate',
+    bookTier: 2,
+    intReq: 3,
+    spellElement: 'dark',
+    name: 'Domine Cildi',
+    spellName: 'Domine Et',
+    desc: '1 tur yoğunlaşıp bir canavarı kalıcı dostun yapar (en fazla 3; patron, yüksek zekalı ve çok güçlüler hariç). Dost yaşarken mananın bir kısmını mühürler; 4. domine ilkini, kendi dominene kullanmak onu serbest bırakır.',
+    dmg: 0, mpCost: 5, range: 5, castTurns: 1, sealedMp: 6, rarity: 'rare',
+  },
+  {
+    visual: 'tome_dark',
+    spellId: 'summon_servants',
+    bookTier: 3,
+    intReq: 5,
+    spellElement: 'dark',
+    name: 'Hizmetkar Mührü',
+    spellName: 'Hizmetkar Çağır',
+    desc: '1 tur yoğunlaşıp senin için savaşan ve seni takip eden 2 güçlü Gölge Hizmetkarı çağırır (aynı anda en fazla 2). Mana harcar ve hizmetkar başına 6 Mana mühürler.',
+    dmg: 0, mpCost: 10, range: 3, castTurns: 1, cooldown: 4, sealedMp: 6, rarity: 'memory',
   },
 ];
 
-const ELEM_BOOK_PREFIX: Record<MagicElement, string> = {
-  fire: 'Ateş',
-  water: 'Su',
-  earth: 'Toprak',
-  air: 'Hava',
-  light: 'Aydınlık',
-  dark: 'Karanlık',
-};
-
 export function createSpellbookItem(id: number, element: SpellbookBlueprint['spellElement'], bookTier: SpellBookTier = 1): Item {
-  if (bookTier > 1) {
-    const vis = (`tome_${element}`) as VisualStyleId;
-    const req = bookTier === 2 ? 3 : 5;
-    const tierTitle = bookTier === 2 ? 'Usta Cildi' : 'Kadim Mühürlü Kitap';
-    return {
-      id,
-      kind: 'spellbook',
-      visual: vis,
-      spellId: `blank_${element}_t${bookTier}`,
-      bookTier,
-      intReq: req,
-      isBlankBook: true,
-      name: `${ELEM_BOOK_PREFIX[element]} ${tierTitle}`,
-      spellName: 'Taslak Büyü (Boş)',
-      spellElement: element,
-      desc: `${BOOK_TIER_LABELS[bookTier]} (${ELEM_BOOK_PREFIX[element]}). Büyü tanımı eklendiğinde ${req} Zeka ile öğrenilebilecek.`,
-      power: 0,
-      dmg: 0,
-      mpCost: 0,
-      range: 4,
-      rarity: bookTier === 3 ? 'memory' : 'rare',
-    };
-  }
-  const bp = SPELLBOOK_CATALOG.find((s) => s.spellElement === element) ?? SPELLBOOK_CATALOG[0];
+  const bp =
+    SPELLBOOK_CATALOG.find((s) => s.spellElement === element && s.bookTier === bookTier) ??
+    SPELLBOOK_CATALOG.find((s) => s.spellElement === element) ??
+    SPELLBOOK_CATALOG[0];
   return {
     id,
     kind: 'spellbook',
@@ -1025,6 +1202,10 @@ export function createSpellbookItem(id: number, element: SpellbookBlueprint['spe
     dmg: bp.dmg,
     mpCost: bp.mpCost,
     range: bp.range,
+    castTurns: bp.castTurns,
+    cooldown: bp.cooldown,
+    selfCast: bp.selfCast,
+    sealedMp: bp.sealedMp,
     rarity: bp.rarity,
   };
 }
@@ -1119,19 +1300,19 @@ export const THEME_ARMOR_CATALOG: Array<Omit<Item, 'id'>> = [
     kind: 'head', visual: 'head_robe', name: 'Kızıl Alev Başlığı', desc: 'Rastgele element rengiyle düşer; kendi element büyülerine +%5 hasar verir.',
     power: 2, prot: 0, weight: 2, bonusProtection: 15,
     bonusElement: 'fire', bonusElementDmgPct: 5,
-    resistFire: 5, resistWater: 5, resistEarth: 5, resistAir: 5, resistDark: 5, resistLight: 5, rarity: 'rare',
+    resistFire: 5, resistWater: 5, resistEarth: 5, resistAir: 5, resistElectric: 5, resistDark: 5, resistLight: 5, rarity: 'rare',
   },
   {
     kind: 'body', visual: 'robe', name: 'Kızıl Alev Cübbesi', desc: 'Rastgele element rengiyle düşer; kendi element büyülerine +%15 hasar verir.',
     power: 2, prot: 2, weight: 3, bonusProtection: 5,
     bonusElement: 'fire', bonusElementDmgPct: 15,
-    resistFire: 15, resistWater: 15, resistEarth: 15, resistAir: 15, resistDark: 15, resistLight: 15, rarity: 'rare',
+    resistFire: 15, resistWater: 15, resistEarth: 15, resistAir: 15, resistElectric: 15, resistDark: 15, resistLight: 15, rarity: 'rare',
   },
   {
     kind: 'boots', visual: 'crimson', name: 'Kızıl Alev Çizmesi', desc: 'Rastgele element rengiyle düşer; kendi element büyülerine +%5 hasar verir.',
     power: 1, prot: 1, weight: 2, bonusProtection: 5,
     bonusElement: 'fire', bonusElementDmgPct: 5,
-    resistFire: 5, resistWater: 5, resistEarth: 5, resistAir: 5, resistDark: 5, resistLight: 5, rarity: 'rare',
+    resistFire: 5, resistWater: 5, resistEarth: 5, resistAir: 5, resistElectric: 5, resistDark: 5, resistLight: 5, rarity: 'rare',
   },
 
   // Gece Seti (9 Yük · 4 Koruma · +%25 Krit Şansı · +%25 Krit Hasarı · -4 Gürültü — Krit Şans kafada, Krit Hasar gövdede, Sessizlik ayakkabıda!)
@@ -1143,17 +1324,17 @@ export const THEME_ARMOR_CATALOG: Array<Omit<Item, 'id'>> = [
   {
     kind: 'head', visual: 'head_day', name: 'Gündüz Tacı', desc: 'Büyü saptıran ve keskin nişan veren şafak tacı.',
     power: 2, prot: 2, weight: 3, bonusProtection: 20, bonusCritChance: 10,
-    resistFire: 5, resistWater: 5, resistEarth: 5, resistAir: 5, resistDark: 5, resistLight: 5, isSpecial: true, rarity: 'memory',
+    resistFire: 5, resistWater: 5, resistEarth: 5, resistAir: 5, resistElectric: 5, resistDark: 5, resistLight: 5, isSpecial: true, rarity: 'memory',
   },
   {
     kind: 'body', visual: 'body_day', name: 'Gündüz Zırhı', desc: 'Yüksek koruma ve elemental dirençli güneş zırhı.',
     power: 3, prot: 4, weight: 7, bonusProtection: 20,
-    resistFire: 15, resistWater: 15, resistEarth: 15, resistAir: 15, resistDark: 15, resistLight: 15, isSpecial: true, rarity: 'memory',
+    resistFire: 15, resistWater: 15, resistEarth: 15, resistAir: 15, resistElectric: 15, resistDark: 15, resistLight: 15, isSpecial: true, rarity: 'memory',
   },
   {
     kind: 'boots', visual: 'boots_day', name: 'Gündüz Çizmesi', desc: 'Çevik adımlar ve büyü koruması veren kanatlı çizme.',
     power: 2, prot: 1, weight: 3, bonusProtection: 10, bonusEvade: 5,
-    resistFire: 5, resistWater: 5, resistEarth: 5, resistAir: 5, resistDark: 5, resistLight: 5, isSpecial: true, rarity: 'memory',
+    resistFire: 5, resistWater: 5, resistEarth: 5, resistAir: 5, resistElectric: 5, resistDark: 5, resistLight: 5, isSpecial: true, rarity: 'memory',
   },
 ];
 
@@ -1196,6 +1377,7 @@ const ELEM_TR_NAME: Record<MagicElement, string> = {
   water: 'Su',
   earth: 'Toprak',
   air: 'Hava',
+  electric: 'Elektrik',
   light: 'Aydınlık',
   dark: 'Karanlık',
 };
@@ -1245,6 +1427,7 @@ function assignElemResist(item: Item, elem: MagicElement, pct: number): void {
   else if (elem === 'water') item.resistWater = pct;
   else if (elem === 'earth') item.resistEarth = pct;
   else if (elem === 'air') item.resistAir = pct;
+  else if (elem === 'electric') item.resistElectric = pct;
   else if (elem === 'light') item.resistLight = pct;
   else item.resistDark = pct;
 }
@@ -1382,7 +1565,7 @@ export const STARTER_OPTIONS: StarterOptionSpec[] = [
   { id: 'traveler_body',  category: 'armor',  label: 'Gezgin Pelerini', sub: '3 Koruma · +%3 Kaçınma · 6 Yük',   visual: 'tunic',        quality: -3 },
   { id: 'traveler_boots', category: 'armor',  label: 'Gezgin Çizmesi', sub: '1 Koruma · +%8 Kaçınma · 3 Yük',    visual: 'leather',      quality: -3 },
   // Büyü Kitabı (Element seçilebilir!)
-  { id: 'spellbook',      category: 'magic',  label: 'Element Büyü Kitabı', sub: '6 elementten birini seçerek başla', visual: 'tome_fire', quality: -1 },
+  { id: 'spellbook',      category: 'magic',  label: 'Element Büyü Kitabı', sub: '7 elementten birini seçerek başla', visual: 'tome_fire', quality: -1 },
 ];
 
 export function createStarterItem(choice: StarterChoice, id: number): Item {
@@ -1560,10 +1743,15 @@ export function rollRandomLoot(
   }
   roll -= band.trinketWeight;
 
-  // Elemental Spellbooks (7.2: ONLY implemented Tier 1 books drop — blank Tier 2/3 books stay hidden!)
+  // Elemental Spellbooks (Tier 1 Kat 1+, Tier 2 Kat 3+, Tier 3 Kat 6+)
   if (roll < band.spellbookWeight) {
-    const bp = pick(SPELLBOOK_CATALOG);
-    return createSpellbookItem(id, bp.spellElement, 1);
+    let tier: SpellBookTier = 1;
+    const tRoll = Math.random();
+    if (depth >= 6 && tRoll < 0.25) tier = 3;
+    else if (depth >= 3 && tRoll < 0.62) tier = 2;
+    const pool = SPELLBOOK_CATALOG.filter((s) => s.bookTier === tier);
+    const bp = pick(pool.length ? pool : SPELLBOOK_CATALOG);
+    return createSpellbookItem(id, bp.spellElement, bp.bookTier);
   }
 
   // Artifacts (pure active ability only — unique relic materials!)
@@ -1599,6 +1787,7 @@ export const ENEMY_DROP_MULTIPLIER: Record<EnemyKind, number> = {
   duelist: 1.0,
   duelist_archer: 1.0,
   deer: 0,
+  shadow_servant: 0,
   dummy: 0,
 };
 

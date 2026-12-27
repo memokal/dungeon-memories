@@ -45,8 +45,8 @@ export const FAMILIES: Record<FamilyId, FamilySpec> = {
   },
   ooze: {
     name: 'Balçık',
-    hint: 'Ezildikçe toparlanır; kesince bölünür, soğukta katılaşır.',
-    affinity: { slash: 1.5, crush: 0.5, water: 1.5, light: 1.5, dark: 0.5, poison: 0 },
+    hint: 'Ezildikçe toparlanır; kesince bölünür, elektrik ve soğukta sarsılır.',
+    affinity: { slash: 1.5, crush: 0.5, water: 1.5, electric: 1.5, light: 1.5, dark: 0.5, poison: 0 },
   },
   spirit: {
     name: 'Hayalet',
@@ -55,8 +55,8 @@ export const FAMILIES: Record<FamilyId, FamilySpec> = {
   },
   construct: {
     name: 'Yapı',
-    hint: 'Taş ve metal: ağır darbeyle kırılır, bıçak ve ok sıyırır.',
-    affinity: { crush: 2, slash: 0.5, pierce: 0.5, earth: 1.5, fire: 0.5, dark: 0.5, poison: 0 },
+    hint: 'Taş ve metal: ağır darbeyle kırılır, elektrik metali yakar, ok sıyırır.',
+    affinity: { crush: 2, slash: 0.5, pierce: 0.5, earth: 1.5, electric: 1.5, fire: 0.5, dark: 0.5, poison: 0 },
   },
   human: {
     name: 'İnsan',
@@ -66,7 +66,7 @@ export const FAMILIES: Record<FamilyId, FamilySpec> = {
   ember: {
     name: 'Kor',
     hint: 'Ateş onu besler; su söndürür.',
-    affinity: { water: 2, fire: 0, earth: 1.5, air: 0.5, poison: 0.5 },
+    affinity: { water: 2, fire: 0, earth: 1.5, electric: 0.5, air: 0.5, poison: 0.5 },
   },
   fungus: {
     name: 'Mantar',
@@ -75,8 +75,8 @@ export const FAMILIES: Record<FamilyId, FamilySpec> = {
   },
   deep: {
     name: 'Derin Su',
-    hint: 'Islak ve kaygan: zıpkın gibi delen işler, ateş tutmaz.',
-    affinity: { pierce: 1.5, air: 2, earth: 1.5, crush: 0.5, water: 0.5, fire: 0.5 },
+    hint: 'Islak ve kaygan: elektrik ve zıpkın ağır işler, ateş tutmaz.',
+    affinity: { pierce: 1.5, electric: 2, air: 2, earth: 1.5, crush: 0.5, water: 0.5, fire: 0.5 },
   },
 };
 
@@ -92,6 +92,10 @@ export interface KindSpec {
   family: FamilyId | null; // null: kukla
   /** Kat tehdit bütçesinden kaç puan yer. 1 = tek başına bir sıçan. */
   threat: number;
+  /** Canavar temel nitelikleri (Güç · Zeka · Çeviklik) */
+  str: number;
+  int: number;
+  agi: number;
   /** Aileden ayrılan değerler */
   affinity?: AffinityMap;
   /** Uçar: tuzağa basmaz, çimen ezmez, suda dengesi bozulmaz */
@@ -100,41 +104,62 @@ export interface KindSpec {
 
 export const KIND_SPECS: Record<EnemyKind, KindSpec> = {
   // --- Unutulmuş Mahzen ---
-  rat: { family: 'beast', threat: 1 },
-  crypt_bat: { family: 'beast', threat: 1, affinity: { crush: 0.5, air: 2 }, flying: true },
-  slime: { family: 'ooze', threat: 1.2 },
-  skeleton: { family: 'undead', threat: 2 },
-  crypt_archer: { family: 'undead', threat: 1.8 },
-  wraith: { family: 'spirit', threat: 1.6 },
-  grave_priest: { family: 'human', threat: 1.6, affinity: { light: 1.5, dark: 0.5 } },
-  warden: { family: 'construct', threat: 2.6, affinity: { slash: 1, pierce: 1, crush: 1.5, water: 2, light: 2, earth: 1 } },
-  chain_warden: { family: 'construct', threat: 10 },
+  rat: { family: 'beast', threat: 1, str: 2, int: 1, agi: 4 },
+  crypt_bat: { family: 'beast', threat: 1, str: 2, int: 1, agi: 6, affinity: { crush: 0.5, air: 2 }, flying: true },
+  slime: { family: 'ooze', threat: 1.2, str: 3, int: 1, agi: 1 },
+  skeleton: { family: 'undead', threat: 2, str: 5, int: 2, agi: 3 },
+  crypt_archer: { family: 'undead', threat: 1.8, str: 4, int: 3, agi: 5 },
+  wraith: { family: 'spirit', threat: 1.6, str: 4, int: 5, agi: 6 },
+  grave_priest: { family: 'human', threat: 1.6, str: 3, int: 8, agi: 3, affinity: { light: 1.5, dark: 0.5 } },
+  warden: { family: 'construct', threat: 2.6, str: 9, int: 6, agi: 3, affinity: { slash: 1, pierce: 1, crush: 1.5, water: 2, light: 2, earth: 1 } },
+  chain_warden: { family: 'construct', threat: 10, str: 13, int: 8, agi: 4 },
   // --- Boğuk Sarnıç ---
-  cistern_stalker: { family: 'deep', threat: 2 },
-  drowned_bellman: { family: 'undead', threat: 2, affinity: { slash: 1.5, pierce: 1, crush: 0.5, fire: 0.5, water: 0.5 } },
-  cistern_crab: { family: 'deep', threat: 2.2, affinity: { crush: 1.5, pierce: 1, slash: 0.5 } },
-  spore_sac: { family: 'fungus', threat: 1.2 },
-  cistern_mother: { family: 'deep', threat: 12, affinity: { crush: 1 } }, // yavruları zaten ezmeye dirençli
+  cistern_stalker: { family: 'deep', threat: 2, str: 6, int: 3, agi: 5 },
+  drowned_bellman: { family: 'undead', threat: 2, str: 6, int: 4, agi: 2, affinity: { slash: 1.5, pierce: 1, crush: 0.5, fire: 0.5, water: 0.5 } },
+  cistern_crab: { family: 'deep', threat: 2.2, str: 7, int: 2, agi: 2, affinity: { crush: 1.5, pierce: 1, slash: 0.5 } },
+  spore_sac: { family: 'fungus', threat: 1.2, str: 2, int: 1, agi: 1 },
+  cistern_mother: { family: 'deep', threat: 12, str: 14, int: 10, agi: 5, affinity: { crush: 1 } },
   // --- Köz Ocakları ---
-  ember_beetle: { family: 'ember', threat: 1.3, affinity: { crush: 1.5 } },
-  cinder_hound: { family: 'ember', threat: 1.9, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5 } },
-  rune_golem: { family: 'construct', threat: 3 },
-  forge_master: { family: 'ember', threat: 14, affinity: { crush: 0.5 } },
+  ember_beetle: { family: 'ember', threat: 1.3, str: 4, int: 1, agi: 3, affinity: { crush: 1.5 } },
+  cinder_hound: { family: 'ember', threat: 1.9, str: 6, int: 2, agi: 6, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5 } },
+  rune_golem: { family: 'construct', threat: 3, str: 11, int: 7, agi: 2 },
+  forge_master: { family: 'ember', threat: 14, str: 16, int: 11, agi: 5, affinity: { crush: 0.5 } },
   // --- Ay Tapınağı ---
-  moon_monk: { family: 'human', threat: 2.4, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5, light: 0.5, dark: 2 } },
-  mirror_wraith: { family: 'spirit', threat: 2.2, affinity: { crush: 2, pierce: 1, slash: 1, light: 0.5, dark: 1.5, earth: 1.5, air: 1 } },
-  moon_moth: { family: 'beast', threat: 1.5, affinity: { fire: 2, crush: 0.5, light: 0.5, dark: 1.5 }, flying: true },
-  eclipsed_priestess: { family: 'human', threat: 16 }, // ışık/karanlık direnci evresine göre: getAffinity
+  moon_monk: { family: 'human', threat: 2.4, str: 7, int: 9, agi: 7, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5, light: 0.5, dark: 2 } },
+  mirror_wraith: { family: 'spirit', threat: 2.2, str: 5, int: 9, agi: 7, affinity: { crush: 2, pierce: 1, slash: 1, light: 0.5, dark: 1.5, earth: 1.5, air: 1 } },
+  moon_moth: { family: 'beast', threat: 1.5, str: 3, int: 3, agi: 7, affinity: { fire: 2, crush: 0.5, light: 0.5, dark: 1.5 }, flying: true },
+  eclipsed_priestess: { family: 'human', threat: 16, str: 10, int: 15, agi: 9 },
   // --- Hatıra Sarayı ---
-  memory_echo: { family: 'spirit', threat: 2, affinity: { pierce: 1, crush: 1, light: 1, air: 1, earth: 1, dark: 1 } }, // son yediği vuruşa direnir
-  memory_self: { family: 'spirit', threat: 18, affinity: { pierce: 1, crush: 1, light: 1.5, air: 1, earth: 1 } },
-  // --- Özel odalar ---
-  statue: { family: 'construct', threat: 2.6 },
-  duelist: { family: 'human', threat: 3.6, affinity: { slash: 1, fire: 2, water: 2, earth: 2, air: 2, light: 2, dark: 2 } },
-  duelist_archer: { family: 'human', threat: 1.8 },
-  deer: { family: 'beast', threat: 0 },
-  dummy: { family: null, threat: 0 },
+  memory_echo: { family: 'spirit', threat: 2, str: 8, int: 10, agi: 7, affinity: { pierce: 1, crush: 1, light: 1, air: 1, earth: 1, dark: 1 } },
+  memory_self: { family: 'spirit', threat: 18, str: 14, int: 14, agi: 12, affinity: { pierce: 1, crush: 1, light: 1.5, air: 1, earth: 1 } },
+  // --- Özel odalar & Çağrılanlar ---
+  statue: { family: 'construct', threat: 2.6, str: 10, int: 4, agi: 1 },
+  duelist: { family: 'human', threat: 3.6, str: 10, int: 7, agi: 9, affinity: { slash: 1, fire: 2, water: 2, earth: 2, air: 2, electric: 2, light: 2, dark: 2 } },
+  duelist_archer: { family: 'human', threat: 1.8, str: 6, int: 6, agi: 8 },
+  deer: { family: 'beast', threat: 0, str: 3, int: 1, agi: 6 },
+  shadow_servant: { family: 'spirit', threat: 2.2, str: 7, int: 4, agi: 6, affinity: { dark: 0.5, light: 1.5, poison: 0 } },
+  dummy: { family: null, threat: 0, str: 0, int: 0, agi: 0 },
 };
+
+/** Hortlak / ölümsüz / ruh sınıfına yakın canavar mı? (Aydınlık 2 & 3 bonusları için) */
+export function isUndeadOrSpirit(kind: EnemyKind): boolean {
+  const fam = KIND_SPECS[kind]?.family;
+  return fam === 'undead' || fam === 'spirit';
+}
+
+/** Domine Et (Karanlık 2) ile kontrol edilebilir mi? */
+export function getDominationRestriction(enemy: Enemy): string | null {
+  if (enemy.isBoss) return 'Patronlar domine edilemez!';
+  if (enemy.kind === 'dummy') return 'Eğitim Kuklası domine edilemez!';
+  if (enemy.summonedServant) return 'Çağrılmış hizmetkar zaten senin emrinde!';
+  if (enemy.passiveUntilHit) return `${enemy.name} şu an domine edilemez!`;
+  const spec = KIND_SPECS[enemy.kind];
+  const eInt = enemy.int ?? spec?.int ?? 1;
+  const eStr = enemy.str ?? spec?.str ?? 1;
+  if (eInt >= 6) return `${enemy.name} çok yüksek zekaya sahip (Zeka ${eInt}) — zihnine girilemedi!`;
+  if (eStr >= 9 || (spec && spec.threat >= 2.6)) return `${enemy.name} çok güçlü bir canavar (Güç ${eStr}) — domine edilemez!`;
+  return null;
+}
 
 /** Patronda çarpan yumuşar: tek bir silah dövüşü bitirmesin, hiçbir silah da boşa düşmesin. */
 function softenForBoss(m: number): number {

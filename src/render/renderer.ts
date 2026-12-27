@@ -415,6 +415,12 @@ export class HybridDungeonRenderer {
   private lightSeals: LightSealVfx[] = [];
   private soulTethers: SoulTetherVfx[] = [];
   private floorTraps: FloorTrapVfx[] = [];
+  private fireballBlasts: Array<{ x: number; y: number; tiles: Array<{ x: number; y: number }>; age: number; duration: number }> = [];
+  private boulderShots: Array<{ x1: number; y1: number; x2: number; y2: number; age: number; duration: number; hit: boolean }> = [];
+  private chainArcs: Array<{ points: Array<{ x: number; y: number }>; age: number; duration: number }> = [];
+  private flashCones: Array<{ fromX: number; fromY: number; tiles: Array<{ x: number; y: number }>; age: number; duration: number }> = [];
+  private dashTrails: Array<{ tiles: Array<{ x: number; y: number }>; fromX: number; fromY: number; toX: number; toY: number; age: number; duration: number }> = [];
+  private golemBursts: Array<{ x: number; y: number; outward: boolean; age: number; duration: number }> = [];
   private levelUpVfx: LevelUpVfx | null = null;
   private stairsIris: StairsIrisVfx | null = null;
   private shakeTimer = 0;
@@ -431,7 +437,14 @@ export class HybridDungeonRenderer {
   /** Currently locked enemy ID for Quick-Belt ranged/spell targeting reticle! */
   lockedTargetId: number | null = null;
   /** Tactical range & trajectory preview for Bow Aim, Spell Aim, and Throw modes! */
-  aimPreview: { range: number; color: string; allowSelf?: boolean } | null = null;
+  aimPreview: {
+    range: number;
+    color: string;
+    allowSelf?: boolean;
+    spellId?: string;
+    pushOrigin?: Point;
+    previewFn?: (gx: number, gy: number) => Array<{ x: number; y: number }>;
+  } | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -509,6 +522,12 @@ export class HybridDungeonRenderer {
     this.lightSeals = [];
     this.soulTethers = [];
     this.floorTraps = [];
+    this.fireballBlasts = [];
+    this.boulderShots = [];
+    this.chainArcs = [];
+    this.flashCones = [];
+    this.dashTrails = [];
+    this.golemBursts = [];
     this.waterRipples = [];
     this.grassBends.clear();
     this.cachedFloorRef = null;
@@ -1051,6 +1070,7 @@ export class HybridDungeonRenderer {
           water: { hex: '#6be4ff', rgb: '107, 228, 255' },
           earth: { hex: '#d4a359', rgb: '212, 163, 89' },
           air:   { hex: '#8ef5d4', rgb: '142, 245, 212' },
+          electric: { hex: '#5ee6ff', rgb: '94, 230, 255' },
           light: { hex: '#ffe885', rgb: '255, 232, 133' },
           dark:  { hex: '#b678ff', rgb: '182, 120, 255' },
         };
@@ -1438,6 +1458,7 @@ export class HybridDungeonRenderer {
           water: { hex: '#4dc8ff', rgb: '77, 200, 255' },
           earth: { hex: '#c99c5b', rgb: '201, 156, 91' },
           air:   { hex: '#9bf5d8', rgb: '155, 245, 216' },
+          electric: { hex: '#5ee6ff', rgb: '94, 230, 255' },
         };
         const pal = elemColors[elem] ?? elemColors.dark;
         const windupDur = 0.20;
@@ -1742,6 +1763,178 @@ export class HybridDungeonRenderer {
           this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.5, 'spark', 12, '#7ef4ff');
           this.triggerShake(ev.x - state.hero.x, ev.y - state.hero.y, 3.0, 0.11);
         });
+      } else if (ev.type === 'spell_cast_tick') {
+        const elem: MagicElement = ev.element ?? 'fire';
+        this.heroCastAnim = { age: 0, duration: 0.36, element: elem };
+        sfx.castChannelTick(elem);
+        if (ev.text) {
+          this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.14, text: ev.text, color: '#ffe588', age: 0, duration: 0.65, subtle: true });
+        }
+      } else if (ev.type === 'spell_cast_interrupt') {
+        this.heroCastAnim = null;
+        sfx.telegraphWarn();
+        this.triggerShake(1, 0, 3.2, 0.12);
+        this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.16, text: ev.text ?? 'BÜYÜ BOZULDU!', color: '#ff5470', age: 0, duration: 1.05 });
+      } else if (ev.type === 'fireball_blast') {
+        const fx = ev.fromX ?? state.hero.x;
+        const fy = ev.fromY ?? state.hero.y;
+        const tx = ev.targetX ?? ev.x;
+        const ty = ev.targetY ?? ev.y;
+        this.heroCastAnim = { age: 0, duration: 0.48, element: 'fire' };
+        sfx.castSpell('fire');
+        const travelDur = Math.max(0.11, Math.min(0.20, Math.hypot(tx - fx, ty - fy) * 0.035));
+        this.projectiles.push({ x1: fx + 0.5, y1: fy + 0.45, x2: tx + 0.5, y2: ty + 0.45, color: '#ff8a3d', age: 0, duration: travelDur, kind: 'spell', element: 'fire' });
+        this.schedule(travelDur, () => {
+          sfx.fireBurst();
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
+          this.triggerShake(tx - fx, ty - fy, 5.2, 0.18);
+          this.fireballBlasts.push({ x: tx, y: ty, tiles: ev.areaTiles ?? [{ x: tx, y: ty }], age: 0, duration: 0.68 });
+          for (let si = 0; si < 5; si++) {
+            const ang = (si / 5) * Math.PI * 2;
+            this.smokePuffs.push({ x: tx + 0.5 + Math.cos(ang) * 0.6, y: ty + 0.5 + Math.sin(ang) * 0.5, vx: Math.cos(ang) * 0.55, vy: -0.75 - si * 0.08, age: 0, duration: 0.56, r: 10 + (si % 3) * 3, dark: si % 2 === 0 });
+          }
+          this.spawnMaterialBurst(tx + 0.5, ty + 0.5, 'ash', 18, '#ff9836', 0, -1, 1.45);
+        });
+      } else if (ev.type === 'magma_erupt') {
+        this.heroCastAnim = { age: 0, duration: 0.52, element: 'fire' };
+        sfx.fireBurst();
+        sfx.castSpell('earth');
+        this.triggerShake(0, 1, 5.5, 0.22);
+        this.fireballBlasts.push({ x: ev.x, y: ev.y, tiles: ev.areaTiles ?? [], age: 0, duration: 0.72 });
+        for (const pt of ev.areaTiles ?? []) {
+          this.spawnMaterialBurst(pt.x + 0.5, pt.y + 0.5, 'ash', 5, '#ff7b24', 0, -1, 1.1);
+        }
+        if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.15, text: ev.text, color: '#ff9c47', age: 0, duration: 1.0 });
+      } else if (ev.type === 'water_prison_cast') {
+        this.heroCastAnim = { age: 0, duration: 0.44, element: 'water' };
+        sfx.castSpell('water');
+        this.waterRipples.push({ x: ev.x + 0.5, y: ev.y + 0.55, age: 0, duration: 0.85 });
+        this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.5, 'water', 14, '#7ef4ff', 0, -1, 1.2);
+        if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.16, text: ev.text, color: '#7ef4ff', age: 0, duration: 1.0 });
+      } else if (ev.type === 'tsunami_surge') {
+        sfx.castSpell('water');
+        this.triggerShake((ev.targetX ?? ev.x) - ev.x, (ev.targetY ?? ev.y) - ev.y, 3.8, 0.16);
+        for (const pt of ev.areaTiles ?? []) {
+          if (Math.random() < 0.45) this.waterRipples.push({ x: pt.x + 0.5, y: pt.y + 0.55, age: 0, duration: 0.65 });
+          this.spawnMaterialBurst(pt.x + 0.5, pt.y + 0.5, 'water', 3, '#a6f0ff', (ev.targetX ?? ev.x) - ev.x, (ev.targetY ?? ev.y) - ev.y, 0.9);
+        }
+      } else if (ev.type === 'boulder_kick') {
+        const fx = ev.fromX ?? state.hero.x;
+        const fy = ev.fromY ?? state.hero.y;
+        const tx = ev.targetX ?? ev.x;
+        const ty = ev.targetY ?? ev.y;
+        this.heroAttackAnim = { fromX: fx, fromY: fy, toX: tx, toY: ty, age: 0, duration: 0.30, isKick: true } as unknown as LungeAnim;
+        sfx.castSpell('earth');
+        const travelDur = Math.max(0.14, Math.min(0.26, Math.hypot(tx - fx, ty - fy) * 0.048));
+        this.boulderShots.push({ x1: fx + 0.5, y1: fy + 0.55, x2: tx + 0.5, y2: ty + 0.55, age: 0, duration: travelDur, hit: (ev.value ?? 0) > 0 });
+        this.schedule(travelDur, () => {
+          sfx.knockbackThud();
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
+          this.triggerShake(tx - fx, ty - fy, 5.4, 0.18);
+          this.spawnMaterialBurst(tx + 0.5, ty + 0.5, 'stone', 18, '#c9b48f', tx - fx, ty - fy, 1.5);
+          if (ev.actorId !== undefined) {
+            const evis = this.enemyVis.get(ev.actorId);
+            if (evis) {
+              evis.squashX = 1.38;
+              evis.squashY = 0.66;
+              evis.flash = 0.08;
+              evis.recoilX = Math.sign(tx - fx) * 0.30;
+              evis.recoilY = Math.sign(ty - fy) * 0.22;
+            }
+          }
+          if (ev.text) this.pushFloat({ x: tx + 0.5, y: ty + 0.05, text: ev.text, color: '#f2c879', age: 0, duration: 0.95 });
+        });
+      } else if (ev.type === 'golem_transform' || ev.type === 'golem_shatter') {
+        const out = ev.type === 'golem_shatter';
+        sfx.castSpell('earth');
+        if (out) sfx.knockbackThud();
+        this.triggerShake(0, 1, out ? 5.2 : 4.0, 0.20);
+        this.golemBursts.push({ x: ev.x + 0.5, y: ev.y + 0.5, outward: out, age: 0, duration: 0.62 });
+        this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.5, 'stone', 16, '#b8a688', 0, out ? -1 : 0.4, 1.35);
+        if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.18, text: ev.text, color: out ? '#ff9466' : '#ffe082', age: 0, duration: 1.1 });
+      } else if (ev.type === 'vortex_pull') {
+        sfx.castSpell('air');
+        for (const pt of ev.areaTiles ?? []) {
+          if (Math.random() < 0.35) this.spawnBurst(pt.x + 0.5, pt.y + 0.5, '#9bf5d8', 2);
+        }
+      } else if (ev.type === 'gale_push') {
+        const fx = ev.fromX ?? state.hero.x;
+        const fy = ev.fromY ?? state.hero.y;
+        this.heroCastAnim = { age: 0, duration: 0.40, element: 'air' };
+        sfx.castSpell('air');
+        this.airGusts.push({ x1: fx + 0.5, y1: fy + 0.5, x2: ev.x + 0.5, y2: ev.y + 0.5, age: 0, duration: 0.38 });
+        this.schedule(0.12, () => {
+          this.syncEnemyDisplayedState(ev.actorId, state);
+          if ((ev.value ?? 0) > 6) {
+            sfx.knockbackThud();
+            this.triggerShake(ev.x - fx, ev.y - fy, 4.4, 0.15);
+            this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.5, 'stone', 12, '#c8bba4');
+          }
+          if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.12, text: ev.text, color: '#9bf5d8', age: 0, duration: 0.95 });
+        });
+      } else if (ev.type === 'chain_lightning') {
+        this.heroCastAnim = { age: 0, duration: 0.38, element: 'electric' };
+        sfx.castSpell('electric');
+        const pts = ev.chainPoints ?? [{ x: ev.fromX ?? state.hero.x, y: ev.fromY ?? state.hero.y }, { x: ev.x, y: ev.y }];
+        this.chainArcs.push({ points: pts, age: 0, duration: 0.36 });
+        for (let ci = 1; ci < pts.length; ci++) {
+          this.spawnMaterialBurst(pts[ci].x + 0.5, pts[ci].y + 0.5, 'spark', 9, '#6be8ff');
+        }
+        if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.12, text: ev.text, color: '#7ef4ff', age: 0, duration: 0.78 });
+      } else if (ev.type === 'shock_imbue') {
+        this.heroCastAnim = { age: 0, duration: 0.42, element: 'electric' };
+        sfx.castSpell('electric');
+        this.rings.push({ x: ev.x + 0.5, y: ev.y + 0.5, age: 0, duration: 0.42, color: '94, 230, 255' });
+        this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.45, 'spark', 14, '#7ef4ff');
+        if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.16, text: ev.text, color: '#7ef4ff', age: 0, duration: 1.0 });
+      } else if (ev.type === 'thunder_dash') {
+        sfx.castSpell('electric');
+        this.triggerShake((ev.targetX ?? ev.x) - (ev.fromX ?? ev.x), (ev.targetY ?? ev.y) - (ev.fromY ?? ev.y), 4.6, 0.16);
+        this.dashTrails.push({
+          tiles: ev.areaTiles ?? [],
+          fromX: (ev.fromX ?? state.hero.x) + 0.5,
+          fromY: (ev.fromY ?? state.hero.y) + 0.5,
+          toX: ev.x + 0.5,
+          toY: ev.y + 0.5,
+          age: 0, duration: 0.46,
+        });
+        const pts = [{ x: ev.fromX ?? state.hero.x, y: ev.fromY ?? state.hero.y }, ...(ev.areaTiles ?? []), { x: ev.x, y: ev.y }];
+        this.chainArcs.push({ points: pts, age: 0, duration: 0.42 });
+        this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.5, 'spark', 16, '#ffe866');
+        if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.16, text: ev.text, color: '#7ef4ff', age: 0, duration: 0.95 });
+      } else if (ev.type === 'light_sanctum') {
+        this.heroCastAnim = { age: 0, duration: 0.48, element: 'light' };
+        sfx.castSpell('light');
+        this.lightSeals.push({ x: ev.x, y: ev.y, age: 0, duration: 0.85 });
+        for (const pt of ev.areaTiles ?? []) {
+          if (Math.random() < 0.4) this.spawnBurst(pt.x + 0.5, pt.y + 0.5, '#ffe885', 2);
+        }
+        if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.16, text: ev.text, color: '#ffe885', age: 0, duration: 1.05 });
+      } else if (ev.type === 'solar_flash') {
+        this.heroCastAnim = { age: 0, duration: 0.46, element: 'light' };
+        sfx.castSpell('light');
+        this.triggerShake(ev.x - (ev.fromX ?? state.hero.x), ev.y - (ev.fromY ?? state.hero.y), 3.6, 0.14);
+        this.flashCones.push({
+          fromX: (ev.fromX ?? state.hero.x) + 0.5,
+          fromY: (ev.fromY ?? state.hero.y) + 0.5,
+          tiles: ev.areaTiles ?? [],
+          age: 0, duration: 0.58,
+        });
+        if (ev.text) this.pushFloat({ x: state.hero.x + 0.5, y: state.hero.y - 0.18, text: ev.text, color: '#fff5b8', age: 0, duration: 1.0 });
+      } else if (ev.type === 'dominate_bind') {
+        this.heroCastAnim = { age: 0, duration: 0.46, element: 'dark' };
+        sfx.castSpell('dark');
+        this.soulTethers.push({ x1: (ev.fromX ?? state.hero.x) + 0.5, y1: (ev.fromY ?? state.hero.y) + 0.45, x2: ev.x + 0.5, y2: ev.y + 0.45, age: 0, duration: 0.65 });
+        this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.5, 'spark', 14, '#c78cff');
+        if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.18, text: ev.text, color: '#d9a6ff', age: 0, duration: 1.1 });
+      } else if (ev.type === 'summon_servants') {
+        this.heroCastAnim = { age: 0, duration: 0.50, element: 'dark' };
+        sfx.castSpell('dark');
+        for (const pt of ev.areaTiles ?? []) {
+          this.rings.push({ x: pt.x + 0.5, y: pt.y + 0.5, age: 0, duration: 0.55, color: '182, 120, 255' });
+          this.spawnMaterialBurst(pt.x + 0.5, pt.y + 0.5, 'spark', 12, '#b678ff');
+        }
+        if (ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.18, text: ev.text, color: '#d9a6ff', age: 0, duration: 1.05 });
       } else if (ev.type === 'enemy_death' && ev.enemyKind) {
         // Unified Death Handler (2.2 + 2.3): every kill regardless of source plays bespoke monster death & delays loot!
         const impactTime = (ev.actorId !== undefined ? impactDelayByActor.get(ev.actorId) : undefined)
@@ -2340,7 +2533,29 @@ export class HybridDungeonRenderer {
       if (this.hoverTile) {
         const { x, y } = this.hoverTile;
         const d = Math.hypot(x - hx0, y - hy0);
-        if ((allowSelf || d > 0) && d <= range + 0.5 && x >= 0 && y >= 0 && x < f.width && y < f.height && f.visible[y * f.width + x] === 1) {
+        if (this.aimPreview.pushOrigin) {
+          // Hava 3 (Güçlü İttirme) Step 2: show push direction vector from selected enemy!
+          const orig = this.aimPreview.pushOrigin;
+          const pdx = Math.sign(x - orig.x);
+          const pdy = Math.sign(y - orig.y);
+          const [ox, oy] = tileToCss(orig.x + 0.5, orig.y + 0.5);
+          ctx.globalAlpha = 0.92;
+          ctx.strokeStyle = '#9bf5d8';
+          ctx.lineWidth = 3;
+          for (let step = 1; step <= 4; step++) {
+            const tx = orig.x + pdx * step;
+            const ty = orig.y + pdy * step;
+            if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height) break;
+            const [rx, ry] = tileToCss(tx, ty);
+            ctx.fillStyle = 'rgba(155, 245, 216, 0.28)';
+            ctx.fillRect(rx + 2, ry + 2, ts - 4, ts - 4);
+            ctx.strokeRect(rx + 3, ry + 3, ts - 6, ts - 6);
+          }
+          if (pdx !== 0 || pdy !== 0) {
+            const [ex, ey] = tileToCss(orig.x + pdx * 4 + 0.5, orig.y + pdy * 4 + 0.5);
+            ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+          }
+        } else if ((allowSelf || d > 0) && d <= range + 0.5 && x >= 0 && y >= 0 && x < f.width && y < f.height && f.visible[y * f.width + x] === 1) {
           const [x1, y1] = tileToCss(hx0 + 0.5, hy0 + 0.5);
           const [x2, y2] = tileToCss(x + 0.5, y + 0.5);
           ctx.globalAlpha = 0.72;
@@ -2352,9 +2567,15 @@ export class HybridDungeonRenderer {
           ctx.lineTo(x2, y2);
           ctx.stroke();
           ctx.setLineDash([]);
-          const [rx, ry] = tileToCss(x, y);
-          ctx.globalAlpha = 0.9;
-          ctx.strokeRect(rx + 2, ry + 2, ts - 4, ts - 4);
+          const areaPts = this.aimPreview.previewFn ? this.aimPreview.previewFn(x, y) : [{ x, y }];
+          for (const pt of areaPts) {
+            const [rx, ry] = tileToCss(pt.x, pt.y);
+            ctx.fillStyle = color;
+            ctx.globalAlpha = 0.26;
+            ctx.fillRect(rx + 2, ry + 2, ts - 4, ts - 4);
+            ctx.globalAlpha = 0.9;
+            ctx.strokeRect(rx + 2, ry + 2, ts - 4, ts - 4);
+          }
         }
       }
       ctx.restore();
@@ -3523,9 +3744,28 @@ export class HybridDungeonRenderer {
       const isAngryDuelist = e.kind === 'duelist' && !!e.passiveUntilHit && (e.angryTurns ?? 0) > 0;
       const angerShakeX = isAngryDuelist ? Math.sin(t * 42) * 0.055 : 0;
       const hop = isAngryDuelist ? Math.abs(Math.sin(t * 14)) * 3.8 : 0;
-      const drawRecX = e.kind === 'dummy' ? 0 : v.recoilX;
-      const drawRecY = e.kind === 'dummy' ? 0 : v.recoilY;
-      drawDirectionalShadow(v.x + drawRecX, v.y + drawRecY, e.kind === 'chain_warden' ? 1.42 : e.kind === 'warden' ? 1.25 : e.kind === 'cistern_crab' ? 1.2 : e.kind === 'rat' ? 0.78 : e.kind === 'crypt_bat' || e.kind === 'moon_moth' ? 0.62 : 1);
+      // Stack offset when multiple enemies overlap inside a Vortex center!
+      const sameTileGroup = state.enemies.filter((o) => o.hp > 0 && o.x === e.x && o.y === e.y);
+      const stackIdx = sameTileGroup.length > 1 ? sameTileGroup.findIndex((o) => o.id === e.id) : 0;
+      const stackOffX = sameTileGroup.length > 1 ? (stackIdx - (sameTileGroup.length - 1) / 2) * 0.18 : 0;
+      // Water Prison float elevation (lifts trapped enemy inside water bubble!)
+      const wpLift = (e.waterPrisonTurns ?? 0) > 0 ? (-0.22 + Math.sin(t * 4.2 + e.id) * 0.05) : 0;
+      const drawRecX = (e.kind === 'dummy' ? 0 : v.recoilX) + stackOffX;
+      const drawRecY = (e.kind === 'dummy' ? 0 : v.recoilY) + wpLift;
+      const isAlly = !!(e.dominatedByHero || e.summonedServant || (e.allyTurns && e.allyTurns > 0));
+      if (isAlly) {
+        // Distinct luminous emerald/violet ally ring under feet so allies are immediately recognizable!
+        const [ax, ay] = tileToCss(v.x + drawRecX, v.y + v.recoilY);
+        const ts = this.tileCssPx;
+        ctx.save();
+        ctx.strokeStyle = e.summonedServant ? 'rgba(186, 128, 255, 0.88)' : 'rgba(94, 242, 164, 0.88)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(ax + ts * 0.5, ay + ts * 0.84, ts * 0.36, ts * 0.14, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      drawDirectionalShadow(v.x + drawRecX, v.y + (e.kind === 'dummy' ? 0 : v.recoilY), e.kind === 'chain_warden' ? 1.42 : e.kind === 'warden' ? 1.25 : e.kind === 'cistern_crab' ? 1.2 : e.kind === 'rat' ? 0.78 : e.kind === 'crypt_bat' || e.kind === 'moon_moth' ? 0.62 : 1);
       drawEntityAt(v.x + drawRecX + angerShakeX, v.y + drawRecY, (c) => {
         if (Math.abs(v.squashX - 1) > 0.01 || Math.abs(v.squashY - 1) > 0.01) {
           c.translate(50, 90);
@@ -3561,6 +3801,109 @@ export class HybridDungeonRenderer {
       const [ex, ey] = tileToCss(v.x + drawRecX + angerShakeX, v.y + drawRecY);
       drawEntityStatusOverlay(ex, ey, v.shownBurn, v.shownChill, v.shownFrozen, v.freezeRise);
 
+      // New Elemental & Control Status Overlays on Enemy!
+      {
+        const ts = this.tileCssPx;
+        // 1. SU HAPSİ: Translucent shimmering floating Water Bubble encasing the lifted enemy!
+        if ((e.waterPrisonTurns ?? 0) > 0) {
+          ctx.save();
+          const bcx = ex + ts * 0.5;
+          const bcy = ey + ts * 0.48;
+          const brad = ts * 0.52 + Math.sin(t * 5 + e.id) * 1.4;
+          const bg = ctx.createRadialGradient(bcx - brad * 0.3, bcy - brad * 0.3, 2, bcx, bcy, brad);
+          bg.addColorStop(0, 'rgba(225, 252, 255, 0.55)');
+          bg.addColorStop(0.55, 'rgba(64, 198, 255, 0.32)');
+          bg.addColorStop(1, 'rgba(20, 128, 210, 0.62)');
+          ctx.fillStyle = bg;
+          ctx.beginPath(); ctx.arc(bcx, bcy, brad, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(186, 245, 255, 0.92)';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+          // Glossy bubble specular arc + rising tiny bubbles
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(bcx, bcy, brad * 0.76, -2.4, -1.65); ctx.stroke();
+          for (let bi = 0; bi < 3; bi++) {
+            const by = bcy + brad * 0.6 - (((t * 24 + bi * 13 + e.id * 5) % (brad * 1.2)));
+            const bx = bcx + Math.sin(t * 4 + bi * 2) * brad * 0.42;
+            ctx.fillStyle = 'rgba(230, 252, 255, 0.82)';
+            ctx.beginPath(); ctx.arc(bx, by, 1.8, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        }
+        // 2. ISLAKLIK (WET): Clear animated dripping water droplets + cyan sheen (+25% Water dmg)!
+        if ((e.wetTurns ?? 0) > 0 && (e.waterPrisonTurns ?? 0) <= 0) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(92, 214, 255, 0.92)';
+          ctx.strokeStyle = 'rgba(220, 250, 255, 0.85)';
+          ctx.lineWidth = 1;
+          for (let di = 0; di < 4; di++) {
+            const dropP = (t * 1.65 + di * 0.27 + e.id * 0.13) % 1;
+            const dxp = ex + ts * (0.24 + di * 0.18);
+            const dyp = ey + ts * (0.18 + dropP * 0.68);
+            ctx.globalAlpha = dropP < 0.15 ? dropP / 0.15 : dropP > 0.8 ? (1 - dropP) / 0.2 : 0.92;
+            ctx.beginPath();
+            ctx.moveTo(dxp, dyp - 4.2);
+            ctx.quadraticCurveTo(dxp + 3.0, dyp + 0.5, dxp, dyp + 2.8);
+            ctx.quadraticCurveTo(dxp - 3.0, dyp + 0.5, dxp, dyp - 4.2);
+            ctx.fill(); ctx.stroke();
+          }
+          ctx.restore();
+        }
+        // 3. ŞAŞKINLIK (CONFUSED): Orbiting golden stars + floating '?' glyphs over head!
+        if ((e.confusedTurns ?? 0) > 0) {
+          ctx.save();
+          const cx = ex + ts * 0.5;
+          const cy = ey + ts * 0.04;
+          ctx.font = 'bold 12px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          for (let qi = 0; qi < 2; qi++) {
+            const ang = t * 4.4 + qi * Math.PI;
+            const qx = cx + Math.cos(ang) * ts * 0.28;
+            const qy = cy + Math.sin(ang) * ts * 0.10 - 2;
+            ctx.fillStyle = '#090b12';
+            ctx.fillText('?', qx + 1, qy + 1);
+            ctx.fillStyle = qi === 0 ? '#ffe566' : '#9bf5d8';
+            ctx.fillText('?', qx, qy);
+          }
+          // Orbiting dizzy spiral ring
+          ctx.strokeStyle = 'rgba(255, 229, 102, 0.72)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy - 1, ts * 0.26, ts * 0.08, Math.sin(t * 3) * 0.2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        // 4. KÖRLÜK (BLIND): Blinding radiant cross-halo pulsing over enemy head!
+        if ((e.blindTurns ?? 0) > 0) {
+          ctx.save();
+          const cx = ex + ts * 0.5;
+          const cy = ey + ts * 0.14;
+          const bp = 0.6 + 0.4 * Math.sin(t * 10);
+          ctx.fillStyle = `rgba(255, 248, 196, ${(0.85 * bp).toFixed(2)})`;
+          ctx.strokeStyle = '#141022';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(cx, cy, ts * 0.26, ts * 0.10, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = '#ff6b4a';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(cx - 6, cy - 4); ctx.lineTo(cx + 6, cy + 4);
+          ctx.moveTo(cx + 6, cy - 4); ctx.lineTo(cx - 6, cy + 4);
+          ctx.stroke();
+          ctx.restore();
+        }
+        // 5. YAVAŞLAMA (SLOWED): Swirling pale turquoise wind rings around ankles!
+        if ((e.slowedTurns ?? 0) > 0) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(155, 245, 216, 0.65)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(ex + ts * 0.5, ey + ts * 0.82, ts * 0.34, ts * 0.12, 0, t * 3, t * 3 + Math.PI * 1.35);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
       // 24. Visible Growing Elemental Spell Telegraph in Enemy/Boss Hands (pendingSpell / charging)!
       if (e.pendingSpell || (e.charging && (e.kind === 'eclipsed_priestess' || e.kind === 'cistern_mother' || e.kind === 'memory_self' || e.kind === 'wraith' || e.kind === 'grave_priest'))) {
         const pElem: MagicElement = e.pendingSpell?.element
@@ -3570,6 +3913,7 @@ export class HybridDungeonRenderer {
           water: ['#e8fcff', '#48caff'],
           earth: ['#f2d9a2', '#b88446'],
           air:   ['#ebfff7', '#6be8c8'],
+          electric: ['#ffffff', '#5ee6ff'],
           light: ['#fffce0', '#ffd85c'],
           dark:  ['#ecd4ff', '#9c52f2'],
         };
@@ -3705,6 +4049,12 @@ export class HybridDungeonRenderer {
         const heroDrawFacing: 1 | -1 = activeChestHeroDir && activeChestHeroDir.dx !== 0
           ? (activeChestHeroDir.dx > 0 ? 1 : -1)
           : (state.hero.facing ?? 1);
+        const heroInLightZone = (f.lightZones ?? []).some(
+          (z) => state.hero.x >= z.cx - 1 && state.hero.x <= z.cx + 2 && state.hero.y >= z.cy - 1 && state.hero.y <= z.cy + 2
+        );
+        const activeCastOpt = state.hero.casting
+          ? { phase: 0.25 + 0.16 * Math.sin(t * 7), element: state.hero.casting.element }
+          : (this.heroCastAnim ? { phase: Math.min(1, this.heroCastAnim.age / this.heroCastAnim.duration), element: this.heroCastAnim.element } : undefined);
         drawHeroModular(c, heroGear, t, {
           flash: this.heroFlashTimer > 0,
           invisible: state.hero.invisibleTurns > 0,
@@ -3718,11 +4068,29 @@ export class HybridDungeonRenderer {
           searchPhase,
           bowPhase,
           stairsPhase: stairsDescP,
-          castSpell: this.heroCastAnim ? { phase: Math.min(1, this.heroCastAnim.age / this.heroCastAnim.duration), element: this.heroCastAnim.element } : undefined,
+          castSpell: activeCastOpt,
+          golemForm: !!state.hero.golemForm,
+          electricWeapon: (state.hero.electricWeaponTurns ?? 0) > 0,
+          radiantWeapon: heroInLightZone,
         });
       });
       const [hex, hey] = tileToCss(this.heroVisX + this.heroRecoilX, this.heroVisY + this.heroRecoilY);
       drawEntityStatusOverlay(hex, hey, state.hero.burnTurns ?? 0, state.hero.chillTurns ?? 0, state.hero.frozenTurns ?? 0);
+      if (state.hero.casting) {
+        // Sleek Casting Progress Bar directly above hero's head!
+        const cast = state.hero.casting;
+        const ts = this.tileCssPx;
+        const pct = Math.max(0.08, (cast.totalTurns - cast.turnsRemaining) / Math.max(1, cast.totalTurns));
+        const bw = ts * 0.92;
+        const bx = hex + (ts - bw) / 2;
+        const by = hey - 12;
+        ctx.save();
+        ctx.fillStyle = 'rgba(8, 10, 18, 0.86)';
+        ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+        ctx.fillStyle = '#ffe066';
+        ctx.fillRect(bx, by, bw * pct, 5);
+        ctx.restore();
+      }
       if ((state.hero.stunTurns ?? 0) > 0) {
         drawStunOrbitStars(hex + this.tileCssPx / 2, hey - 2);
       }
@@ -4193,6 +4561,324 @@ export class HybridDungeonRenderer {
         ctx.fillStyle = '#ffffff';
         ctx.beginPath(); ctx.arc(bx, by, 3.6, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#a864ff'; ctx.lineWidth = 1.6; ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 4.4b Persistent Spell Fields (Tsunami Waves, Cyclone Vortices, Kutsal Aydınlık Zones) & Live Casting Telegraphs!
+    {
+      const ts = this.tileCssPx;
+      // 1) KUTSAL AYDINLIK (4×4 golden glowing sanctum)
+      for (const lz of f.lightZones ?? []) {
+        ctx.save();
+        const pulse = 0.72 + 0.28 * Math.sin(t * 4.5);
+        for (let dy = -1; dy <= 2; dy++) {
+          for (let dx = -1; dx <= 2; dx++) {
+            const tx = lz.cx + dx, ty = lz.cy + dy;
+            if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height || f.visible[ty * f.width + tx] !== 1) continue;
+            const [px, py] = tileToCss(tx, ty);
+            ctx.fillStyle = `rgba(255, 232, 133, ${(0.18 * pulse).toFixed(3)})`;
+            ctx.fillRect(px, py, ts, ts);
+            // Floating golden dust motes
+            const my = ((t * 18 + tx * 11 + ty * 17) % ts);
+            ctx.fillStyle = `rgba(255, 250, 200, ${(0.72 * pulse).toFixed(2)})`;
+            ctx.fillRect(px + ts * 0.45 + Math.sin(t * 3 + tx) * 4, py + ts - my, 2, 2);
+          }
+        }
+        const [ox, oy] = tileToCss(lz.cx - 1, lz.cy - 1);
+        ctx.strokeStyle = `rgba(255, 234, 138, ${(0.72 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ox + 2, oy + 2, ts * 4 - 4, ts * 4 - 4);
+        ctx.restore();
+      }
+
+      // 2) HORTUM (4×4 swirling translucent cyclone funnel pulling inward!)
+      for (const vx of f.vortices ?? []) {
+        const [cx, cy] = tileToCss(vx.cx + 0.5, vx.cy + 0.5);
+        ctx.save();
+        // Outer 4×4 air vortex ring
+        for (let ring = 0; ring < 4; ring++) {
+          const rad = ts * (0.45 + ring * 0.48);
+          const rot = t * (6.8 - ring * 1.1) + ring * 1.3;
+          ctx.strokeStyle = ring === 0 ? 'rgba(220, 255, 245, 0.82)' : `rgba(145, 242, 214, ${(0.52 - ring * 0.09).toFixed(2)})`;
+          ctx.lineWidth = ring === 0 ? 3.2 : 2.1;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rad, rad * 0.72, 0, rot, rot + Math.PI * 1.35);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rad * 0.88, rad * 0.62, 0, rot + Math.PI, rot + Math.PI * 2.1);
+          ctx.stroke();
+        }
+        // Central funnel eye
+        const eyeG = ctx.createRadialGradient(cx, cy, 2, cx, cy, ts * 0.65);
+        eyeG.addColorStop(0, 'rgba(230, 255, 248, 0.46)');
+        eyeG.addColorStop(1, 'rgba(130, 235, 210, 0)');
+        ctx.fillStyle = eyeG;
+        ctx.beginPath(); ctx.arc(cx, cy, ts * 0.65, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      // 3) TSUNAMİ (5×2 crashing foam-crested water wave!)
+      for (const wv of f.tsunamis ?? []) {
+        const perpX = -wv.dirY;
+        const perpY = wv.dirX;
+        ctx.save();
+        for (let depthOff = 0; depthOff <= 1; depthOff++) {
+          const bx = wv.frontX - wv.dirX * depthOff;
+          const by = wv.frontY - wv.dirY * depthOff;
+          for (let i = -2; i <= 2; i++) {
+            const tx = bx + perpX * i;
+            const ty = by + perpY * i;
+            if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height || f.visible[ty * f.width + tx] !== 1) continue;
+            const [px, py] = tileToCss(tx, ty);
+            const crest = depthOff === 0 ? 1 : 0.62;
+            const wg = ctx.createLinearGradient(px, py, px, py + ts);
+            wg.addColorStop(0, `rgba(210, 248, 255, ${(0.88 * crest).toFixed(2)})`);
+            wg.addColorStop(0.35, `rgba(56, 178, 240, ${(0.78 * crest).toFixed(2)})`);
+            wg.addColorStop(1, `rgba(18, 92, 168, ${(0.72 * crest).toFixed(2)})`);
+            ctx.fillStyle = wg;
+            ctx.fillRect(px + 1, py + 1 - (depthOff === 0 ? 5 : 0), ts - 2, ts - 2 + (depthOff === 0 ? 5 : 0));
+            // Frothy white wave crest curl
+            if (depthOff === 0) {
+              ctx.fillStyle = 'rgba(245, 253, 255, 0.92)';
+              const waveBob = Math.sin(t * 14 + i * 1.4) * 2.5;
+              ctx.fillRect(px + 2, py - 4 + waveBob, ts - 4, 5);
+            }
+          }
+        }
+        ctx.restore();
+      }
+
+      // 4) LIVE CASTING TELEGRAPH & PROGRESSIVE BUILD-UP ANIMATION!
+      if (state.hero.casting) {
+        const cast = state.hero.casting;
+        const prog = Math.max(0.25, (cast.totalTurns - cast.turnsRemaining + 0.5) / Math.max(1, cast.totalTurns));
+        const pulse = 0.65 + 0.35 * Math.sin(t * 11);
+        ctx.save();
+        for (const pt of cast.previewTiles) {
+          if (pt.x < 0 || pt.y < 0 || pt.x >= f.width || pt.y >= f.height) continue;
+          const [px, py] = tileToCss(pt.x, pt.y);
+          if (cast.spellId === 'magma_ground') {
+            // Floor visibly cracks & melts hotter each turn!
+            ctx.fillStyle = `rgba(255, 86, 20, ${(0.22 + 0.38 * prog * pulse).toFixed(2)})`;
+            ctx.fillRect(px + 1, py + 1, ts - 2, ts - 2);
+            ctx.strokeStyle = `rgba(255, 224, 102, ${(0.55 + 0.45 * prog).toFixed(2)})`;
+            ctx.lineWidth = 1.6 + prog * 1.4;
+            ctx.beginPath();
+            ctx.moveTo(px + ts * 0.2, py + ts * 0.25);
+            ctx.lineTo(px + ts * 0.52, py + ts * 0.52);
+            ctx.lineTo(px + ts * 0.82, py + ts * 0.35);
+            ctx.moveTo(px + ts * 0.52, py + ts * 0.52);
+            ctx.lineTo(px + ts * 0.38, py + ts * 0.84);
+            ctx.stroke();
+          } else if (cast.spellId === 'water_prison') {
+            ctx.strokeStyle = `rgba(126, 244, 255, ${(0.82 * pulse).toFixed(2)})`;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.ellipse(px + ts * 0.5, py + ts * 0.62, ts * 0.42 * pulse, ts * 0.22, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(72, 202, 255, 0.28)';
+            ctx.fill();
+          } else if (cast.spellId === 'tsunami') {
+            ctx.fillStyle = `rgba(64, 198, 255, ${(0.35 + 0.25 * pulse).toFixed(2)})`;
+            ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+            ctx.fillStyle = 'rgba(230, 252, 255, 0.85)';
+            const hRise = ts * (0.25 + 0.35 * pulse);
+            ctx.fillRect(px + ts * 0.3, py + ts - hRise, ts * 0.4, hRise);
+          } else if (cast.spellId === 'cyclone_vortex') {
+            ctx.strokeStyle = `rgba(155, 245, 216, ${(0.52 + 0.35 * prog).toFixed(2)})`;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(px + ts * 0.5, py + ts * 0.5, ts * 0.36, t * 7, t * 7 + Math.PI * 1.2);
+            ctx.stroke();
+          } else if (cast.spellId === 'thunder_dash') {
+            ctx.fillStyle = `rgba(94, 230, 255, ${(0.24 * pulse).toFixed(2)})`;
+            ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+            ctx.strokeStyle = '#ffe866';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(px + 3, py + 3, ts - 6, ts - 6);
+          } else if (cast.spellId === 'radiant_sanctum' || cast.spellId === 'solar_flash') {
+            ctx.fillStyle = `rgba(255, 236, 138, ${(0.26 + 0.22 * prog * pulse).toFixed(2)})`;
+            ctx.fillRect(px + 1, py + 1, ts - 2, ts - 2);
+          } else {
+            ctx.strokeStyle = cast.element === 'dark' ? '#c78cff' : '#f2be54';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(px + 3, py + 3, ts - 6, ts - 6);
+          }
+        }
+        // Earth 2 (Kaya Tekmesi): huge boulder rising in front of hero during 1-turn cast!
+        if (cast.spellId === 'boulder_kick') {
+          const bDir = Math.sign(cast.targetX - state.hero.x) || (state.hero.facing ?? 1);
+          const [bx, by] = tileToCss(state.hero.x + 0.5 + bDir * 0.46, state.hero.y + 0.62);
+          ctx.fillStyle = '#7d6e5c';
+          ctx.strokeStyle = '#0a0b12';
+          ctx.lineWidth = 2.6;
+          const br = ts * (0.28 + 0.14 * prog);
+          ctx.beginPath();
+          ctx.moveTo(bx - br, by + br * 0.4);
+          ctx.lineTo(bx - br * 0.65, by - br * 0.85);
+          ctx.lineTo(bx + br * 0.45, by - br);
+          ctx.lineTo(bx + br, by - br * 0.15);
+          ctx.lineTo(bx + br * 0.7, by + br * 0.55);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        // Earth 3 (Golem Form): orbiting rock slabs coalescing onto hero!
+        if (cast.spellId === 'golem_form') {
+          const [hx, hy] = tileToCss(state.hero.x + 0.5, state.hero.y + 0.5);
+          for (let ri = 0; ri < 5; ri++) {
+            const ang = t * 6 + ri * (Math.PI * 2 / 5);
+            const rad = ts * (0.62 - 0.34 * prog);
+            ctx.fillStyle = '#998873';
+            ctx.strokeStyle = '#0a0b12';
+            ctx.lineWidth = 2;
+            ctx.fillRect(hx + Math.cos(ang) * rad - 5, hy + Math.sin(ang) * rad - 4, 10, 8);
+            ctx.strokeRect(hx + Math.cos(ang) * rad - 5, hy + Math.sin(ang) * rad - 4, 10, 8);
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    // 4.4c New Climax Spell VFX (Fireball 3×3 Blast, Boulder Kick, Forked Chain Lightning, Thunder Dash, Solar Flash Cone, Golem Bursts!)
+    // Fireball / Magma 3×3 Blast
+    for (let i = this.fireballBlasts.length - 1; i >= 0; i--) {
+      const fb = this.fireballBlasts[i];
+      fb.age += rawDt;
+      if (fb.age >= fb.duration) { this.fireballBlasts.splice(i, 1); continue; }
+      const p = fb.age / fb.duration;
+      const alpha = p < 0.22 ? p / 0.22 : Math.max(0, 1 - (p - 0.22) / 0.78);
+      const ts = this.tileCssPx;
+      ctx.save();
+      for (const pt of fb.tiles) {
+        const [px, py] = tileToCss(pt.x + 0.5, pt.y + 0.5);
+        const rad = ts * (0.45 + 0.55 * Math.sin(Math.min(1, p * 1.4) * Math.PI * 0.5));
+        const g = ctx.createRadialGradient(px, py, 2, px, py, rad);
+        g.addColorStop(0, `rgba(255, 250, 196, ${(0.92 * alpha).toFixed(2)})`);
+        g.addColorStop(0.42, `rgba(255, 118, 28, ${(0.76 * alpha).toFixed(2)})`);
+        g.addColorStop(1, 'rgba(180, 24, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(px, py, rad, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Earth 2 — Flying Spinning Giant Boulder!
+    for (let i = this.boulderShots.length - 1; i >= 0; i--) {
+      const bs = this.boulderShots[i];
+      bs.age += rawDt;
+      if (bs.age >= bs.duration) { this.boulderShots.splice(i, 1); continue; }
+      const p = bs.age / bs.duration;
+      const [x1, y1] = tileToCss(bs.x1, bs.y1);
+      const [x2, y2] = tileToCss(bs.x2, bs.y2);
+      const bx = x1 + (x2 - x1) * p;
+      const by = y1 + (y2 - y1) * p - Math.sin(p * Math.PI) * 14;
+      const r = this.tileCssPx * 0.38;
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(p * 11);
+      ctx.fillStyle = '#8c7a64';
+      ctx.strokeStyle = '#0a0b12';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(-r, 2); ctx.lineTo(-r * 0.6, -r * 0.9); ctx.lineTo(r * 0.5, -r);
+      ctx.lineTo(r, -2); ctx.lineTo(r * 0.65, r * 0.85); ctx.lineTo(-r * 0.5, r * 0.78);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#c4b196';
+      ctx.beginPath(); ctx.arc(-r * 0.25, -r * 0.3, r * 0.32, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // Electric 1 & 3 — Forked Jagged Chain Lightning Bolts!
+    for (let i = this.chainArcs.length - 1; i >= 0; i--) {
+      const ca = this.chainArcs[i];
+      ca.age += rawDt;
+      if (ca.age >= ca.duration) { this.chainArcs.splice(i, 1); continue; }
+      const p = ca.age / ca.duration;
+      const alpha = Math.max(0, 1 - p * p);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let seg = 0; seg < ca.points.length - 1; seg++) {
+        const [ax, ay] = tileToCss(ca.points[seg].x + 0.5, ca.points[seg].y + 0.45);
+        const [bx, by] = tileToCss(ca.points[seg + 1].x + 0.5, ca.points[seg + 1].y + 0.45);
+        const dx = bx - ax, dy = by - ay;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len, ny = dx / len;
+        const steps = 5;
+        const pts: Array<[number, number]> = [[ax, ay]];
+        for (let k = 1; k < steps; k++) {
+          const u = k / steps;
+          const jitter = Math.sin(t * 70 + k * 9 + seg * 5) * 9;
+          pts.push([ax + dx * u + nx * jitter, ay + dy * u + ny * jitter]);
+        }
+        pts.push([bx, by]);
+        ctx.strokeStyle = `rgba(74, 214, 255, ${(0.55 * alpha).toFixed(2)})`;
+        ctx.lineWidth = 7.5;
+        ctx.beginPath(); pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py))); ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.95 * alpha).toFixed(2)})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py))); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Electric 3 — Thunder Dash Blazing Streak!
+    for (let i = this.dashTrails.length - 1; i >= 0; i--) {
+      const dtV = this.dashTrails[i];
+      dtV.age += rawDt;
+      if (dtV.age >= dtV.duration) { this.dashTrails.splice(i, 1); continue; }
+      const p = dtV.age / dtV.duration;
+      const alpha = Math.max(0, 1 - p);
+      const [x1, y1] = tileToCss(dtV.fromX, dtV.fromY);
+      const [x2, y2] = tileToCss(dtV.toX, dtV.toY);
+      ctx.save();
+      ctx.strokeStyle = `rgba(94, 230, 255, ${(0.65 * alpha).toFixed(2)})`;
+      ctx.lineWidth = 14 * alpha + 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 245, 166, ${(0.95 * alpha).toFixed(2)})`;
+      ctx.lineWidth = 4 * alpha + 1;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.restore();
+    }
+
+    // Light 3 — Solar Flash Lantern Cone Burst!
+    for (let i = this.flashCones.length - 1; i >= 0; i--) {
+      const fc = this.flashCones[i];
+      fc.age += rawDt;
+      if (fc.age >= fc.duration) { this.flashCones.splice(i, 1); continue; }
+      const p = fc.age / fc.duration;
+      const alpha = p < 0.16 ? p / 0.16 : Math.max(0, 1 - (p - 0.16) / 0.84);
+      const ts = this.tileCssPx;
+      ctx.save();
+      for (const pt of fc.tiles) {
+        const [px, py] = tileToCss(pt.x, pt.y);
+        ctx.fillStyle = `rgba(255, 250, 200, ${(0.62 * alpha).toFixed(2)})`;
+        ctx.fillRect(px, py, ts, ts);
+      }
+      ctx.restore();
+    }
+
+    // Earth 3 — Golem Stone Armor Coalesce / Shatter Burst!
+    for (let i = this.golemBursts.length - 1; i >= 0; i--) {
+      const gb = this.golemBursts[i];
+      gb.age += rawDt;
+      if (gb.age >= gb.duration) { this.golemBursts.splice(i, 1); continue; }
+      const p = gb.age / gb.duration;
+      const [cx, cy] = tileToCss(gb.x, gb.y);
+      const ts = this.tileCssPx;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - p * 0.9);
+      for (let k = 0; k < 8; k++) {
+        const ang = (k / 8) * Math.PI * 2 + p * 1.4;
+        const dist = gb.outward ? ts * (0.15 + p * 0.95) : ts * (0.95 - p * 0.8);
+        const rx = cx + Math.cos(ang) * dist;
+        const ry = cy + Math.sin(ang) * dist;
+        ctx.fillStyle = k % 2 === 0 ? '#9c8c76' : '#5e5345';
+        ctx.strokeStyle = '#0a0b12';
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(rx - 5, ry - 4, 10, 8);
+        ctx.strokeRect(rx - 5, ry - 4, 10, 8);
       }
       ctx.restore();
     }
@@ -5254,6 +5940,21 @@ export class HybridDungeonRenderer {
       ctx.fillRect(x + 9 + wave2, y + 16, 6, 1);
       ctx.fillStyle = hi;
       ctx.fillRect(x + 8 + wave1, y + 8, 2, 1);
+    } else if (tile === Tile.Lava || tile === Tile.LavaSteamed) {
+      // Magma Zemin: pulsing molten magma veins & ember glow (+ pale steam wisps when LavaSteamed!)
+      const pulse = 0.65 + 0.35 * Math.sin(t * 3.4 + gx * 1.1 + gy * 0.9);
+      const shift = Math.round(Math.sin(t * 1.4 + gx + gy) * 2);
+      ctx.fillStyle = `rgba(255, 224, 88, ${(0.85 * pulse).toFixed(2)})`;
+      ctx.fillRect(x + 4 + shift, y + 7, 6, 2);
+      ctx.fillRect(x + 12 - shift, y + 15, 7, 2);
+      ctx.fillStyle = `rgba(255, 118, 24, ${(0.75 * pulse).toFixed(2)})`;
+      ctx.fillRect(x + 8, y + 11, 5, 2);
+      if (tile === Tile.LavaSteamed) {
+        const stY = Math.round((t * 12 + gx * 5 + gy * 7) % 12);
+        ctx.fillStyle = 'rgba(225, 240, 250, 0.55)';
+        ctx.fillRect(x + 6 + shift, y + 14 - stY, 4, 3);
+        ctx.fillRect(x + 14 - shift, y + 18 - stY, 5, 3);
+      }
     } else if (tile === Tile.Grass) {
       // 5.3 Animated tall grass (5 arrangements + gentle wind sway + side bend when walked through + charred stalks when burning!)
       const burning = fireTileSet.has(`${gx},${gy}`);
@@ -5758,6 +6459,30 @@ export class HybridDungeonRenderer {
       ctx.fillRect(x + 14, y + 14, 4, 1); ctx.fillRect(x + 15, y + 13, 2, 1);
       ctx.fillStyle = '#2c6887';
       ctx.fillRect(x + 11, y + 10, 5, 1); ctx.fillRect(x + 13, y + 11, 1, 4);
+    } else if (tile === Tile.Lava || tile === Tile.LavaSteamed) {
+      // Molten volcanic magma tile (darker crust when steamed once!)
+      ctx.fillStyle = tile === Tile.LavaSteamed ? '#40241c' : '#631b0e';
+      ctx.fillRect(x, y, ts, ts);
+      ctx.fillStyle = tile === Tile.LavaSteamed ? '#993616' : '#d44211';
+      ctx.fillRect(x + 2, y + 2, ts - 4, ts - 4);
+      ctx.fillStyle = tile === Tile.LavaSteamed ? '#d9691e' : '#ff8c24';
+      ctx.fillRect(x + 4, y + 5, 8, 4);
+      ctx.fillRect(x + 11, y + 13, 9, 4);
+      ctx.fillStyle = tile === Tile.LavaSteamed ? '#302420' : '#421912';
+      ctx.fillRect(x + 13, y + 4, 6, 5);
+      ctx.fillRect(x + 3, y + 14, 6, 5);
+    } else if (tile === Tile.CooledLava) {
+      // Solidified cooled dark basalt/obsidian floor (safe, no longer burns!)
+      ctx.fillStyle = '#181a22';
+      ctx.fillRect(x, y, ts, ts);
+      ctx.fillStyle = '#252936';
+      ctx.fillRect(x + 2, y + 2, ts - 4, ts - 4);
+      ctx.fillStyle = '#101218';
+      ctx.fillRect(x + 5, y + 7, 10, 1);
+      ctx.fillRect(x + 11, y + 8, 1, 8);
+      ctx.fillStyle = '#383e52';
+      ctx.fillRect(x + 6, y + 6, 4, 1);
+      ctx.fillRect(x + 14, y + 16, 4, 1);
     } else if (tile === Tile.Bridge) {
       ctx.fillStyle = '#174857'; ctx.fillRect(x, y, ts, ts);
       ctx.fillStyle = '#633f24'; ctx.fillRect(x + 2, y, ts - 4, ts);

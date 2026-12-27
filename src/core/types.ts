@@ -30,6 +30,9 @@ export enum Tile {
   ArmoryShields = 29, // Uninspected shield & helm display stand in Armory
   BanquetTable = 30, // Ornate feast table in Duelist Hall (solid!)
   OrnateChair = 31, // Grand velvet-and-gold chair at head of banquet table (solid!)
+  Lava = 32, // Molten lava floor from Magma Zemin (burns & high fire dmg; 1st water -> steam, 2nd water -> CooledLava!)
+  LavaSteamed = 33, // Steaming crusted lava after 1st water hit (still hot; 2nd water cools to CooledLava!)
+  CooledLava = 34, // Solidified dark basalt/obsidian floor after 2nd water hit (safe, no longer burns!)
 }
 
 export type GameDifficulty = 'easy' | 'normal' | 'hard';
@@ -60,7 +63,7 @@ export type ChestTier = 'normal' | 'gold' | 'diamond' | 'food';
 export type WeaponTraitId = 'cleave' | 'knockback' | 'pierce_armor' | 'backstab' | 'staff_int';
 
 export type PhysDamageType = 'slash' | 'pierce' | 'crush';
-export type MagicElement = 'dark' | 'light' | 'fire' | 'water' | 'earth' | 'air';
+export type MagicElement = 'dark' | 'light' | 'fire' | 'water' | 'earth' | 'air' | 'electric';
 
 export type RoomTypeId =
   | 'start'
@@ -155,6 +158,8 @@ export type EnemyKind =
   // Region 5: Hatıra Sarayı (Kat 21–25)
   | 'memory_echo'
   | 'memory_self'
+  // Summoned & Sandbox
+  | 'shadow_servant'
   | 'dummy';
 
 export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack';
@@ -257,6 +262,28 @@ export interface Enemy {
   allyTurns?: number;
   /** Tür Merceği: ilk vuruş 1,5× işler */
   lensMarked?: boolean;
+  /** Canavar temel nitelikleri (Domine Et ve taktiksel bilgi kartı için) */
+  str?: number;
+  int?: number;
+  agi?: number;
+  /** Su Hapsi: su baloncuğunda havada asılı (her tur 2 hasar, dışarıdan vurulabilir) */
+  waterPrisonTurns?: number;
+  /** Islak durum: su hasarına karşı +%25 zayıf */
+  wetTurns?: number;
+  /** Şaşkınlık: rastgele yönlere sapar, kafasında şaşırma animasyonu */
+  confusedTurns?: number;
+  /** Körlük: rastgele gezinir ve etrafındaki herkese (diğer canavarlar dahil) saldırır */
+  blindTurns?: number;
+  /** Yavaşlama: 1 turda atacağı adımı 2 turda atar (Hortum dış halkası) */
+  slowedTurns?: number;
+  slowParity?: number;
+  /** Karanlık 2. Kitap: Domine edilmiş kalıcı dost canavar */
+  dominatedByHero?: boolean;
+  dominateOrder?: number;
+  /** Karanlık 3. Kitap: Çağrılmış Gölge Hizmetkarı */
+  summonedServant?: boolean;
+  /** Bu dost canavarın kilitlediği (mühürlediği) Mana miktarı */
+  sealedMana?: number;
 }
 
 export type ItemQuality = -3 | -2 | -1 | 0 | 1 | 2 | 3; // -3 Bronz, -2 Demir, -1 Çelik, 0 Mitril, +1 Ay Çeliği, +2 Adamantium, +3 Yeşimtaşı
@@ -323,6 +350,60 @@ export interface LearnedSpell {
   dmg: number;
   mpCost: number;
   range: number;
+  castTurns?: number;
+  cooldown?: number;
+  selfCast?: boolean;
+  sealedMp?: number;
+}
+
+export interface HeroCastingState {
+  spellId: string;
+  learnedId: number;
+  spellName: string;
+  element: MagicElement;
+  targetX: number;
+  targetY: number;
+  dirX?: number;
+  dirY?: number;
+  turnsRemaining: number;
+  totalTurns: number;
+  mpCost: number;
+  previewTiles: Array<{ x: number; y: number }>;
+}
+
+export interface HeroGolemForm {
+  turnsRemaining: number;
+  golemHp: number;
+  golemMaxHp: number;
+  savedHp: number;
+  savedMaxHp: number;
+}
+
+export interface TsunamiWave {
+  id: number;
+  frontX: number;
+  frontY: number;
+  dirX: number;
+  dirY: number;
+  turnsRemaining: number;
+  dmg: number;
+  hitEnemyIds: number[];
+}
+
+export interface VortexField {
+  id: number;
+  cx: number;
+  cy: number;
+  turnsRemaining: number;
+  maxTurns: number;
+}
+
+export interface LightZone {
+  id: number;
+  cx: number;
+  cy: number;
+  turnsRemaining: number;
+  maxTurns: number;
 }
 
 export interface TileHazard {
@@ -375,8 +456,8 @@ export type VisualStyleId =
   | 'fist_knuckle' | 'fist_claw' | 'fist_cestus' | 'fist_titan'
   | 'bow' | 'bone_bow' | 'longbow' | 'crossbow'
   | 'staff' | 'staff_rune' | 'staff_astral'
-  // Spellbooks — 6 Elemental Grimoires
-  | 'tome_fire' | 'tome_water' | 'tome_earth' | 'tome_air' | 'tome_light' | 'tome_dark'
+  // Spellbooks — 7 Elemental Grimoires
+  | 'tome_fire' | 'tome_water' | 'tome_earth' | 'tome_air' | 'tome_electric' | 'tome_light' | 'tome_dark'
   // Headgear — 4 Metal Warrior sets (2 Light + 2 Heavy) + 5 Original Theme sets
   | 'helm_chain' | 'helm_scale' | 'helm' | 'helm_bastion'
   | 'hood' | 'wizard' | 'head_robe' | 'crown' | 'head_day'
@@ -455,6 +536,7 @@ export interface Item {
   resistWater?: number;     // % Su direnci
   resistEarth?: number;     // % Toprak direnci
   resistAir?: number;       // % Hava direnci
+  resistElectric?: number;  // % Elektrik direnci
   // Physical damage-type passive reduction (e.g. slash: 1 -> always ignores 1 slash dmg!)
   physPassive?: Partial<Record<PhysDamageType, number>>;
   // Stat bonuses
@@ -469,6 +551,10 @@ export interface Item {
   intReq?: number;
   isBlankBook?: boolean;
   mpCost?: number;
+  castTurns?: number;
+  cooldown?: number;
+  selfCast?: boolean;
+  sealedMp?: number;
   manaOnHit?: number;
   bonusMagicPowerPct?: number;
   bonusElement?: MagicElement;
@@ -536,6 +622,7 @@ export interface SandboxStatOffsets {
   resistWater?: number;
   resistEarth?: number;
   resistAir?: number;
+  resistElectric?: number;
 }
 
 export type AdjustableStatKey =
@@ -589,6 +676,7 @@ export interface HeroStatsSummary {
   resistWater: number;
   resistEarth: number;
   resistAir: number;
+  resistElectric: number;
   sight: number;
   maxSpeed: number;
   noiseRange: number;
@@ -683,6 +771,12 @@ export interface Hero {
   bestItemName?: string;
   bestItemScore?: number;
   lastCastElement?: MagicElement;
+  /** Casting, Golem Dönüşümü, Elektrikli Silah ve Büyü Bekleme Süreleri */
+  casting?: HeroCastingState;
+  golemForm?: HeroGolemForm;
+  electricWeaponTurns?: number;
+  spellCooldowns?: Record<string, number>;
+  dominateSeq?: number;
 }
 
 export interface TorchLight {
@@ -756,7 +850,25 @@ export interface GameEvent {
     | 'vent_burst'
     | 'tip'
     | 'victory'
-    | 'trap_found';
+    | 'trap_found'
+    | 'spell_cast_tick'
+    | 'spell_cast_interrupt'
+    | 'fireball_blast'
+    | 'magma_erupt'
+    | 'water_prison_cast'
+    | 'tsunami_surge'
+    | 'boulder_kick'
+    | 'golem_transform'
+    | 'golem_shatter'
+    | 'vortex_pull'
+    | 'gale_push'
+    | 'chain_lightning'
+    | 'shock_imbue'
+    | 'thunder_dash'
+    | 'light_sanctum'
+    | 'solar_flash'
+    | 'dominate_bind'
+    | 'summon_servants';
   phase?: 'hero' | 'enemy';
   target?: 'hero' | 'enemy';
   x: number;
@@ -792,6 +904,11 @@ export interface GameEvent {
   itemVisual?: VisualStyleId;
   itemQuality?: ItemQuality;
   scannedTiles?: Array<{ x: number; y: number }>;
+  areaTiles?: Array<{ x: number; y: number }>;
+  chainPoints?: Array<{ x: number; y: number }>;
+  castStage?: number;
+  castTotal?: number;
+  spellId?: string;
   subtle?: boolean;
   tipId?: TipId;
   text?: string;
@@ -855,6 +972,9 @@ export interface DungeonFloor {
   richHardMode?: boolean; // Zor + zengin merdivenden inilen kat
   lastRoomId?: number; // Değişen kat (Saray) için son bulunulan oda id'si
   merchant?: FloorMerchant; // 7.1 Traveling Merchant on odd floors >= 3!
+  tsunamis?: TsunamiWave[]; // Su 3. Kitap: aktif ilerleyen tsunami dalgaları
+  vortices?: VortexField[]; // Hava 2. Kitap: aktif çekim hortumları
+  lightZones?: LightZone[]; // Aydınlık 2. Kitap: aktif 4x4 kutsal aydınlık alanları
 }
 
 export interface GameState {
