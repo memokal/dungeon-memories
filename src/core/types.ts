@@ -1,3 +1,5 @@
+import type { FloorTrial, StagePlan } from './trials';
+
 export enum Tile {
   Void = 0,
   Wall = 1,
@@ -37,6 +39,10 @@ export enum Tile {
   HutFloor = 36, // Warm hand-hewn timber floor for Savaşçı Usta Kulübesi!
   ShrineFloor = 37, // Arcane-inlaid stone floor for Büyü Mabedi!
   CoatBasin = 38, // Silah kaplama nesnesi (Zehir Kazanı, Köz Yalağı, Ay Suyu, Kan Taşı): üstünden geçilmez
+  Barricade = 39, // Sınav odası: kütük barikat (ateş yakar, balta parçalar)
+  FlameGate = 40, // Sınav odası: sönmez alev (buz ya da su söndürür)
+  IronGate = 41, // Sınav odası: demir kapı (levha, kol ya da rünlerle kalkar)
+  TrialStone = 42, // Sınav nesnesi: kol, rün taşı, kitabe (üstünden geçilmez)
 }
 
 export type GameDifficulty = 'easy' | 'normal' | 'hard';
@@ -99,7 +105,13 @@ export type RoomTypeId =
   | 'venom_vat'
   | 'ember_trough'
   | 'moon_basin'
-  | 'blood_altar';
+  | 'blood_altar'
+  | 'trial_vault';
+
+/** Sınav odasının girişini kapatan engel */
+export type TrialId = 'barricade' | 'flame' | 'plate' | 'lever' | 'runes';
+/** Sınav sandığının türü */
+export type TrialRewardId = 'gear' | 'book' | 'trinket' | 'kit';
 
 /** Kaplama odalarında silaha işlenen etki */
 export type WeaponOilId = 'venom' | 'ember' | 'moon' | 'blood';
@@ -114,7 +126,11 @@ export type FloorRoomPropKind =
   | 'prisoner'
   | 'scales'
   | 'crumble'
-  | 'coat_basin';
+  | 'coat_basin'
+  | 'trial_lever'
+  | 'trial_plate'
+  | 'trial_rune'
+  | 'trial_tablet';
 
 export interface FloorRoomProp {
   id: number;
@@ -128,6 +144,9 @@ export interface FloorRoomProp {
   crumbleTimer?: number;
   element?: MagicElement;
   oil?: WeaponOilId;
+  /** Sınav nesnesi: kattaki kaçıncı sınava ait, hangi rün */
+  trial?: number;
+  rune?: number;
 }
 
 export interface RoomPlacementMeta {
@@ -178,7 +197,11 @@ export type EnemyKind =
   | 'shadow_servant'
   | 'dummy';
 
+/** Olay günlüğündeki bilgi satırlarının başı */
+export const INFO_MARK = 'Bilgi › ';
+
 export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack';
+export type TrialTipId = `trial_${TrialId}`;
 
 export interface MerchantOffer {
   id: string;
@@ -546,6 +569,7 @@ export type ItemKind =
   | 'armorkit'
   | 'key'
   | 'gold'
+  | 'stone'
   | 'chest';
 
 export type EquipSlotKey =
@@ -588,7 +612,7 @@ export type VisualStyleId =
   | 'potion_red' | 'potion_green' | 'potion_blue' | 'potion_amber' | 'potion_violet' | 'potion_silver'
   | 'food_ration' | 'food_apple' | 'food_raw_meat' | 'food_cooked_meat'
   | 'scroll_cyan' | 'scroll_kael' | 'scroll_vorn' | 'scroll_syr' | 'scroll_thul' | 'scroll_oth' | 'scroll_nyx'
-  | 'whetstone_rough' | 'whetstone_fine' | 'armorkit_rough' | 'armorkit_fine'
+  | 'weight_stone' | 'whetstone_rough' | 'whetstone_fine' | 'armorkit_rough' | 'armorkit_fine'
   | 'key_gold' | 'key_diamond' | 'gold' | 'chest' | 'chest_gold' | 'chest_diamond' | 'chest_food';
 
 export type WeaponPhilosophy = 'balanced' | 'ceiling' | 'fixed' | 'tight' | 'heavy_balanced';
@@ -702,7 +726,9 @@ export interface Item {
   rarity?: 'common' | 'rare' | 'memory';
   chestTier?: ChestTier; // For chests ('normal' | 'gold' | 'diamond') and matching keys ('gold' | 'diamond')!
   keyGuaranteedQuality?: boolean; // True on Hard difficulty when key was absent on floor -> guaranteed Quality/Artifact!
-  belongsToDuelist?: boolean; // True when key was placed in Duelist Hall (picking it up angers Red Duelist!)
+  belongsToDuelist?: boolean;
+  trialClue?: boolean; // Sınavın çözümü: kırılmaz, alınca iksirin adı öğrenilir
+  trialReward?: TrialRewardId; // Sınav sandığı // True when key was placed in Duelist Hall (picking it up angers Red Duelist!)
   isQuestMithrilSword?: boolean; // True for Savaşçı Usta'nın kayıp Mitril Kılıcı görev eşyası!
   isSpellShrineChest?: boolean; // True for Büyü Mabedi ortasındaki en az 2. seviye kitap sandığı!
   droppedByHero?: boolean; // True when hero dropped item (stays on tile + shows pickup square above Bag!)
@@ -990,6 +1016,14 @@ export interface GameEvent {
     | 'vine_root'
     | 'throw'
     | 'potion_shatter'
+    | 'item_burn'
+    | 'item_freeze'
+    | 'item_fling'
+    | 'gate_open'
+    | 'gate_close'
+    | 'trial_lever'
+    | 'trial_rune'
+    | 'trial_tablet'
     | 'fire_burst'
     | 'frost_burst'
     | 'ice_shatter'
@@ -1079,6 +1113,10 @@ export interface GameEvent {
   hits?: number[];
   subtle?: boolean;
   tipId?: TipId;
+  trial?: TrialId;
+  rune?: number;
+  runes?: number[];
+  good?: boolean;
   text?: string;
   /** world: tur sonunda olanlar (yanma, düşman sırası) · cast: yoğunlaşması biten büyünün sonucu. Boşsa kahramanın hamlesi. */
   stage?: 'world' | 'cast';
@@ -1146,6 +1184,7 @@ export interface DungeonFloor {
   vortices?: VortexField[]; // Hava 2. Kitap: aktif çekim hortumları
   lightZones?: LightZone[]; // Aydınlık 2. Kitap: aktif 4x4 kutsal aydınlık alanları
   weaponMaster?: FloorWeaponMaster; // Savaşçı Usta kulübesi NPC & Mitril Kılıç görevi
+  trials?: FloorTrial[]; // Sınav odaları
   raidSchedule?: FloorRaidSchedule; // Kat baskın zamanlaması (%5 kat / %25 çift baskın)
 }
 
@@ -1182,8 +1221,10 @@ export interface GameState {
   sandbox?: SandboxState;
   /** Bu oyunda çıkabilecek özel odalar (oyun başında seçilir) */
   runRooms?: RoomTypeId[];
+  /** İçinde bulunulan aşamanın sınav, ödül ve atölye payı */
+  stagePlan?: StagePlan;
   /** Bileme ya da Sağlamlaştırma Odası çıkan son kat */
   lastWorkshopDepth?: number;
   /** Açılan sandığın üç seçeneği; seçilene kadar oyun bekler */
-  chestChoice?: { x: number; y: number; tier: ChestTier; options: Item[] };
+  chestChoice?: { x: number; y: number; tier: ChestTier; trial?: boolean; options: Item[] };
 }

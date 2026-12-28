@@ -1,0 +1,147 @@
+/** Kitapçık: oyunun kuralları, her satırda bir resim ve bir cümle. Resimler oyunun kendi çizimleridir. */
+import { FAMILIES } from '../core/bestiary';
+import { getItemMaterialSpec, MATERIAL_TIERS } from '../core/materials';
+import { EnemyKind, ItemQuality, TrialId, VisualStyleId, WeaponOilId } from '../core/types';
+import { drawHeroModular, drawHudIcon, drawItemIcon, drawMonsterCraft, HudIconKind } from '../render/art';
+import { drawCoatBasin } from '../render/coatfx';
+import { drawFloatIcon, FloatIcon } from '../render/floatfx';
+import { drawBarricade, drawFlameGate, drawIronGate, drawLever, drawPlate, drawRuneStone } from '../render/trialfx';
+
+type Ctx = CanvasRenderingContext2D;
+type Pic = (ctx: Ctx, s: number) => void;
+interface Row { pic: Pic; title: string; text: string; weak?: FloatIcon[]; resist?: FloatIcon[] }
+interface Page { id: string; title: string; rows: Row[] }
+
+const item = (v: VisualStyleId, q: ItemQuality = 0): Pic => (c, s) => drawItemIcon(c, v, s, q);
+const hud = (k: HudIconKind): Pic => (c, s) => { c.save(); c.translate(s * 0.12, s * 0.12); drawHudIcon(c, k, s * 0.76); c.restore(); };
+const sign = (i: FloatIcon): Pic => (c, s) => drawFloatIcon(c, i, s / 2, s / 2, s * 0.62);
+const figure = (draw: (c: Ctx) => void): Pic => (c, s) => { c.save(); c.scale(s / 100, s / 100); draw(c); c.restore(); };
+const foe = (k: EnemyKind, sleeping = false): Pic => figure((c) => drawMonsterCraft(c, k, 0.4, { sleeping }));
+const basin = (o: WeaponOilId): Pic => (c, s) => drawCoatBasin(c, 0, 0, s, o, 1, -1, 0.6);
+const hero: Pic = figure((c) => drawHeroModular(c, { head: 'helm_chain', body: 'body_chain', boots: 'boots_chain', weapon: 'runeblade' }, 0.3));
+const water: Pic = (c, s) => tile(c, s, '#1f4d74', '#5fb0dc');
+const grass: Pic = (c, s) => {
+  tile(c, s, '#1d3d2b', '#2c5a3e');
+  c.strokeStyle = '#58a873'; c.lineWidth = s * 0.05; c.lineCap = 'round';
+  for (let i = 0; i < 7; i++) { const x = s * (0.18 + i * 0.107); c.beginPath(); c.moveTo(x, s * 0.82); c.quadraticCurveTo(x + s * 0.02, s * 0.5, x + s * (i % 2 ? 0.09 : -0.06), s * (0.28 + (i % 3) * 0.07)); c.stroke(); }
+};
+function tile(c: Ctx, s: number, base: string, lineCol: string): void {
+  c.fillStyle = base; c.beginPath(); c.roundRect(s * 0.08, s * 0.08, s * 0.84, s * 0.84, s * 0.08); c.fill();
+  c.strokeStyle = lineCol; c.lineWidth = s * 0.045; c.lineCap = 'round';
+  if (base === '#1f4d74') for (const [x, y] of [[0.24, 0.34], [0.46, 0.55], [0.22, 0.74]]) { c.beginPath(); c.moveTo(s * x, s * y); c.quadraticCurveTo(s * (x + 0.08), s * (y - 0.08), s * (x + 0.16), s * y); c.quadraticCurveTo(s * (x + 0.24), s * (y + 0.08), s * (x + 0.32), s * y); c.stroke(); }
+}
+
+const DAMAGE_ICON: Record<string, FloatIcon> = {
+  slash: 'slash', pierce: 'pierce', crush: 'crush', fire: 'flame', water: 'water', earth: 'stone', air: 'wind', electric: 'bolt', light: 'light', dark: 'dark', poison: 'poison',
+};
+const FAMILY_FACE: Record<string, EnemyKind> = {
+  undead: 'skeleton', beast: 'rat', ooze: 'slime', spirit: 'mirror_wraith', construct: 'rune_golem', human: 'duelist', ember: 'ember_beetle', fungus: 'spore_sac', deep: 'cistern_crab',
+};
+const gate: Record<TrialId, Pic> = {
+  barricade: (c, s) => drawBarricade(c, 0, 0, s), flame: (c, s) => drawFlameGate(c, 0, 0, s, 0.5),
+  plate: (c, s) => drawPlate(c, 0, 0, s, 0), lever: (c, s) => drawLever(c, 0, 0, s, 0), runes: (c, s) => drawRuneStone(c, 0, 0, s, 1, 1),
+};
+
+const PAGES: Page[] = [
+  { id: 'tur', title: 'Tur', rows: [
+    { pic: hero, title: 'Sen oynarsın, onlar oynar', text: 'Her adım, vuruş ya da büyü bir turdur. Sen durunca zindan da durur.' },
+    { pic: hud('wait'), title: 'Bekle', text: 'Bir turu geçirir. Düşmanın sana gelmesini bekleyip ilk vuran sen ol.' },
+    { pic: hud('search'), title: 'Ara', text: 'Yakındaki gizli tuzakları ve kapıları ortaya çıkarır.' },
+    { pic: hud('speed'), title: 'Hız Adımı', text: 'Bir hız puanı harcar. Yürürsün ama düşmanlar tur kazanmaz.' },
+    { pic: item('food_ration'), title: 'Tokluk', text: '30\'un altında can ve mana yenilenmez, 0\'da canın azalır.' },
+  ] },
+  { id: 'vurus', title: 'Vuruş', rows: [
+    { pic: sign('slash'), title: 'Kesme', text: 'Kılıç ve balta. İnsana, balçığa ve mantara iyi işler.' },
+    { pic: sign('pierce'), title: 'Delme', text: 'Mızrak, hançer ve yay. Hayvana ve derin su canlısına iyi işler.' },
+    { pic: sign('crush'), title: 'Ezme', text: 'Topuz ve yumruk. İskeleti ve taş yapıyı kırar.' },
+    { pic: foe('rat', true), title: 'Sürpriz', text: 'Uyuyan ya da seni görmeyen düşmana ilk vuruş kritiktir.' },
+    { pic: water, title: 'Kaygan zemin', text: 'Suda ve buzda duran düşmana her vuruş kritiktir.' },
+    { pic: sign('spike'), title: 'Kırmızı uyarı', text: 'Ağır darbe bir sonraki tur iner. Geri çekil.' },
+  ] },
+  { id: 'canavar', title: 'Canavarlar', rows: Object.entries(FAMILIES).map(([id, f]) => ({
+    pic: foe(FAMILY_FACE[id]), title: f.name, text: f.hint,
+    weak: Object.entries(f.affinity).filter(([, v]) => v! > 1).map(([k]) => DAMAGE_ICON[k]),
+    resist: Object.entries(f.affinity).filter(([, v]) => v! < 1).map(([k]) => DAMAGE_ICON[k]),
+  })) },
+  { id: 'sinav', title: 'Sınavlar', rows: [
+    { pic: item('chest_gold'), title: 'Sınav odası', text: 'Her katta bir ya da iki tane. Çözümü aynı katta, ödülü üç eşyadan biri.' },
+    { pic: gate.barricade, title: 'Kütük Barikat', text: 'Ateş yakar, balta parçalar.' },
+    { pic: gate.flame, title: 'Sönmez Alev', text: 'Buz ya da su söndürür.' },
+    { pic: gate.plate, title: 'Ağırlık Kapısı', text: 'Levhaya en az 6 yüklük eşya bırak, kapı açık kalsın.' },
+    { pic: gate.lever, title: 'Kollu Kapı', text: 'Kolu katın başka bir odasında bul ve çek.' },
+    { pic: gate.runes, title: 'Rün Kapısı', text: 'Kitabedeki sırayı bul, taşlara o sırayla dokun.' },
+    { pic: (c, s) => drawIronGate(c, 0, 0, s, 0.35), title: 'İçeride kalmak', text: 'Her engel içeriden açılır, kapana kısılmazsın.' },
+  ] },
+  { id: 'zemin', title: 'Zemin', rows: [
+    { pic: grass, title: 'Çimen', text: 'Seni gizler, sesini kısar. Ateş değerse tutuşur.' },
+    { pic: water, title: 'Su', text: 'Yanmayı söndürür. Adımın daha çok ses çıkarır, elektrik daha çok yakar.' },
+    { pic: sign('flame'), title: 'Ateş', text: 'Çimeni ve kapıyı yakar, buzu eritir.' },
+    { pic: sign('ice'), title: 'Buz', text: 'Suyu ve kapıyı dondurur. İçinde iki tur kalan donar.' },
+    { pic: sign('stone'), title: 'Lav', text: 'Üstüne iki kez su gelirse taşa döner.' },
+  ] },
+  { id: 'esya', title: 'Yerdeki eşya', rows: [
+    { pic: item('scroll_kael'), title: 'Kâğıt yanar', text: 'Ateşteki parşömen ve kitap kül olabilir.' },
+    { pic: item('potion_red'), title: 'Şişe çatlar', text: 'Donan iksir kırılabilir, içindeki yere dökülür.' },
+    { pic: item('food_raw_meat'), title: 'Et pişer', text: 'Ateşteki çiğ et pişmiş ete dönüşür.' },
+    { pic: sign('wind'), title: 'Savrulma', text: 'Hortum, güçlü rüzgâr ve dalga eşyaları sürükler.' },
+    { pic: item('chest'), title: 'Sandık', text: 'Üç eşyadan birini seçersin. Altın ve elmas sandık anahtar ister.' },
+  ] },
+  { id: 'buyu', title: 'Büyü', rows: [
+    { pic: item('tome_fire'), title: 'Kitap', text: 'Yeterli Zekan varsa okursun, büyüyü kalıcı öğrenirsin.' },
+    { pic: sign('mana'), title: 'Mana', text: 'Büyüler ve silah becerileri mana harcar. Tokken yenilenir.' },
+    { pic: sign('swirl'), title: 'Yoğunlaşma', text: 'Güçlü büyüler birkaç tur ister. Sersemlersen bozulur.' },
+    { pic: foe('skeleton'), title: 'Dostlar', text: 'Yanında savaşan her yaratık mananın bir kısmını tutar.' },
+  ] },
+  { id: 'beceri', title: 'Beceriler', rows: [
+    { pic: item('runeblade', 0), title: 'Savaşçı Usta', text: 'Kayıp kılıcını getirirsen sana silah becerisi öğretir.' },
+    { pic: sign('star'), title: 'Her silahın iki becerisi', text: 'Beceri yalnız kendi türündeki silahla çalışır.' },
+    { pic: basin('venom'), title: 'Zehir Kazanı', text: 'Vurduğunu zehirler. Etten olmayana işlemez.' },
+    { pic: basin('ember'), title: 'Köz Yalağı', text: 'Ateşe zayıf olanı yakar. Suda söner.' },
+    { pic: basin('moon'), title: 'Ay Suyu Havuzu', text: 'Ölümsüze ve hayalete daha çok vurur.' },
+    { pic: basin('blood'), title: 'Kan Taşı', text: 'Öldürdükçe can verir, azami canını düşürür.' },
+  ] },
+  { id: 'ekipman', title: 'Ekipman', rows: [
+    { pic: item('plate'), title: 'Yük', text: 'Sınırın 6 + Güç × 2. Sınırı aşan eşya takılmaz. Çantadakiler sayılmaz.' },
+    { pic: sign('eye'), title: 'Gürültü', text: 'Ağır eşya adımını duyurur. Karakter sayfasında kaç kareden duyulduğun yazar.' },
+    { pic: item('whetstone_fine'), title: 'Bileme ve sağlamlaştırma', text: 'Silahı ve zırhı en fazla +2 yapar.' },
+    ...MATERIAL_TIERS.map((q, i) => ({ pic: item('runeblade', q), title: getItemMaterialSpec(undefined, q).name, text: i === 0 ? 'En düşük malzeme.' : `Bronzdan +${i} hasar.` })),
+  ] },
+];
+
+/** Kitapçığı kurar: üstte bölümler, altta seçili bölümün satırları */
+export function renderHandbook(tabs: HTMLElement, body: HTMLElement, active = PAGES[0].id): void {
+  tabs.innerHTML = '';
+  for (const p of PAGES) {
+    const b = document.createElement('button');
+    b.className = `hb-tab${p.id === active ? ' on' : ''}`;
+    b.textContent = p.title;
+    b.addEventListener('click', () => renderHandbook(tabs, body, p.id));
+    tabs.appendChild(b);
+  }
+  tabs.querySelector<HTMLElement>('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  body.innerHTML = '';
+  body.scrollTop = 0;
+  const paint = (size: number, draw: Pic): HTMLCanvasElement => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = size * 2;
+    draw(cv.getContext('2d')!, size * 2);
+    return cv;
+  };
+  for (const r of PAGES.find((p) => p.id === active)!.rows) {
+    const row = document.createElement('div');
+    row.className = 'hb-row';
+    row.appendChild(paint(56, r.pic));
+    const txt = document.createElement('div');
+    txt.innerHTML = `<b>${r.title}</b><p>${r.text}</p>`;
+    for (const [list, label] of [[r.weak, 'Zayıf'], [r.resist, 'Dayanıklı']] as const) {
+      if (!list?.length) continue;
+      const line = document.createElement('div');
+      line.className = 'hb-aff';
+      line.innerHTML = `<span>${label}</span>`;
+      for (const i of list) line.appendChild(paint(18, (c, s) => drawFloatIcon(c, i, s / 2, s / 2, s * 0.9)));
+      txt.appendChild(line);
+    }
+    row.appendChild(txt);
+    body.appendChild(row);
+  }
+}

@@ -25,6 +25,7 @@ import {
   rollMonsterDrop,
   rollQualityEquipmentDrop,
   rollRandomLoot,
+  rollRandomTrinket,
   SCROLL_EFFECT_INFO,
   SCROLL_GLYPH_LABELS,
   SCROLL_GLYPHS,
@@ -32,7 +33,8 @@ import {
 import { computeFOV, findPath, hasLineOfSight, isWalkableTile, Point } from './fov';
 import { getTileMaterial, isFlammableMaterial, isWaterMaterial } from './materials';
 import { affinityText, DamageKind, getAffinity, getBaseAffinity, getDominationRestriction, isFlying, isUndeadOrSpirit, KIND_RULES, KIND_SPECS } from './bestiary';
-import { getBiome, getFloorStep } from './biomes';
+import { FLOOR_SCALE, getBiome, getFloorStep } from './biomes';
+import { FloorTrial, isInsideVault, PLATE_WEIGHT, rollStagePlan, RUNE_NAMES, StagePlan, TRIAL_INFO, TRIALS_PER_STEP } from './trials';
 import { COAT_ROOMS, getFloorProfile, getRegionInfo, pickWeightedEnemy, rollCoatRooms, ROOM_REGISTRY, rollRunRooms, RunFloorPlan } from './rooms';
 import {
   FLURRY_POWER, frontArc, getWeaponClassFromVisual, OVERFLOW_LOCK, OVERFLOW_TURNS, sideStep, SUNDER_PROT, WEAPON_SKILL_CATALOG,
@@ -72,12 +74,16 @@ import {
   Tile,
   TileDecal,
   TipId,
+  INFO_MARK,
   TileHazard,
   TsunamiWave,
   VisualStyleId,
   VortexField,
   WeaponClassId,
   WeaponSkillId,
+  RoomTypeId,
+  SpellBookTier,
+  TrialRewardId,
 } from './types';
 
 export const MAX_ENCHANT = 2;
@@ -152,6 +158,12 @@ export function getItemRole(item: Item): string {
 
 /** Yoğunlaşırken kareyi değil seçilen düşmanı izleyen büyüler */
 const TRACKED_CASTS = new Set(['dominate', 'water_prison', 'boulder_kick']);
+
+/** Yerdeki eşyanın her tur etkilenme olasılığı */
+const PAPER_BURN_CHANCE = 0.35;
+const BOOK_BURN_CHANCE = 0.15;
+const BOTTLE_BREAK_CHANCE = 0.30;
+const BOTTLE_DROP_BREAK_CHANCE = 0.15;
 
 /** Aşırı yükte her büyünün ek mana bedeli */
 const OVERLOAD_MP_TAX = 2;
@@ -274,11 +286,12 @@ export class GameEngine {
     const isSandboxFloor = isTestMode || isDummyMode;
     const defaultItemQuality: ItemQuality = -1;
     const runRooms = rollRunRooms();
+    const stagePlan = rollStagePlan(getBiome(startDepth).index);
     const gen = isDummyMode
       ? generateDummyRoom(100)
       : isTestMode
         ? generateTestArena(100, potionTable, activePotionColors, defaultItemQuality, activeScrollGlyphs)
-        : generateFloor(startDepth, 100, activePotionColors, difficulty, activeScrollGlyphs, false, { rooms: runRooms, workshop: startDepth > 1 });
+        : generateFloor(startDepth, 100, activePotionColors, difficulty, activeScrollGlyphs, false, GameEngine.floorPlanFrom(runRooms, stagePlan, startDepth, potionTable));
 
     const healColor = activePotionColors.find((c) => potionTable[c] === 'heal') ?? activePotionColors[0];
     const manaColor = activePotionColors.find((c) => potionTable[c] === 'mana') ?? activePotionColors[1];
@@ -445,6 +458,7 @@ export class GameEngine {
       scrollTable,
       activeScrollGlyphs,
       runRooms,
+      stagePlan,
       identifiedScrolls: isSandboxFloor ? [...activeScrollGlyphs] : [],
       sandbox: {
         mode,
@@ -501,8 +515,22 @@ export class GameEngine {
     this.state.runRooms ??= rollRunRooms();
     // Eski kayıtlar kaplama odası bilmez.
     if (!this.state.runRooms.some((r) => COAT_ROOMS.includes(r))) this.state.runRooms.push(...rollCoatRooms());
-    const gap = depth - (this.state.lastWorkshopDepth ?? 0);
-    return { rooms: this.state.runRooms, workshop: gap >= 3 || (gap === 2 && Math.random() < 0.5) };
+    const stage = getBiome(depth).index;
+    if (this.state.stagePlan?.stage !== stage) this.state.stagePlan = rollStagePlan(stage);
+    return GameEngine.floorPlanFrom(this.state.runRooms, this.state.stagePlan, depth, this.state.potionTable);
+  }
+
+  /** Aşama planının bu kata düşen payı */
+  private static floorPlanFrom(rooms: RoomTypeId[], sp: StagePlan, depth: number, table: GameState['potionTable']): RunFloorPlan {
+    const step = getFloorStep(depth);
+    const colorOf = (eff: PotionEffectId) => (Object.keys(table) as PotionColorId[]).find((c) => table[c] === eff);
+    const from = TRIALS_PER_STEP.slice(0, step - 1).reduce((s, n) => s + n, 0);
+    const to = from + (TRIALS_PER_STEP[step - 1] ?? 0);
+    return {
+      rooms, workshop: sp.workshops[step - 1] ?? null,
+      trials: sp.trials.slice(from, to), rewards: sp.rewards.slice(from, to),
+      fireColor: colorOf('fire'), frostColor: colorOf('frost'),
+    };
   }
 
   private noteWorkshop(floor: DungeonFloor): void {
@@ -519,7 +547,7 @@ export class GameEngine {
       if (hasSeenTip(key)) continue;
       markTipSeen(key);
       this.emit({ type: 'tip', phase: 'hero', x: en.x, y: en.y, text: rule });
-      this.addLog(rule, 'memory');
+      this.addLog(INFO_MARK + rule, 'memory');
       return;
     }
   }
@@ -537,6 +565,7 @@ export class GameEngine {
       heavy_attack: 'Ağır Darbe: Kırmızı uyarılı saldırı bir sonraki tur çok sert iner — geri çekil veya siper al.',
     };
     this.emit({ type: 'tip', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, tipId, text: msgs[tipId] });
+    this.addLog(INFO_MARK + msgs[tipId], 'memory');
   }
 
   // 7.1 Traveling Merchant helpers & purchases
@@ -595,7 +624,7 @@ export class GameEngine {
   }
 
   getItemSellValue(item: Item): number {
-    if (item.isQuestMithrilSword || item.kind === 'key' || item.kind === 'gold' || item.kind === 'chest') return 0;
+    if (item.isQuestMithrilSword || item.kind === 'key' || item.kind === 'gold' || item.kind === 'chest' || item.kind === 'stone') return 0;
     const isId = this.isItemIdentified(item);
     let val = 10;
     if (item.kind === 'weapon' || item.kind === 'head' || item.kind === 'body' || item.kind === 'boots') {
@@ -1398,18 +1427,195 @@ export class GameEngine {
     const h = this.state.hero;
     const f = this.state.floor;
     const t = this.getTile(x, y);
-    if ((t !== Tile.DoorClosed && t !== Tile.DoorFrozen) || Math.max(Math.abs(x - h.x), Math.abs(y - h.y)) !== 1) return false;
+    if ((t !== Tile.DoorClosed && t !== Tile.DoorFrozen && t !== Tile.Barricade) || Math.max(Math.abs(x - h.x), Math.abs(y - h.y)) !== 1) return false;
     if (x !== h.x) h.facing = x > h.x ? 1 : -1;
+    const gate = this.trialAt(x, y);
+    if (gate && t === Tile.Barricade) this.openTrialGate(gate, 'Barikatı parçaladın.');
     this.setTile(x, y, Tile.Floor);
     if (f.doorHp) delete f.doorHp[`${x},${y}`];
     for (const d of f.oneWayDoors ?? []) if (d.x === x && d.y === y) d.unlocked = true;
     this.emit({ type: 'weapon_split', phase: 'hero', fromX: h.x, fromY: h.y, x, y, targetX: x, targetY: y, weaponVisual: this.getItemById(h.equipment.weapon)?.visual });
-    this.addLog('Kapıyı ortadan ikiye yardın! Sesi bütün kata yayıldı.', 'warn');
+    if (!gate) this.addLog('Kapıyı ortadan ikiye yardın! Sesi bütün kata yayıldı.', 'warn');
     const behind = this.getEnemyAt(x + Math.sign(x - h.x), y + Math.sign(y - h.y));
     if (behind && !this.isHeroAlly(behind)) this.applyControl(behind, 'stun', 2);
     this.refreshVisionAndEchoes();
     this.emitNoise(x, y, 12);
     return true;
+  }
+
+  // ==================== SINAV ODALARI ====================
+  private trialAt(x: number, y: number): FloorTrial | undefined {
+    return (this.state.floor.trials ?? []).find((t) => t.x === x && t.y === y);
+  }
+
+  private openTrialGate(t: FloorTrial, log = TRIAL_INFO[t.id].solved): void {
+    if (t.open) return;
+    t.open = true;
+    this.setTile(t.x, t.y, Tile.Floor);
+    if (t.id === 'barricade') this.setDecal(t.x, t.y, 'ash');
+    this.emit({ type: 'gate_open', phase: 'hero', x: t.x, y: t.y, trial: t.id });
+    this.emitNoise(t.x, t.y, 5);
+    this.addLog(log, 'good');
+    this.refreshVisionAndEchoes();
+  }
+
+  /** Ateş barikatı yakar; buz ve su sönmez alevi söndürür. */
+  private reactGate(x: number, y: number, by: 'fire' | 'frost' | 'water'): void {
+    const tile = this.getTile(x, y);
+    if (!(tile === Tile.Barricade && by === 'fire') && !(tile === Tile.FlameGate && by !== 'fire')) return;
+    const t = this.trialAt(x, y);
+    if (t) this.openTrialGate(t);
+    else this.setTile(x, y, Tile.Floor);
+  }
+
+  /** Engele yürümek: içerideysen her engel açılır, dışarıdaysan ne istediğini söyler. */
+  private bumpGate(tile: Tile, x: number, y: number): boolean {
+    const h = this.state.hero;
+    const t = this.trialAt(x, y);
+    if (!t) return false;
+    if (x !== h.x) h.facing = x > h.x ? 1 : -1;
+    if (isInsideVault(t, h.x, h.y)) {
+      this.openTrialGate(t, 'Engeli içeriden kaldırdın.');
+      return true;
+    }
+    if (tile === Tile.Barricade) {
+      const axe = getWeaponFamily(this.getItemById(h.equipment.weapon)?.visual) === 'axe';
+      if (axe || h.golemForm) {
+        const key = `${x},${y}`;
+        const f = this.state.floor;
+        const left = (f.doorHp[key] ?? (h.golemForm ? 1 : 3)) - 1;
+        this.emit({ type: 'hero_attack', phase: 'hero', x, y, fromX: h.x, fromY: h.y, targetX: x, targetY: y, dmgType: h.golemForm ? 'crush' : 'slash', value: 0, text: '' });
+        this.emitNoise(x, y, 6);
+        if (left <= 0) {
+          delete f.doorHp[key];
+          this.openTrialGate(t, 'Barikatı parçaladın.');
+        } else {
+          f.doorHp[key] = left;
+          this.addLog(`Kütükler çatırdadı. ${left} vuruş daha gerek.`, 'info');
+        }
+        return true;
+      }
+    }
+    this.addLog(INFO_MARK + TRIAL_INFO[t.id].hint, 'memory');
+    this.emit({ type: 'door_locked', phase: 'hero', x: h.x, y: h.y, targetX: x, targetY: y });
+    return false;
+  }
+
+  /** Levha ağırlığı: üstündeki canlı ya da yeterince ağır eşya */
+  private isPlatePressed(p: FloorRoomProp): boolean {
+    const h = this.state.hero;
+    if ((h.x === p.x && h.y === p.y) || this.getEnemyAt(p.x, p.y)) return true;
+    return this.state.groundItems.reduce((s, i) => (i.x === p.x && i.y === p.y ? s + (i.weight ?? 0) : s), 0) >= PLATE_WEIGHT;
+  }
+
+  private updateTrials(): void {
+    const f = this.state.floor;
+    const h = this.state.hero;
+    (f.trials ?? []).forEach((t, i) => {
+      if (!t.seen && t.open) t.seen = true;
+      if (!t.seen && this.isVisible(t.x, t.y)) {
+        t.seen = true;
+        const hint = TRIAL_INFO[t.id].hint;
+        this.addLog(INFO_MARK + hint, 'memory');
+        const key = `trial_${t.id}` as const;
+        if (this.getGameMode() === 'dungeon' && !hasSeenTip(key)) {
+          markTipSeen(key);
+          this.emit({ type: 'tip', phase: 'hero', x: t.x, y: t.y, text: hint });
+        }
+      }
+      if (t.open && !t.solved && ((h.x === t.x && h.y === t.y) || isInsideVault(t, h.x, h.y))) t.solved = true;
+      if (t.id === 'barricade' && !t.open && (f.hazards ?? []).some((z) => z.kind === 'fire' && Math.abs(z.x - t.x) + Math.abs(z.y - t.y) === 1) && Math.random() < 0.5) {
+        this.reactGate(t.x, t.y, 'fire');
+      }
+      if (t.id !== 'plate' || t.solved) return;
+      const plate = (f.roomProps ?? []).find((p) => p.kind === 'trial_plate' && p.trial === i);
+      if (!plate) return;
+      const pressed = this.isPlatePressed(plate);
+      if (pressed && !t.open) {
+        const byHero = h.x === plate.x && h.y === plate.y;
+        this.openTrialGate(t, byHero ? 'Levha çöktü, demir kapı kalktı. İnersen kapanacak.' : TRIAL_INFO.plate.solved);
+      } else if (!pressed && t.open && !this.getEnemyAt(t.x, t.y) && !this.getItemAt(t.x, t.y)) {
+        t.open = false;
+        this.setTile(t.x, t.y, Tile.IronGate);
+        this.emit({ type: 'gate_close', phase: 'hero', x: t.x, y: t.y, trial: t.id });
+        this.addLog('Levha yükseldi, demir kapı indi.', 'warn');
+        this.refreshVisionAndEchoes();
+      }
+    });
+  }
+
+  private useTrialProp(prop: FloorRoomProp): boolean {
+    const t = this.state.floor.trials?.[prop.trial ?? -1];
+    if (!t) return false;
+    const at = { x: prop.x, y: prop.y };
+    if (prop.x !== this.state.hero.x) this.state.hero.facing = prop.x > this.state.hero.x ? 1 : -1;
+    if (prop.kind === 'trial_lever') {
+      prop.used = true;
+      this.emit({ type: 'trial_lever', phase: 'hero', ...at });
+      this.openTrialGate(t);
+      return true;
+    }
+    const order = t.order ?? [];
+    if (prop.kind === 'trial_tablet') {
+      this.addLog(`Kitabe: ${order.map((r) => RUNE_NAMES[r]).join(', sonra ')}.`, 'memory');
+      this.emit({ type: 'trial_tablet', phase: 'hero', ...at, runes: order });
+      return true;
+    }
+    if (t.open) return false;
+    const runes = (this.state.floor.roomProps ?? []).filter((p) => p.kind === 'trial_rune' && p.trial === prop.trial);
+    const good = order[t.progress ?? 0] === prop.rune;
+    this.emit({ type: 'trial_rune', phase: 'hero', ...at, rune: prop.rune, good });
+    if (good) {
+      prop.used = true;
+      t.progress = (t.progress ?? 0) + 1;
+      if (t.progress >= order.length) this.openTrialGate(t);
+      else this.addLog(`${RUNE_NAMES[prop.rune ?? 0]} rünü yandı (${t.progress}/${order.length}).`, 'good');
+    } else {
+      t.progress = 0;
+      for (const r of runes) r.used = false;
+      const dmg = randInt(2, 4);
+      this.applyRawHpLoss(dmg, 'Rün Çarpması', false);
+      this.addLog(`Yanlış sıra. Rünler söndü ve seni çarptı (-${dmg} Can).`, 'danger');
+    }
+    return true;
+  }
+
+  /** Sınav sandığı: türü aşama planından gelir, üç seçenekten biri alınır. */
+  private rollTrialOptions(reward: TrialRewardId, depth: number): Item[] {
+    const id = () => this.state.nextEntityId++;
+    const out: Item[] = [];
+    const fill = (make: () => Item, same: (a: Item, b: Item) => boolean) => {
+      for (let tries = 0; tries < 80 && out.length < 3; tries++) {
+        const it = make();
+        if (!out.length && tries < 40 && !this.fitsHeroPath(it)) continue;
+        if (!out.some((o) => same(o, it))) out.push(it);
+      }
+    };
+    if (reward === 'kit') {
+      out.push(
+        { id: id(), kind: 'whetstone', visual: 'whetstone_fine', name: 'Bileme Taşı', desc: 'Bir silahın hasarını +1 artırır (en fazla +2).', power: 1, qty: 1, rarity: 'rare' },
+        { id: id(), kind: 'armorkit', visual: 'armorkit_fine', name: 'Sağlamlaştırma Seti', desc: 'Bir zırhın korumasını +1 artırır (en fazla +2).', power: 1, qty: 1, rarity: 'rare' },
+      );
+      const glyph = (Object.keys(this.state.scrollTable ?? {}) as ScrollGlyphId[]).find((g) => this.state.scrollTable![g] === 'upgrade_trinket');
+      if (glyph) {
+        if (!this.state.identifiedScrolls?.includes(glyph)) (this.state.identifiedScrolls ??= []).push(glyph);
+        out.push(createScrollItem(id(), glyph));
+      }
+    } else if (reward === 'book') {
+      const elems: MagicElement[] = ['fire', 'water', 'earth', 'air', 'electric', 'light', 'dark'];
+      const tier: SpellBookTier = depth <= 5 ? 1 : depth <= 15 ? 2 : 3;
+      fill(() => createSpellbookItem(id(), elems[Math.floor(Math.random() * elems.length)], tier), (a, b) => a.spellElement === b.spellElement);
+    } else if (reward === 'trinket') {
+      fill(() => rollRandomTrinket(id(), depth), (a, b) => a.visual === b.visual || a.trinketPassive === b.trinketPassive);
+    } else {
+      fill(() => rollQualityEquipmentDrop(depth + 1, id()), (a, b) => a.visual === b.visual);
+    }
+    for (const it of out) {
+      if (!isEquippableCurseable(it)) continue;
+      it.identified = true;
+      it.cursed = false;
+    }
+    return out;
   }
 
   /** Bekleyen duruşun karşılığı: Karşılama'da vurana, Siper'de sokulana. */
@@ -1478,7 +1684,11 @@ export class GameEngine {
 
   addLog(text: string, tone: LogEntry['tone'] = 'info'): void {
     this.state.logs.push({ text, tone, turn: this.state.turn });
-    if (this.state.logs.length > 40) this.state.logs.shift();
+    if (this.state.logs.length > 60) {
+      // Bilgiler savaş satırları arasında kaybolmasın: önce sıradan satırlar silinir
+      const i = this.state.logs.findIndex((l) => !l.text.startsWith(INFO_MARK));
+      this.state.logs.splice(Math.max(0, i), 1);
+    }
   }
 
   isPotionIdentified(color: PotionColorId): boolean {
@@ -2527,6 +2737,10 @@ export class GameEngine {
       t === Tile.ForgeAnvil ||
       t === Tile.ArmorBench ||
       t === Tile.CoatBasin ||
+      t === Tile.Barricade ||
+      t === Tile.FlameGate ||
+      t === Tile.IronGate ||
+      t === Tile.TrialStone ||
       t === Tile.ArmorRack ||
       t === Tile.ArmoryCrate ||
       t === Tile.ArmoryShields ||
@@ -2655,6 +2869,39 @@ export class GameEngine {
     return true;
   }
 
+  private pickEquipSlot(item: Item, preferredSlot?: EquipSlotKey, fromBelt = false): EquipSlotKey | null {
+    if (preferredSlot && canEquipInSlot(item, preferredSlot)) return preferredSlot;
+    const eq = this.state.hero.equipment;
+    const legal = ALL_EQUIP_SLOTS.filter((s) => canEquipInSlot(item, s));
+    if (legal.length === 0) return null;
+    const remembered = item.lastEquipSlot && legal.includes(item.lastEquipSlot) ? item.lastEquipSlot : null;
+    // Kemerden: önceki yuvası, yoksa ilk uygun yuva. Çantadan: önce boş yuva.
+    if (fromBelt) return remembered ?? legal[0];
+    if (remembered && eq[remembered] === null) return remembered;
+    return legal.find((s) => eq[s] === null) ?? remembered ?? legal[0];
+  }
+
+  /** Kuşanım değişirse yük ne olurdu; sınır aşılmıyorsa ya da zaten aşılmış yük artmıyorsa null. */
+  private overloadAfter(change: (eq: Record<EquipSlotKey, number | null>) => void): { weight: number; max: number } | null {
+    const h = this.state.hero;
+    const before = this.getHeroStats().overweight;
+    const saved = h.equipment;
+    h.equipment = { ...saved };
+    change(h.equipment);
+    const st = this.getHeroStats();
+    h.equipment = saved;
+    return st.overweight > before ? { weight: st.weight, max: st.maxWeight } : null;
+  }
+
+  /** Eşya takılırsa yük sınırı aşılır mı; aşılırsa olacak yük. */
+  getEquipOverload(itemId: number, preferredSlot?: EquipSlotKey): { weight: number; max: number } | null {
+    const item = this.getItemById(itemId);
+    const slot = item && this.pickEquipSlot(item, preferredSlot);
+    if (!slot) return null;
+    const cur = this.getEquippedSlotOf(itemId);
+    return this.overloadAfter((eq) => { if (cur) eq[cur] = null; eq[slot] = itemId; });
+  }
+
   equipItem(itemId: number, preferredSlot?: EquipSlotKey, fromBelt = false): boolean {
     if (this.state.hero.weaponChannel) {
       this.addLog('Kasırga Dönüşü sırasında sadece hareket edebilirsin!', 'warn');
@@ -2668,22 +2915,8 @@ export class GameEngine {
     const currentSlot = this.getEquippedSlotOf(itemId);
     if (currentSlot && (!preferredSlot || preferredSlot === currentSlot)) return false;
 
-    let targetSlot: EquipSlotKey | null = null;
-    if (preferredSlot && canEquipInSlot(item, preferredSlot)) {
-      targetSlot = preferredSlot;
-    } else {
-      const legal = ALL_EQUIP_SLOTS.filter((s) => canEquipInSlot(item, s));
-      if (legal.length === 0) return false;
-      const remembered = item.lastEquipSlot && legal.includes(item.lastEquipSlot) ? item.lastEquipSlot : null;
-      if (fromBelt) {
-        // Quick-Belt equip rule: if previously worn in a slot, return to THAT slot; otherwise always prefer the FIRST legal slot!
-        targetSlot = remembered ?? legal[0];
-      } else {
-        // Bag "Tak/Kuşan": use remembered slot if empty, else first empty legal slot, else remembered or first legal slot
-        if (remembered && eq[remembered] === null) targetSlot = remembered;
-        else targetSlot = legal.find((s) => eq[s] === null) ?? remembered ?? legal[0];
-      }
-    }
+    const targetSlot = this.pickEquipSlot(item, preferredSlot, fromBelt);
+    if (!targetSlot) return false;
 
     if (currentSlot) {
       const curItem = this.getItemById(eq[currentSlot]);
@@ -2701,6 +2934,11 @@ export class GameEngine {
       this.emit({ type: 'curse_bind', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, text: 'LANETLİ!' });
       this.addLog(`${this.getItemDisplayName(displaced)} lanetli — çıkarılamadığı için yerine başka eşya takılamaz!`, 'danger');
       saveGame(this.state);
+      return false;
+    }
+    const over = this.getEquipOverload(itemId, targetSlot);
+    if (over) {
+      this.addLog(`${this.getItemDisplayName(item)} çok ağır: yükün ${over.weight}/${over.max} olurdu. Güç artır ya da ağır bir parçayı çıkar.`, 'warn');
       return false;
     }
 
@@ -2737,6 +2975,11 @@ export class GameEngine {
       this.emit({ type: 'curse_bind', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, text: 'LANETLİ!' });
       this.addLog(`${this.getItemDisplayName(item)} lanetli! Lanet Kaldırma Parşömeni olmadan çıkarılamaz!`, 'danger');
       saveGame(this.state);
+      return false;
+    }
+    const over = this.overloadAfter((q) => { q[slot] = null; });
+    if (over) {
+      this.addLog(`${item ? this.getItemDisplayName(item) : 'Eşya'} çıkarsa üstündekileri taşıyamazsın (${over.weight}/${over.max}). Önce ağır bir parçayı çıkar.`, 'warn');
       return false;
     }
     eq[slot] = null;
@@ -2866,6 +3109,7 @@ export class GameEngine {
     this.state.groundItems.push(dropped);
     this.recalcDerivedVitals(false);
     this.addLog(`${dropped.name} yere bırakıldı.`, 'info');
+    this.updateTrials();
     this.checkDuelistKeyReturned(dropped);
     saveGame(this.state);
     return true;
@@ -3033,7 +3277,7 @@ export class GameEngine {
         const t = this.getTile(pt.x, pt.y);
         if (!isWalkableTile(t) || t === Tile.DoorClosed) {
           // Thrown potions shatter directly ON closed/frozen doors so Fire burns doors & Frost freezes doors!
-          if (orig.kind === 'potion' && (t === Tile.DoorClosed || t === Tile.DoorFrozen)) {
+          if (orig.kind === 'potion' && (t === Tile.DoorClosed || t === Tile.DoorFrozen || t === Tile.Barricade || t === Tile.FlameGate)) {
             impactX = pt.x;
             impactY = pt.y;
           } else {
@@ -3184,6 +3428,7 @@ export class GameEngine {
   }
 
   private pourWaterAt(x: number, y: number, waterTile: Tile = Tile.Water): void {
+    this.reactGate(x, y, 'water');
     const t = this.getTile(x, y);
     if (t === Tile.Lava) {
       // 1st water hit on Lava: water turns into steam! Lava stays hot & steaming!
@@ -3216,6 +3461,7 @@ export class GameEngine {
   ): boolean {
     const f = this.state.floor;
     if (x < 0 || y < 0 || x >= f.width || y >= f.height) return false;
+    if (kind === 'fire' || kind === 'frost') this.reactGate(x, y, kind);
     const t = this.getTile(x, y);
     if (!isWalkableTile(t) && t !== Tile.DoorClosed && t !== Tile.DoorFrozen) return false;
 
@@ -3920,7 +4166,7 @@ export class GameEngine {
 
     // 10. Aşama: 9 Yeni Oda Türü Etkileşimli Nesne Tetiklemesi!
     const propAtTarget = (this.state.floor.roomProps ?? []).find(
-      (p) => !p.used && p.kind !== 'crumble' && p.kind !== 'mirror_panel' && p.kind !== 'coat_basin' && p.x === nx && p.y === ny
+      (p) => !p.used && p.kind !== 'crumble' && p.kind !== 'mirror_panel' && p.kind !== 'coat_basin' && p.kind !== 'trial_plate' && p.x === nx && p.y === ny
     );
     if (propAtTarget) {
       const interacted = this.interactRoomProp(propAtTarget);
@@ -3962,6 +4208,11 @@ export class GameEngine {
         this.addLog(`Donmuş kapıya vurdun (-${dmg} · Kalan buz: ${curHp}).`, 'info');
       }
       this.endHeroTurn(true);
+      return { acted: true, stopAutoWalk: true };
+    }
+    if (tile === Tile.Barricade || tile === Tile.FlameGate || tile === Tile.IronGate) {
+      if (!this.bumpGate(tile, nx, ny)) return { acted: false, stopAutoWalk: true };
+      this.endHeroTurn();
       return { acted: true, stopAutoWalk: true };
     }
     // Solid Forge Anvil: interact when adjacent (NEVER walkable, even after its charges are spent!)
@@ -4424,27 +4675,6 @@ export class GameEngine {
   /**
    * Learns a spell permanently from a Spellbook item if the hero meets its INT requirement!
    */
-  /** Akılda tutulan büyü sınırı: 2 + her 3 Zekada 1 */
-  getSpellMemoryCap(): number {
-    return 2 + Math.floor(this.getHeroStats().int / 3);
-  }
-
-  /** Bir büyüyü unutur; yerine yenisi öğrenilebilir. */
-  forgetSpell(spellId: number): boolean {
-    const h = this.state.hero;
-    if (!this.state.alive || h.casting) return false;
-    const list = h.learnedSpells ?? [];
-    const sp = list.find((s) => s.id === spellId);
-    if (!sp) return false;
-    h.learnedSpells = list.filter((s) => s.id !== spellId);
-    for (const page of h.quickPages) {
-      for (let s = 0; s < page.length; s++) if (page[s] === spellId) page[s] = null;
-    }
-    this.addLog(`${sp.name} aklından silindi.`, 'warn');
-    saveGame(this.state);
-    return true;
-  }
-
   learnSpellbook(itemId: number): boolean {
     if (!this.state.alive) return false;
     const h = this.state.hero;
@@ -4471,12 +4701,6 @@ export class GameEngine {
       this.addLog(`${item.spellName ?? item.name} büyüsünü zaten biliyorsun!`, 'warn');
       return false;
     }
-    const cap = this.getSpellMemoryCap();
-    if (learned.length >= cap) {
-      this.addLog(`Aklında yer yok (${learned.length}/${cap} büyü). Bir büyüyü unut ya da Zekanı artır (her 3 Zeka bir yer açar).`, 'warn');
-      return false;
-    }
-
     const newSpell: LearnedSpell = {
       id: this.state.nextEntityId++,
       spellId,
@@ -5530,6 +5754,7 @@ export class GameEngine {
       const fy = wave.frontY + perpY * i;
       const outOfBounds = fx < 1 || fy < 1 || fx >= f.width - 1 || fy >= f.height - 1;
       const ft = outOfBounds ? Tile.Wall : this.getTile(fx, fy);
+      if (ft === Tile.FlameGate) this.reactGate(fx, fy, 'water');
       if (outOfBounds || !isWalkableTile(ft) || ft === Tile.DoorClosed || ft === Tile.DoorFrozen) {
         wave.activeLanes[idx] = false;
         continue;
@@ -5562,11 +5787,114 @@ export class GameEngine {
       }
     }
     if (waveTiles.length > 0) {
+      this.sweepItems(waveTiles, wave.dirX, wave.dirY, 1, 'water');
       this.emit({ type: 'tsunami_surge', phase: 'hero', x: wave.frontX, y: wave.frontY, targetX: wave.frontX + wave.dirX, targetY: wave.frontY + wave.dirY, element: 'water', areaTiles: waveTiles });
     }
   }
 
   /** Pulls enemies inside a 4×4 Vortex toward center (LOS-blocked by walls!) and slows the 4-tile outer ring. */
+  /** Yerden bir eşya eksiltir (yığındaysa yalnız birini). */
+  private destroyGroundItem(it: Item): void {
+    if ((it.qty ?? 1) > 1) it.qty!--;
+    else this.state.groundItems = this.state.groundItems.filter((g) => g !== it);
+  }
+
+  /**
+   * Yerdeki eşyaya çevrenin yaptığı: kâğıt yanar, et pişer, ateş iksiri alevde patlar, şişe ayazda çatlar.
+   * Kırılan iksirin içi o kareye dökülür.
+   */
+  private reactGroundItems(): void {
+    for (const it of [...this.state.groundItems]) {
+      if (it.x === undefined || it.y === undefined || it.trialClue) continue;
+      const x = it.x, y = it.y, tile = this.getTile(x, y);
+      const kinds = (this.state.floor.hazards ?? []).filter((hz) => hz.x === x && hz.y === y).map((hz) => hz.kind);
+      const lava = tile === Tile.Lava || tile === Tile.LavaSteamed;
+      const hot = lava || kinds.includes('fire');
+      const seen = this.isVisible(x, y);
+      const name = this.getItemDisplayName(it);
+      if (hot && it.visual === 'food_raw_meat') {
+        it.visual = 'food_cooked_meat';
+        it.name = 'Pişmiş Geyik Eti';
+        it.desc = 'Ateşte güzelce kızarmış nefis geyik eti. +75 Tokluk ve +8 Can yeniler.';
+        it.power = 75;
+        it.rarity = 'rare';
+        if (seen) this.addLog('Yerdeki Çiğ Geyik Eti ateşte kızarıp Pişmiş Geyik Etine dönüştü!', 'good');
+      } else if (hot && (it.kind === 'scroll' || it.kind === 'spellbook')) {
+        if (!lava && Math.random() >= (it.kind === 'scroll' ? PAPER_BURN_CHANCE : BOOK_BURN_CHANCE)) continue;
+        this.destroyGroundItem(it);
+        if (!lava && !isWaterMaterial(tile)) this.setDecal(x, y, 'ash');
+        if (seen) {
+          this.emit({ type: 'item_burn', phase: 'hero', x, y, itemVisual: it.visual });
+          this.addLog(`${name} alevlerin içinde yanıp kül oldu.`, 'warn');
+        }
+      } else if (it.kind === 'potion' && it.potionColor) {
+        const eff = this.state.potionTable[it.potionColor] ?? 'heal';
+        const bursts = hot && eff === 'fire' && Math.random() < BOTTLE_BREAK_CHANCE;
+        const freezes = !hot && eff !== 'frost' && kinds.includes('frost') && Math.random() < BOTTLE_BREAK_CHANCE;
+        if (!bursts && !freezes) continue;
+        this.destroyGroundItem(it);
+        if (seen) {
+          if (freezes) this.emit({ type: 'item_freeze', phase: 'hero', x, y, itemVisual: it.visual });
+          this.addLog(freezes ? `${name} ayazda dondu ve şişesi çatladı!` : `${name} alevin içinde patladı!`, 'warn');
+        }
+        this.triggerPotionEffectAt(eff, x, y, it.potionColor, false);
+      }
+    }
+  }
+
+  /** Rüzgârın ya da suyun taşıyabildiği eşyalar; sandık yerinden oynamaz. */
+  private looseItemsAt(x: number, y: number): Item[] {
+    return this.state.groundItems.filter((i) => i.kind !== 'chest' && i.x === x && i.y === y);
+  }
+
+  private flingItem(it: Item, x: number, y: number, by: 'air' | 'water'): void {
+    const fromX = it.x!, fromY = it.y!;
+    if (fromX === x && fromY === y) return;
+    it.x = x; it.y = y;
+    this.emit({ type: 'item_fling', phase: 'hero', x, y, fromX, fromY, droppedItemId: it.id, itemVisual: it.visual, element: by });
+  }
+
+  /** Hortum: alanındaki eşyaları kapıp çevreye rastgele savurur; şişeler çarpınca kırılabilir. */
+  private whirlItems(cx: number, cy: number, tiles: Array<{ x: number; y: number }>): void {
+    const h = this.state.hero;
+    const items = tiles.flatMap((p) => this.looseItemsAt(p.x, p.y));
+    if (items.length === 0) return;
+    const spots: Array<{ x: number; y: number }> = [];
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        const x = cx + dx, y = cy + dy, t = this.getTile(x, y);
+        if ((dx === 0 && dy === 0) || (x === h.x && y === h.y) || !isWalkableTile(t)) continue;
+        if (t === Tile.DoorClosed || t === Tile.DoorFrozen || t === Tile.StairsDown || t === Tile.Lava || t === Tile.LavaSteamed) continue;
+        if (this.getItemAt(x, y) || !this.hasClearShotTilePath(cx, cy, x, y)) continue;
+        spots.push({ x, y });
+      }
+    }
+    for (const it of items) {
+      if (spots.length === 0) return;
+      const [to] = spots.splice(Math.floor(Math.random() * spots.length), 1);
+      this.flingItem(it, to.x, to.y, 'air');
+      if (it.kind === 'potion' && it.potionColor && Math.random() < BOTTLE_DROP_BREAK_CHANCE) {
+        this.destroyGroundItem(it);
+        if (this.isVisible(to.x, to.y)) this.addLog(`Hortum ${this.getItemDisplayName(it)} şişesini yere çarpıp kırdı!`, 'warn');
+        this.triggerPotionEffectAt(this.state.potionTable[it.potionColor] ?? 'heal', to.x, to.y, it.potionColor, false);
+      }
+    }
+  }
+
+  /** Düz itiş: yoldaki eşyalar en çok `far` kare ileri kayar. */
+  private sweepItems(tiles: Array<{ x: number; y: number }>, dx: number, dy: number, far: number, by: 'air' | 'water'): void {
+    const moving = tiles.flatMap((p) => this.looseItemsAt(p.x, p.y));
+    for (const it of moving) {
+      let x = it.x!, y = it.y!;
+      for (let i = 0; i < far && this.canPassStep(x, y, x + dx, y + dy); i++) {
+        const t = this.getTile(x + dx, y + dy);
+        if (t === Tile.StairsDown || t === Tile.Lava || t === Tile.LavaSteamed) break;
+        x += dx; y += dy;
+      }
+      this.flingItem(it, x, y, by);
+    }
+  }
+
   private applyVortexPull(vortex: VortexField): void {
     const h = this.state.hero;
     const f = this.state.floor;
@@ -5604,6 +5932,7 @@ export class GameEngine {
       }
     }
     this.emit({ type: 'vortex_pull', phase: 'hero', x: vortex.cx, y: vortex.cy, element: 'air', areaTiles: pullTiles });
+    this.whirlItems(vortex.cx, vortex.cy, pullTiles);
   }
 
   /** When a Vortex expires, gently separates stacked enemies onto adjacent free walkable tiles! */
@@ -5897,7 +6226,7 @@ export class GameEngine {
           const tx = cx + dx;
           const ty = cy + dy;
           const t = this.getTile(tx, ty);
-          if (!isWalkableTile(t) && t !== Tile.DoorClosed && t !== Tile.DoorFrozen) continue;
+          if (!isWalkableTile(t) && t !== Tile.DoorClosed && t !== Tile.DoorFrozen && t !== Tile.Barricade) continue;
           if (!hasLineOfSight(f, cx, cy, tx, ty)) continue;
           blastTiles.push({ x: tx, y: ty });
           if (isWaterMaterial(t)) {
@@ -5955,6 +6284,10 @@ export class GameEngine {
       if (pdx !== 0) h.facing = pdx > 0 ? 1 : -1;
       h.lastCastElement = 'air';
       startCooldown();
+      // Rüzgâr yolundaki eşyaları da sürükler
+      const path = [{ x: gx, y: gy }];
+      for (let i = 0; i < 3 && this.canPassStep(path[i].x, path[i].y, path[i].x + pdx, path[i].y + pdy); i++) path.push({ x: path[i].x + pdx, y: path[i].y + pdy });
+      this.sweepItems(path, pdx, pdy, 3, 'air');
 
       // CASE A: Pushing OURSELVES (Mobility launch! Safe unless slamming into an enemy!)
       if (pushingSelf) {
@@ -6223,7 +6556,7 @@ export class GameEngine {
       for (const pt of line) {
         if (Math.hypot(pt.x - h.x, pt.y - h.y) > maxR + 0.5) break;
         const t = this.getTile(pt.x, pt.y);
-        if (t === Tile.DoorClosed || t === Tile.DoorFrozen) {
+        if (t === Tile.DoorClosed || t === Tile.DoorFrozen || t === Tile.Barricade || t === Tile.FlameGate) {
           landX = pt.x;
           landY = pt.y;
           break;
@@ -6625,6 +6958,7 @@ export class GameEngine {
   }
 
   private interactRoomProp(prop: FloorRoomProp): boolean {
+    if (prop.kind.startsWith('trial_')) return this.useTrialProp(prop);
     const h = this.state.hero;
     const f = this.state.floor;
     const depth = Math.max(1, f.depth);
@@ -6855,6 +7189,12 @@ export class GameEngine {
       return true;
     }
 
+    if (chest.trialReward) {
+      this.state.chestChoice = { x: cx, y: cy, tier: 'gold', trial: true, options: this.rollTrialOptions(chest.trialReward, depth) };
+      this.emit({ type: 'chest', phase: 'hero', x: cx, y: cy, fromX: h.x, fromY: h.y, chestTier: 'gold' });
+      return true;
+    }
+
     // Drop revealed loot ON THE GROUND at the chest's tile so the player sees it & walks onto it!
     if (tier === 'food') {
       // Guarded Pantry / Food Chest (3.8): Easy +1 / Normal 0 / Hard -1 food items!
@@ -6964,6 +7304,14 @@ export class GameEngine {
     const stolenFromDuelist = item.kind === 'key' && (item.belongsToDuelist || this.isTileInDuelistHall(px, py));
     this.state.groundItems = this.state.groundItems.filter((i) => i.id !== item.id);
     delete item.droppedByHero;
+    if (item.trialClue && item.potionColor) {
+      delete item.trialClue;
+      const eff = this.state.potionTable[item.potionColor];
+      if (eff && !this.isPotionIdentified(item.potionColor)) {
+        this.state.identifiedPotions.push(item.potionColor);
+        this.addLog(`${POTION_COLOR_LABELS[item.potionColor]} = ${POTION_EFFECT_INFO[eff].name}!`, 'memory');
+      }
+    }
     if (item.kind === 'gold') {
       this.state.hero.gold += item.power;
       this.emit({ type: 'pickup', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, isGold: true, itemVisual: 'gold', text: `+${item.power}g` });
@@ -7763,8 +8111,9 @@ export class GameEngine {
     }
     h.kills++;
     this.state.enemies = this.state.enemies.filter((e) => e.id !== enemy.id);
-    this.addLog(`${enemy.name} yenildi (+${enemy.xpValue} TP).`, 'good');
-    this.gainXp(enemy.xpValue);
+    const xp = enemy.isBoss ? enemy.xpValue : Math.round(enemy.xpValue / FLOOR_SCALE);
+    this.addLog(`${enemy.name} yenildi (+${xp} TP).`, 'good');
+    this.gainXp(xp);
     if (enemy.kind !== 'dummy') {
       this.rechargeArtifacts(1);
       const fam = KIND_SPECS[enemy.kind]?.family;
@@ -7907,8 +8256,8 @@ export class GameEngine {
     while (h.xp >= h.nextXp) {
       h.xp -= h.nextXp;
       h.level++;
-      // Smoothed XP curve (1.24x + 6): steady level progression all the way through Kat 25!
-      h.nextXp = Math.round(h.nextXp * 1.24 + 6);
+      // İlk aşama hızlı öğretir (9. seviye); sonra her aşama 3-5 seviye kazandıracak kadar yavaş artar.
+      h.nextXp = h.level < 9 ? Math.round(h.nextXp * 1.24 + 6) : Math.round(h.nextXp * 1.12);
       h.statPoints += 1; // Player spends +1 point in Stats sheet!
       this.recalcDerivedVitals(false);
       h.hp = Math.min(h.maxHp, h.hp + 6);
@@ -8304,6 +8653,7 @@ export class GameEngine {
     this.closeEmptyOpenDoors();
     this.refreshVisionAndEchoes();
     this.introduceNewKinds();
+    this.updateTrials();
     saveGame(this.state);
   }
 
@@ -8655,21 +9005,8 @@ export class GameEngine {
       f.lightZones = nextZones;
     }
 
-    // 5. Material-Driven Hazard Decay (+ cook any Raw Venison sitting on a Fire tile!)
-    for (const gi of this.state.groundItems) {
-      if (gi.visual === 'food_raw_meat' && gi.x !== undefined && gi.y !== undefined) {
-        if (this.getHazardAt(gi.x, gi.y)?.kind === 'fire') {
-          gi.visual = 'food_cooked_meat';
-          gi.name = 'Pişmiş Geyik Eti';
-          gi.desc = 'Ateşte güzelce kızarmış nefis geyik eti. +75 Tokluk ve +8 Can yeniler.';
-          gi.power = 75;
-          gi.rarity = 'rare';
-          if (this.isVisible(gi.x, gi.y)) {
-            this.addLog('Yerdeki Çiğ Geyik Eti ateşte kızarıp Pişmiş Geyik Etine dönüştü!', 'good');
-          }
-        }
-      }
-    }
+    // 5. Yerdeki eşyalar ateşten ve ayazdan etkilenir, sonra ateş ve ayaz bir tur eskir
+    this.reactGroundItems();
     const remaining: typeof f.hazards = [];
     for (const hz of f.hazards) {
       hz.fresh = undefined;

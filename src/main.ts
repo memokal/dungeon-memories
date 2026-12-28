@@ -14,6 +14,7 @@ import { hasSavedGame, loadRecords, saveGame } from './core/save';
 import { ALL_ENEMY_KINDS } from './core/testArena';
 import {
   AdjustableStatKey,
+  INFO_MARK,
   Enemy,
   EquipSlotKey,
   GameMode,
@@ -46,7 +47,13 @@ import {
   SlotPlaceholderKind,
 } from './render/art';
 import { HybridDungeonRenderer } from './render/renderer';
+import { GOLEM_STEP_DUR } from './render/golem';
 import { toneHex } from './render/tone';
+import { RUNE_NAMES } from './core/trials';
+import { drawRuneStone, drawTrialMarker } from './render/trialfx';
+import { renderHandbook } from './ui/handbook';
+import { getStatusChips } from './ui/statusChips';
+import { equippedLoad, renderStatsHtml } from './ui/statsSheet';
 
 const engine = GameEngine.boot();
 setSessionPotionShapes(engine.state.potionShapes);
@@ -467,65 +474,32 @@ const SLOT_PLACEHOLDER: Record<EquipSlotKey, SlotPlaceholderKind> = {
 };
 
 const STAT_TOOLTIPS: Record<string, [string, string]> = {
-  str: [
-    'GÜÇ',
-    'Her 1 Güç için:<br><strong>+5 Can</strong> · <strong>+2 Yük</strong><br>Kılıç, balta, topuz, yumruk: <strong>+1 tavan hasar</strong><br>Hançer, mızrak, yay, asa: yarısı',
-  ],
-  agi: [
-    'ÇEVİKLİK',
-    'Her 1 Çeviklik için:<br><strong>+%5 Kaçınma</strong> · <strong>+1 Hız</strong><br>Hançer, mızrak, yay: <strong>tam hasar</strong> (taban ve tavana bölünür)<br>Kılıç, balta, topuz, yumruk: tabana yarısı',
-  ],
-  int: [
-    'ZEKA',
-    'Her 1 Zeka için:<br><strong>+%8 Büyü Gücü</strong> (hasar ve tutma olasılığı)<br><strong>+5 Mana</strong> · <strong>+%5 Büyü Koruması</strong><br>Asa hasarı · Her 3 Zekada <strong>+1 büyü yeri</strong>',
-  ],
-  dmg: [
-    'FİZİKSEL HASAR',
-    'Silah hasarı + özelliklerin.<br>Ağır silahlar <strong>Güç</strong>, hafif silahlar <strong>Çeviklik</strong>, asalar <strong>Zeka</strong> ister.',
-  ],
-  def: [
-    'KORUMA',
-    'Gelen her fiziksel vuruştan <strong>Koruma değerin kadar</strong> sabit hasar engeller.',
-  ],
-  crit: [
-    'KRİTİK VURUŞ',
-    'Habersiz veya Su/Buz üstündeki düşmanlara garanti Kritik.<br>Taban ek hasar: <strong>+%50</strong>',
-  ],
-  evade: [
-    'KAÇINMA',
-    'Fiziksel vuruştan tamamen kaçınma şansı (maks. %95).',
-  ],
-  prot: [
-    'BÜYÜ KORUMASI',
-    'Gelen büyüyü tamamen durdurma şansı (maks. %95).',
-  ],
-  mag: [
-    'BÜYÜ GÜCÜ',
-    'Büyülerin hasarını ve tutma olasılığını artırır.<br>Aşırı yük: fazla her 1 yük <strong>-%10</strong>.',
-  ],
-  weight: [
-    'TAŞIMA YÜKÜ',
-    'Kuşanılan ekipmanların toplam yükü.<br><strong>Sınırı aşınca:</strong> Hız kilitlenir, her 3 adımda düşmanlar bir tur kazanır, büyüler +2 mana ister, fazla her yük -%10 Büyü Gücü.<br><strong>1,5 katını aşınca:</strong> 2-3. seviye büyü ve silah becerisi yapılamaz.',
-  ],
-  noise: [
-    'GÜRÜLTÜ',
-    'Adımlarının kaç kare öteden canavarlara duyulduğunu gösterir.<br><strong>Taş:</strong> taban 4 kare · <strong>Su:</strong> +1 · <strong>Çim:</strong> -1<br><strong>0 Kare:</strong> tamamen sessiz adım.',
-  ],
-  sight: [
-    'GÖRÜŞ MENZİLİ',
-    'Karanlık zindanda kaç kare uzağı görebildiğin.',
-  ],
-  hunger: [
-    'TOKLUK',
-    '<strong>&lt; 30:</strong> Can ve Mana yenilenmez.<br><strong>0:</strong> Açlık her tur can götürür.',
-  ],
-  el_dark: ['KARANLIK DİRENCİ', 'Karanlık büyü hasarını yüzdesel azaltır.'],
-  el_light: ['AYDINLIK DİRENCİ', 'Aydınlık büyü hasarını yüzdesel azaltır.'],
-  el_fire: ['ATEŞ DİRENCİ', 'Ateş büyü hasarını yüzdesel azaltır.'],
-  el_water: ['SU DİRENCİ', 'Su ve buz büyü hasarını yüzdesel azaltır.'],
-  el_earth: ['TOPRAK DİRENCİ', 'Toprak büyü hasarını yüzdesel azaltır.'],
-  el_air: ['HAVA DİRENCİ', 'Hava büyü hasarını yüzdesel azaltır.'],
-  el_electric: ['ELEKTRİK DİRENCİ', 'Elektrik ve yıldırım büyü hasarını yüzdesel azaltır.'],
+  str: ['Güç', 'Her puan <strong>+5 can</strong> ve <strong>+2 yük</strong> verir.<br>Kılıç, balta, topuz ve yumruğun en yüksek hasarını 1 artırır. Hançer, mızrak, yay ve asada yarısı işler.'],
+  agi: ['Çeviklik', 'Her puan <strong>+%5 kaçınma</strong> ve <strong>+1 hız</strong> verir.<br>Hançer, mızrak ve yayın hasarını tam artırır. Kılıç, balta, topuz ve yumrukta yalnız en düşük hasarın yarısı kadar işler.'],
+  int: ['Zeka', 'Her puan <strong>+%8 büyü gücü</strong>, <strong>+5 mana</strong> ve <strong>+%5 büyü koruması</strong> verir.<br>Büyü kitapları belli bir Zeka ister. Asalarda tam hasar.'],
+  hp: ['Can', 'Biterse ölürsün. Tokken ve yanında düşman yokken 10 turda 1 yenilenir.'],
+  mp: ['Mana', 'Büyüler ve silah becerileri harcar. Tokken 4 turda 1 yenilenir.<br>Dostların yaşadıkça mananın bir kısmını mühürler.'],
+  level: ['Seviye', 'Canavar yendikçe dolar. Her seviye <strong>+4 can</strong> ve <strong>1 özellik puanı</strong> verir.'],
+  speed: ['Hız', 'Hız Adımı bir puan harcar: yürürsün ama düşmanlar tur kazanmaz ve adımın sessizdir.<br>6 turda 1 yenilenir. Yükün sınırı aşarsa kapanır.'],
+  bag: ['Çanta', 'Takmadığın eşyaların sayısı. Çantadakiler yük yapmaz.'],
+  gold: ['Altın', 'Gezgin Tüccar\'da harcanır. Tüccara eşya da satabilirsin.'],
+  dmg: ['Hasar', 'Silahının hasarı ile özelliklerinden gelen payın toplamı.<br>Ağır silahlar Güç, hafif silahlar Çeviklik, asalar Zeka ister.'],
+  def: ['Koruma', 'Gelen her fiziksel vuruştan bu kadar hasar eksiltir.'],
+  crit: ['Kritik', 'Kritik vuruş en az <strong>%50</strong> fazla vurur.<br>Seni görmeyen ya da suda ve buzda duran düşmana vuruşun her zaman kritiktir.'],
+  evade: ['Kaçınma', 'Fiziksel vuruştan tamamen kurtulma şansı. En çok %95.'],
+  prot: ['Büyü koruması', 'Gelen büyüyü tamamen durdurma şansı. En çok %95.'],
+  mag: ['Büyü gücü', 'Büyülerinin hasarını ve düşmanı tutma şansını artırır.'],
+  weight: ['Yük', 'Üstüne taktığın eşyaların toplam ağırlığı. Çantadakiler sayılmaz.<br>Sınırın <strong>6 + Güç × 2</strong>. Sınırı aşacak eşya takılmaz.'],
+  noise: ['Gürültü', 'Adımını kaç kare öteden duyarlar. Suda 1 artar, çimende 1 azalır. 0 kare tamamen sessizdir.'],
+  sight: ['Görüş', 'Karanlıkta kaç kare uzağı gördüğün.'],
+  hunger: ['Tokluk', '30\'un altında can ve mana yenilenmez. 0\'da açlık canını yer.'],
+  el_dark: ['Karanlık direnci', 'Karanlık büyülerden aldığın hasarı bu kadar azaltır.'],
+  el_light: ['Aydınlık direnci', 'Aydınlık büyülerden aldığın hasarı bu kadar azaltır.'],
+  el_fire: ['Ateş direnci', 'Ateşten, yanmadan ve lavdan aldığın hasarı bu kadar azaltır.'],
+  el_water: ['Su direnci', 'Su ve buzdan aldığın hasarı bu kadar azaltır.'],
+  el_earth: ['Toprak direnci', 'Toprak büyülerinden aldığın hasarı bu kadar azaltır.'],
+  el_air: ['Hava direnci', 'Hava büyülerinden aldığın hasarı bu kadar azaltır.'],
+  el_electric: ['Elektrik direnci', 'Elektrikten aldığın hasarı bu kadar azaltır.'],
 };
 
 function getLocationLabel(): string {
@@ -568,6 +542,7 @@ function hasOpenModal(): boolean {
     statInfoOverlay.classList.contains('show') ||
     journalOverlay.classList.contains('show') ||
     menuOverlay.classList.contains('show') ||
+    document.getElementById('handbookOverlay')!.classList.contains('show') ||
     mainMenuScreen.classList.contains('show') ||
     exitScreen.classList.contains('show')
   );
@@ -635,7 +610,7 @@ function showTipToast(msg: string): void {
   tipHideTimer = window.setTimeout(() => {
     tipToast.classList.remove('show');
     tipHideTimer = null;
-  }, 4600);
+  }, Math.min(12000, 4000 + msg.length * 60));
 }
 tipToast.addEventListener('click', () => {
   tipToast.classList.remove('show');
@@ -650,6 +625,7 @@ function flushEventsAndSyncUI(): void {
   if (evs.length) {
     for (const ev of evs) {
       if (ev.type === 'tip' && ev.text) showTipToast(ev.text);
+      if (ev.type === 'trial_tablet' && ev.runes) showTablet(ev.runes);
     }
     if (evs.some((e) => e.type === 'levelup')) {
       btnHeroPortrait.classList.remove('levelup-pulse');
@@ -870,7 +846,6 @@ function renderGroundPickupButton(): void {
 function syncHUD(): void {
   const s = engine.state;
   const h = s.hero;
-  const st = engine.getHeroStats();
 
   const isSandbox = engine.getGameMode() !== 'dungeon';
   btnTestPanel.style.display = isSandbox ? '' : 'none';
@@ -910,31 +885,7 @@ function syncHUD(): void {
     }
   }
 
-  uiStatusBadges.innerHTML = '';
-  if (h.casting) uiStatusBadges.innerHTML += `<span class="s-chip light">Yoğunlaşma ${h.casting.turnsRemaining}T</span>`;
-  if (h.weaponChannel) uiStatusBadges.innerHTML += `<span class="s-chip buff">Kasırga ${h.weaponChannel.turnsRemaining}T · Yürü</span>`;
-  if (h.guard) uiStatusBadges.innerHTML += `<span class="s-chip buff">${WEAPON_SKILL_CATALOG[h.guard.skillId].name}${h.guard.turnsRemaining > 1 ? ` ${h.guard.turnsRemaining}T` : ''} · Bekle</span>`;
-  if ((h.freeSpellTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">Bedava büyü ${h.freeSpellTurns}T</span>`;
-  if ((h.spellLockTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip burn">Büyü yok ${h.spellLockTurns}T</span>`;
-  if (h.golemForm) uiStatusBadges.innerHTML += `<span class="s-chip buff">Golem ${h.golemForm.turnsRemaining}T</span>`;
-  if ((h.electricWeaponTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">⚡ Silah ${h.electricWeaponTurns}T</span>`;
-  if (engine.isHeroInLightZone()) uiStatusBadges.innerHTML += `<span class="s-chip light">✦ Kutsal Silah</span>`;
-  const allyCnt = engine.state.enemies.filter((e) => e.hp > 0 && engine.isHeroAlly(e)).length;
-  if (allyCnt > 0) uiStatusBadges.innerHTML += `<span class="s-chip buff">Dost ×${allyCnt}</span>`;
-  if (h.invisibleTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip cloak">Gölge ${h.invisibleTurns}</span>`;
-  if (h.lanternBoostTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">Fener ${h.lanternBoostTurns}</span>`;
-  if ((h.spellReflectTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">Ay Aynası ${h.spellReflectTurns}</span>`;
-  if ((h.anvilHeartTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip buff">Örs Kalbi ${h.anvilHeartTurns}</span>`;
-  if (h.burnTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip burn">Yanıyor ${h.burnTurns}</span>`;
-  if (h.frozenTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip frozen">Dondu ${h.frozenTurns}</span>`;
-  else if (h.chillTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip chill">Üşüyor!</span>`;
-  if (h.bleedTurns > 0) uiStatusBadges.innerHTML += `<span class="s-chip bleed">Kanama ${h.bleedTurns}</span>`;
-  if ((h.confusedTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip confuse">Şaşkın ${h.confusedTurns}</span>`;
-  if ((h.stunTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip stun">Sersem ${h.stunTurns}</span>`;
-  if ((h.rootTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip root">Sarmaşık ${h.rootTurns}</span>`;
-  if ((h.bloodCurseStacks ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip curse">Kan Mührü ×${h.bloodCurseStacks}</span>`;
-  if (st.encumbered) uiStatusBadges.innerHTML += `<span class="s-chip heavy"${st.loadTier === 2 ? '' : ' style="color:#ffb45c;border-color:#b9772c"'}>${st.loadTier === 2 ? 'ÇOK AĞIR' : 'AĞIR'} ${st.weight}/${st.maxWeight}</span>`;
-  if (h.hunger < 30) uiStatusBadges.innerHTML += `<span class="s-chip hungry">${h.hunger <= 0 ? 'Çok Aç!' : 'Aç!'}</span>`;
+  uiStatusBadges.innerHTML = getStatusChips(engine).map((c) => `<button class="s-chip ${c.cls}" data-status="${c.id}">${c.label}</button>`).join('');
 
   uiFloatingLog.innerHTML = '';
   const recent = s.logs.slice(-2);
@@ -1038,166 +989,61 @@ function syncHUD(): void {
 // =========================================================================
 // CHARACTER STATS SHEET (FULL +/- EDITOR FOR EVERY STAT IN THE GAME!)
 // =========================================================================
-function openStatTooltip(key: string): void {
-  const entry = STAT_TOOLTIPS[key];
-  if (!entry) return;
-  statInfoTitle.textContent = entry[0];
-  statInfoBody.innerHTML = entry[1];
+function openInfoCard(title: string, html: string): void {
+  statInfoTitle.textContent = title;
+  statInfoBody.innerHTML = html;
   statInfoOverlay.classList.add('show');
 }
 
+/** Kitabe: rünler basılacak sırayla, taşların üstündeki gibi */
+function showTablet(runes: number[]): void {
+  openInfoCard('Kitabe', 'Rün taşlarına bu sırayla dokun:<div class="tt-runes"></div>');
+  const box = statInfoBody.querySelector('.tt-runes')!;
+  for (const r of runes) {
+    const cell = document.createElement('div');
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 112;
+    drawRuneStone(cv.getContext('2d')!, 0, 0, 112, r, 1);
+    cell.append(cv, RUNE_NAMES[r]);
+    box.appendChild(cell);
+  }
+}
+
+function openStatTooltip(key: string): void {
+  const entry = STAT_TOOLTIPS[key];
+  if (!entry) return;
+  let html = entry[1];
+  if (key === 'weight') {
+    const load = equippedLoad(engine.getEquippedItems());
+    if (load.length) html += `<ul class="tt-load">${load.map((l) => `<li><span>${l.name}</span><b>${l.weight}</b></li>`).join('')}</ul>`;
+  }
+  openInfoCard(entry[0], html);
+}
+
+uiStatusBadges.addEventListener('click', (e) => {
+  const id = (e.target as HTMLElement).closest<HTMLElement>('[data-status]')?.dataset.status;
+  const chip = id && getStatusChips(engine).find((c) => c.id === id);
+  if (!chip) return;
+  cancelWalk();
+  openInfoCard(chip.title, chip.body);
+});
+
 function renderStatsSheet(): void {
   const prevScroll = statsBody.scrollTop;
-  const h = engine.state.hero;
   const st = engine.getHeroStats();
   const isSandbox = engine.getGameMode() !== 'dungeon';
-  const depthLbl = getLocationLabel();
-  statsDepthLine.textContent = `${depthLbl} · Tur ${engine.state.turn}`;
-  const magicPowerText = st.magicPowerPct < 0 ? `-%${Math.abs(st.magicPowerPct)}` : `%${st.magicPowerPct}`;
-
-  const defTxt = String(st.prot);
-  const baseMaxWeight = Math.max(1, 6 + h.str * 2 + (h.statOffsets?.maxWeight ?? 0));
-  const gearWeightBonus = st.maxWeight - baseMaxWeight;
-  const weightTxt = `${st.weight} / ${st.maxWeight}${gearWeightBonus > 0 ? ` (+${gearWeightBonus})` : ''}${st.encumbered ? ' !' : ''}`;
-  const sealedMp = engine.getTotalSealedMana();
-  const effMaxMp = engine.getEffectiveMaxMp();
-  const dmgSub = st.isRanged ? `${DMG_TYPE_LABELS[st.dmgType]} · M${st.range}` : DMG_TYPE_LABELS[st.dmgType];
-  const gearStrBonus = st.str - h.str;
-  const gearAgiBonus = st.agi - h.agi;
-  const gearIntBonus = st.int - h.int;
-  const gearHpBonus = st.bonusHp + gearStrBonus * 5;
-  const gearMpBonus = st.bonusMp + gearIntBonus * 5;
-  const gearSpdBonus = st.bonusMaxSpeed + gearAgiBonus;
-
-  const ledgerRow = (
-    label: string,
-    valText: string,
-    statKey: AdjustableStatKey,
-    step: number,
-    color = '#eef3fc',
-    ttKey?: string
-  ) => `
-    <div class="sl-row"${ttKey ? ` data-tt="${ttKey}"` : ''}>
-      <span class="k">${label}</span>
-      <span class="sl-ctrl">
-        ${isSandbox ? `<button class="st-btn minus sm" data-adj="${statKey}" data-delta="${-step}">−${step > 1 ? step : ''}</button>` : ''}
-        <span class="v" style="color:${color}">${valText}</span>
-        ${isSandbox ? `<button class="st-btn plus sm" data-adj="${statKey}" data-delta="${step}">+${step > 1 ? step : ''}</button>` : ''}
-      </span>
-    </div>
-  `;
-
-  const elemCell = (dotColor: string, label: string, val: number, statKey: AdjustableStatKey, ttKey: string) => `
-    <div class="elem-cell" data-tt="${ttKey}">
-      <span><i class="elem-dot" style="background:${dotColor}"></i>${label}</span>
-      <span class="sl-ctrl">
-        ${isSandbox ? `<button class="st-btn minus sm" data-adj="${statKey}" data-delta="-10">−</button>` : ''}
-        <span class="elem-val">%${val}</span>
-        ${isSandbox ? `<button class="st-btn plus sm" data-adj="${statKey}" data-delta="10">+</button>` : ''}
-      </span>
-    </div>
-  `;
-
-  const attrRow = (attr: 'str' | 'agi' | 'int', label: string, value: number, gearBonus = 0) => `
-      <div class="attr-line" data-tt="${attr}">
-        <div class="attr-left"><span class="attr-lbl">${label}</span><span class="attr-q">?</span></div>
-        <div class="attr-right">
-          ${isSandbox ? `<button class="st-btn minus" data-adj="${attr}" data-delta="-1">−</button>` : ''}
-          <span class="attr-num">${value}${gearBonus > 0 ? `<small style="color:#f2be54;font-size:10px;margin-left:3px;">(+${gearBonus})</small>` : ''}</span>
-          ${isSandbox
-            ? `<button class="st-btn plus" data-adj="${attr}" data-delta="1">+</button>`
-            : h.statPoints > 0
-              ? `<button class="st-btn plus" data-alloc="${attr}">+</button>`
-              : ''}
-        </div>
-      </div>
-  `;
-
-  const passiveBadges: string[] = [];
-  if (st.lifesteal > 0) passiveBadges.push(`+${st.lifesteal} Can Çalma`);
-  if (st.onHitKnockback > 0) passiveBadges.push(`+${st.onHitKnockback} İttirme`);
-  if (st.waterSplashLevel > 0) passiveBadges.push(`${st.waterSplashLevel * 2 - 1}×${st.waterSplashLevel * 2 - 1} Su Banyosu`);
-  if (st.armorPenPct > 0) passiveBadges.push(`%${st.armorPenPct} Zırh Delme`);
-  if (st.magicPenPct > 0) passiveBadges.push(`%${st.magicPenPct} BK Kırma`);
-  if (st.luckDropPct > 0) passiveBadges.push(`+%${st.luckDropPct} Şans`);
-  if (st.manaOnHit > 0) passiveBadges.push(`+${st.manaOnHit} MP/Vuruş`);
-  if (st.spellMpDiscount > 0) passiveBadges.push(`-${st.spellMpDiscount} Büyü MP`);
-  for (const el of Object.keys(st.elementDmgBonus) as MagicElement[]) {
-    const bv = st.elementDmgBonus[el];
-    if (bv > 0) passiveBadges.push(`+%${bv} ${ELEMENT_META[el].label}`);
-  }
-
-  statsBody.innerHTML = `
-    <div class="st-top">
-      <div class="st-portrait"><canvas id="statsHeroCanvas" width="100" height="100"></canvas></div>
-      <div class="st-vitals">
-        <div class="st-vitals-title">İnsan · Seviye ${h.level}${h.golemForm ? ' · 🪨 Golem' : ''}</div>
-        <div>Can <strong>${h.hp}/${h.maxHp}</strong> · Mana <strong>${sealedMp > 0 ? `${h.mp}/${effMaxMp} (-${sealedMp})` : `${h.mp}/${h.maxMp}`}</strong> · Altın <strong>${h.gold}</strong></div>
-        <div>Hız <strong style="color:${st.encumbered ? '#ff7a92' : '#6be4ff'}">${st.encumbered ? 'KİLİTLİ' : `${h.speed}/${h.maxSpeed}`}</strong> · Çanta <strong>${engine.getUnequippedInventory().length}/${h.bagCapacity}</strong></div>
-      </div>
-    </div>
-
-    ${isSandbox ? `
-    <div class="stat-quick-row">
-      <button class="ibtn primary" id="btnStatFullRestore">Tam Yenile</button>
-      <button class="ibtn danger" id="btnStatResetAll">Statları Sıfırla</button>
-    </div>` : h.statPoints > 0 ? `
-    <div style="margin:6px 0 8px;padding:6px 10px;border-radius:7px;background:rgba(242,190,84,0.14);border:1px solid rgba(242,190,84,0.42);color:#ffe599;font-size:12px;font-weight:700;text-align:center;">
-      Dağıtılabilir Stat Puanı: <strong>${h.statPoints}</strong>
-    </div>` : ''}
-
-    <div class="attr-strip">
-      ${attrRow('str', 'GÜÇ', st.str, gearStrBonus)}
-      ${attrRow('agi', 'ÇEVİKLİK', st.agi, gearAgiBonus)}
-      ${attrRow('int', 'ZEKA', st.int, gearIntBonus)}
-    </div>
-
-    <div class="elem-head">Kaynaklar &amp; Hayati Statlar</div>
-    <div class="stat-ledger">
-      ${ledgerRow('Mevcut Can', `${h.hp}`, 'hp', 5, h.golemForm ? '#ffd470' : '#ff8599')}
-      ${ledgerRow('Maks. Can', `${h.maxHp}${!h.golemForm && gearHpBonus > 0 ? ` (+${gearHpBonus})` : ''}`, 'maxHp', 5, '#ff8599')}
-      ${ledgerRow('Mevcut Mana', sealedMp > 0 ? `${h.mp} (${sealedMp} Mühürlü)` : `${h.mp}`, 'mp', 5, '#6be4ff')}
-      ${ledgerRow('Maks. Mana', `${h.maxMp}${gearMpBonus > 0 ? ` (+${gearMpBonus})` : ''}`, 'maxMp', 5, '#6be4ff')}
-      ${ledgerRow('Hız Puanı (SP)', `${h.speed}`, 'speed', 1, '#6be4ff')}
-      ${ledgerRow('Maks. Hız (SP)', `${h.maxSpeed}${gearSpdBonus > 0 ? ` (+${gearSpdBonus})` : ''}`, 'maxSpeed', 1, '#6be4ff')}
-      ${ledgerRow('Tokluk', `${Math.round(h.hunger)}`, 'hunger', 10, h.hunger < 30 ? '#ff7a92' : '#8af2b8', 'hunger')}
-      ${ledgerRow('Seviye', `${h.level}`, 'level', 1, '#f2be54')}
-      ${ledgerRow('Altın', `${h.gold}`, 'gold', 100, '#f2be54')}
-    </div>
-
-    <div class="elem-head">Savaş &amp; Keşif Statları</div>
-    <div class="stat-ledger">
-      ${ledgerRow(`Hasar (${dmgSub})`, `${st.minDmg}–${st.maxDmg}`, 'dmg', 1, '#f2be54', 'dmg')}
-      ${ledgerRow('Koruma', defTxt, 'prot', 1, '#8af2b8', 'def')}
-      ${ledgerRow('Kritik Şansı', `%${st.critChance}`, 'critChance', 5, '#f2be54', 'crit')}
-      ${ledgerRow('Kritik Hasarı', `+%${st.critDmgPct}`, 'critDmgPct', 10, '#f2be54', 'crit')}
-      ${ledgerRow('Kaçınma', `%${st.evade}`, 'evade', 5, '#8af2b8', 'evade')}
-      ${ledgerRow('Büyü Koruması', `%${st.protection}`, 'protection', 5, '#6be4ff', 'prot')}
-      ${ledgerRow('Büyü Gücü', magicPowerText, 'magicPowerPct', 5, st.encumbered ? '#ff7a92' : '#6be4ff', 'mag')}
-      ${ledgerRow('Taşıma Kapasitesi', weightTxt, 'maxWeight', 2, st.encumbered ? '#ff7a92' : (gearWeightBonus > 0 ? '#f2be54' : '#eef3fc'), 'weight')}
-      ${ledgerRow('Gürültü', `${st.noiseRange} Kare`, 'noise', 1, st.noiseRange === 0 ? '#8af2b8' : '#6be4ff', 'noise')}
-      ${ledgerRow('Görüş Menzili', `${st.sight}`, 'sight', 1, '#6be4ff', 'sight')}
-    </div>
-    ${passiveBadges.length > 0 ? `
-    <div class="elem-head">Aktif Ekipman Pasifleri</div>
-    <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
-      ${passiveBadges.map((b) => `<span style="padding:3px 7px;border-radius:6px;background:rgba(242,190,84,0.14);border:1px solid rgba(242,190,84,0.38);color:#ffe599;font-size:10.5px;font-weight:700;">◆ ${b}</span>`).join('')}
-    </div>` : ''}
-
-    <div class="elem-head">7 Büyü Elementi Dirençleri${isSandbox ? ' (±%10)' : ''}</div>
-    <div class="elem-grid">
-      ${elemCell('#b678ff', 'Karanlık', st.resistDark, 'resistDark', 'el_dark')}
-      ${elemCell('#ffe787', 'Aydınlık', st.resistLight, 'resistLight', 'el_light')}
-      ${elemCell('#ff784f', 'Ateş', st.resistFire, 'resistFire', 'el_fire')}
-      ${elemCell('#4dc8ff', 'Su', st.resistWater, 'resistWater', 'el_water')}
-      ${elemCell('#c99c5b', 'Toprak', st.resistEarth, 'resistEarth', 'el_earth')}
-      ${elemCell('#9bf5d8', 'Hava', st.resistAir, 'resistAir', 'el_air')}
-      ${elemCell('#5ee6ff', 'Elektrik', st.resistElectric, 'resistElectric', 'el_electric')}
-    </div>
-  `;
+  statsDepthLine.textContent = `${getLocationLabel()} · Tur ${engine.state.turn}`;
+  statsBody.innerHTML = renderStatsHtml({
+    engine, sandbox: isSandbox, equipped: engine.getEquippedItems(),
+    dmgLabel: st.isRanged ? `${DMG_TYPE_LABELS[st.dmgType]}, ${st.range} kare` : DMG_TYPE_LABELS[st.dmgType],
+  });
 
   const scv = document.getElementById('statsHeroCanvas') as HTMLCanvasElement;
-  if (scv) drawModularPortraitOn(scv.getContext('2d')!);
+  if (scv) {
+    const sctx = scv.getContext('2d')!;
+    sctx.scale(2, 2);
+    drawModularPortraitOn(sctx);
+  }
 
   if (isSandbox) {
     document.getElementById('btnStatFullRestore')?.addEventListener('click', () => {
@@ -1831,7 +1677,7 @@ function filterBagItems(items: Item[]): Item[] {
     return items.filter((i) => i.kind === 'weapon' || i.kind === 'head' || i.kind === 'body' || i.kind === 'boots');
   }
   if (activeBagTab === 'use') {
-    return items.filter((i) => i.kind === 'potion' || i.kind === 'scroll' || i.kind === 'food' || i.kind === 'whetstone' || i.kind === 'armorkit' || i.kind === 'key');
+    return items.filter((i) => i.kind === 'potion' || i.kind === 'scroll' || i.kind === 'food' || i.kind === 'whetstone' || i.kind === 'armorkit' || i.kind === 'key' || i.kind === 'stone');
   }
   if (activeBagTab === 'special') {
     return items.filter((i) => i.kind === 'trinket' || i.kind === 'artifact' || i.kind === 'spellbook');
@@ -1879,7 +1725,7 @@ function renderBag(): void {
     const learned = engine.getLearnedSpells();
     const wSkills = engine.state.hero.learnedWeaponSkills ?? [];
     bagTitle.textContent = wSkills.length > 0 ? 'BÜYÜLER & SİLAH SANATLARI' : 'BÜYÜ KİTABI';
-    bagStats.innerHTML = `<strong>${learned.length}/${engine.getSpellMemoryCap()}</strong> Büyü · <strong>${wSkills.length}</strong> Silah Sanatı · Büyü Gücü <strong>${st.magicPowerPct >= 0 ? `%${st.magicPowerPct}` : `-%${Math.abs(st.magicPowerPct)}`}</strong>`;
+    bagStats.innerHTML = `<strong>${learned.length}</strong> Büyü · <strong>${wSkills.length}</strong> Silah Sanatı · Büyü Gücü <strong>${st.magicPowerPct >= 0 ? `%${st.magicPowerPct}` : `-%${Math.abs(st.magicPowerPct)}`}</strong>`;
     bagEquipStack.style.display = 'none';
     bagTabsEl.style.display = 'none';
 
@@ -2376,6 +2222,11 @@ function openSlotPicker(slotKey: EquipSlotKey): void {
       const statEl = document.createElement('div');
       statEl.className = 'slot-pick-stat';
       statEl.textContent = summarizeItemQuickStat(it);
+      const over = engine.getEquipOverload(it.id, slotKey);
+      if (over) {
+        row.classList.add('too-heavy');
+        statEl.textContent = `Çok ağır: yükün ${over.weight}/${over.max} olur`;
+      }
 
       meta.appendChild(nameEl);
       meta.appendChild(statEl);
@@ -2497,25 +2348,8 @@ function renderLearnedSpellPopup(sp: LearnedSpell): void {
     renderGroundPickupButton();
   });
 
-  const forgetBtn = document.createElement('button');
-  forgetBtn.className = 'ibtn danger span2';
-  forgetBtn.textContent = 'Unut';
-  forgetBtn.addEventListener('click', () => {
-    if (forgetBtn.dataset.armed !== '1') {
-      forgetBtn.dataset.armed = '1';
-      forgetBtn.textContent = 'Emin misin? Kitabı yeniden bulman gerekir';
-      return;
-    }
-    if (engine.forgetSpell(sp.id)) {
-      closeItemPopup();
-      syncHUD();
-      if (bagOverlay.classList.contains('show')) renderBag();
-    }
-  });
-
   actions.appendChild(castBtn);
   actions.appendChild(beltBtn);
-  actions.appendChild(forgetBtn);
   itemPopupBody.appendChild(actions);
 }
 
@@ -2690,7 +2524,15 @@ function renderItemPopup(): void {
         renderBag();
       });
     } else {
-      addBtn(item.kind === 'trinket' || item.kind === 'artifact' ? 'Tak' : 'Kuşan', 'primary', () => {
+      const over = engine.getEquipOverload(item.id, popupPreferredSlot);
+      if (over) {
+        const why = document.createElement('div');
+        why.className = 'too-heavy-note';
+        why.innerHTML = `Takarsan yükün <strong>${over.weight}/${over.max}</strong> olur. Güç artır ya da ağır bir parçayı çıkar.`;
+        itemPopupBody.appendChild(why);
+      }
+      addBtn(over ? 'Çok ağır' : item.kind === 'trinket' || item.kind === 'artifact' ? 'Tak' : 'Kuşan', over ? 'off' : 'primary', () => {
+        if (over) { openStatTooltip('weight'); return; }
         const ok = engine.equipItem(item.id, popupPreferredSlot);
         if (ok) {
           closeItemPopup();
@@ -2720,7 +2562,7 @@ function renderItemPopup(): void {
     addBtn('Oku', 'primary', () => {
       handleReadScroll(item.id, true);
     });
-  } else if (item.kind !== 'whetstone' && item.kind !== 'armorkit' && item.kind !== 'key') {
+  } else if (item.kind !== 'whetstone' && item.kind !== 'armorkit' && item.kind !== 'key' && item.kind !== 'stone') {
     const useLbl = item.kind === 'potion' ? 'İç' : item.kind === 'food' ? 'Ye' : 'Kullan';
     addBtn(useLbl, 'primary', () => {
       if (engine.useItem(item.id)) {
@@ -3271,7 +3113,7 @@ function renderDungeonMap(): void {
         mapCtx.strokeRect(px + 0.35, py + 0.35, cell - 0.7, cell - 0.7);
       }
 
-      if (t === Tile.StairsDown || t === Tile.ForgeAnvil || t === Tile.ArmorBench || t === Tile.CoatBasin || t === Tile.TrapRevealed) {
+      if (t === Tile.StairsDown || t === Tile.ForgeAnvil || t === Tile.ArmorBench || t === Tile.CoatBasin || t === Tile.TrapRevealed || t >= Tile.Barricade) {
         specialTiles.push({ x, y, tile: t });
       }
     }
@@ -3299,6 +3141,8 @@ function renderDungeonMap(): void {
     } else if (st.tile === Tile.CoatBasin) {
       const bp = (f.roomProps ?? []).find((p) => p.kind === 'coat_basin' && p.x === st.x && p.y === st.y);
       if (bp?.oil) drawCoatBasin(mapCtx, cx - landmarkSz / 2, cy - landmarkSz / 2, landmarkSz, bp.oil, bp.used ? 0 : 1, -1, 0);
+    } else if (st.tile >= Tile.Barricade) {
+      drawTrialMarker(mapCtx, f, st.x, st.y, cx - landmarkSz / 2, cy - landmarkSz / 2, landmarkSz);
     } else if (st.tile === Tile.TrapRevealed) {
       drawMiniTrapIcon(mapCtx, cx - landmarkSz * 0.45, cy - landmarkSz * 0.45, landmarkSz * 0.9);
     }
@@ -3775,7 +3619,9 @@ function openJournal(): void {
   for (const entry of list) {
     const row = document.createElement('div');
     row.className = `log-hist-row ${entry.tone}`;
-    row.innerHTML = `<small>T${entry.turn}</small>${entry.text}`;
+    const info = entry.text.startsWith(INFO_MARK);
+    if (info) row.classList.add('info-row');
+    row.innerHTML = `<small>T${entry.turn}</small>${info ? `<span class="log-tag">${INFO_MARK.trim()}</span>${entry.text.slice(INFO_MARK.length)}` : entry.text}`;
     uiLogHistory.appendChild(row);
   }
   journalOverlay.classList.add('show');
@@ -3939,7 +3785,7 @@ let chestPick = 0;
 function renderChestChoice(): void {
   const choice = engine.state.chestChoice;
   if (!choice) return;
-  chestTitle.textContent = choice.tier === 'diamond' ? 'ELMAS SANDIK' : choice.tier === 'gold' ? 'ALTIN SANDIK' : 'SANDIK';
+  chestTitle.textContent = choice.trial ? 'SINAV SANDIĞI' : choice.tier === 'diamond' ? 'ELMAS SANDIK' : choice.tier === 'gold' ? 'ALTIN SANDIK' : 'SANDIK';
   chestList.innerHTML = '';
   choice.options.forEach((it, idx) => {
     const card = document.createElement('button');
@@ -4692,6 +4538,13 @@ mapCanvas.addEventListener('click', (e) => {
     handleTapTile({ x: tx, y: ty });
   }
 });
+const handbookOverlay = document.getElementById('handbookOverlay')!;
+document.getElementById('btnMenuHandbook')!.addEventListener('click', () => {
+  menuOverlay.classList.remove('show');
+  renderHandbook(document.getElementById('handbookTabs')!, document.getElementById('handbookBody')!);
+  handbookOverlay.classList.add('show');
+});
+handbookOverlay.addEventListener('click', (e) => { if (e.target === handbookOverlay) handbookOverlay.classList.remove('show'); });
 btnMenuJournal.addEventListener('click', () => {
   menuOverlay.classList.remove('show');
   openJournal();
@@ -5582,7 +5435,7 @@ function loop(now: number): void {
 
   if ((walkQueue.length > 0 || pendingInteractTarget !== null) && engine.state.alive && !isTransitioning && !renderer.isAnimatingCombat() && !engine.isHeroCasting()) {
     walkTimer += dt;
-    if (walkTimer >= 0.125) {
+    if (walkTimer >= (engine.state.hero.golemForm ? GOLEM_STEP_DUR : 0.125)) {
       walkTimer = 0;
       if (walkQueue.length > 0) {
         const next = walkQueue.shift()!;

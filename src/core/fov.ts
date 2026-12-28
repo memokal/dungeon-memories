@@ -46,6 +46,10 @@ export function isWalkableTile(tile: Tile): boolean {
     tile !== Tile.ForgeAnvil &&
     tile !== Tile.ArmorBench &&
     tile !== Tile.CoatBasin &&
+    tile !== Tile.Barricade &&
+    tile !== Tile.FlameGate &&
+    tile !== Tile.IronGate &&
+    tile !== Tile.TrialStone &&
     tile !== Tile.ArmorRack &&
     tile !== Tile.ArmorRackEmpty &&
     tile !== Tile.ArmoryCrate &&

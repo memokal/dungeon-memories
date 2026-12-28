@@ -1,5 +1,5 @@
 import { BiomeTerrain, FLOOR_PROFILES, getBiome } from './biomes';
-import { EnemyKind, RoomTypeId, Tile } from './types';
+import { EnemyKind, PotionColorId, RoomTypeId, Tile, TrialId, TrialRewardId } from './types';
 
 export interface RoomRect {
   id: number;
@@ -503,6 +503,21 @@ export const ROOM_REGISTRY: Record<RoomTypeId, RoomDefinition> = {
     entryLog: 'Oyuğundan kan sızan bir taş, kalp gibi atıyor. Silahını bir kez ona sürtebilirsin; bedeli var.',
     entryTone: 'good',
   },
+  trial_vault: {
+    id: 'trial_vault',
+    name: 'Sınav Odası',
+    category: 'treasure',
+    minWidth: 3,
+    minHeight: 3,
+    minDepth: 1,
+    maxDepth: 25,
+    weight: 0,
+    maxPerFloor: 2,
+    allowEnemies: false,
+    enemyBonus: 0,
+    entryLog: 'Sınavı geçtin. Sandıktan bir şey seçebilirsin.',
+    entryTone: 'good',
+  },
 };
 
 export interface RegionInfo {
@@ -579,8 +594,14 @@ const SIGNATURE_ROOMS: Array<[RoomTypeId, number]> = [['monster_sanctuary', 0.30
 export interface RunFloorPlan {
   /** Bu oyunda çıkabilen odalar; verilmezse hepsi */
   rooms?: RoomTypeId[];
-  /** Bu katta Bileme/Sağlamlaştırma olsun mu; verilmezse zar atılır */
-  workshop?: boolean;
+  /** Bu kattaki atölye; verilmezse zar atılır */
+  workshop?: 'forge' | 'armory' | null;
+  /** Bu kattaki sınavlar ve sandıklarındaki ödüller */
+  trials?: TrialId[];
+  rewards?: TrialRewardId[];
+  /** Sınavı çözen iksirlerin bu oyundaki renkleri */
+  fireColor?: PotionColorId;
+  frostColor?: PotionColorId;
 }
 
 export function assignControlledRoomMechanics(
@@ -645,6 +666,10 @@ export function assignControlledRoomMechanics(
     }
   }
 
+  // Pass 0b: Atölye aşama planından gelir; plan yoksa zar atılır.
+  const shop = plan.workshop !== undefined ? plan.workshop : Math.random() < 0.42 ? (Math.random() < 0.55 ? 'forge' : 'armory') : null;
+  if (shop && !tryPlace(shop)) tryPlace(shop, true);
+
   // Pass 1: Guaranteed minimum quotas FIRST, sorted largest-footprint first so Feast Grove reserves its 7x7 hall!
   const sortedQuotas = [...profile.quotas].sort((a, b) => {
     const da = ROOM_REGISTRY[a.roomType];
@@ -655,13 +680,6 @@ export function assignControlledRoomMechanics(
     for (let i = 0; i < q.minCount; i++) {
       tryPlace(q.roomType);
     }
-  }
-
-  // Pass 1b: Atölye 2-3 katta bir çıkar; çıktığında dörtte bir ihtimalle ikisi birden.
-  if (plan.workshop ?? Math.random() < 0.42) {
-    const primary: RoomTypeId = Math.random() < 0.55 ? 'forge' : 'armory';
-    tryPlace(primary);
-    if (Math.random() < 0.25) tryPlace(primary === 'forge' ? 'armory' : 'forge');
   }
 
   // Pass 1c: Kaplama odası, kat başına en çok bir tane.

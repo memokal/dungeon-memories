@@ -13,7 +13,7 @@ export interface SceneFx {
 
 export const INK = '#0b0d14';
 export const TAU = Math.PI * 2;
-const c01 = (u: number) => Math.max(0, Math.min(1, u));
+export const c01 = (u: number) => Math.max(0, Math.min(1, u));
 export const sm = (u: number) => { const c = c01(u); return c * c * (3 - 2 * c); };
 export const eo = (u: number) => { const c = c01(u); return 1 - (1 - c) * (1 - c); };
 const mix = (a: number, b: number, u: number) => a + (b - a) * u;

@@ -13,6 +13,7 @@ import {
   COAT_ROOMS,
 } from './rooms';
 import { WEAPON_OIL_IDS, WEAPON_OILS } from './oils';
+import { carveTrialVault, FloorTrial, isInsideVault, PLATE_WEIGHT, RUNE_NAMES, TRIAL_GATE, TRIAL_IDS } from './trials';
 import {
   ChestTier,
   DungeonFloor,
@@ -2556,6 +2557,13 @@ export function generateFloor(
     }
   }
 
+  // SINAV ODALARI: kapılardan önce oyulur, tek girişleri engelin karesidir.
+  const trials: FloorTrial[] = [];
+  for (const id of plan.trials ?? [pick(TRIAL_IDS)]) {
+    const t = carveTrialVault({ width, height, get: getTile, set: setTile }, id, rooms, trials);
+    if (t) trials.push(t);
+  }
+
   // Natural Door Placement: wide 2-tile passages stay open stone archways; even 1-tile thresholds only place doors selectively!
   const hasNearbyDoor = (dx0: number, dy0: number): boolean => {
     for (let oy = -2; oy <= 2; oy++) {
@@ -2696,6 +2704,82 @@ export function generateFloor(
     }
   }
 
+  const trialProps: FloorRoomProp[] = [];
+  /** Ulaşılabilir kalması gereken kareler: engellerin önü, çözümlerin yanı */
+  const trialGoals: Array<{ x: number; y: number }> = [];
+  const inRoom = (r: RoomRect, x: number, y: number) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+  /** Sekiz yanı açık kare: buraya konan taş hiçbir yolu kapatmaz. */
+  const stoneSpot = (r: RoomRect, from?: { x: number; y: number }): { x: number; y: number } | null => {
+    const spots: Array<{ x: number; y: number; d: number }> = [];
+    for (let y = r.y; y < r.y + r.h; y++) {
+      for (let x = r.x; x < r.x + r.w; x++) {
+        if (occupied.has(`${x},${y}`) || getTile(x, y) !== Tile.Floor) continue;
+        let open = true;
+        for (let oy = -1; oy <= 1 && open; oy++) {
+          for (let ox = -1; ox <= 1 && open; ox++) {
+            const t = getTile(x + ox, y + oy);
+            if (!isWalkableTile(t) || t === Tile.StairsDown || t === Tile.DoorClosed) open = false;
+          }
+        }
+        const d = from ? Math.hypot(x - from.x, y - from.y) : Math.random() * 9;
+        if (open && (!from || d >= 2)) spots.push({ x, y, d });
+      }
+    }
+    spots.sort((a, b) => a.d - b.d);
+    const sp = spots[0];
+    if (!sp) return null;
+    occupied.add(`${sp.x},${sp.y}`);
+    trialGoals.push({ x: sp.x, y: sp.y + 1 });
+    return { x: sp.x, y: sp.y };
+  };
+  const placeTrialProps = (t: FloorTrial, ti: number): boolean => {
+    const front = { x: t.x - t.dx, y: t.y - t.dy };
+    const host = rooms.find((r) => inRoom(r, front.x, front.y));
+    const far = rooms
+      .filter((r) => r !== host && r.roomType !== 'start' && r.roomType !== 'duelist_hall' && r.roomType !== 'master_hut')
+      .sort((a, b) => Math.hypot(b.cx - t.x, b.cy - t.y) - Math.hypot(a.cx - t.x, a.cy - t.y));
+    const add = (kind: FloorRoomProp['kind'], at: { x: number; y: number }, rune?: number) => {
+      if (kind !== 'trial_plate') setTile(at.x, at.y, Tile.TrialStone);
+      trialProps.push({ id: nextId++, kind, x: at.x, y: at.y, roomId: host?.id ?? 0, trial: ti, rune });
+    };
+    if (t.id === 'lever') {
+      for (const r of far) {
+        const sp = stoneSpot(r);
+        if (sp) { add('trial_lever', sp); return true; }
+      }
+      return false;
+    }
+    if (t.id === 'plate') {
+      const sp = host && stoneSpot(host, front);
+      if (sp) add('trial_plate', sp);
+      return !!sp;
+    }
+    if (t.id === 'runes') {
+      if (!host) return false;
+      const picks = RUNE_NAMES.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, 3);
+      const stones = picks.map(() => stoneSpot(host, front));
+      const tablet = far.map((r) => ({ r, sp: null as { x: number; y: number } | null }))
+        .find((c) => (c.sp = stoneSpot(c.r)) !== null)?.sp;
+      if (!tablet || stones.some((s) => !s)) return false;
+      picks.forEach((rune, i) => add('trial_rune', stones[i]!, rune));
+      add('trial_tablet', tablet);
+      t.order = [...picks].sort(() => Math.random() - 0.5);
+      t.progress = 0;
+      return true;
+    }
+    return true;
+  };
+  trials.forEach((t, ti) => {
+    const front = { x: t.x - t.dx, y: t.y - t.dy };
+    setTile(front.x, front.y, Tile.Floor);
+    occupied.add(`${front.x},${front.y}`);
+    trialGoals.push(front);
+    if (placeTrialProps(t, ti)) return;
+    // Oda dar geldi: yer istemeyen bir engele çevir.
+    t.id = trials.some((o) => o !== t && o.id === 'flame') ? 'barricade' : 'flame';
+    setTile(t.x, t.y, TRIAL_GATE[t.id]);
+  });
+
   const freeSpotInRoom = (r: RoomRect): { x: number; y: number } | null => {
     for (let tries = 0; tries < 25; tries++) {
       const x = randInt(r.x, r.x + r.w - 1);
@@ -2739,6 +2823,34 @@ export function generateFloor(
     enemies.push(createEnemy(kind, spot.x, spot.y));
     return true;
   };
+
+  // Sınavların çözümleri ve sandıkları. Çözüm, engelin olduğu odada durmaz.
+  trials.forEach((t, ti) => {
+    const v = t.vault;
+    const chest = createChestItem(nextId++, 'normal', v.x + (v.w >> 1), v.y + (v.h >> 1), depth);
+    chest.visual = 'chest_gold';
+    chest.name = 'Sınav Sandığı';
+    chest.desc = 'Sınavı geçene açık. İçinden bir şey seçersin.';
+    chest.trialReward = plan.rewards?.[ti] ?? 'gear';
+    items.push(chest);
+    if (getTile(chest.x!, v.y - 1) === Tile.Wall) torches.push({ x: chest.x!, y: v.y - 1 });
+    if (t.id === 'lever' || t.id === 'runes') return;
+    const away = rooms.filter((r) => !inRoom(r, t.x - t.dx, t.y - t.dy) && r.roomType !== 'duelist_hall' && r.roomType !== 'feast_grove');
+    for (const r of [...away.sort(() => Math.random() - 0.5), startRoom]) {
+      const sp = freeSpotInRoom(r);
+      if (!sp) continue;
+      const clue: Item = t.id === 'plate'
+        ? {
+            id: nextId++, kind: 'stone', visual: 'weight_stone', name: 'Ağırlık Taşı', x: sp.x, y: sp.y,
+            desc: `Kulplu bir taş. Bir levhayı basılı tutacak kadar ağır (${PLATE_WEIGHT + 2} yük).`, power: 0, weight: PLATE_WEIGHT + 2, rarity: 'common',
+          }
+        : createPotionItem(nextId++, (t.id === 'barricade' ? plan.fireColor : plan.frostColor) ?? activePotionColors[0], 1, sp.x, sp.y);
+      clue.trialClue = true;
+      items.push(clue);
+      trialGoals.push(sp);
+      break;
+    }
+  });
 
   const lockedChestsOnFloor: Item[] = [];
 
@@ -3146,7 +3258,8 @@ export function generateFloor(
   }
 
   // 3-TIER CHEST & DIFFICULTY-AWARE KEY PLACEMENT!
-  if (lockedChestsOnFloor.length === 0) {
+  // Sınav odaları katın ödülünü zaten taşıyor; kilitli sandık her iki kattan birinde çıkar.
+  if (lockedChestsOnFloor.length === 0 && Math.random() < 0.5) {
     const candidateRoom = rooms.find((r) => r.roomType === 'standard' || r.roomType === 'overgrown_grove' || r.roomType === 'submerged_chamber');
     const spot = candidateRoom ? freeSpotInRoom(candidateRoom) : null;
     if (spot) {
@@ -3161,7 +3274,8 @@ export function generateFloor(
   const allGrassSpots: Array<{ x: number; y: number }> = [];
   for (let y = 1; y < height - 1; y++) {
     for (let x = 1; x < width - 1; x++) {
-      if (getTile(x, y) === Tile.Grass) allGrassSpots.push({ x, y });
+      // Sınav odasının içine düşen çimen anahtar saklamaz; odanın zemini aşağıda taşa döner.
+      if (getTile(x, y) === Tile.Grass && !trials.some((t) => isInsideVault(t, x, y))) allGrassSpots.push({ x, y });
     }
   }
 
@@ -3239,7 +3353,7 @@ export function generateFloor(
   }
 
   // 10. Aşama: 9 Yeni Oda Türü Etkileşimli Nesneleri & Muhafızları!
-  const roomProps: FloorRoomProp[] = [];
+  const roomProps: FloorRoomProp[] = [...trialProps];
   for (const r of rooms) {
     if (r.roomType === 'sarcophagus_crypt') {
       // 5 closed stone sarcophagi (2-3 treasure, 2-3 skeleton)
@@ -3302,31 +3416,34 @@ export function generateFloor(
 
   // Final reachability safeguard: ensure stairs and every key are always reachable from spawn.
   // If any room pillar/obstacle blocks a path, carve the minimum blocking pillar(s) back into Floor.
-  const ensureReachable = () => {
-    const computeVisited = (): Uint8Array => {
-      const vis = new Uint8Array(width * height);
-      const startIdx = spawnY * width + spawnX;
-      vis[startIdx] = 1;
-      const q: number[] = [startIdx];
-      let head = 0;
-      while (head < q.length) {
-        const cur = q[head++];
-        const cx = cur % width;
-        const cy = (cur / width) | 0;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const nx = cx + dx;
-          const ny = cy + dy;
-          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-          const nIdx = ny * width + nx;
-          if (vis[nIdx]) continue;
-          if (!isWalkableTile(tiles[nIdx] as Tile)) continue;
-          vis[nIdx] = 1;
-          q.push(nIdx);
-        }
+  /** Yol açarken sınav odasına ve duvarına dokunulmaz. */
+  const inVault = (x: number, y: number) => trials.some((t) =>
+    (x === t.x && y === t.y) || (x >= t.vault.x - 1 && x <= t.vault.x + t.vault.w && y >= t.vault.y - 1 && y <= t.vault.y + t.vault.h));
+  const computeVisited = (): Uint8Array => {
+    const vis = new Uint8Array(width * height);
+    const startIdx = spawnY * width + spawnX;
+    vis[startIdx] = 1;
+    const q: number[] = [startIdx];
+    let head = 0;
+    while (head < q.length) {
+      const cur = q[head++];
+      const cx = cur % width;
+      const cy = (cur / width) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        const nIdx = ny * width + nx;
+        if (vis[nIdx]) continue;
+        if (!isWalkableTile(tiles[nIdx] as Tile)) continue;
+        vis[nIdx] = 1;
+        q.push(nIdx);
       }
-      return vis;
-    };
-
+    }
+    return vis;
+  };
+  const reachableFromSpawn = (x: number, y: number) => computeVisited()[y * width + x] === 1;
+  const ensureReachable = () => {
     const targets: Array<{ x: number; y: number }> = [{ x: stairsX, y: stairsY }];
     if (altStairs) targets.push({ x: altStairs.x, y: altStairs.y });
     for (const it of items) {
@@ -3338,6 +3455,8 @@ export function generateFloor(
       const [kx, ky] = coord.split(',').map(Number);
       if (!Number.isNaN(kx) && !Number.isNaN(ky)) targets.push({ x: kx, y: ky });
     }
+
+    targets.push(...trialGoals);
 
     let vis = computeVisited();
     for (const tgt of targets) {
@@ -3366,7 +3485,7 @@ export function generateFloor(
           if (nx <= 0 || ny <= 0 || nx >= width - 1 || ny >= height - 1) continue;
           const nIdx = ny * width + nx;
           const nt = tiles[nIdx] as Tile;
-          if (nt === Tile.Void) continue;
+          if (nt === Tile.Void || inVault(nx, ny)) continue;
           let stepCost = 0;
           if (!isWalkableTile(nt)) {
             if (nt === Tile.Pillar) stepCost = 1;
@@ -3404,7 +3523,23 @@ export function generateFloor(
       vis = computeVisited();
     }
   };
+  // Süsleme adımları sınav odasının duvarını ya da kapısını delmiş olabilir; son hâli burada kesinleşir.
+  for (const t of trials) {
+    const v = t.vault;
+    for (let y = v.y - 1; y <= v.y + v.h; y++) {
+      for (let x = v.x - 1; x <= v.x + v.w; x++) {
+        const inside = x >= v.x && x < v.x + v.w && y >= v.y && y < v.y + v.h;
+        if (inside) setTile(x, y, Tile.Floor);
+        else if (isWalkableTile(getTile(x, y))) setTile(x, y, Tile.Wall);
+      }
+    }
+    setTile(t.x, t.y, TRIAL_GATE[t.id]);
+  }
   ensureReachable();
+  // İki kasa birbirine değerse biri öbürünün duvarını açabiliyor (binlerce katta bir): kat baştan kurulur.
+  if (trials.some((t) => reachableFromSpawn(t.vault.x + (t.vault.w >> 1), t.vault.y + (t.vault.h >> 1)))) {
+    return generateFloor(depth, startEntityId, activePotionColors, difficulty, activeScrollGlyphs, richHardMode, plan);
+  }
 
   const roomMetas: RoomPlacementMeta[] = rooms.map((r) => ({
     id: r.id,
@@ -3415,6 +3550,7 @@ export function generateFloor(
     h: r.h,
     entered: !!r.entered,
   }));
+  for (const t of trials) roomMetas.push({ id: roomMetas.length + 1, roomType: 'trial_vault', ...t.vault, entered: false });
 
   // KÖZ ÇATLAKLARI: her biri kendi saatinde kızarıp fışkırır. Kapı ağzına, merdivene, başlangıca konmaz.
   const emberVents: Array<{ x: number; y: number; timer: number }> = [];
@@ -3475,6 +3611,8 @@ export function generateFloor(
     for (const it of items) {
       if (it.kind === 'key' && it.x !== undefined && it.y !== undefined) reqTargets.push(it.y * width + it.x);
     }
+
+    for (const g of trialGoals) reqTargets.push(g.y * width + g.x);
 
     const baseDist = bfsFromStart(new Set());
     const doorCands: Array<{ x: number; y: number; dx: number; dy: number; score: number }> = [];
@@ -3696,6 +3834,7 @@ export function generateFloor(
       fallenSkeletons: [],
       emberVents,
       roomProps,
+      trials,
       layoutId,
       altStairs,
       oneWayDoors,

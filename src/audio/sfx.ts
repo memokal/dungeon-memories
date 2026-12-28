@@ -1476,6 +1476,46 @@ class SoundEngine {
     this.tone('square', 1240, 1180, 0.14, 0.05);
     this.tone('triangle', 2480, 2380, 0.30, 0.05, 0.01);
   }
+  golemLift(): void { this.sweep(260, 520, 0.12, 0.05, 0, 1.2); }
+  golemStep(wet = false): void {
+    this.tone('sine', 78, 32, 0.20, 0.34);
+    this.sweep(wet ? 900 : 420, wet ? 260 : 110, wet ? 0.26 : 0.15, 0.20, 0, 0.8, 'lowpass');
+    this.sweep(1500, 700, 0.09, 0.05, 0.035, 1.6);
+  }
+  paperBurn(): void {
+    this.sweep(900, 2600, 0.30, 0.10, 0, 0.8);
+    for (let i = 0; i < 6; i++) this.sweep(2400 + (i * 977) % 2200, 1400, 0.03, 0.10, 0.05 + i * 0.09 + (i % 2) * 0.03, 2.5);
+    this.sweep(1400, 380, 0.45, 0.06, 0.45, 0.8);
+  }
+  gateOpen(id: 'barricade' | 'flame' | 'plate' | 'lever' | 'runes'): void {
+    if (id === 'barricade') {
+      this.paperBurn();
+      for (const [at, f] of [[0.48, 170], [0.60, 130], [0.74, 105]] as const) { this.tone('triangle', f, f * 0.55, 0.12, 0.16, at); this.sweep(700, 200, 0.10, 0.12, at, 0.9, 'lowpass'); }
+    } else if (id === 'flame') {
+      this.sweep(5200, 900, 0.70, 0.16, 0, 0.7);
+      this.sweep(420, 90, 0.40, 0.10, 0, 0.8, 'lowpass');
+    } else {
+      for (let i = 0; i < 5; i++) { this.tone('square', 190 + i * 14, 120, 0.05, 0.035, i * 0.09); this.sweep(1900, 700, 0.05, 0.07, i * 0.09, 2.2); }
+      this.tone('sine', 88, 46, 0.20, 0.24, 0.48);
+    }
+  }
+  gateClose(): void {
+    this.sweep(1500, 500, 0.18, 0.10, 0, 1.6);
+    this.tone('sine', 110, 40, 0.24, 0.30, 0.20);
+    this.sweep(2600, 900, 0.10, 0.10, 0.20, 2.5);
+  }
+  leverPull(): void {
+    this.sweep(900, 420, 0.14, 0.09, 0, 2);
+    this.tone('triangle', 240, 95, 0.10, 0.18, 0.14);
+  }
+  runeTouch(good: boolean, rune: number): void {
+    if (good) { const f = [392, 440, 523, 587, 659][rune] ?? 440; this.tone('sine', f, f, 0.40, 0.14); this.tone('triangle', f * 2, f * 2, 0.24, 0.05, 0.03); }
+    else { this.tone('sawtooth', 160, 70, 0.26, 0.10); this.sweep(2600, 500, 0.20, 0.12, 0, 3); }
+  }
+  glassFreeze(): void {
+    this.sweep(3200, 5200, 0.34, 0.06, 0, 5);
+    for (let i = 0; i < 3; i++) this.tone('triangle', 2600 + i * 540, 2300 + i * 500, 0.05, 0.05, 0.18 + i * 0.07);
+  }
   daggerFly(): void { this.sweep(1800, 3400, 0.11, 0.09, 0, 3); }
   bowDraw(): void { this.sweep(240, 520, 0.18, 0.05, 0, 6); }
   volleyLoose(): void { for (let i = 0; i < 3; i++) this.sweep(900 + i * 160, 2600, 0.09, 0.10, i * 0.018, 1.8); }

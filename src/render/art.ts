@@ -4,6 +4,7 @@ import { drawBiomeMonster, drawBiomeMonsterDeath, drawBiomeRemnant, isBiomeMonst
 import { drawLegacyNormalDeath, drawLegacyNormalMonster, drawLegacyNormalRemnant, isLegacyNormalMonster } from './legacyMonsters';
 import { computeCastPose, computeSkillPose, SkillAnimId } from './skillpose';
 import { drawOilAura } from './coatfx';
+import { drawGolem, GolemPose } from './golem';
 import { drawOverflowAura, drawSkillGlyph } from './skillfx';
 import { ChestTier, EliteMod, EnemyKind, ItemQuality, MagicElement, PotionBottleShape, PotionColorId, PotionEffectId, ScrollEffectId, SpellBookTier, VisualStyleId, WeaponOilId } from '../core/types';
 
@@ -162,6 +163,7 @@ export interface HeroAnimOptions {
   backFacingOverride?: boolean;
   /** Toprak 3 — Golem Dönüşümü: kahramanı kaya zırhlı golemlere çevirir */
   golemForm?: boolean;
+  golem?: Partial<GolemPose>;
   /** Elektrik 2 — Silah elektrikli parlar */
   electricWeapon?: boolean;
   /** Aydınlık 2 — Kutsal Aydınlık alanında silah altın ışıkla parlar */
@@ -472,82 +474,13 @@ export function drawHeroModular(
     ctx.scale(-1, 1);
   }
 
-  // TOPRAK 3 — GOLEM DÖNÜŞÜMÜ: Imposing Stone-Armor Titan form!
+  // TOPRAK 3 — GOLEM FORMU
   if (opts?.golemForm) {
-    const INK_G = '#0a0b12';
-    const gBob = Math.sin(t * 2.8) * 1.3 + (effWalkFrame === 1 ? -2.4 : effWalkFrame === 2 ? -1.4 : 0);
-    const atkP = opts?.attackPhase ?? 0;
-    // Kol omzun üstüne kalkar, tüm gövdeyle iner, ağır ağır toplanır
-    const gsm = (u: number) => { const c = Math.max(0, Math.min(1, u)); return c * c * (3 - 2 * c); };
-    const wind = atkP <= 0 ? 0 : atkP < 0.30 ? gsm(atkP / 0.30) : 1 - gsm((atkP - 0.30) / 0.16);
-    const smash = atkP <= 0 ? 0 : atkP < 0.30 ? 0 : atkP < 0.48 ? gsm((atkP - 0.30) / 0.18) : 1 - gsm((atkP - 0.62) / 0.38);
-    const pulse = 0.55 + 0.45 * Math.sin(t * 5.2);
-
-    // Ground shadow
-    const sh = ctx.createRadialGradient(50, 91, 6, 50, 91, 32);
-    sh.addColorStop(0, 'rgba(3,4,10,0.78)'); sh.addColorStop(1, 'rgba(3,4,10,0)');
-    ctx.fillStyle = sh; ctx.beginPath(); ctx.ellipse(50, 91, 32, 8.5, 0, 0, Math.PI * 2); ctx.fill();
-
-    ctx.strokeStyle = INK_G;
-    ctx.lineWidth = 3.4;
-
-    // Massive Stone Legs
-    const legL = effWalkFrame === 1 ? -4 : effWalkFrame === 2 ? 3 : 0;
-    const legR = -legL;
-    fillGradRect(ctx, 32 + legL * 0.5, 70, 15, 20, '#857867', '#3f3830', 4); ctx.stroke();
-    fillGradRect(ctx, 53 + legR * 0.5, 70, 15, 20, '#968773', '#473f36', 4); ctx.stroke();
-
-    // Heavy Stone Torso & Pauldrons
-    ctx.save();
-    ctx.translate(50, 62 + gBob);
-    ctx.rotate(smash * 0.24 - wind * 0.14);
-    ctx.translate(-50 + smash * 6 - wind * 3, -(62 + gBob));
-
-    // Back Left Stone Fist
-    fillGradRect(ctx, 16, 46 + gBob, 16, 26, '#756858', '#383129', 6); ctx.stroke();
-
-    // Broad Cracked Boulder Chest
-    const cg = ctx.createLinearGradient(26, 30 + gBob, 74, 74 + gBob);
-    cg.addColorStop(0, '#aba08e'); cg.addColorStop(0.55, '#6e6254'); cg.addColorStop(1, '#3b332b');
-    ctx.fillStyle = cg;
-    ctx.beginPath();
-    ctx.moveTo(28, 36 + gBob); ctx.lineTo(50, 28 + gBob); ctx.lineTo(72, 36 + gBob);
-    ctx.lineTo(76, 58 + gBob); ctx.lineTo(66, 74 + gBob); ctx.lineTo(34, 74 + gBob); ctx.lineTo(24, 58 + gBob);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-
-    // Glowing Earth-Amber Runic Core & Fissures
-    ctx.strokeStyle = `rgba(255, 198, 92, ${(0.65 + pulse * 0.35).toFixed(2)})`;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(50, 42 + gBob); ctx.lineTo(44, 53 + gBob); ctx.lineTo(50, 63 + gBob); ctx.lineTo(56, 53 + gBob); ctx.closePath();
-    ctx.fillStyle = `rgba(255, 214, 118, ${(0.55 + pulse * 0.35).toFixed(2)})`;
-    ctx.fill(); ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(44, 53 + gBob); ctx.lineTo(34, 48 + gBob);
-    ctx.moveTo(56, 53 + gBob); ctx.lineTo(66, 49 + gBob);
-    ctx.stroke();
-
-    // Jagged Shoulder Boulders
-    ctx.strokeStyle = INK_G; ctx.lineWidth = 3.2;
-    fillGradRect(ctx, 18, 32 + gBob, 18, 17, '#a39785', '#4f463c', 5); ctx.stroke();
-    fillGradRect(ctx, 64, 32 + gBob, 18, 17, '#b5a895', '#574e42', 5); ctx.stroke();
-
-    // Stone Helm Head with glowing amber eyes
-    fillGradRect(ctx, 37, 14 + gBob, 26, 22, '#aba08e', '#4d443a', 6); ctx.stroke();
-    ctx.fillStyle = '#181410';
-    ctx.fillRect(42, 22 + gBob, 17, 6);
-    ctx.fillStyle = '#ffcf5c';
-    ctx.fillRect(44, 23.5 + gBob, 5, 3);
-    ctx.fillRect(53, 23.5 + gBob, 5, 3);
-
-    // Lead Smashing Stone Gauntlet
-    const fistX = 68 + smash * 20 - wind * 8;
-    const fistY = 47 + gBob + smash * 6 - wind * 34;
-    fillGradRect(ctx, fistX, fistY, 18, 26, '#b8ab97', '#52493f', 6); ctx.stroke();
-    ctx.strokeStyle = '#ffcf66'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(fistX + 5, fistY + 8); ctx.lineTo(fistX + 13, fistY + 14); ctx.stroke();
-
-    ctx.restore();
+    const g = opts.golem;
+    drawGolem(ctx, {
+      t, u: g?.u ?? 1, foot: g?.foot ?? 1, amp: stairsP > 0.22 ? 1 : g?.amp ?? 0, side: g?.side ?? 1, sinceFall: g?.sinceFall ?? -1,
+      attack: atk, hurt: g?.hurt ?? 0, loose: g?.loose ?? false, flash: !!opts.flash,
+    });
     ctx.restore();
     return;
   }
@@ -6835,6 +6768,19 @@ function drawItemInk48(ctx: CanvasRenderingContext2D, visual: VisualStyleId, siz
       ctx.beginPath(); ctx.moveTo(12, 21); ctx.lineTo(19, 34); ctx.moveTo(19, 17); ctx.lineTo(26, 31); ctx.moveTo(25, 18); ctx.lineTo(31, 27); ctx.stroke();
       ctx.fillStyle = 'rgba(255, 226, 168, 0.55)';
       ctx.beginPath(); ctx.ellipse(15, 20, 4.5, 2.2, -0.4, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'weight_stone': {
+      ctx.lineWidth = 6; ctx.strokeStyle = '#0b0d14';
+      ctx.beginPath(); ctx.arc(24, 15, 8, Math.PI, 0); ctx.stroke();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#a3afc9';
+      ctx.beginPath(); ctx.arc(24, 15, 8, Math.PI, 0); ctx.stroke();
+      const wg = ctx.createLinearGradient(8, 14, 40, 42);
+      wg.addColorStop(0, '#a7a294'); wg.addColorStop(0.5, '#7b776c'); wg.addColorStop(1, '#4b483f');
+      ctx.fillStyle = wg;
+      ctx.beginPath(); ctx.moveTo(12, 16); ctx.lineTo(36, 16); ctx.lineTo(43, 39); ctx.quadraticCurveTo(24, 45, 5, 39); ctx.closePath(); ctx.fill(); stroke(2.5);
+      ctx.strokeStyle = 'rgba(40, 38, 32, 0.8)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(24, 22); ctx.lineTo(24, 34); ctx.moveTo(19, 30); ctx.lineTo(24, 35); ctx.lineTo(29, 30); ctx.stroke();
       break;
     }
     case 'whetstone_rough':

@@ -252,6 +252,9 @@ export function getFloorRoster(depth: number): Array<{ kind: EnemyKind; weight: 
   return [...out].map(([kind, weight]) => ({ kind, weight }));
 }
 
+/** Kat küçüldükçe canavar da azalır; her biri o ölçüde çok deneyim verir ki aşama sonu seviyesi değişmesin. */
+export const FLOOR_SCALE = 0.72;
+
 /** Tehdit bütçesi [en az, en çok]: biom içinde tırmanır, yeni bioma girerken düşer. */
 const THREAT: Record<1 | 2 | 3 | 4 | 5, Array<[number, number]>> = {
   1: [[7, 9], [10, 13], [13, 16], [16, 19]],
@@ -271,13 +274,14 @@ function buildProfile(depth: number): FloorGenerationProfile {
     id: `${biome.id}_${getFloorRole(depth)}`,
     minDepth: depth,
     maxDepth: depth === 25 ? 99 : depth,
-    mapWidth: boss ? 30 : 52,
-    mapHeight: boss ? 28 : 52,
-    roomCountMin: boss ? 3 : first ? 9 : step >= 3 ? 11 : 10,
-    roomCountMax: boss ? 3 : first ? 11 : step >= 3 ? 13 : 12,
+    // Küçük kat: gezilen her odanın bir işi olsun. Eksilen odaların yerini sınav odaları tutar.
+    mapWidth: boss ? 30 : 38,
+    mapHeight: boss ? 28 : 38,
+    roomCountMin: boss ? 3 : first ? 6 : 7,
+    roomCountMax: boss ? 3 : first ? 6 : step >= 3 ? 8 : 7,
     maxSpecialRooms: boss ? 1 : step === 4 ? 5 : 4,
-    threatMin: tMin,
-    threatMax: tMax,
+    threatMin: tMin * FLOOR_SCALE,
+    threatMax: tMax * FLOOR_SCALE,
     maxActiveEnemies: boss ? 5 : first ? 6 : 7 + step,
     respawnIntervalTurns: boss ? 9999 : first ? 30 : 27 - step - biome.index,
     respawnChance: boss ? 0 : 0.6,
