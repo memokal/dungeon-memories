@@ -1,13 +1,14 @@
 import { sfx } from './audio/sfx';
 import { BOOK_TIER_LABELS, computeWeaponGrip, CURSE_INFO, isEquippableCurseable, POTION_EFFECT_INFO, SCROLL_EFFECT_INFO, STARTER_OPTIONS } from './core/dungeon';
 import { Point } from './core/fov';
-import { canEquipInSlot, canReinforceArmor, canSharpenWeapon, canUpgradeTrinket, GameEngine, getItemRole, getWeaponScaleKind, isMeltableArmor, MAX_ENCHANT, MAX_MELTED_POWER, MELT_POWER_PER_PROT, WEAPON_SKILL_CATALOG } from './core/game';
+import { canEquipInSlot, canReinforceArmor, canSharpenWeapon, canUpgradeTrinket, GameEngine, getItemRole, getWeaponScaleKind, isMeltableArmor, MAX_ENCHANT, MAX_MELTED_POWER, MELT_POWER_PER_PROT } from './core/game';
 import { getItemMaterialSpec, getMaterialSlotBg, getQualityLabel, getRobeElementSlotBg, isRobeSetVisual, MATERIAL_TIERS } from './core/materials';
 import { getFloorStone } from './core/biomes';
 import { DamageKind, FAMILIES, getDominationRestriction, KIND_RULES, KIND_SPECS } from './core/bestiary';
 import { getBiome } from './core/biomes';
 import { getRegionInfo, ROOM_REGISTRY } from './core/rooms';
 import { WEAPON_OILS } from './core/oils';
+import { WEAPON_SKILL_CATALOG, WEAPON_SKILL_IDS } from './core/weaponSkills';
 import { drawCoatBasin } from './render/coatfx';
 import { hasSavedGame, loadRecords, saveGame } from './core/save';
 import { ALL_ENEMY_KINDS } from './core/testArena';
@@ -26,7 +27,6 @@ import {
   StarterChoice,
   StarterItemId,
   Tile,
-  WeaponSkillId,
   WeaponTraitId,
 } from './core/types';
 import {
@@ -913,6 +913,9 @@ function syncHUD(): void {
   uiStatusBadges.innerHTML = '';
   if (h.casting) uiStatusBadges.innerHTML += `<span class="s-chip light">Yoğunlaşma ${h.casting.turnsRemaining}T</span>`;
   if (h.weaponChannel) uiStatusBadges.innerHTML += `<span class="s-chip buff">Kasırga ${h.weaponChannel.turnsRemaining}T · Yürü</span>`;
+  if (h.guard) uiStatusBadges.innerHTML += `<span class="s-chip buff">${WEAPON_SKILL_CATALOG[h.guard.skillId].name}${h.guard.turnsRemaining > 1 ? ` ${h.guard.turnsRemaining}T` : ''} · Bekle</span>`;
+  if ((h.freeSpellTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">Bedava büyü ${h.freeSpellTurns}T</span>`;
+  if ((h.spellLockTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip burn">Büyü yok ${h.spellLockTurns}T</span>`;
   if (h.golemForm) uiStatusBadges.innerHTML += `<span class="s-chip buff">Golem ${h.golemForm.turnsRemaining}T</span>`;
   if ((h.electricWeaponTurns ?? 0) > 0) uiStatusBadges.innerHTML += `<span class="s-chip light">⚡ Silah ${h.electricWeaponTurns}T</span>`;
   if (engine.isHeroInLightZone()) uiStatusBadges.innerHTML += `<span class="s-chip light">✦ Kutsal Silah</span>`;
@@ -1742,7 +1745,7 @@ function openLearnedWeaponSkillPopup(skillEntryId: number): void {
   title.textContent = sk.name;
   const sub = document.createElement('div');
   sub.className = 'ins-sub';
-  sub.textContent = `${meta.classLabel} Sanatı · Menzil ${sk.range} · ${sk.mpCost} MP · ${sk.cooldown}T CD`;
+  sub.textContent = [`${meta.classLabel} Sanatı`, meta.self ? '' : `Menzil ${sk.range}`, sk.mpCost ? `${sk.mpCost} MP` : '', `${sk.cooldown}T CD`].filter(Boolean).join(' · ');
   txt.appendChild(title);
   txt.appendChild(sub);
   head.appendChild(icoBox);
@@ -1758,7 +1761,7 @@ function openLearnedWeaponSkillPopup(skillEntryId: number): void {
   actions.className = 'act-grid';
   const useBtn = document.createElement('button');
   useBtn.className = 'ibtn gold';
-  useBtn.textContent = sk.skillId === 'sword_whirlwind' ? 'Kullan' : 'Hedef Seç';
+  useBtn.textContent = meta.self ? 'Kullan' : 'Hedef Seç';
   useBtn.addEventListener('click', () => {
     closeItemPopup();
     bagOverlay.classList.remove('show');
@@ -1796,9 +1799,9 @@ function activateWeaponSkillFromUI(sk: LearnedWeaponSkill): void {
     syncHUD();
     return;
   }
-  if (sk.skillId === 'sword_whirlwind') {
+  if (meta.self) {
     clearRangedLock();
-    if (engine.useWeaponSkill('sword_whirlwind')) {
+    if (engine.useWeaponSkill(sk.skillId)) {
       flushEventsAndSyncUI();
     } else {
       syncHUD();
@@ -1818,7 +1821,7 @@ function activateWeaponSkillFromUI(sk: LearnedWeaponSkill): void {
     allowSelf: false,
   };
   sfx.searchPing();
-  rangedAimText.textContent = `${sk.name} (${sk.mpCost} MP · Menzil ${sk.range}): Haritada düşman seç`;
+  rangedAimText.textContent = `${sk.name}: düşman${sk.skillId === 'axe_split' ? ' ya da kapı' : ''} seç`;
   rangedAimBanner.classList.add('show');
   syncHUD();
 }
@@ -4215,14 +4218,9 @@ function openMasterModal(): void {
       masterBody.appendChild(accBtn);
     }
   } else {
-    // Show all 5 Weapon Skills for the player to learn (or review if already taught on this floor)
-    const skillIds: WeaponSkillId[] = [
-      'sword_whirlwind',
-      'spear_overhead',
-      'fist_concussive',
-      'axe_cleave_bleed',
-      'dagger_shadow_leap',
-    ];
+    // Eldeki silahın sanatları en üstte
+    const held = engine.getEquippedWeaponClass();
+    const skillIds = [...WEAPON_SKILL_IDS].sort((a, b) => Number(WEAPON_SKILL_CATALOG[b].weaponClass === held) - Number(WEAPON_SKILL_CATALOG[a].weaponClass === held));
     for (const sid of skillIds) {
       const meta = WEAPON_SKILL_CATALOG[sid];
       const already = learnedSet.has(sid);

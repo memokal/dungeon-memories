@@ -194,13 +194,24 @@ export interface FloorMerchant {
   identifyCost: number;
 }
 
-export type WeaponClassId = 'sword' | 'spear' | 'fist' | 'axe' | 'dagger';
+export type WeaponClassId = 'sword' | 'spear' | 'fist' | 'axe' | 'dagger' | 'mace' | 'bow' | 'staff';
 export type WeaponSkillId =
   | 'sword_whirlwind'
   | 'spear_overhead'
   | 'fist_concussive'
   | 'axe_cleave_bleed'
-  | 'dagger_shadow_leap';
+  | 'dagger_shadow_leap'
+  | 'sword_parry'
+  | 'spear_brace'
+  | 'fist_flurry'
+  | 'axe_split'
+  | 'dagger_throw'
+  | 'mace_quake'
+  | 'mace_sunder'
+  | 'bow_pin'
+  | 'bow_volley'
+  | 'staff_drain'
+  | 'staff_overflow';
 
 export interface LearnedWeaponSkill {
   id: number;
@@ -217,6 +228,14 @@ export interface HeroWeaponChannel {
   skillId: 'sword_whirlwind';
   turnsRemaining: number;
   totalTurns: number;
+}
+
+/** Karşılama ve Siper: kahraman beklerken açık kalan duruş */
+export interface HeroGuard {
+  skillId: 'sword_parry' | 'spear_brace';
+  turnsRemaining: number;
+  /** Bu tur bekleyerek korundu */
+  held: boolean;
 }
 
 export interface FloorWeaponMaster {
@@ -347,6 +366,11 @@ export interface Enemy {
   sealedMana?: number;
   /** Balta Sanatı: 3 tur boyunca kanama hasarı */
   bleedTurns?: number;
+  /** Çivileme: yürüyemez, ama yanındakine vurur */
+  pinTurns?: number;
+  /** Kalkan Ezme: geçici düşen koruma */
+  sunderTurns?: number;
+  sunderAmt?: number;
   /** Zehir kaplaması */
   poisonTurns?: number;
   poisonDmg?: number;
@@ -653,6 +677,8 @@ export interface Item {
   coatTier?: SpellBookTier;
   /** Kaplama odasından gelen etki; element kaplamasıyla aynı yuvayı paylaşır */
   coatOil?: WeaponOilId;
+  /** Beceriyle fırlatıldı: yerden alınınca ele döner */
+  thrownBySkill?: boolean;
   /** Zırh eritilerek asaya katılan büyü gücü (%, en çok 20) */
   meltedPowerPct?: number;
   // Scroll fields (per-session randomized ancient glyph!)
@@ -864,6 +890,10 @@ export interface Hero {
   learnedSpells?: LearnedSpell[];
   learnedWeaponSkills?: LearnedWeaponSkill[];
   weaponChannel?: HeroWeaponChannel;
+  guard?: HeroGuard;
+  /** Taşma: bedava büyünün kaç tur daha hazır durduğu ve büyüden sonraki kilit */
+  freeSpellTurns?: number;
+  spellLockTurns?: number;
   weaponSkillCooldowns?: Record<string, number>;
   /** Aşırı yükte atılan adım sayacı: üçüncüde düşmanlar bir tur kazanır */
   heavySteps?: number;
@@ -936,6 +966,17 @@ export interface GameEvent {
     | 'equip'
     | 'sharpen'
     | 'weapon_dip'
+    | 'weapon_guard'
+    | 'weapon_counter'
+    | 'weapon_flurry'
+    | 'weapon_split'
+    | 'weapon_throw'
+    | 'weapon_quake'
+    | 'weapon_sunder'
+    | 'weapon_pin'
+    | 'weapon_volley'
+    | 'weapon_drain'
+    | 'weapon_overflow'
     | 'coat_proc'
     | 'spark'
     | 'trap'
@@ -1034,6 +1075,8 @@ export interface GameEvent {
   oil?: WeaponOilId;
   prevOil?: WeaponOilId;
   propId?: number;
+  /** Seri Yumruk: her yumruğun hasarı */
+  hits?: number[];
   subtle?: boolean;
   tipId?: TipId;
   text?: string;

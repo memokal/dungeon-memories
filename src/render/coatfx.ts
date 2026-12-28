@@ -1,29 +1,9 @@
 import { WeaponOilId } from '../core/types';
-import { rnd, SceneFx } from './spellfx';
+import { eo, INK, oval, rnd, SceneFx, shape, sm, TAU } from './spellfx';
 
 // Kaplama odalarının görünüşü: nesneler, silahın üstündeki iz ve vuruştaki küçük etki.
 
-const INK = '#0b0d14';
-const TAU = Math.PI * 2;
-const c01 = (u: number) => Math.max(0, Math.min(1, u));
-const sm = (u: number) => { const c = c01(u); return c * c * (3 - 2 * c); };
-const eo = (u: number) => { const c = c01(u); return 1 - (1 - c) * (1 - c); };
-
 type Ctx = CanvasRenderingContext2D;
-
-function shape(ctx: Ctx, pts: Array<[number, number]>, fill: string, stroke = true): void {
-  ctx.beginPath();
-  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.closePath();
-  ctx.fillStyle = fill; ctx.fill();
-  if (stroke) ctx.stroke();
-}
-
-function oval(ctx: Ctx, x: number, y: number, rx: number, ry: number, fill: string, stroke = false): void {
-  ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.01, rx), Math.max(0.01, ry), 0, 0, TAU);
-  ctx.fillStyle = fill; ctx.fill();
-  if (stroke) ctx.stroke();
-}
 
 /** Kalp atışı: iki kısa vuruş, sonra durgunluk */
 const heartbeat = (t: number) => {
@@ -255,8 +235,8 @@ export function fxOilHit(oil: WeaponOilId, x: number, y: number, dirX: number): 
   };
 }
 
-/** Kan Taşı: ölen düşmandan kahramana akan kan */
-export function fxBloodDraw(x1: number, y1: number, x2: number, y2: number): SceneFx {
+/** Düşmandan kahramana akan güç: Kan Taşı'nda kan, Mana Darbesi'nde mana */
+export function fxDrawIn(x1: number, y1: number, x2: number, y2: number, cols: [string, string] = ['#ff5b70', '#b3172e']): SceneFx {
   return {
     age: 0, dur: 0.46, layer: 'top',
     draw: (ctx, css, ts, p) => {
@@ -268,7 +248,7 @@ export function fxBloodDraw(x1: number, y1: number, x2: number, y2: number): Sce
         if (u <= 0 || u >= 1) continue;
         const v = 1 - u, r = ts * (0.075 - i * 0.007);
         ctx.globalAlpha = 0.95 - i * 0.08;
-        oval(ctx, v * v * ax + 2 * v * u * mx + u * u * bx, v * v * ay + 2 * v * u * my + u * u * by, r, r, i % 2 ? '#ff5b70' : '#b3172e');
+        oval(ctx, v * v * ax + 2 * v * u * mx + u * u * bx, v * v * ay + 2 * v * u * my + u * u * by, r, r, cols[i % 2]);
       }
       ctx.restore();
     },

@@ -8,9 +8,11 @@ import { hexToRgb, lift, toneImageData } from './tone';
 import { defaultVisualWeaponWeight, drawArrowGraphic, drawChestAnimated, drawDeathRemnant, drawHeroDeath, drawHeroModular, drawItemIcon, drawMerchantCraft, drawMonsterCraft, drawMonsterDeath, drawWeaponMasterCraft, HeroVisualGear } from './art';
 
 import { compactFloatText, drawFloatIcon, FloatIcon } from './floatfx';
-import { BASIN_GLOW, drawCoatBasin, drawPoisonOverlay, fxBloodDraw, fxOilHit } from './coatfx';
+import { BASIN_GLOW, drawCoatBasin, drawPoisonOverlay, fxDrawIn, fxOilHit } from './coatfx';
 import { WEAPON_OILS } from '../core/oils';
-import { AXE_PULL_AT, DIP_OUT_AT, getCastHold, getCastTiming, SKILL_TIMING, SkillAnimId, WHIRL_SPIN } from './skillpose';
+import { getWeaponClassFromVisual } from '../core/weaponSkills';
+import { fxArmorChips, fxClash, fxDoorSplit, fxOverflow, fxQuake, drawBrokenShield, drawPinnedFoot } from './skillfx';
+import { AXE_PULL_AT, BOW_RELEASE, DIP_OUT_AT, FLURRY_AT, THROW_RELEASE, getCastHold, getCastTiming, SKILL_TIMING, SkillAnimId, WHIRL_SPIN } from './skillpose';
 import {
   BOLT_HOP, drawBoulder, drawCastPrep, drawGroundMark, drawLightSanctum, drawTsunamiWave, drawVortexColumn, drawVortexFloor, drawWhirlSweep,
   fxBlast, fxBoulderShot, fxChainBolt, fxDashStreak, fxDust, fxFlashCone, fxGolemFall, fxGolemGather, fxLightShaft, fxMoltenSpit, fxShadowPool,
@@ -50,6 +52,8 @@ interface HeroPath {
 const SKILL_EVENTS: Partial<Record<GameEvent['type'], SkillAnimId>> = {
   weapon_whirlwind: 'whirl', weapon_spear_overhead: 'spear', weapon_fist_blast: 'fist',
   weapon_axe_bleed: 'axe', weapon_dagger_leap: 'dagger', boulder_kick: 'kick', thunder_dash: 'dash', weapon_dip: 'dip',
+  weapon_flurry: 'flurry', weapon_split: 'split', weapon_throw: 'throw', weapon_quake: 'quake', weapon_sunder: 'sunder',
+  weapon_pin: 'pin', weapon_volley: 'volley', weapon_drain: 'drain', weapon_overflow: 'overflow', weapon_guard: 'parry',
 };
 const SPELL_EVENTS: Partial<Record<GameEvent['type'], string>> = {
   fireball_blast: 'fireball', magma_erupt: 'magma_ground', water_prison_cast: 'water_prison', tsunami_surge: 'tsunami',
@@ -61,7 +65,12 @@ const SPELL_EVENTS: Partial<Record<GameEvent['type'], string>> = {
 const RITUAL_SPELLS = new Set(['magma_ground', 'tsunami', 'golem_form', 'thunder_dash', 'solar_flash', 'summon_servants']);
 const SKILL_DEMO: Record<string, SkillAnimId> = {
   sword_whirlwind: 'whirl', spear_overhead: 'spear', fist_concussive: 'fist', axe_cleave_bleed: 'axe', dagger_shadow_leap: 'dagger',
+  sword_parry: 'parry_hit', spear_brace: 'brace_hit', fist_flurry: 'flurry', axe_split: 'split', dagger_throw: 'throw',
+  mace_sunder: 'sunder', mace_quake: 'quake', bow_pin: 'pin', bow_volley: 'volley', staff_drain: 'drain', staff_overflow: 'overflow',
 };
+/** Düşman savuşturulan darbesini ya da mızrağa sokulan adımını attıktan ne kadar sonra karşılık başlar (sn) */
+const COUNTER_LEAD = { parry_hit: 0.10, brace_hit: 0.06 };
+const isStance = (id: SkillAnimId): boolean => id === 'parry' || id === 'brace';
 /** Yoğunlaşırken tekme/atılış için beklenen kare (sn) */
 const SKILL_HOLD: Record<string, number> = { boulder_kick: 0.06, thunder_dash: 0.08 };
 const HIT_ICON: Record<string, FloatIcon> = { slash: 'slash', pierce: 'pierce', crush: 'crush' };
@@ -184,6 +193,8 @@ interface ItemPopVfx {
 }
 
 interface ThrownItemVfx {
+  /** Yay çizmeden, düz uçar */
+  flat?: boolean;
   x1: number;
   y1: number;
   x2: number;
@@ -280,6 +291,8 @@ interface DyingEnemyGhost {
   burned: boolean;
   remembered?: string;
   deathBurstPlayed: boolean;
+  /** Karşılıkla ölen, ölmeden önce hamlesini yapar */
+  lunge?: { at: number; dx: number; dy: number };
 }
 
 interface DeathRemnant {
@@ -454,6 +467,10 @@ export class HybridDungeonRenderer {
   private heroBreathTimer = 0;
   private heroSearchTimer = 0;
   private heroBowTimer = 0;
+  private heroBowDur = 0.30;
+  /** Duruş, kuralı bitmiş olsa da düşmanın hamlesi görünene kadar bozulmaz (sn) */
+  private guardHold = 0;
+  private thrownWeaponId = -1;
   private heroCastAnim: { delay: number; age: number; duration: number; element: MagicElement; spellId?: string } | null = null;
   private heroSkill: HeroSkillAnim | null = null;
   private heroPath: HeroPath | null = null;
@@ -481,7 +498,7 @@ export class HybridDungeonRenderer {
   private fieldSeen = new Map<number, { kind: 'light' | 'vortex'; cx: number; cy: number }>();
   private dyingFields: Array<{ kind: 'light' | 'vortex'; cx: number; cy: number; age: number }> = [];
   /** Yeni açılan lav ve suyun altındaki eski zemin; efekt vardıkça çekilir */
-  private tileCovers: Array<{ kind: 'lava' | 'water'; delay: number; age: number; cx: number; cy: number; img: HTMLCanvasElement; tiles: Map<string, { i: number; d: number }> }> = [];
+  private tileCovers: Array<{ kind: 'lava' | 'water' | 'door'; delay: number; age: number; cx: number; cy: number; img: HTMLCanvasElement; tiles: Map<string, { i: number; d: number }> }> = [];
   private shownTiles: Uint8Array | null = null;
   /** Usta hareketi önce kendisi gösterir */
   private masterDrill: { id: SkillAnimId; age: number; facing: 1 | -1 } | null = null;
@@ -600,6 +617,7 @@ export class HybridDungeonRenderer {
     this.heroBreathTimer = 0;
     this.heroSearchTimer = 0;
     this.heroBowTimer = 0;
+    this.guardHold = 0;
     this.heroCastAnim = null;
     this.heroRecoilX = 0;
     this.heroRecoilY = 0;
@@ -831,7 +849,13 @@ export class HybridDungeonRenderer {
     if (s.id === 'spear') k = a < 0.20 ? sm(a / 0.20) * s.reach : a < 0.34 ? s.reach : s.reach * (1 - sm((a - 0.34) / 0.22));
     else if (s.id === 'axe') k = a < 0.19 ? -0.12 * sm(a / 0.19) : a < 0.27 ? -0.12 + 0.30 * sm((a - 0.19) / 0.08) : a < 0.36 ? 0.18 : 0.18 * (1 - sm((a - 0.36) / 0.20));
     else if (s.id === 'fist') k = a < 0.11 ? -0.06 * sm(a / 0.11) : a < 0.17 ? -0.06 + 0.26 * sm((a - 0.11) / 0.06) : a < 0.28 ? 0.20 : 0.20 * (1 - sm((a - 0.28) / 0.17));
-    else if (s.id === 'whirl_end') k = 0;
+    else if (s.id === 'brace_hit') k = a < 0.11 ? s.reach * sm(a / 0.11) : a < 0.24 ? s.reach : s.reach * (1 - sm((a - 0.24) / 0.20));
+    else {
+      const hit = SKILL_TIMING[s.id].hit, dur = SKILL_TIMING[s.id].dur;
+      const step = s.id === 'split' || s.id === 'sunder' ? 0.20 : s.id === 'parry_hit' || s.id === 'drain' ? 0.18 : s.id === 'quake' || s.id === 'flurry' ? 0.12 : 0;
+      const from = s.id === 'flurry' ? 0 : hit - 0.09, stay = s.id === 'flurry' ? FLURRY_AT[2] + 0.06 : hit + 0.10;
+      k = step * (a < from ? 0 : a < stay ? sm((a - from) / 0.09) : 1 - sm((a - stay) / Math.max(0.1, dur - stay)));
+    }
     return [s.ux * k, s.uy * k];
   }
 
@@ -955,7 +979,7 @@ export class HybridDungeonRenderer {
       this.heroAttackAnim !== null ||
       this.scheduledBeats.length > 0 ||
       this.whirlSpin !== null ||
-      (this.heroSkill !== null && this.heroSkill.id !== 'whirl_end' && this.heroSkill.age < SKILL_TIMING[this.heroSkill.id].busy) ||
+      (this.heroSkill !== null && this.heroSkill.id !== 'whirl_end' && !isStance(this.heroSkill.id) && this.heroSkill.age < SKILL_TIMING[this.heroSkill.id].busy) ||
       this.chestAnims.some((c) => c.age < c.openMoment + 0.14)
     );
   }
@@ -971,20 +995,27 @@ export class HybridDungeonRenderer {
       !(e.type === 'chain_lightning' && hasAttack)
     );
     const mainSpell = mainEv ? SPELL_EVENTS[mainEv.type] : undefined;
-    const mainSkill = mainEv ? SKILL_EVENTS[mainEv.type] : undefined;
+    const mainSkill = mainEv?.type === 'weapon_guard' && mainEv.spellId === 'spear_brace' ? 'brace' : mainEv ? SKILL_EVENTS[mainEv.type] : undefined;
     const hasHeroCombat = (!castResult && !!mainEv) || events.some((e) => e.type === 'hero_attack' || e.type === 'hero_spell' || e.type === 'spark' || e.type === 'throw');
     const hasThrow = events.some((e) => e.type === 'throw');
     const shatterBaseDelay = hasThrow ? 0.16 : 0;
 
     // Düşman hamleleri sırayla gelir: kimin vurduğu tek tek okunur.
     const slotByActor = new Map<number, number>();
-    const enemyActs = events.filter((e) => e.type === 'enemy_attack' || e.type === 'enemy_spell' || e.type === 'evade' || e.type === 'resist' || e.type === 'chain_whip');
+    const enemyActs = events.filter((e) => e.type === 'enemy_attack' || e.type === 'enemy_spell' || e.type === 'evade' || e.type === 'resist' || e.type === 'chain_whip' || e.type === 'weapon_counter');
+    const counterEvs = new Map(events.filter((e) => e.type === 'weapon_counter').map((e) => [e.actorId ?? -1, e]));
     for (const e of enemyActs) {
       const key = e.actorId ?? -1;
       if (!slotByActor.has(key)) slotByActor.set(key, slotByActor.size);
     }
     const slotGap = slotByActor.size <= 1 ? 0 : slotByActor.size <= 5 ? 0.105 : 0.42 / (slotByActor.size - 1);
-    const lastSlot = Math.max(0, slotByActor.size - 1) * slotGap;
+    // Karşılık verilen düşmandan sonra gelen, karşılığın inmesini bekler
+    let lastSlot = 0, slotT = 0;
+    for (const id of slotByActor.keys()) {
+      slotByActor.set(id, slotT);
+      lastSlot = slotT + (counterEvs.has(id) ? 0.18 : 0);
+      slotT += counterEvs.has(id) ? 0.26 : slotGap;
+    }
     const enemySpan = slotByActor.size > 0 ? lastSlot + 0.30 : 0;
 
     // Silah kılıfa girene kadar büyü başlamaz; yoğunlaşan büyüde silah zaten kılıftadır.
@@ -995,7 +1026,7 @@ export class HybridDungeonRenderer {
     const heroStart = castResult ? 0.04 + enemySpan : lead;
     const holdAge = castResult && mainSpell ? (SKILL_HOLD[mainSpell] ?? getCastHold(mainSpell)) : 0;
     const release = mainSkill
-      ? heroStart + SKILL_TIMING[mainSkill].hit - (castResult ? holdAge : 0)
+      ? heroStart + (mainSkill === 'flurry' ? FLURRY_AT[Math.max(1, mainEv?.hits?.length ?? 3) - 1] : SKILL_TIMING[mainSkill].hit) - (castResult ? holdAge : 0)
       : heroStart + getCastTiming(mainSpell).release - holdAge;
     const heroPos = { x: mainEv?.fromX ?? this.heroVisX, y: mainEv?.fromY ?? this.heroVisY };
     const mainDist = mainEv ? Math.hypot((mainEv.targetX ?? mainEv.x) - heroPos.x, (mainEv.targetY ?? mainEv.y) - heroPos.y) : 0;
@@ -1019,6 +1050,7 @@ export class HybridDungeonRenderer {
       if (!mainEv) return 0.12;
       const d = Math.hypot(ev.x - mainEv.x, ev.y - mainEv.y);
       if (mainSkill === 'whirl') return spinHitAt(ev.x, ev.y);
+      if (mainSkill === 'quake') return mainImpact + 0.01 + 0.015 * Math.max(0, (mainEv.areaTiles ?? []).findIndex((p) => p.x === ev.x && p.y === ev.y));
       if (mainSpell === 'fireball') return mainImpact + Math.min(0.08, d * 0.055);
       if (mainSpell === 'magma_ground') return mainImpact + d * 0.07;
       if (mainSpell === 'tsunami') return mainImpact + 0.05;
@@ -1093,11 +1125,20 @@ export class HybridDungeonRenderer {
       : mainSkill ? SKILL_TIMING[mainSkill].busy
         : mainSpell === 'shock_imbue' ? 0.42 : maxHeroImpactDelay + 0.10;
     const enemyPhaseDelay = castResult ? 0.04 : hasHeroCombat ? Math.max(0.24, maxHeroImpactDelay + 0.08, heroBusy) : 0;
-    const enemyAt = (ev: GameEvent): number => enemyPhaseDelay + (slotByActor.get(ev.actorId ?? -1) ?? 0) * slotGap;
+    const enemyAt = (ev: GameEvent): number => enemyPhaseDelay + (slotByActor.get(ev.actorId ?? -1) ?? 0);
     /** Dünya sırasındaki etkiler (yanma, zehir, kanama) kahramanın darbesinden sonra gelir */
     const worldAt = hasHeroCombat ? enemyPhaseDelay - 0.02 : castResult ? 0.10 : 0.12;
+    const counterAt = new Map<number, number>();
+    for (const [id, ce] of counterEvs) {
+      const k = ce.spellId === 'spear_brace' ? 'brace_hit' : 'parry_hit';
+      const at = enemyAt(ce) + COUNTER_LEAD[k] + SKILL_TIMING[k].hit;
+      counterAt.set(id, at);
+      const v = this.enemyVis.get(id);
+      if (v) v.holdStatusTimer = Math.max(v.holdStatusTimer, at);
+      this.guardHold = Math.max(this.guardHold, at);
+    }
     const heroHitAt = (ev: GameEvent): number =>
-      ev.stage === 'world' ? worldAt : (ev.actorId !== undefined ? impactDelayByActor.get(ev.actorId) : undefined) ?? (maxHeroImpactDelay > 0 ? maxHeroImpactDelay : 0.12);
+      ev.stage === 'world' ? counterAt.get(ev.actorId ?? -1) ?? worldAt : (ev.actorId !== undefined ? impactDelayByActor.get(ev.actorId) : undefined) ?? (maxHeroImpactDelay > 0 ? maxHeroImpactDelay : 0.12);
 
     // Hold enemy visual positions & pre-hit statuses until hero projectile/attack actually lands!
     if (maxHeroImpactDelay > 0) {
@@ -1614,7 +1655,7 @@ export class HybridDungeonRenderer {
           const bowGear = this.getHeroVisualGear(state);
           const isBolt = ev.weaponVisual === 'crossbow';
           const q = bowGear.weaponQuality ?? -1;
-          this.heroBowTimer = 0.30;
+          this.heroBowTimer = this.heroBowDur = 0.30;
           this.schedule(0.155, () => {
             sfx.bowShoot();
             const dLen = Math.max(0.001, Math.hypot(tx - fx, ty - fy));
@@ -1999,17 +2040,17 @@ export class HybridDungeonRenderer {
             });
           });
         }
-        const inWhirl = mainSkill === 'whirl' && ev.stage === undefined && isEnemyTarget;
+        const inSweep = (mainSkill === 'whirl' || mainSkill === 'quake' || mainSkill === 'volley') && ev.stage === undefined && isEnemyTarget;
         const inSpell = mainSpell !== undefined && ev.stage !== 'world' && isEnemyTarget;
-        if (isEnemyTarget && (inWhirl || inSpell) && (ev.value ?? 0) > 0) {
+        if (isEnemyTarget && (inSweep || inSpell) && (ev.value ?? 0) > 0) {
           this.schedule(delay, () => {
-            const ox = ev.x - (inWhirl ? state.hero.x : (mainEv?.x ?? ev.x) === ev.x && (mainEv?.y ?? ev.y) === ev.y ? heroPos.x : mainEv?.x ?? ev.x);
-            const oy = ev.y - (inWhirl ? state.hero.y : (mainEv?.x ?? ev.x) === ev.x && (mainEv?.y ?? ev.y) === ev.y ? heroPos.y : mainEv?.y ?? ev.y);
+            const ox = ev.x - (inSweep ? state.hero.x : (mainEv?.x ?? ev.x) === ev.x && (mainEv?.y ?? ev.y) === ev.y ? heroPos.x : mainEv?.x ?? ev.x);
+            const oy = ev.y - (inSweep ? state.hero.y : (mainEv?.x ?? ev.x) === ev.x && (mainEv?.y ?? ev.y) === ev.y ? heroPos.y : mainEv?.y ?? ev.y);
             this.landBlow(ev, state, {
               dx: mainSpell === 'tsunami' ? (mainEv?.targetX ?? 0) - (mainEv?.x ?? 0) : ox, dy: mainSpell === 'tsunami' ? (mainEv?.targetY ?? 0) - (mainEv?.y ?? 0) : oy,
-              react: inWhirl ? 'slash' : mainSpell === 'solar_flash' ? 'blind' : mainSpell === 'gale_force' ? 'crush' : 'stagger',
-              hitstop: inWhirl ? 0.028 : 0.02,
-              color: inWhirl ? '#ffe082' : '#ff9466',
+              react: mainSkill === 'whirl' ? 'slash' : mainSkill === 'quake' ? 'crush' : mainSkill === 'volley' ? 'pierce' : mainSpell === 'solar_flash' ? 'blind' : mainSpell === 'gale_force' ? 'crush' : 'stagger',
+              hitstop: inSweep ? 0.028 : 0.02,
+              color: inSweep ? '#ffe082' : '#ff9466',
             });
             if (mainSpell === 'solar_flash' && ev.actorId !== undefined) {
               const v = this.enemyVis.get(ev.actorId);
@@ -2131,8 +2172,10 @@ export class HybridDungeonRenderer {
               this.whirlSpin = { delay: SKILL_TIMING.whirl.hit, age: 0, from: -0.9 };
               sfx.whirlHum(true);
             } else {
-              this.beginSkill(demo, 0, fc, 0, 0);
-              this.schedule(SKILL_TIMING[demo].hit - 0.05, () => sfx.heavySwing());
+              const bow = demo === 'pin' || demo === 'volley';
+              if (!bow) this.beginSkill(demo, 0, fc, 0, 0);
+              else if (getWeaponClassFromVisual(this.getHeroVisualGear(state).weapon ?? undefined) === 'bow') this.heroBowTimer = this.heroBowDur = SKILL_TIMING[demo].dur;
+              this.schedule(Math.max(0, SKILL_TIMING[demo].hit - 0.05), () => (bow ? sfx.bowDraw() : sfx.heavySwing()));
             }
             this.addFx(fxDust(state.hero.x + 0.5, state.hero.y + 0.86, -fc, 0, 5), 0.10);
           });
@@ -2556,11 +2599,165 @@ export class HybridDungeonRenderer {
         const oil = ev.oil;
         this.schedule(heroHitAt(ev) + 0.02, () => {
           sfx.oilProc(oil);
-          if (oil === 'blood') this.addFx(fxBloodDraw(ev.x + 0.5, ev.y + 0.5, (ev.fromX ?? state.hero.x) + 0.5, (ev.fromY ?? state.hero.y) + 0.45), 0.10);
+          if (oil === 'blood') this.addFx(fxDrawIn(ev.x + 0.5, ev.y + 0.5, (ev.fromX ?? state.hero.x) + 0.5, (ev.fromY ?? state.hero.y) + 0.45), 0.10);
           else this.addFx(fxOilHit(oil, ev.x + 0.5, ev.y + 0.46, Math.sign(ev.x - (ev.fromX ?? ev.x))));
         });
         if (oil === 'blood') this.schedule(heroHitAt(ev) + 0.44, () => {
           this.pushFloat({ x: state.hero.x + 0.5, y: state.hero.y, text: `+${ev.value ?? 0}`, color: '#6ee7a8', age: 0, duration: 0.85 });
+        });
+      } else if (ev.type === 'weapon_guard') {
+        const spear = ev.spellId === 'spear_brace';
+        this.beginSkill(spear ? 'brace' : 'parry', 0, state.hero.facing ?? 1, 0);
+        this.guardHold = Math.max(this.guardHold, 0.36, slotByActor.size > 0 ? enemyPhaseDelay + lastSlot + 0.2 : 0);
+        this.schedule(0.08, () => sfx.guardUp(spear));
+        if (spear) this.addFx(fxDust(ev.x + 0.5 - (state.hero.facing ?? 1) * 0.3, ev.y + 0.92, 0, 0, 4, 0.7), 0.16);
+        this.schedule(mainImpact, () => onBeatComplete?.());
+      } else if (ev.type === 'weapon_counter') {
+        const parry = ev.spellId !== 'spear_brace', id = parry ? 'parry_hit' : 'brace_hit';
+        const at = enemyAt(ev), dx = ev.x - state.hero.x, dy = ev.y - state.hero.y;
+        this.schedule(at, () => {
+          sfx.monsterAttack(ev.enemyKind ?? 'rat');
+          const v = this.enemyVis.get(ev.actorId ?? -1);
+          if (v) v.lunge = { dx: -Math.sign(dx) * (parry ? 0.42 : 0.72), dy: -Math.sign(dy) * (parry ? 0.42 : 0.72), age: 0, duration: 0.32 };
+        });
+        this.schedule(at + COUNTER_LEAD[id], () => {
+          this.beginSkill(id, 0, dx, dy, parry ? 0 : 0.52);
+          if (!parry) { sfx.swordSwing(); return; }
+          sfx.parryClash();
+          this.addFx(fxClash(state.hero.x + 0.5 + Math.sign(dx) * 0.36, state.hero.y + 0.40 + Math.sign(dy) * 0.24, dx, dy));
+          this.triggerShake(-dx, -dy, 2.4, 0.09);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
+        });
+        this.schedule(heroHitAt(ev), () => {
+          this.landBlow(ev, state, { dx, dy, react: parry ? 'slash' : 'pierce', mag: 1.25, hitstop: 0.06, shake: 3.8, heavy: true });
+          onBeatComplete?.();
+        });
+      } else if (ev.type === 'weapon_flurry') {
+        const dx = ev.x - heroPos.x, dy = ev.y - heroPos.y, hits = ev.hits ?? [ev.value ?? 0];
+        this.beginSkill('flurry', 0, dx, dy);
+        hits.forEach((val, i) => {
+          const last = i === hits.length - 1;
+          this.schedule(Math.max(0, FLURRY_AT[i] - 0.05), () => (i === 2 ? sfx.heavySwing() : sfx.swordSwing()));
+          this.schedule(FLURRY_AT[i], () => {
+            if (i === 2) sfx.fistBody();
+            this.landBlow({ ...ev, value: val, crit: last && ev.crit }, state, {
+              dx, dy, react: 'crush', mag: 0.6 + i * 0.35, hitstop: i === 2 ? 0.07 : 0.02, shake: i === 2 ? 4.2 : 1.4, parts: 4 + i * 3, heavy: i === 2,
+            });
+            const v = this.enemyVis.get(ev.actorId ?? -1), live = state.enemies.find((en) => en.id === ev.actorId);
+            if (!last && v && live) {
+              v.shownHp = live.hp + hits.slice(i + 1).reduce((a, b) => a + b, 0);
+              v.holdStatusTimer = Math.max(v.holdStatusTimer, mainImpact - FLURRY_AT[i]);
+            }
+            if (last) onBeatComplete?.();
+          });
+        });
+      } else if (ev.type === 'weapon_split') {
+        const dx = ev.x - heroPos.x, dy = ev.y - heroPos.y, door = ev.actorId === undefined;
+        this.beginSkill('split', 0, dx, dy);
+        sfx.axeWind();
+        if (door) this.coverTiles('door', state, [{ x: ev.x, y: ev.y }], ev.x, ev.y, mainImpact);
+        this.schedule(mainImpact, () => {
+          if (door) {
+            sfx.woodSplit();
+            this.addFx(fxDoorSplit(ev.x + 0.5, ev.y + 0.5, dx, dy));
+            this.addFx(fxDust(ev.x + 0.5, ev.y + 0.88, dx, dy, 8, 1.4));
+            this.hitstopTimer = Math.max(this.hitstopTimer, 0.07);
+            this.triggerShake(dx, dy, 5.2, 0.18);
+          } else {
+            sfx.axeBite();
+            this.landBlow(ev, state, { dx, dy, react: 'slash', mag: 1.35, hitstop: 0.09, shake: 5.2, shakeDur: 0.16, heavy: true });
+            this.addFx(fxArmorChips(ev.x + 0.5, ev.y + 0.4, dx, 4));
+          }
+          onBeatComplete?.();
+        });
+      } else if (ev.type === 'weapon_sunder') {
+        const dx = ev.x - heroPos.x, dy = ev.y - heroPos.y;
+        this.beginSkill('sunder', 0, dx, dy);
+        this.schedule(0.13, () => sfx.heavySwing());
+        this.schedule(mainImpact, () => {
+          sfx.armorCrunch();
+          this.landBlow(ev, state, { dx, dy, react: 'crush', mag: 1.35, hitstop: 0.085, shake: 5, shakeDur: 0.15, heavy: true });
+          this.addFx(fxArmorChips(ev.x + 0.5, ev.y + 0.4, dx, 8));
+          onBeatComplete?.();
+        });
+      } else if (ev.type === 'weapon_quake') {
+        const dx = Math.sign(ev.x - heroPos.x), dy = Math.sign(ev.y - heroPos.y), tiles = ev.areaTiles ?? [];
+        this.beginSkill('quake', 0, dx, dy);
+        this.schedule(0.16, () => sfx.heavySwing());
+        this.schedule(mainImpact, () => {
+          sfx.quakeSlam();
+          for (const l of ['floor', 'top'] as const) this.addFx(fxQuake(heroPos.x + 0.5 + dx * 0.72, heroPos.y + 0.80 + dy * 0.60, tiles, l));
+          for (const p of tiles) { this.addMark(state, p.x, p.y, 'crack', 1); this.bendGrassAround(state, p.x, p.y, 1); }
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.05);
+          this.triggerShake(dx, 1, 6.6, 0.24);
+          onBeatComplete?.();
+        });
+      } else if (ev.type === 'weapon_pin' || ev.type === 'weapon_volley') {
+        const pin = ev.type === 'weapon_pin', dur = SKILL_TIMING[pin ? 'pin' : 'volley'].dur, loose = dur * BOW_RELEASE;
+        const gear = this.getHeroVisualGear(state);
+        this.heroSkill = null;
+        this.heroBowTimer = this.heroBowDur = dur;
+        sfx.bowDraw();
+        this.schedule(loose, () => {
+          if (pin) sfx.bowShoot(); else sfx.volleyLoose();
+          for (const p of pin ? [ev] : ev.areaTiles ?? []) {
+            const len = Math.hypot(p.x - heroPos.x, p.y - heroPos.y) || 1;
+            this.projectiles.push({
+              x1: heroPos.x + 0.5 + ((p.x - heroPos.x) / len) * 0.32, y1: heroPos.y + 0.48 + ((p.y - heroPos.y) / len) * 0.19,
+              x2: p.x + 0.5, y2: p.y + (pin ? 0.80 : 0.5),
+              color: '#9bf5ff', age: 0, duration: mainImpact - loose, kind: 'arrow', quality: gear.weaponQuality ?? -1, isBolt: gear.weapon === 'crossbow',
+            });
+          }
+        });
+        this.schedule(mainImpact, () => {
+          if (pin) {
+            const dx = ev.x - heroPos.x, dy = ev.y - heroPos.y;
+            this.landBlow(ev, state, { dx, dy, react: 'pierce', mag: 1, hitstop: 0.05, shake: 2.6 });
+            sfx.spikeJab();
+            this.addFx(fxDust(ev.x + 0.6, ev.y + 0.9, 0, 0, 5, 0.8));
+          } else {
+            for (const p of ev.areaTiles ?? []) {
+              if (!state.enemies.some((en) => en.x === p.x && en.y === p.y)) this.addFx(fxDust(p.x + 0.5, p.y + 0.6, p.x - heroPos.x, p.y - heroPos.y, 4, 0.7));
+            }
+          }
+          onBeatComplete?.();
+        });
+      } else if (ev.type === 'weapon_throw') {
+        const dx = ev.x - heroPos.x, dy = ev.y - heroPos.y;
+        this.thrownWeaponId = ev.droppedItemId ?? -1;
+        this.beginSkill('throw', 0, dx, dy);
+        if (ev.droppedItemId !== undefined) this.hiddenDrops.set(ev.droppedItemId, { delay: mainImpact + 0.05, fadeAge: 0 });
+        this.schedule(THROW_RELEASE, () => {
+          sfx.daggerFly();
+          if (ev.itemVisual) this.thrownItems.push({
+            x1: heroPos.x + 0.5 + Math.sign(dx) * 0.3, y1: heroPos.y + 0.42, x2: ev.x + 0.5, y2: ev.y + 0.45,
+            visual: ev.itemVisual, quality: ev.itemQuality, age: 0, duration: mainImpact - THROW_RELEASE, flat: true,
+          });
+        });
+        this.schedule(mainImpact, () => {
+          this.landBlow(ev, state, { dx, dy, react: 'pierce', mag: 1.1, hitstop: 0.05, shake: 2.8 });
+          onBeatComplete?.();
+        });
+      } else if (ev.type === 'weapon_drain') {
+        const dx = ev.x - heroPos.x, dy = ev.y - heroPos.y, gain = ev.castTotal ?? 0;
+        this.beginSkill('drain', 0, dx, dy);
+        this.schedule(0.10, () => sfx.swordSwing());
+        this.schedule(mainImpact, () => {
+          this.landBlow(ev, state, { dx, dy, react: 'crush', mag: 1, hitstop: 0.045, shake: 2.6 });
+          if (gain > 0) {
+            sfx.manaPull();
+            this.addFx(fxDrawIn(ev.x + 0.5, ev.y + 0.5, heroPos.x + 0.5 + Math.sign(dx) * 0.2, heroPos.y + 0.30, ['#b6efff', '#3f9be0']));
+          }
+          onBeatComplete?.();
+        });
+        if (gain > 0) this.schedule(mainImpact + 0.34, () => this.pushFloat({ x: heroPos.x + 0.5, y: heroPos.y, text: `+${gain}`, icon: 'mana', color: '#7cc4ff', age: 0, duration: 0.85 }));
+      } else if (ev.type === 'weapon_overflow') {
+        this.beginSkill('overflow', 0, state.hero.facing ?? 1, 0);
+        this.schedule(mainImpact, () => {
+          sfx.staffOverflow();
+          this.addFx(fxOverflow(ev.x + 0.5, ev.y + 0.86));
+          this.triggerShake(0, 1, 1.8, 0.10);
+          onBeatComplete?.();
         });
       } else if (ev.type === 'weapon_axe_bleed') {
         const dx = ev.x - heroPos.x, dy = ev.y - heroPos.y;
@@ -2602,10 +2799,11 @@ export class HybridDungeonRenderer {
         });
       } else if (ev.type === 'enemy_death' && ev.enemyKind) {
         // Unified Death Handler (2.2 + 2.3): every kill regardless of source plays bespoke monster death & delays loot!
-        const impactTime = ev.stage === 'world' ? worldAt : heroHitAt(ev);
+        const impactTime = heroHitAt(ev);
+        const countered = counterEvs.get(ev.actorId ?? -1);
         // Sarsıcı Darbe öldürürse gövde geriye uçar; ötekilerde küçük savrulma
         const behind = state.floor.tiles[(ev.y + Math.sign(ev.y - state.hero.y)) * state.floor.width + ev.x + Math.sign(ev.x - state.hero.x)] as Tile;
-        const fling = mainSkill === 'fist' && ev.stage === undefined && isWalkableTile(behind) ? 3.8 : mainSkill === 'axe' || mainSkill === 'fist' ? 1.6 : 1;
+        const fling = mainSkill === 'fist' && ev.stage === undefined && isWalkableTile(behind) ? 3.8 : mainSkill === 'axe' || mainSkill === 'fist' || mainSkill === 'split' || mainSkill === 'sunder' || mainSkill === 'flurry' ? 1.6 : 1;
         const animDur = this.getDeathDuration(ev.enemyKind);
         const prevVis = ev.actorId !== undefined ? this.enemyVis.get(ev.actorId) : undefined;
         const gx = prevVis ? prevVis.x : ev.x;
@@ -2627,6 +2825,7 @@ export class HybridDungeonRenderer {
           burned,
           remembered: prevVis?.remembered,
           deathBurstPlayed: false,
+          lunge: countered ? { at: enemyAt(countered), dx: Math.sign(state.hero.x - gx) * 0.42, dy: Math.sign(state.hero.y - gy) * 0.42 } : undefined,
         });
         if (ev.droppedItemId !== undefined) {
           this.hiddenDrops.set(ev.droppedItemId, {
@@ -2782,10 +2981,10 @@ export class HybridDungeonRenderer {
   }
 
   /** Karo değişmeden önceki zemini saklar; örtü efekt vardığında çekilir. */
-  private coverTiles(kind: 'lava' | 'water', state: GameState, all: Array<{ x: number; y: number }>, cx: number, cy: number, delay: number): void {
+  private coverTiles(kind: 'lava' | 'water' | 'door', state: GameState, all: Array<{ x: number; y: number }>, cx: number, cy: number, delay: number): void {
     const f = state.floor, shown = this.shownTiles;
     if (!shown || shown.length !== f.tiles.length) return;
-    const tiles = all.filter((p) => shown[p.y * f.width + p.x] !== f.tiles[p.y * f.width + p.x] && isWalkableTile(shown[p.y * f.width + p.x] as Tile));
+    const tiles = all.filter((p) => shown[p.y * f.width + p.x] !== f.tiles[p.y * f.width + p.x] && (kind === 'door' || isWalkableTile(shown[p.y * f.width + p.x] as Tile)));
     if (tiles.length === 0) return;
     const img = document.createElement('canvas');
     img.width = tiles.length * PIX_TILE; img.height = PIX_TILE;
@@ -2908,7 +3107,8 @@ export class HybridDungeonRenderer {
     const hd = findItem(eq.head);
     const bd = findItem(eq.body);
     const bt = findItem(eq.boots);
-    const wp = findItem(eq.weapon);
+    const thr = this.heroSkill?.id === 'throw' && this.heroSkill.age < THROW_RELEASE ? state.groundItems.find((i) => i.id === this.thrownWeaponId) : undefined;
+    const wp = thr ?? findItem(eq.weapon);
     return {
       head: hd?.visual ?? null,
       body: bd?.visual ?? null,
@@ -2923,6 +3123,7 @@ export class HybridDungeonRenderer {
       bootsQuality: bt?.quality,
       bootsElement: bt?.bonusElement,
       weaponQuality: wp?.quality,
+      overflow: (state.hero.freeSpellTurns ?? 0) > 0 && !(this.heroSkill?.id === 'overflow' && this.heroSkill.age < SKILL_TIMING.overflow.hit),
       ...this.shownCoat(state, wp),
     };
   }
@@ -2945,9 +3146,18 @@ export class HybridDungeonRenderer {
   /** Beceri, kılıf, yoğunlaşma ve Kasırga saatleri */
   private advanceHeroSkills(state: GameState, dt: number): void {
     const s = this.heroSkill;
-    if (s) {
+    if (this.guardHold > 0) this.guardHold -= dt;
+    const otherMove = this.heroAttackAnim !== null || this.heroBowTimer > 0 || this.whirlOn || this.heroCastAnim !== null || this.castView !== null || !!state.hero.golemForm;
+    if (s && isStance(s.id)) {
+      // Duruş beklerken sürer, bitince geldiği yoldan iner
+      const keep = this.guardHold > 0 || !!state.hero.guard;
+      s.age = Math.min(SKILL_TIMING[s.id].dur, s.age + (keep ? dt : -dt * 1.2));
+      if (otherMove || s.age <= 0) this.heroSkill = null;
+    } else if (s) {
       if (s.delay > 0) s.delay -= dt; else s.age += dt;
       if (s.age >= SKILL_TIMING[s.id].dur) this.heroSkill = null;
+    } else if (state.hero.guard && !otherMove) {
+      this.beginSkill(state.hero.guard.skillId === 'spear_brace' ? 'brace' : 'parry', 0, state.hero.facing ?? 1, 0);
     }
 
     // Kasırga: vuruşta bir tam tur, aralarda ağır ağır dönmeyi sürdürür
@@ -3027,6 +3237,11 @@ export class HybridDungeonRenderer {
   private drawTileCover(ctx: CanvasRenderingContext2D, lv: HybridDungeonRenderer['tileCovers'][number], gx: number, gy: number, px: number, py: number): void {
     const e = lv.tiles.get(`${gx},${gy}`);
     if (!e) return;
+    if (lv.kind === 'door') {
+      // Yarıldığı an yerini uçan parçalara bırakır
+      if (lv.delay > 0) ctx.drawImage(lv.img, e.i * PIX_TILE, 0, PIX_TILE, PIX_TILE, px, py, PIX_TILE, PIX_TILE);
+      return;
+    }
     if (lv.kind === 'water') {
       const u = Math.max(0, Math.min(1, lv.age / 0.45));
       ctx.save();
@@ -4432,7 +4647,8 @@ export class HybridDungeonRenderer {
       }
       const hitDone = dg.age >= dg.impactTime;
       if (!hitDone) {
-        drawEntityAt(dg.x, dg.y, (c) =>
+        const lg = dg.lunge ? Math.sin(Math.max(0, Math.min(1, (dg.age - dg.lunge.at) / 0.32)) * Math.PI) : 0;
+        drawEntityAt(dg.x + (dg.lunge?.dx ?? 0) * lg, dg.y + (dg.lunge?.dy ?? 0) * lg, (c) =>
           drawMonsterCraft(c, dg.kind, t, {
             facing: dg.facing,
             awakened: dg.kind === 'statue' || dg.kind === 'duelist' || dg.kind === 'duelist_archer',
@@ -5049,6 +5265,9 @@ export class HybridDungeonRenderer {
         ctx.restore();
       }
 
+      if ((e.pinTurns ?? 0) > 0 && statusLive) drawPinnedFoot(ctx, ex, ey, this.tileCssPx, t);
+      if ((e.sunderTurns ?? 0) > 0 && statusLive) drawBrokenShield(ctx, ex, ey - 2, 5.4);
+
       // Queue Duelist swearing bubble to draw AFTER all enemies & Hero so nothing ever overlaps/hides it!
       if (isAngryDuelist) {
         pendingSpeechBubbles.push({ ex, ey, angryTurns: e.angryTurns ?? 0 });
@@ -5140,7 +5359,7 @@ export class HybridDungeonRenderer {
       const heroX = this.heroVisX + this.heroRecoilX + skX + lungeX, heroY = this.heroVisY + this.heroRecoilY + skY + lungeY;
       const interPhase = this.heroInteractTimer > 0 ? 1 - this.heroInteractTimer / 0.24 : 0;
       const searchPhase = this.heroSearchTimer > 0 ? 1 - this.heroSearchTimer / 0.56 : 0;
-      const bowPhase = this.heroBowTimer > 0 ? 1 - this.heroBowTimer / 0.30 : 0;
+      const bowPhase = this.heroBowTimer > 0 ? 1 - this.heroBowTimer / this.heroBowDur : 0;
 
       const breathOffset = this.heroBreathTimer > 0
         ? -Math.sin((1 - this.heroBreathTimer / 0.42) * Math.PI) * 0.045
@@ -5973,7 +6192,7 @@ export class HybridDungeonRenderer {
       const p = ti.age / ti.duration;
       const [x1, y1] = tileToCss(ti.x1, ti.y1);
       const [x2, y2] = tileToCss(ti.x2, ti.y2);
-      const arcLift = Math.sin(p * Math.PI) * 20;
+      const arcLift = ti.flat ? 0 : Math.sin(p * Math.PI) * 20;
       const cx = x1 + (x2 - x1) * p;
       const cy = y1 + (y2 - y1) * p - arcLift;
       const sz = this.tileCssPx * 0.92;

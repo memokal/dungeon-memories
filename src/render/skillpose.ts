@@ -1,7 +1,8 @@
 import { MagicElement } from '../core/types';
 
 /** Silah becerileri ve tekme/atılış gibi bütün bedenle yapılan büyüler. */
-export type SkillAnimId = 'whirl' | 'whirl_end' | 'spear' | 'fist' | 'axe' | 'dagger' | 'kick' | 'dash' | 'dip';
+export type SkillAnimId = 'whirl' | 'whirl_end' | 'spear' | 'fist' | 'axe' | 'dagger' | 'kick' | 'dash' | 'dip'
+  | 'parry' | 'parry_hit' | 'brace' | 'brace_hit' | 'flurry' | 'split' | 'throw' | 'quake' | 'sunder' | 'pin' | 'volley' | 'drain' | 'overflow';
 
 /**
  * Süreler tek yerde: çizim pozu ve efekt/ses/sayı aynı değerleri okur, böylece değme anı kaymaz.
@@ -17,7 +18,26 @@ export const SKILL_TIMING: Record<SkillAnimId, { dur: number; hit: number; busy:
   kick:      { dur: 0.50, hit: 0.18, busy: 0.40 },
   dash:      { dur: 0.46, hit: 0.10, busy: 0.36 },
   dip:       { dur: 0.86, hit: 0.28, busy: 0.66 },
+  parry:     { dur: 0.22, hit: 0.20, busy: 0.20 },
+  parry_hit: { dur: 0.48, hit: 0.17, busy: 0.36 },
+  brace:     { dur: 0.26, hit: 0.22, busy: 0.22 },
+  brace_hit: { dur: 0.46, hit: 0.11, busy: 0.34 },
+  flurry:    { dur: 0.60, hit: 0.10, busy: 0.50 },
+  split:     { dur: 0.64, hit: 0.31, busy: 0.52 },
+  throw:     { dur: 0.42, hit: 0.28, busy: 0.38 },
+  quake:     { dur: 0.78, hit: 0.34, busy: 0.60 },
+  sunder:    { dur: 0.58, hit: 0.25, busy: 0.46 },
+  pin:       { dur: 0.46, hit: 0.35, busy: 0.46 },
+  volley:    { dur: 0.40, hit: 0.32, busy: 0.44 },
+  drain:     { dur: 0.60, hit: 0.19, busy: 0.50 },
+  overflow:  { dur: 0.68, hit: 0.30, busy: 0.54 },
 };
+
+/** Seri Yumruk: üç yumruğun değdiği anlar */
+export const FLURRY_AT = [0.10, 0.21, 0.36];
+/** Bıçağın elden, okun kirişten çıktığı an (yay çiziminde gerilişin bittiği pay 0,52) */
+export const THROW_RELEASE = 0.18;
+export const BOW_RELEASE = 0.52;
 
 /** Batırılan silahın kaplı hâliyle nesneden çıktığı an */
 export const DIP_OUT_AT = 0.48;
@@ -228,6 +248,174 @@ export function computeSkillPose(
       ],
       rot: track(s, [[0, rest.rot], [0.14, tilt - 0.55, eo], [0.28, tilt, ei], [0.36, tilt + 0.13], [0.44, tilt - 0.09], [0.48, tilt], [0.62, -0.06, eo], [0.74, -0.06], [T.dur, rest.rot]]),
       rFist: [track(s, [[0, 77], [0.14, 72], [0.28, 82, ei], [0.48, 82], [0.62, 74, eo], [T.dur, 77]]), track(s, [[0, 52], [0.14, 42], [0.28, 67, ei], [0.48, 67], [0.62, 40, eo], [0.74, 41], [T.dur, 52]]), track(s, [[0, 0.28], [0.28, 2.3, ei], [0.48, 2.3], [0.62, 0, eo], [T.dur, 0.28]])],
+    };
+  }
+
+  if (id === 'parry' || id === 'parry_hit') {
+    // Kılıç yüz hizasında yatay: gelen darbe namluda kalır, sonra ağız aşağı iner.
+    const g = { x: 52, y: 39, rot: 1.36 };
+    if (id === 'parry') {
+      const k = sm(s / 0.2);
+      return {
+        ...base, yaw: mix(0.06, 0.52, k), lean: -0.07 * k, drop: 4 * k, driveX: -2 * k, feet: [-5 * k, 0, 5 * k, 0],
+        pivot: [mix(rest.x, g.x, k), mix(rest.y, g.y, k)], rot: mix(rest.rot, g.rot, k),
+      };
+    }
+    return {
+      ...base,
+      yaw: track(s, [[0, 0.52], [0.08, 0.1], [0.17, 0.86, eo], [0.28, 0.76], [T.dur, 0.06]]),
+      lean: track(s, [[0, -0.07], [0.05, -0.16, eo], [0.17, 0.26, eo], [0.28, 0.2], [T.dur, 0]]),
+      drop: track(s, [[0, 4], [0.05, 6, eo], [0.17, 3], [T.dur, 0]]),
+      driveX: track(s, [[0, -2], [0.05, -5, eo], [0.17, 7, eo], [0.28, 6], [T.dur, 0]]),
+      feet: [-5 * (1 - sm(s / T.dur)), 0, track(s, [[0, 5], [0.17, 10, eo], [0.28, 10], [T.dur, 0]]), 0],
+      pivot: [
+        track(s, [[0, g.x], [0.05, g.x - 4, eo], [0.10, 54], [0.17, 78, eo], [0.26, 76], [T.dur, rest.x]]),
+        track(s, [[0, g.y], [0.05, g.y + 3, eo], [0.10, 34], [0.17, 62, ei], [0.26, 66], [T.dur, rest.y]]),
+      ],
+      rot: track(s, [[0, g.rot], [0.05, 1.12, eo], [0.10, 0.1], [0.17, 1.95, eo], [0.26, 2.3], [T.dur, rest.rot]]),
+      streak: s > 0.10 && s < 0.25 ? Math.sin(clamp01((s - 0.10) / 0.15) * Math.PI) : 0,
+    };
+  }
+
+  if (id === 'brace' || id === 'brace_hit') {
+    // Diz çöker, sapın dibini yere dayar; saplayınca ucu ileri sürer.
+    const g = { x: 52, y: 66, rot: 1.12 };
+    if (id === 'brace') {
+      const k = sm(s / 0.22);
+      return {
+        ...base, yaw: mix(0.06, 0.6, k), lean: 0.08 * k, drop: 10 * k, driveX: -1 * k, feet: [-9 * k, 0, 8 * k, 0],
+        pivot: [mix(rest.x, g.x, k), mix(rest.y, g.y, k)], rot: mix(rest.rot, g.rot, k),
+      };
+    }
+    return {
+      ...base,
+      yaw: track(s, [[0, 0.6], [0.11, 0.9, eo], [0.22, 0.8], [T.dur, 0.06]]),
+      lean: track(s, [[0, 0.08], [0.11, 0.24, eo], [0.17, 0.14], [0.24, 0.18], [T.dur, 0]]),
+      drop: track(s, [[0, 10], [0.11, 7], [0.24, 8], [T.dur, 0]]),
+      driveX: track(s, [[0, -1], [0.11, 8, eo], [0.17, 4], [0.24, 6], [T.dur, 0]]),
+      feet: [-9 * (1 - sm((s - 0.2) / 0.26)), 0, 8 * (1 - sm((s - 0.2) / 0.26)), 0],
+      pivot: [
+        track(s, [[0, g.x], [0.11, 72, eo], [0.17, 65], [0.24, 68], [T.dur, rest.x]]),
+        track(s, [[0, g.y], [0.11, 58, eo], [0.24, 60], [T.dur, rest.y]]),
+      ],
+      rot: track(s, [[0, g.rot], [0.11, aim, eo], [0.24, aim], [T.dur, rest.rot]]),
+      streak: s < 0.16 ? Math.sin(clamp01(s / 0.16) * Math.PI) * 0.7 : 0,
+    };
+  }
+
+  if (id === 'flurry') {
+    const [a, b, c] = FLURRY_AT;
+    const jab = (t0: number, reach: number): number => track(s, [[t0 - 0.07, 0], [t0, reach, eo], [t0 + 0.03, reach], [t0 + 0.10, 0]]);
+    const last = track(s, [[b + 0.03, 0], [c - 0.05, -0.55], [c, 1, eo], [c + 0.08, 0.95], [T.dur, 0]]);
+    const r1 = jab(a, 0.7), l1 = jab(b, 0.82), r2 = rest.heavy ? 0 : jab(b, 0.82);
+    const r = Math.max(r1, r2) + last;
+    return {
+      ...base,
+      yaw: 0.06 + 0.55 * r1 - (rest.heavy ? 0.5 * l1 : -0.55 * r2) + 0.74 * last,
+      lean: 0.10 * (r1 + l1) + 0.24 * Math.max(0, last) - 0.10 * Math.max(0, -last),
+      drop: 2 + 4 * Math.max(0, -last), driveX: 4 * r1 + 5 * l1 + 10 * last,
+      feet: [0, 0, 4 * r1 + 5 * l1 + 9 * Math.max(0, last), 0],
+      rFist: [77 + 12 * r - (r < 0 ? 14 * -r : 0), 52 - 2 * Math.max(0, r) + 9 * Math.max(0, -r), mix(0.28, 1.5, clamp01(r))],
+      lFist: rest.heavy ? [22 + 52 * l1, 51 - 2 * l1, mix(-0.28, 1.5, l1)] : undefined,
+      streak: Math.max(r1, l1, clamp01(last)) > 0.5 && s < c + 0.05 ? 0.8 : 0,
+    };
+  }
+
+  if (id === 'split') {
+    // Baltayı başının üstüne kaldırır, topuklarından yükselir, dümdüz indirir.
+    return {
+      ...base,
+      yaw: track(s, [[0, 0.06], [0.20, 0.2], [0.31, 0.5, eo], [0.42, 0.44], [T.dur, 0.06]]),
+      lean: track(s, [[0, 0], [0.20, -0.20], [0.31, 0.34, ei], [0.43, 0.3], [T.dur, 0]]),
+      drop: track(s, [[0, 0], [0.10, 4], [0.22, -5, eo], [0.31, 10, ei], [0.43, 9], [T.dur, 0]]),
+      driveX: track(s, [[0, 0], [0.20, -4], [0.31, 7, eo], [0.43, 6], [T.dur, 0]]),
+      feet: [track(s, [[0, 0], [0.31, -6], [0.45, -6], [T.dur, 0]]), 0, track(s, [[0, 0], [0.31, 7], [0.45, 7], [T.dur, 0]]), s > 0.12 && s < 0.27 ? -4 : 0],
+      pivot: [
+        track(s, [[0, rest.x], [0.20, 50, eo], [0.31, dx === 0 ? 58 : 78, ei], [0.43, dx === 0 ? 58 : 78], [T.dur, rest.x]]),
+        track(s, [[0, rest.y], [0.20, 20, eo], [0.31, dy < 0 ? 40 : 66, ei], [0.43, dy < 0 ? 40 : 67], [T.dur, rest.y]]),
+      ],
+      rot: track(s, [[0, rest.rot], [0.20, -0.72, eo], [0.31, dx === 0 ? (dy > 0 ? 2.8 : 0.5) : 2.05, ei], [0.43, dx === 0 ? (dy > 0 ? 2.8 : 0.5) : 2.1], [T.dur, rest.rot]]),
+      streak: s > 0.22 && s < 0.36 ? Math.sin(clamp01((s - 0.22) / 0.14) * Math.PI) : 0,
+    };
+  }
+
+  if (id === 'throw') {
+    const back = track(s, [[0, 0], [0.11, 1, eo], [THROW_RELEASE, 0, eo]]);
+    const fwd = track(s, [[0.11, 0], [THROW_RELEASE, 1, eo], [0.26, 0.9], [T.dur, 0]]);
+    return {
+      ...base, sheathed: s >= THROW_RELEASE,
+      yaw: 0.06 - 0.62 * back + 0.76 * fwd, lean: -0.12 * back + 0.22 * fwd, drop: 2 * back + 2 * fwd, driveX: -4 * back + 7 * fwd,
+      feet: [0, 0, 8 * fwd, 0],
+      pivot: [mix(rest.x, 44, back) + 14 * fwd, mix(rest.y, 38, back) - 14 * fwd], rot: mix(mix(rest.rot, -0.7, back), 1.45, fwd),
+      rHand: [mix(72, 92, fwd), mix(64, 47, fwd) + (s > 0.26 ? 8 * (1 - fwd) : 0)], lHand: [30 - 8 * fwd, 64],
+    };
+  }
+
+  if (id === 'quake') {
+    // Topuzu iki eliyle havaya diker, dizinin üstüne çöküp yere gömer, orada bir an kalır.
+    return {
+      ...base,
+      yaw: track(s, [[0, 0.06], [0.22, -0.2], [0.34, 0.46, eo], [0.52, 0.42], [T.dur, 0.06]]),
+      lean: track(s, [[0, 0], [0.22, -0.18], [0.34, 0.42, ei], [0.52, 0.38], [T.dur, 0]]),
+      drop: track(s, [[0, 0], [0.10, 6], [0.23, -7, eo], [0.34, 15, ei], [0.52, 14], [T.dur, 0]]),
+      driveX: track(s, [[0, 0], [0.22, -3], [0.34, 8, eo], [0.52, 7], [T.dur, 0]]),
+      feet: [track(s, [[0, 0], [0.34, -8], [0.55, -8], [T.dur, 0]]), s > 0.14 && s < 0.32 ? -5 : 0, track(s, [[0, 0], [0.34, 9], [0.55, 9], [T.dur, 0]]), s > 0.14 && s < 0.32 ? -6 : 0],
+      pivot: [
+        track(s, [[0, rest.x], [0.22, 52, eo], [0.34, dx === 0 ? 58 : 80, ei], [0.52, dx === 0 ? 58 : 80], [T.dur, rest.x]]),
+        track(s, [[0, rest.y], [0.22, 18, eo], [0.34, dy < 0 ? 44 : 68, ei], [0.37, dy < 0 ? 42 : 66], [0.52, dy < 0 ? 44 : 68], [T.dur, rest.y]]),
+      ],
+      rot: track(s, [[0, rest.rot], [0.22, -0.5, eo], [0.34, dx === 0 ? (dy > 0 ? 2.9 : 0.05) : 2.4, ei], [0.52, dx === 0 ? (dy > 0 ? 2.9 : 0.05) : 2.4], [T.dur, rest.rot]]),
+      streak: s > 0.24 && s < 0.38 ? Math.sin(clamp01((s - 0.24) / 0.14) * Math.PI) : 0,
+    };
+  }
+
+  if (id === 'sunder') {
+    // Belden dönüp topuzu yandan göğse gömer.
+    return {
+      ...base,
+      yaw: track(s, [[0, 0.06], [0.16, -0.78], [0.25, 0.80, eo], [0.36, 0.72], [T.dur, 0.06]]),
+      lean: track(s, [[0, 0], [0.16, -0.10], [0.25, 0.22, eo], [0.36, 0.18], [T.dur, 0]]),
+      drop: track(s, [[0, 0], [0.16, 6], [0.25, 3], [T.dur, 0]]),
+      driveX: track(s, [[0, 0], [0.16, -6], [0.25, 9, eo], [0.36, 8], [T.dur, 0]]),
+      feet: [track(s, [[0, 0], [0.16, -5], [0.36, -5], [T.dur, 0]]), 0, track(s, [[0, 0], [0.25, 9, eo], [0.36, 9], [T.dur, 0]]), s > 0.08 && s < 0.18 ? -4 : 0],
+      pivot: [
+        track(s, [[0, rest.x], [0.16, 32, eo], [0.25, 78, ei], [0.36, 80], [T.dur, rest.x]]),
+        track(s, [[0, rest.y], [0.16, 50], [0.25, 56], [0.36, 58], [T.dur, rest.y]]),
+      ],
+      rot: track(s, [[0, rest.rot], [0.16, -1.25, eo], [0.25, 1.35, ei], [0.36, 1.7], [T.dur, rest.rot]]),
+      streak: s > 0.17 && s < 0.32 ? Math.sin(clamp01((s - 0.17) / 0.15) * Math.PI) : 0,
+    };
+  }
+
+  if (id === 'drain') {
+    // Asanın başını gövdeye bastırır, çekilen gücü kendine doğru kaldırır.
+    return {
+      ...base,
+      yaw: track(s, [[0, 0.06], [0.11, -0.4], [0.19, 0.7, eo], [0.30, 0.6], [0.44, 0.1], [T.dur, 0.06]]),
+      lean: track(s, [[0, 0], [0.11, -0.08], [0.19, 0.22, eo], [0.30, 0.18], [0.44, -0.08], [T.dur, 0]]),
+      drop: track(s, [[0, 0], [0.19, 4], [0.44, 0], [T.dur, 0]]),
+      driveX: track(s, [[0, 0], [0.11, -4], [0.19, 8, eo], [0.30, 7], [0.44, -1], [T.dur, 0]]),
+      feet: [0, 0, track(s, [[0, 0], [0.19, 8, eo], [0.32, 8], [T.dur, 0]]), 0],
+      pivot: [
+        track(s, [[0, rest.x], [0.11, 50, eo], [0.19, 78, eo], [0.30, 77], [0.44, 70], [T.dur, rest.x]]),
+        track(s, [[0, rest.y], [0.11, 58], [0.19, 54], [0.30, 55], [0.44, 50], [T.dur, rest.y]]),
+      ],
+      rot: track(s, [[0, rest.rot], [0.11, 1.2], [0.19, aim, eo], [0.30, aim], [0.44, 0.1, eo], [T.dur, rest.rot]]),
+      streak: s > 0.11 && s < 0.22 ? 0.6 : 0,
+    };
+  }
+
+  if (id === 'overflow') {
+    // Asayı göğe kaldırıp dibini yere vurur.
+    return {
+      ...base,
+      yaw: track(s, [[0, 0.06], [0.18, 0.2], [0.30, 0.1], [T.dur, 0.06]]),
+      lean: track(s, [[0, 0], [0.18, -0.10], [0.30, 0.05, ei], [T.dur, 0]]),
+      drop: track(s, [[0, 0], [0.18, -4, eo], [0.30, 6, ei], [0.46, 3], [T.dur, 0]]),
+      feet: [0, s > 0.08 && s < 0.26 ? -2 : 0, 0, s > 0.08 && s < 0.26 ? -2 : 0],
+      pivot: [track(s, [[0, rest.x], [0.18, 66, eo], [0.30, 68], [0.48, 68], [T.dur, rest.x]]), track(s, [[0, rest.y], [0.18, 38, eo], [0.30, 65, ei], [0.48, 64], [T.dur, rest.y]])],
+      rot: track(s, [[0, rest.rot], [0.18, 0, eo], [0.48, 0], [T.dur, rest.rot]]),
+      lHand: [26, 50],
     };
   }
 

@@ -11,11 +11,26 @@ export interface SceneFx {
   draw: (ctx: CanvasRenderingContext2D, css: ToCss, ts: number, p: number, age: number, t: number) => void;
 }
 
-const TAU = Math.PI * 2;
+export const INK = '#0b0d14';
+export const TAU = Math.PI * 2;
 const c01 = (u: number) => Math.max(0, Math.min(1, u));
-const sm = (u: number) => { const c = c01(u); return c * c * (3 - 2 * c); };
-const eo = (u: number) => { const c = c01(u); return 1 - (1 - c) * (1 - c); };
+export const sm = (u: number) => { const c = c01(u); return c * c * (3 - 2 * c); };
+export const eo = (u: number) => { const c = c01(u); return 1 - (1 - c) * (1 - c); };
 const mix = (a: number, b: number, u: number) => a + (b - a) * u;
+export function shape(ctx: CanvasRenderingContext2D, pts: Array<[number, number]>, fill: string, stroke = true): void {
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
+  ctx.fillStyle = fill; ctx.fill();
+  if (stroke) ctx.stroke();
+}
+
+export function oval(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, fill: string, stroke = false): void {
+  ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.01, rx), Math.max(0.01, ry), 0, 0, TAU);
+  ctx.fillStyle = fill; ctx.fill();
+  if (stroke) ctx.stroke();
+}
+
 /** Aynı kare hep aynı izi versin diye sabit gürültü. */
 export function rnd(seed: number, i: number): number {
   const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;

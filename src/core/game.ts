@@ -34,6 +34,9 @@ import { getTileMaterial, isFlammableMaterial, isWaterMaterial } from './materia
 import { affinityText, DamageKind, getAffinity, getBaseAffinity, getDominationRestriction, isFlying, isUndeadOrSpirit, KIND_RULES, KIND_SPECS } from './bestiary';
 import { getBiome, getFloorStep } from './biomes';
 import { COAT_ROOMS, getFloorProfile, getRegionInfo, pickWeightedEnemy, rollCoatRooms, ROOM_REGISTRY, rollRunRooms, RunFloorPlan } from './rooms';
+import {
+  FLURRY_POWER, frontArc, getWeaponClassFromVisual, OVERFLOW_LOCK, OVERFLOW_TURNS, sideStep, SUNDER_PROT, WEAPON_SKILL_CATALOG,
+} from './weaponSkills';
 import { BLOOD_HEAL_SHARE, BLOOD_HP_COST, EMBER_SHARE, MOON_BONUS, OIL_TURNS, VENOM_SHARE, WEAPON_OILS } from './oils';
 import { clearSave, hasSeenTip, loadGame, markTipSeen, saveGame, updateRecords } from './save';
 import { buildAllShowcaseItems, generateDummyRoom, generateTestArena, TEST_MONSTER_CELLS } from './testArena';
@@ -76,67 +79,6 @@ import {
   WeaponClassId,
   WeaponSkillId,
 } from './types';
-
-export const WEAPON_SKILL_CATALOG: Record<
-  WeaponSkillId,
-  { weaponClass: WeaponClassId; classLabel: string; name: string; desc: string; range: number; cooldown: number; mpCost: number }
-> = {
-  sword_whirlwind: {
-    weaponClass: 'sword',
-    classLabel: 'Kılıç',
-    name: 'Kasırga Dönüşü',
-    desc: '3 tur yoğunlaşmalı (channeling) dönüş! Sadece hareket edebilirsin; her tur etrafındaki 1 karedeki tüm düşmanlara silah hasarına +1 ekleyerek vurur.',
-    range: 1,
-    cooldown: 6,
-    mpCost: 3,
-  },
-  spear_overhead: {
-    weaponClass: 'spear',
-    classLabel: 'Mızrak',
-    name: 'Uzun Tepe Darbesi',
-    desc: 'Mızrağı 3 kare uzatarak rakibin kafasına sertçe indirir; normal vuruş hasarına +2 ekler.',
-    range: 3,
-    cooldown: 4,
-    mpCost: 2,
-  },
-  fist_concussive: {
-    weaponClass: 'fist',
-    classLabel: 'Yumruk',
-    name: 'Sarsıcı Darbe',
-    desc: 'Sert vuruşla rakibi 1 kare geri iter, %10 ihtimalle 2 tur şaşırtır ve hasara +1 ekler. Öldürürse bedeni geriye uçurur.',
-    range: 1,
-    cooldown: 4,
-    mpCost: 2,
-  },
-  axe_cleave_bleed: {
-    weaponClass: 'axe',
-    classLabel: 'Balta',
-    name: 'Derin Yarık',
-    desc: 'Ağır balta savuruşuyla hasara +2 ekler ve rakibe 3 tur boyunca kanama bırakır.',
-    range: 1,
-    cooldown: 4,
-    mpCost: 2,
-  },
-  dagger_shadow_leap: {
-    weaponClass: 'dagger',
-    classLabel: 'Bıçak',
-    name: 'Gölge Sıçrayışı',
-    desc: '3 kare uzaktaki rakibin üstüne atlayıp arkasından bıçaklar; hasara +1 ekler ve bu vuruşta +%30 kritik şansı verir.',
-    range: 3,
-    cooldown: 5,
-    mpCost: 3,
-  },
-};
-
-export function getWeaponClassFromVisual(visual?: VisualStyleId): WeaponClassId | null {
-  if (!visual) return null;
-  if (visual === 'runeblade' || visual === 'greatsword' || visual === 'sword_curved' || visual === 'sword_special') return 'sword';
-  if (visual === 'spear' || visual === 'trident' || visual === 'halberd' || visual === 'dragon_lance') return 'spear';
-  if (visual === 'fist_knuckle' || visual === 'fist_claw' || visual === 'fist_cestus' || visual === 'fist_titan') return 'fist';
-  if (visual === 'axe' || visual === 'cleaver_axe' || visual === 'battleaxe_double' || visual === 'executioner_axe') return 'axe';
-  if (visual === 'dagger' || visual === 'dagger_stiletto' || visual === 'dagger_assassin' || visual === 'dagger_kris') return 'dagger';
-  return null;
-}
 
 export const MAX_ENCHANT = 2;
 
@@ -835,7 +777,7 @@ export class GameEngine {
 
   private rollWeaponSkillHit(
     enemy: Enemy,
-    opts: { flatDmgBonus: number; bonusCritChance?: number; dmgLabel?: string; skipAttackEvent?: boolean }
+    opts: { flatDmgBonus: number; bonusCritChance?: number; dmgLabel?: string; skipAttackEvent?: boolean; power?: number; ignoreArmor?: boolean }
   ): { dmg: number; killed: boolean; isCrit: boolean; blocked: boolean } {
     const h = this.state.hero;
     const st = this.getHeroStats();
@@ -881,11 +823,11 @@ export class GameEngine {
     this.recordDiscoveredAffinity(enemy.kind, st.dmgType, aff);
     const lensMul = enemy.lensMarked ? 1.5 : 1;
     if (enemy.lensMarked) enemy.lensMarked = false;
-    raw = Math.round(raw * aff * lensMul);
+    raw = Math.round(raw * aff * lensMul * (opts.power ?? 1));
 
     const inMoon = enemy.kind === 'moon_monk' && this.isInMoonbeam(enemy.x, enemy.y);
     const baseProt = enemy.prot + (inMoon ? 1 : 0);
-    const enemyDef = w?.weaponTrait === 'pierce_armor'
+    const enemyDef = opts.ignoreArmor || w?.weaponTrait === 'pierce_armor'
       ? 0
       : Math.max(0, baseProt - Math.round(baseProt * (st.armorPenPct / 100)));
     let dmg = Math.max(0, raw - enemyDef);
@@ -1119,6 +1061,32 @@ export class GameEngine {
       return true;
     }
 
+    if (skillId === 'sword_parry' || skillId === 'spear_brace') {
+      h.mp -= meta.mpCost;
+      startCd();
+      h.guard = { skillId, turnsRemaining: skillId === 'spear_brace' ? 3 : 1, held: true };
+      this.emit({ type: 'weapon_guard', phase: 'hero', x: h.x, y: h.y, spellId: skillId });
+      this.addLog(skillId === 'sword_parry' ? 'Kılıcını kaldırıp darbeyi bekliyorsun.' : 'Mızrağını yere dayadın. Yaklaşan ilk düşman ucuna gelecek.', 'memory');
+      this.endHeroTurn(false);
+      return true;
+    }
+
+    if (skillId === 'staff_overflow') {
+      startCd();
+      h.freeSpellTurns = OVERFLOW_TURNS + 1;
+      this.emit({ type: 'weapon_overflow', phase: 'hero', x: h.x, y: h.y, weaponVisual: this.getItemById(h.equipment.weapon)?.visual });
+      this.addLog(`Asan taşıyor: ${OVERFLOW_TURNS} tur içindeki ilk büyün Mana istemez.`, 'memory');
+      this.endHeroTurn(false);
+      return true;
+    }
+
+    if (skillId === 'axe_split' && gx !== undefined && gy !== undefined && this.splitDoor(gx, gy)) {
+      h.mp -= meta.mpCost;
+      startCd();
+      this.endHeroTurn(false);
+      return true;
+    }
+
     // Targeted weapon skills require (gx, gy) and a living non-ally enemy!
     if (gx === undefined || gy === undefined) return false;
     const target = this.getEnemyAt(gx, gy);
@@ -1277,7 +1245,193 @@ export class GameEngine {
       return true;
     }
 
+    const at0 = { x: target.x, y: target.y };
+    const strike = (type: GameEvent['type'], res: { dmg: number; killed: boolean; isCrit: boolean }, extra: Partial<GameEvent> = {}): void => {
+      this.emit({
+        type, phase: 'hero', fromX: h.x, fromY: h.y, x: at0.x, y: at0.y, targetX: at0.x, targetY: at0.y,
+        actorId: target.id, enemyKind: target.kind, weaponVisual: w?.visual, itemQuality: w?.quality,
+        value: res.dmg, crit: res.isCrit, killed: res.killed, ...extra,
+      });
+    };
+
+    if (skillId === 'fist_flurry') {
+      h.mp -= meta.mpCost;
+      startCd();
+      const hits: number[] = [];
+      let last = { dmg: 0, killed: false, isCrit: false, blocked: false };
+      for (const power of FLURRY_POWER) {
+        last = this.rollWeaponSkillHit(target, { flatDmgBonus: 0, dmgLabel: 'SERİ', skipAttackEvent: true, power });
+        hits.push(last.dmg);
+        if (last.killed) break;
+      }
+      const total = hits.reduce((a, b) => a + b, 0);
+      strike('weapon_flurry', { ...last, dmg: total }, { hits });
+      this.addLog(`Seri Yumruk ${target.name} hedefine ${hits.join(' + ')} vurdu!`, 'good');
+      this.emitNoise(at0.x, at0.y, 5);
+      this.endHeroTurn(true);
+      return true;
+    }
+
+    if (skillId === 'axe_split') {
+      h.mp -= meta.mpCost;
+      startCd();
+      this.crackShell(target);
+      const res = this.rollWeaponSkillHit(target, { flatDmgBonus: 1, dmgLabel: 'YARMA', skipAttackEvent: true, ignoreArmor: true });
+      strike('weapon_split', res);
+      this.addLog(`Odun Yarma ${target.name} zırhını hiçe saydı (-${res.dmg})!`, 'good');
+      this.emitNoise(at0.x, at0.y, 6);
+      this.endHeroTurn(true);
+      return true;
+    }
+
+    if (skillId === 'mace_sunder') {
+      h.mp -= meta.mpCost;
+      startCd();
+      if ((target.sunderTurns ?? 0) <= 0) {
+        target.sunderAmt = Math.min(SUNDER_PROT, Math.max(0, target.prot));
+        target.prot -= target.sunderAmt;
+      }
+      target.sunderTurns = 4;
+      const res = this.rollWeaponSkillHit(target, { flatDmgBonus: 1, dmgLabel: 'EZME', skipAttackEvent: true });
+      strike('weapon_sunder', res);
+      this.addLog(target.sunderAmt ? `${target.name} korumasından ${target.sunderAmt} kaybetti (-${res.dmg}).` : `${target.name} zaten zırhsız (-${res.dmg}).`, 'good');
+      this.emitNoise(at0.x, at0.y, 6);
+      this.endHeroTurn(true);
+      return true;
+    }
+
+    if (skillId === 'mace_quake') {
+      h.mp -= meta.mpCost;
+      startCd();
+      const tiles = frontArc(at0.x - h.x, at0.y - h.y).map(([ox, oy]) => ({ x: h.x + ox, y: h.y + oy })).filter((p) => isWalkableTile(this.getTile(p.x, p.y)));
+      this.emit({ type: 'weapon_quake', phase: 'hero', fromX: h.x, fromY: h.y, x: at0.x, y: at0.y, targetX: at0.x, targetY: at0.y, weaponVisual: w?.visual, areaTiles: tiles });
+      let struck = 0;
+      for (const p of tiles) {
+        const en = this.getEnemyAt(p.x, p.y);
+        if (!en || this.isHeroAlly(en)) continue;
+        const res = this.rollWeaponSkillHit(en, { flatDmgBonus: 0, dmgLabel: 'SARSMA', skipAttackEvent: true, power: 0.6 });
+        struck++;
+        // Zırh vuruşu kesse de yer ayağının altından kayar
+        if (!res.killed && !isFlying(en.kind)) this.applyControl(en, 'stun', 2);
+        if (res.blocked) continue;
+        this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: p.x, y: p.y, actorId: en.id, enemyKind: en.kind, value: res.dmg, crit: res.isCrit, text: `-${res.dmg}` });
+      }
+      this.addLog(`Yer sarsıldı: ${struck} düşman yerinden oynadı!`, 'good');
+      this.emitNoise(h.x, h.y, 9);
+      this.endHeroTurn(true);
+      return true;
+    }
+
+    if (skillId === 'bow_pin') {
+      h.mp -= meta.mpCost;
+      startCd();
+      const res = this.rollWeaponSkillHit(target, { flatDmgBonus: 0, dmgLabel: 'ÇİVİ', skipAttackEvent: true });
+      if (!res.killed && !res.blocked) target.pinTurns = target.isBoss ? 1 : 2;
+      strike('weapon_pin', res, { ranged: true });
+      this.addLog(res.killed ? `Ok ${target.name} düşmanını yere serdi (-${res.dmg})!` : `${target.name} yere çivilendi (-${res.dmg})!`, 'good');
+      this.endHeroTurn(true);
+      return true;
+    }
+
+    if (skillId === 'bow_volley') {
+      h.mp -= meta.mpCost;
+      startCd();
+      const [sx, sy] = sideStep(at0.x - h.x, at0.y - h.y);
+      const tiles = [-1, 0, 1].map((k) => ({ x: at0.x + sx * k, y: at0.y + sy * k }))
+        .filter((p) => (p.x !== h.x || p.y !== h.y) && isWalkableTile(this.getTile(p.x, p.y)) && hasLineOfSight(this.state.floor, h.x, h.y, p.x, p.y));
+      this.emit({ type: 'weapon_volley', phase: 'hero', fromX: h.x, fromY: h.y, x: at0.x, y: at0.y, targetX: at0.x, targetY: at0.y, weaponVisual: w?.visual, areaTiles: tiles, ranged: true });
+      let total = 0;
+      for (const p of tiles) {
+        const en = this.getEnemyAt(p.x, p.y);
+        if (!en || this.isHeroAlly(en)) continue;
+        const res = this.rollWeaponSkillHit(en, { flatDmgBonus: 0, dmgLabel: 'YAYLIM', skipAttackEvent: true, power: 0.75 });
+        if (res.blocked) continue;
+        total += res.dmg;
+        this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: p.x, y: p.y, actorId: en.id, enemyKind: en.kind, value: res.dmg, crit: res.isCrit, text: `-${res.dmg}` });
+      }
+      this.addLog(`Yaylım ${tiles.length} kareye indi (toplam -${total}).`, 'good');
+      this.endHeroTurn(true);
+      return true;
+    }
+
+    if (skillId === 'staff_drain') {
+      startCd();
+      const res = this.rollWeaponSkillHit(target, { flatDmgBonus: 1, dmgLabel: 'MANA', skipAttackEvent: true });
+      const gain = res.blocked ? 0 : Math.max(0, Math.min(3, this.getEffectiveMaxMp() - h.mp));
+      h.mp += gain;
+      strike('weapon_drain', res, { castTotal: gain });
+      this.addLog(`Mana Darbesi ${target.name} hedefine -${res.dmg} vurdu${gain > 0 ? `, ${gain} Mana aldın` : ''}.`, 'good');
+      this.emitNoise(at0.x, at0.y, 4);
+      this.endHeroTurn(true);
+      return true;
+    }
+
+    if (skillId === 'dagger_throw' && w) {
+      if (w.cursed) {
+        w.cursedKnown = true;
+        this.emit({ type: 'curse_bind', phase: 'hero', x: h.x, y: h.y, text: 'LANETLİ!' });
+        this.addLog(`${this.getItemDisplayName(w)} lanetli, elinden çıkmıyor!`, 'danger');
+        return false;
+      }
+      h.mp -= meta.mpCost;
+      startCd();
+      const res = this.rollWeaponSkillHit(target, { flatDmgBonus: 0, dmgLabel: 'FIRLATMA', skipAttackEvent: true });
+      h.equipment.weapon = null;
+      h.inventory = h.inventory.filter((i) => i.id !== w.id);
+      w.x = at0.x;
+      w.y = at0.y;
+      w.thrownBySkill = true;
+      this.state.groundItems.push(w);
+      this.recalcDerivedVitals(false);
+      strike('weapon_throw', res, { itemVisual: w.visual, droppedItemId: w.id });
+      this.addLog(`Bıçağın ${target.name} hedefine saplandı (-${res.dmg}). Üstüne basınca eline döner.`, 'good');
+      this.emitNoise(at0.x, at0.y, 2);
+      this.endHeroTurn(true);
+      return true;
+    }
+
     return false;
+  }
+
+  /** Odun Yarma'nın kapı hali: sürgü ve buz dinlemez, ama bütün çevre duyar. */
+  private splitDoor(x: number, y: number): boolean {
+    const h = this.state.hero;
+    const f = this.state.floor;
+    const t = this.getTile(x, y);
+    if ((t !== Tile.DoorClosed && t !== Tile.DoorFrozen) || Math.max(Math.abs(x - h.x), Math.abs(y - h.y)) !== 1) return false;
+    if (x !== h.x) h.facing = x > h.x ? 1 : -1;
+    this.setTile(x, y, Tile.Floor);
+    if (f.doorHp) delete f.doorHp[`${x},${y}`];
+    for (const d of f.oneWayDoors ?? []) if (d.x === x && d.y === y) d.unlocked = true;
+    this.emit({ type: 'weapon_split', phase: 'hero', fromX: h.x, fromY: h.y, x, y, targetX: x, targetY: y, weaponVisual: this.getItemById(h.equipment.weapon)?.visual });
+    this.addLog('Kapıyı ortadan ikiye yardın! Sesi bütün kata yayıldı.', 'warn');
+    const behind = this.getEnemyAt(x + Math.sign(x - h.x), y + Math.sign(y - h.y));
+    if (behind && !this.isHeroAlly(behind)) this.applyControl(behind, 'stun', 2);
+    this.refreshVisionAndEchoes();
+    this.emitNoise(x, y, 12);
+    return true;
+  }
+
+  /** Bekleyen duruşun karşılığı: Karşılama'da vurana, Siper'de sokulana. */
+  private counterStrike(enemy: Enemy, skillId: 'sword_parry' | 'spear_brace'): void {
+    const h = this.state.hero;
+    h.guard = undefined;
+    if (enemy.x !== h.x) h.facing = enemy.x > h.x ? 1 : -1;
+    const at = { x: enemy.x, y: enemy.y };
+    const res = this.rollWeaponSkillHit(enemy, { flatDmgBonus: 2, dmgLabel: 'KARŞILIK', skipAttackEvent: true });
+    this.emit({
+      type: 'weapon_counter', phase: 'enemy', spellId: skillId, fromX: h.x, fromY: h.y, x: at.x, y: at.y, targetX: at.x, targetY: at.y,
+      actorId: enemy.id, enemyKind: enemy.kind, weaponVisual: this.getItemById(h.equipment.weapon)?.visual, value: res.dmg, crit: res.isCrit, killed: res.killed,
+    });
+    this.addLog(skillId === 'sword_parry'
+      ? `${enemy.name} darbesini savuşturup karşılık verdin (-${res.dmg})!`
+      : `${enemy.name} mızrağının ucuna geldi (-${res.dmg})!`, 'good');
+  }
+
+  private guardReady(skillId: 'sword_parry' | 'spear_brace'): boolean {
+    const h = this.state.hero;
+    return h.guard?.skillId === skillId && h.frozenTurns <= 0 && (h.stunTurns ?? 0) <= 0 && !h.golemForm
+      && this.getEquippedWeaponClass() === WEAPON_SKILL_CATALOG[skillId].weaponClass;
   }
 
   getGameMode(): GameMode {
@@ -4643,6 +4797,7 @@ export class GameEngine {
   /** Returns effective MP cost after staff discount (minimum 1 MP). */
   getSpellEffectiveMpCost(spell: Item | LearnedSpell): number {
     const st = this.getHeroStats();
+    if ((this.state.hero.freeSpellTurns ?? 0) > 0) return 0;
     const rawMp = 'mpCost' in spell && spell.mpCost !== undefined ? spell.mpCost : ('power' in spell ? spell.power : 4);
     return Math.max(1, rawMp - st.spellMpDiscount) + (st.loadTier > 0 ? OVERLOAD_MP_TAX : 0);
   }
@@ -5481,6 +5636,28 @@ export class GameEngine {
    * Supports instant spells, unstoppable multi-turn Casting spells, self-buffs, and directional pushes!
    */
   castSpellAtTile(
+    spellIdOrItemId: number,
+    gx: number,
+    gy: number,
+    pushDir?: { dx: number; dy: number }
+  ): { cast: boolean; hitEnemyId: number | null; startedCasting?: boolean } {
+    const h = this.state.hero;
+    if ((h.spellLockTurns ?? 0) > 0) {
+      this.addLog(`Asan boşaldı: ${h.spellLockTurns} tur daha büyü yapamazsın.`, 'warn');
+      return { cast: false, hitEnemyId: null };
+    }
+    const free = (h.freeSpellTurns ?? 0) > 0 && h.frozenTurns <= 0 && (h.stunTurns ?? 0) <= 0
+      && !(this.getLearnedSpellById(spellIdOrItemId)?.spellId === 'dominate' && this.getEnemiesAt(gx, gy).some((e) => e.dominatedByHero));
+    const res = this.castSpellInner(spellIdOrItemId, gx, gy, pushDir);
+    if (free && res.cast) {
+      h.freeSpellTurns = 0;
+      h.spellLockTurns = OVERFLOW_LOCK + (h.casting ? h.casting.turnsRemaining : 0);
+      this.addLog(`Taşan güçle bedava büyü yaptın; ${OVERFLOW_LOCK} tur büyü yok.`, 'memory');
+    }
+    return res;
+  }
+
+  private castSpellInner(
     spellIdOrItemId: number,
     gx: number,
     gy: number,
@@ -6802,6 +6979,18 @@ export class GameEngine {
 
   private addToInventoryOrDrop(item: Item, x: number, y: number): void {
     const h = this.state.hero;
+    if (item.thrownBySkill) {
+      delete item.thrownBySkill;
+      if (h.equipment.weapon === null) {
+        delete item.x;
+        delete item.y;
+        h.inventory.push(item);
+        h.equipment.weapon = item.id;
+        this.recalcDerivedVitals(false);
+        this.addLog(`${this.getItemDisplayName(item)} yeniden elinde.`, 'good');
+        return;
+      }
+    }
     // Keys NEVER stack — each key takes its own individual inventory slot!
     if (item.kind === 'key') {
       item.qty = 1;
@@ -6844,6 +7033,7 @@ export class GameEngine {
       this.endHeroTurn(hitAny);
       return;
     }
+    if (h.guard) h.guard.held = true;
     const dangerNear = this.state.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - h.x, e.y - h.y) <= 2);
     const onSpikes = (this.state.floor.armorySpikes ?? []).some((s) => s.x === h.x && s.y === h.y);
     const onHazard = !!this.getHazardAt(h.x, h.y);
@@ -7099,7 +7289,9 @@ export class GameEngine {
   private crackShell(enemy: Enemy): void {
     if ((enemy.shellTurns ?? 0) <= 0) return;
     enemy.shellTurns = 0;
-    enemy.prot = Math.max(0, enemy.prot - 4);
+    enemy.prot = Math.max(0, enemy.prot + (enemy.sunderAmt ?? 0) - 4);
+    enemy.sunderAmt = 0;
+    enemy.sunderTurns = 0;
     this.applyControl(enemy, 'stun', 1);
     this.emit({ type: 'stun', phase: 'hero', x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'KABUK AÇILDI!' });
     this.addLog(`${enemy.name} kabuğu darbeyle açıldı!`, 'good');
@@ -7748,6 +7940,11 @@ export class GameEngine {
       h.lastAttackedTurn = this.state.turn;
     }
 
+    if (attacker && !isRanged && attacker.hp > 0 && this.guardReady('sword_parry') && Math.max(Math.abs(attacker.x - h.x), Math.abs(attacker.y - h.y)) <= 1) {
+      this.counterStrike(attacker, 'sword_parry');
+      return false;
+    }
+
     // 1. Evade check (complete dodge -> ISKALANDI!)
     if (attacker && Math.random() * 100 < st.evade) {
       this.emit({ type: 'evade', phase: 'enemy', x: h.x, y: h.y, fromX: attacker.x, fromY: attacker.y, actorId: attacker.id, ranged: isRanged, zeroReason: 'evaded', text: 'ISKALANDI!' });
@@ -7953,6 +8150,8 @@ export class GameEngine {
     this.eventStage = 'world';
     try {
       this.runWorldTurn(inCombat);
+      const g = this.state.hero.guard;
+      if (g && --g.turnsRemaining <= 0) this.state.hero.guard = undefined;
     } finally {
       this.eventStage = prev;
     }
@@ -7962,6 +8161,11 @@ export class GameEngine {
     if (!this.state.alive) return;
     const h = this.state.hero;
     this.state.turn++;
+    // Duruş yalnız beklerken sürer.
+    if (h.guard && !h.guard.held) h.guard = undefined;
+    if (h.guard) h.guard.held = false;
+    if ((h.spellLockTurns ?? 0) > 0) h.spellLockTurns!--;
+    if ((h.freeSpellTurns ?? 0) > 0 && --h.freeSpellTurns! === 0) this.addLog('Asandaki taşkın güç dağıldı.', 'info');
 
     // Balanced hunger drain (3.6): walking drains 0.16/turn, fighting drains 0.35/turn!
     const prevHunger = h.hunger;
@@ -9439,6 +9643,13 @@ export class GameEngine {
         this.tryMoveEnemy(enemy, enemy.x + randInt(-1, 1), enemy.y + randInt(-1, 1));
       }
     }
+    for (const enemy of this.state.enemies) {
+      if ((enemy.pinTurns ?? 0) > 0) enemy.pinTurns!--;
+      if ((enemy.sunderTurns ?? 0) > 0 && --enemy.sunderTurns! <= 0) {
+        enemy.prot += enemy.sunderAmt ?? 0;
+        enemy.sunderAmt = 0;
+      }
+    }
   }
 
   private drainHeroMana(enemy: Enemy): void {
@@ -9530,6 +9741,13 @@ export class GameEngine {
       // Stepping through a closed door leaves the monster open to a classic doorway Surprise Attack on the next turn!
       enemy.sawHeroLastTurn = false;
       if (this.isVisible(nx, ny)) this.emit({ type: 'door', phase: 'enemy', x: nx, y: ny });
+    }
+    if ((enemy.pinTurns ?? 0) > 0) return false;
+    if (enemy.state === 'hunting' && !this.isHeroAlly(enemy) && this.guardReady('spear_brace')
+      && Math.max(Math.abs(nx - h.x), Math.abs(ny - h.y)) <= 1 && Math.max(Math.abs(enemy.x - h.x), Math.abs(enemy.y - h.y)) === 2
+      && hasLineOfSight(this.state.floor, h.x, h.y, enemy.x, enemy.y)) {
+      this.counterStrike(enemy, 'spear_brace');
+      return true;
     }
     const flies = isFlying(enemy.kind);
     if (tile === Tile.Grass && !flies) {

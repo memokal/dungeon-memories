@@ -1466,6 +1466,43 @@ class SoundEngine {
     this.sweep(2700, 1500, 0.17, 0.045, 0, 5);
     this.sweep(500, 240, 0.12, 0.05, 0.02, 1.2);
   }
+  guardUp(spear: boolean): void {
+    this.sweep(spear ? 260 : 1500, spear ? 150 : 2600, 0.14, 0.09, 0, 1.6);
+    if (spear) this.tone('triangle', 130, 78, 0.10, 0.16, 0.12);
+    else this.tone('triangle', 1650, 1900, 0.16, 0.025, 0.06);
+  }
+  parryClash(): void {
+    this.sweep(4200, 2300, 0.16, 0.18, 0, 2.6);
+    this.tone('square', 1240, 1180, 0.14, 0.05);
+    this.tone('triangle', 2480, 2380, 0.30, 0.05, 0.01);
+  }
+  daggerFly(): void { this.sweep(1800, 3400, 0.11, 0.09, 0, 3); }
+  bowDraw(): void { this.sweep(240, 520, 0.18, 0.05, 0, 6); }
+  volleyLoose(): void { for (let i = 0; i < 3; i++) this.sweep(900 + i * 160, 2600, 0.09, 0.10, i * 0.018, 1.8); }
+  quakeSlam(): void {
+    this.tone('sine', 92, 34, 0.42, 0.42);
+    this.sweep(520, 90, 0.36, 0.26, 0, 0.7, 'lowpass');
+    this.sweep(1600, 500, 0.22, 0.08, 0.05, 1.1);
+  }
+  armorCrunch(): void {
+    this.sweep(2600, 700, 0.16, 0.17, 0, 1.4);
+    this.tone('square', 310, 150, 0.12, 0.07);
+    this.sweep(3600, 2400, 0.12, 0.05, 0.10, 3);
+  }
+  woodSplit(): void {
+    this.sweep(1100, 260, 0.14, 0.26, 0, 0.9);
+    this.tone('triangle', 180, 70, 0.16, 0.24);
+    for (let i = 0; i < 4; i++) this.sweep(1500 + i * 220, 700, 0.05, 0.08, 0.07 + i * 0.05, 2);
+  }
+  manaPull(): void {
+    this.tone('sine', 420, 980, 0.30, 0.07);
+    this.sweep(700, 2200, 0.28, 0.04, 0.02, 3);
+  }
+  staffOverflow(): void {
+    this.tone('triangle', 120, 72, 0.14, 0.18);
+    this.tone('sine', 523, 1046, 0.42, 0.06, 0.03);
+    this.tone('sine', 784, 1568, 0.46, 0.04, 0.10);
+  }
   /** Silah kazana, köze, suya ya da taşa değer */
   dipWeapon(oil: 'venom' | 'ember' | 'moon' | 'blood'): void {
     if (oil === 'ember') {

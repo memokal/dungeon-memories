@@ -4,6 +4,7 @@ import { drawBiomeMonster, drawBiomeMonsterDeath, drawBiomeRemnant, isBiomeMonst
 import { drawLegacyNormalDeath, drawLegacyNormalMonster, drawLegacyNormalRemnant, isLegacyNormalMonster } from './legacyMonsters';
 import { computeCastPose, computeSkillPose, SkillAnimId } from './skillpose';
 import { drawOilAura } from './coatfx';
+import { drawOverflowAura, drawSkillGlyph } from './skillfx';
 import { ChestTier, EliteMod, EnemyKind, ItemQuality, MagicElement, PotionBottleShape, PotionColorId, PotionEffectId, ScrollEffectId, SpellBookTier, VisualStyleId, WeaponOilId } from '../core/types';
 
 let sessionPotionShapes: Partial<Record<PotionColorId, PotionBottleShape>> = {};
@@ -31,6 +32,8 @@ export interface HeroVisualGear {
   weaponCoat?: MagicElement;
   weaponOil?: WeaponOilId;
   oilOut?: boolean;
+  /** Taşma hazır: asanın başından güç taşar */
+  overflow?: boolean;
   headQuality?: ItemQuality;
   headElement?: MagicElement;
   bodyQuality?: ItemQuality;
@@ -1833,6 +1836,7 @@ export function drawHeroModular(
     const top = isDaggerVisual ? 26 : isStaffVisual ? 16 : 14;
     const at = (u: number) => gy + (top - gy) * u + br;
     if (gear.weaponOil) drawOilAura(ctx, gear.weaponOil, at, t, !!gear.oilOut);
+    if (gear.overflow && isStaffVisual) drawOverflowAura(ctx, 82, 17 + br, t);
     if (gear.weaponCoat) {
       const col = COAT_COLORS[gear.weaponCoat];
       ctx.save();
@@ -9364,7 +9368,7 @@ export function drawWeaponSkillIcon(ctx: CanvasRenderingContext2D, skillId: stri
     ctx.fillStyle = '#e8344c';
     ctx.beginPath(); ctx.arc(35, 34, 3.2, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(28, 37, 2.2, 0, Math.PI * 2); ctx.fill();
-  } else {
+  } else if (!drawSkillGlyph(ctx, skillId)) {
     // dagger_shadow_leap: violet shadow arc + sharp twin backstab dagger
     ctx.strokeStyle = '#b97aff'; ctx.lineWidth = 2.6;
     ctx.beginPath(); ctx.moveTo(8, 34); ctx.quadraticCurveTo(22, 6, 38, 18); ctx.stroke();
