@@ -33,7 +33,8 @@ import { computeFOV, findPath, hasLineOfSight, isWalkableTile, Point } from './f
 import { getTileMaterial, isFlammableMaterial, isWaterMaterial } from './materials';
 import { affinityText, DamageKind, getAffinity, getBaseAffinity, getDominationRestriction, isFlying, isUndeadOrSpirit, KIND_RULES, KIND_SPECS } from './bestiary';
 import { getBiome, getFloorStep } from './biomes';
-import { getFloorProfile, getRegionInfo, pickWeightedEnemy, ROOM_REGISTRY, rollRunRooms, RunFloorPlan } from './rooms';
+import { COAT_ROOMS, getFloorProfile, getRegionInfo, pickWeightedEnemy, rollCoatRooms, ROOM_REGISTRY, rollRunRooms, RunFloorPlan } from './rooms';
+import { BLOOD_HEAL_SHARE, BLOOD_HP_COST, EMBER_SHARE, MOON_BONUS, OIL_TURNS, VENOM_SHARE, WEAPON_OILS } from './oils';
 import { clearSave, hasSeenTip, loadGame, markTipSeen, saveGame, updateRecords } from './save';
 import { buildAllShowcaseItems, generateDummyRoom, generateTestArena, TEST_MONSTER_CELLS } from './testArena';
 import {
@@ -556,6 +557,8 @@ export class GameEngine {
   /** Oda havuzu oyun başında seçilir; atölye iki katta bir gelebilir, üçüncü katta mutlaka gelir. */
   private nextFloorPlan(depth: number): RunFloorPlan {
     this.state.runRooms ??= rollRunRooms();
+    // Eski kayıtlar kaplama odası bilmez.
+    if (!this.state.runRooms.some((r) => COAT_ROOMS.includes(r))) this.state.runRooms.push(...rollCoatRooms());
     const gap = depth - (this.state.lastWorkshopDepth ?? 0);
     return { rooms: this.state.runRooms, workshop: gap >= 3 || (gap === 2 && Math.random() < 0.5) };
   }
@@ -911,7 +914,7 @@ export class GameEngine {
       const lBonus = Math.max(0, Math.round(randInt(2, 4) * lAff));
       if (lBonus > 0) dmg += lBonus;
     }
-    dmg += this.rollCoatBonus(enemy, w);
+    dmg += this.rollCoatBonus(enemy, w, dmg);
 
     enemy.hp -= dmg;
     enemy.hitFlash = 1;
@@ -927,6 +930,7 @@ export class GameEngine {
     if (enemy.kind === 'dummy' && enemy.hp <= 100) enemy.hp = enemy.maxHp;
 
     const killed = enemy.kind !== 'dummy' && enemy.hp <= 0;
+    this.applyWeaponOil(enemy, w, dmg, killed);
     if (!opts.skipAttackEvent) {
       this.emit({
         type: 'hero_attack', phase: 'hero',
@@ -945,12 +949,53 @@ export class GameEngine {
   }
 
   /** Silah kaplaması: 1. seviye kitap 1–2, 2. seviye 2–3, 3. seviye 3–4 element hasarı katar. */
-  private rollCoatBonus(enemy: Enemy, w: Item | undefined): number {
+  private rollCoatBonus(enemy: Enemy, w: Item | undefined, dmg: number): number {
+    if (w?.coatOil === 'moon') return isUndeadOrSpirit(enemy.kind) ? Math.max(2, Math.round(dmg * MOON_BONUS)) : 0;
+    if (w?.coatOil === 'ember') {
+      const fire = getAffinity(enemy, 'fire');
+      this.recordDiscoveredAffinity(enemy.kind, 'fire', fire);
+      return fire > 0 && !this.isEmberCoatOut() ? 1 : 0;
+    }
     if (!w?.coatElement || enemy.magicImmune) return 0;
     const tier = w.coatTier ?? 1;
     const aff = getAffinity(enemy, w.coatElement);
     this.recordDiscoveredAffinity(enemy.kind, w.coatElement, aff);
     return Math.max(0, Math.round(randInt(tier, tier + 1) * aff));
+  }
+
+  /** Köz kaplaması suya basınca söner, sudan çıkınca yeniden parlar. */
+  isEmberCoatOut(): boolean {
+    return isWaterMaterial(this.getTile(this.state.hero.x, this.state.hero.y));
+  }
+
+  /** Oda kaplamasının vuruştan sonraki etkisi. Güç, vuruşun kendisinden gelir. */
+  private applyWeaponOil(enemy: Enemy, w: Item | undefined, dmg: number, killed: boolean): void {
+    const oil = w?.coatOil;
+    if (!oil || dmg <= 0 || enemy.kind === 'dummy' && oil === 'blood') return;
+    const h = this.state.hero;
+    const proc = (value?: number) => this.emit({
+      type: 'coat_proc', phase: 'hero', oil, x: enemy.x, y: enemy.y, fromX: h.x, fromY: h.y, actorId: enemy.id, value,
+    });
+    if (oil === 'blood') {
+      if (!killed) return;
+      const gain = Math.min(h.maxHp - h.hp, Math.max(2, Math.round(h.maxHp * BLOOD_HEAL_SHARE)));
+      if (gain <= 0) return;
+      h.hp += gain;
+      proc(gain);
+    } else if (oil === 'moon') {
+      if (isUndeadOrSpirit(enemy.kind)) proc();
+    } else if (oil === 'venom') {
+      const aff = getAffinity(enemy, 'poison');
+      this.recordDiscoveredAffinity(enemy.kind, 'poison', aff);
+      if (killed || aff <= 0) return;
+      const base = Math.max(2, Math.round(dmg * VENOM_SHARE));
+      enemy.poisonDmg = (enemy.poisonTurns ?? 0) > 0 ? Math.max(enemy.poisonDmg ?? 0, base) : base;
+      enemy.poisonTurns = OIL_TURNS;
+      proc();
+    } else if (getAffinity(enemy, 'fire') > 1 && !this.isEmberCoatOut()) {
+      if (!killed) this.igniteEnemy(enemy, OIL_TURNS, Math.max(1, Math.round(dmg * EMBER_SHARE)));
+      proc();
+    }
   }
 
   /** Bileme örsünde: kitabı yakıp elementini silaha işler. Yeni kaplama eskisini siler. */
@@ -961,6 +1006,7 @@ export class GameEngine {
     const book = this.state.hero.inventory[idx];
     if (!w || w.kind !== 'weapon' || w.ranged || !book || book.kind !== 'spellbook' || !book.spellElement) return false;
     this.state.floor.forgeCharges--;
+    delete w.coatOil;
     w.coatElement = book.spellElement;
     w.coatTier = book.bookTier ?? 1;
     this.consumeStackable(idx);
@@ -2122,7 +2168,12 @@ export class GameEngine {
     }
     // Always compute base Max HP from real STR (never temporary Golem Form STR clamp!)
     const realStr = h.str + gearStr;
-    const nextMaxHp = Math.max(1, 20 + (h.level - 1) * 4 + realStr * 5 + bonusHp - st.bloodCurseStacks * 10 + (off.maxHp ?? 0));
+    const fullMaxHp = Math.max(1, 20 + (h.level - 1) * 4 + realStr * 5 + bonusHp - st.bloodCurseStacks * 10 + (off.maxHp ?? 0));
+    // Kan Taşı kaplaması elde tutuldukça azami canı düşürür; bırakınca yalnız tavan geri gelir, can dolmaz.
+    const oilPenalty = this.getItemById(h.equipment.weapon)?.coatOil === 'blood' ? Math.round(fullMaxHp * BLOOD_HP_COST) : 0;
+    const releasedPenalty = Math.max(0, (h.oilHpPenalty ?? 0) - oilPenalty);
+    h.oilHpPenalty = oilPenalty;
+    const nextMaxHp = Math.max(1, fullMaxHp - oilPenalty);
     if (h.golemForm) {
       const savedDiff = nextMaxHp - h.golemForm.savedMaxHp;
       h.golemForm.savedMaxHp = nextMaxHp;
@@ -2132,7 +2183,7 @@ export class GameEngine {
       h.hp = fill ? h.golemForm.golemMaxHp : Math.min(h.golemForm.golemMaxHp, h.golemForm.golemHp);
       h.golemForm.golemHp = h.hp;
     } else {
-      const hpDiff = nextMaxHp - h.maxHp;
+      const hpDiff = nextMaxHp - h.maxHp - releasedPenalty;
       h.maxHp = nextMaxHp;
       if (fill) h.hp = nextMaxHp;
       else if (hpDiff > 0) h.hp = Math.min(h.maxHp, h.hp + hpDiff);
@@ -2321,6 +2372,7 @@ export class GameEngine {
     if (
       t === Tile.ForgeAnvil ||
       t === Tile.ArmorBench ||
+      t === Tile.CoatBasin ||
       t === Tile.ArmorRack ||
       t === Tile.ArmoryCrate ||
       t === Tile.ArmoryShields ||
@@ -2588,6 +2640,42 @@ export class GameEngine {
       }
     }
     return false;
+  }
+
+  /** Yanında durulan, henüz kullanılmamış kaplama nesnesi */
+  getAdjacentBasin(): FloorRoomProp | undefined {
+    if (!this.state.alive) return undefined;
+    const h = this.state.hero;
+    return (this.state.floor.roomProps ?? []).find(
+      (p) => p.kind === 'coat_basin' && !p.used && !!p.oil && Math.max(Math.abs(p.x - h.x), Math.abs(p.y - h.y)) <= 1
+    );
+  }
+
+  /** Silahı kaplama nesnesine batırır. Kaplama tek silahta durur; yenisi eskisini siler. */
+  dipWeapon(weaponId: number): boolean {
+    const basin = this.getAdjacentBasin();
+    const h = this.state.hero;
+    const w = h.inventory.find((i) => i.id === weaponId);
+    if (!basin?.oil || !w || w.kind !== 'weapon') return false;
+    const def = WEAPON_OILS[basin.oil];
+    const prevOil = w.coatOil;
+    const prevElement = w.coatElement;
+    for (const it of h.inventory) delete it.coatOil;
+    delete w.coatElement;
+    delete w.coatTier;
+    w.coatOil = basin.oil;
+    basin.used = true;
+    if (basin.x !== h.x) h.facing = basin.x > h.x ? 1 : -1;
+    this.emit({
+      type: 'weapon_dip', phase: 'hero', x: basin.x, y: basin.y, fromX: h.x, fromY: h.y,
+      oil: basin.oil, prevOil, element: prevElement, propId: basin.id,
+      weaponVisual: h.equipment.weapon === w.id && !w.ranged ? w.visual : undefined, itemVisual: w.visual, itemQuality: w.quality,
+    });
+    this.addLog(`${this.getItemDisplayName(w)} kaplandı: ${def.label}. ${def.rule}`, 'memory');
+    this.recalcDerivedVitals();
+    this.endHeroTurn();
+    saveGame(this.state);
+    return true;
   }
 
   dropItem(itemId: number): boolean {
@@ -3577,7 +3665,7 @@ export class GameEngine {
     }
   }
 
-  stepToward(tx: number, ty: number, useSpeedStep = false): { acted: boolean; stopAutoWalk: boolean; openedForge?: boolean; openedArmory?: boolean; openedMerchant?: boolean; openedMaster?: boolean } {
+  stepToward(tx: number, ty: number, useSpeedStep = false): { acted: boolean; stopAutoWalk: boolean; openedForge?: boolean; openedArmory?: boolean; openedMerchant?: boolean; openedMaster?: boolean; openedBasin?: boolean } {
     if (!this.state.alive) return { acted: false, stopAutoWalk: true };
     const h = this.state.hero;
     if (h.frozenTurns > 0) {
@@ -3678,7 +3766,7 @@ export class GameEngine {
 
     // 10. Aşama: 9 Yeni Oda Türü Etkileşimli Nesne Tetiklemesi!
     const propAtTarget = (this.state.floor.roomProps ?? []).find(
-      (p) => !p.used && p.kind !== 'crumble' && p.kind !== 'mirror_panel' && p.x === nx && p.y === ny
+      (p) => !p.used && p.kind !== 'crumble' && p.kind !== 'mirror_panel' && p.kind !== 'coat_basin' && p.x === nx && p.y === ny
     );
     if (propAtTarget) {
       const interacted = this.interactRoomProp(propAtTarget);
@@ -3728,6 +3816,11 @@ export class GameEngine {
         return { acted: true, stopAutoWalk: true, openedForge: true };
       }
       this.addLog('Bu bileme örsünün enerjisi tükendi.', 'info');
+      return { acted: false, stopAutoWalk: true };
+    }
+    if (tile === Tile.CoatBasin) {
+      if (this.getAdjacentBasin()) return { acted: true, stopAutoWalk: true, openedBasin: true };
+      this.addLog('Burada silahına işleyecek bir şey kalmadı.', 'info');
       return { acted: false, stopAutoWalk: true };
     }
     // Solid Armory Bench: armor reinforcement ONLY (NEVER walkable!)
@@ -7212,7 +7305,7 @@ export class GameEngine {
       }
     }
 
-    if (!golem) dmg += this.rollCoatBonus(enemy, w);
+    if (!golem) dmg += this.rollCoatBonus(enemy, w, dmg);
 
     let radiantBonus = 0;
     if (this.isHeroInLightZone() && enemy.hp > 0) {
@@ -7238,6 +7331,7 @@ export class GameEngine {
       enemy.hp = enemy.maxHp;
     }
     const killed = enemy.kind !== 'dummy' && enemy.hp <= 0;
+    if (!golem) this.applyWeaponOil(enemy, w, dmg, killed);
     if (!killed && dmg > 0 && enemy.kind !== 'dummy') {
       this.emit({ type: 'enemy_hurt', phase: 'hero', x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind });
     }
@@ -8247,6 +8341,21 @@ export class GameEngine {
 
       // 6.2 Poison Cloud damages monsters too (except Spore Sac itself)!
       const poisonAff = getAffinity(enemy, 'poison');
+      if ((enemy.poisonTurns ?? 0) > 0 && enemy.hp > 0) {
+        const vDmg = Math.max(1, Math.round((enemy.poisonDmg ?? 2) * poisonAff));
+        enemy.hp -= vDmg;
+        enemy.hitFlash = 1;
+        enemy.poisonTurns = (enemy.poisonTurns ?? 1) - 1;
+        if (enemy.kind === 'dummy' && enemy.hp <= 100) enemy.hp = enemy.maxHp;
+        if (this.isVisible(enemy.x, enemy.y)) {
+          this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind, value: vDmg, affinity: poisonAff, text: `ZEHİR -${vDmg}` });
+        }
+        if (enemy.kind !== 'dummy' && enemy.hp <= 0) {
+          this.addLog(`${enemy.name} zehirden yığıldı!`, 'good');
+          this.onEnemyKilled(enemy, 'trap');
+          continue;
+        }
+      }
       if (eHazard?.kind === 'poison' && enemy.hp > 0) this.recordDiscoveredAffinity(enemy.kind, 'poison', poisonAff);
       if (eHazard?.kind === 'poison' && poisonAff > 0 && enemy.hp > 0) {
         const pDmg = Math.max(1, Math.round(2 * poisonAff));

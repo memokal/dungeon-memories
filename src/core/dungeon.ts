@@ -10,7 +10,9 @@ import {
   RoomRect,
   pickWeightedEnemy,
   RunFloorPlan,
+  COAT_ROOMS,
 } from './rooms';
+import { WEAPON_OIL_IDS, WEAPON_OILS } from './oils';
 import {
   ChestTier,
   DungeonFloor,
@@ -2283,7 +2285,7 @@ export function generateFloor(
   // Carve rooms with natural architectural diversity:
   //  - Cavern layout (#25): rounded irregular cave chambers with eroded rocky edges
   //  - Structured rooms keep crisp walls; organic chambers get beveled corners or L-wings!
-  const structuredTypes = new Set(['forge', 'armory', 'duelist_hall', 'key_vault', 'trap_vault', 'flooded_bridge', 'mirror_hall', 'crumbling_floor', 'prison_cell', 'spell_shrine', 'master_hut', 'monster_sanctuary']);
+  const structuredTypes = new Set(['forge', 'armory', 'duelist_hall', 'key_vault', 'trap_vault', 'flooded_bridge', 'mirror_hall', 'crumbling_floor', 'prison_cell', 'spell_shrine', 'master_hut', 'monster_sanctuary', ...COAT_ROOMS]);
   const organicTypes = new Set(['standard', 'overgrown_grove', 'submerged_chamber', 'feast_grove']);
   for (let ri = 0; ri < rooms.length; ri++) {
     const r = rooms[ri];
@@ -2612,7 +2614,7 @@ export function generateFloor(
     if (getTile(tx1, r.y - 1) === Tile.Wall) torches.push({ x: tx1, y: r.y - 1 });
     if (r.w >= 5 && tx2 !== tx1 && getTile(tx2, r.y - 1) === Tile.Wall) torches.push({ x: tx2, y: r.y - 1 });
     // Ay huzmesi: tapınakta neredeyse her odada, ocaklarda hiç yok. Keşişin beklediği merdiven hep aydınlık.
-    const isMoonGate = biome.id === 'moon' && r.roomType === 'exit';
+    const isMoonGate = (biome.id === 'moon' && r.roomType === 'exit') || r.roomType === 'moon_basin';
     if (isMoonGate || Math.random() < (r.roomType === 'start' && terrain.moonShaft > 0 ? 1 : terrain.moonShaft)) {
       moonShafts.push({ x: r.cx, y: r.cy });
       if (biome.id === 'moon' && r.w >= 7 && Math.random() < 0.45) {
@@ -3255,6 +3257,9 @@ export function generateFloor(
       }
     } else if (r.roomType === 'valve_chamber') {
       roomProps.push({ id: nextId++, kind: 'valve', x: r.cx, y: r.cy, roomId: r.id });
+    } else if (COAT_ROOMS.includes(r.roomType)) {
+      const oil = WEAPON_OIL_IDS.find((id) => WEAPON_OILS[id].roomType === r.roomType);
+      if (getTile(r.cx, r.cy) === Tile.CoatBasin) roomProps.push({ id: nextId++, kind: 'coat_basin', x: r.cx, y: r.cy, roomId: r.id, oil });
     } else if (r.roomType === 'smelter_room') {
       roomProps.push({ id: nextId++, kind: 'smelter', x: r.cx, y: r.cy, roomId: r.id });
     } else if (r.roomType === 'mirror_corridor') {

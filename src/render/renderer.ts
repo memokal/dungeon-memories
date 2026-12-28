@@ -1,13 +1,16 @@
 import { sfx } from '../audio/sfx';
 import { computeWeaponGrip } from '../core/dungeon';
 import { hasLineOfSight, isWalkableTile, Point } from '../core/fov';
-import { ChestTier, Enemy, EnemyKind, FloatingText, GameEvent, GameState, HeroCastingState, ItemQuality, MagicElement, PotionEffectId, Tile, VisualStyleId } from '../core/types';
+import { ChestTier, Enemy, EnemyKind, FloatingText, GameEvent, GameState, HeroCastingState, Item, ItemQuality, MagicElement, PotionEffectId, Tile, VisualStyleId } from '../core/types';
 import { getBiome, getFloorStone, StoneTone } from '../core/biomes';
+import { isWaterMaterial } from '../core/materials';
 import { hexToRgb, lift, toneImageData } from './tone';
 import { defaultVisualWeaponWeight, drawArrowGraphic, drawChestAnimated, drawDeathRemnant, drawHeroDeath, drawHeroModular, drawItemIcon, drawMerchantCraft, drawMonsterCraft, drawMonsterDeath, drawWeaponMasterCraft, HeroVisualGear } from './art';
 
 import { compactFloatText, drawFloatIcon, FloatIcon } from './floatfx';
-import { AXE_PULL_AT, getCastHold, getCastTiming, SKILL_TIMING, SkillAnimId, WHIRL_SPIN } from './skillpose';
+import { BASIN_GLOW, drawCoatBasin, drawPoisonOverlay, fxBloodDraw, fxOilHit } from './coatfx';
+import { WEAPON_OILS } from '../core/oils';
+import { AXE_PULL_AT, DIP_OUT_AT, getCastHold, getCastTiming, SKILL_TIMING, SkillAnimId, WHIRL_SPIN } from './skillpose';
 import {
   BOLT_HOP, drawBoulder, drawCastPrep, drawGroundMark, drawLightSanctum, drawTsunamiWave, drawVortexColumn, drawVortexFloor, drawWhirlSweep,
   fxBlast, fxBoulderShot, fxChainBolt, fxDashStreak, fxDust, fxFlashCone, fxGolemFall, fxGolemGather, fxLightShaft, fxMoltenSpit, fxShadowPool,
@@ -46,7 +49,7 @@ interface HeroPath {
 
 const SKILL_EVENTS: Partial<Record<GameEvent['type'], SkillAnimId>> = {
   weapon_whirlwind: 'whirl', weapon_spear_overhead: 'spear', weapon_fist_blast: 'fist',
-  weapon_axe_bleed: 'axe', weapon_dagger_leap: 'dagger', boulder_kick: 'kick', thunder_dash: 'dash',
+  weapon_axe_bleed: 'axe', weapon_dagger_leap: 'dagger', boulder_kick: 'kick', thunder_dash: 'dash', weapon_dip: 'dip',
 };
 const SPELL_EVENTS: Partial<Record<GameEvent['type'], string>> = {
   fireball_blast: 'fireball', magma_erupt: 'magma_ground', water_prison_cast: 'water_prison', tsunami_surge: 'tsunami',
@@ -467,6 +470,9 @@ export class HybridDungeonRenderer {
   private golemAnim: { delay: number; age: number } | null = null;
   private golemLinger = 0;
   private sceneFx: SceneFx[] = [];
+  private dipBefore: Pick<HeroVisualGear, 'weaponCoat' | 'weaponOil'> | null = null;
+  /** Batırmadan sonra boşalan nesneler: geçen süre (eksi: henüz değmedi) */
+  private basinDrain = new Map<number, number>();
   private groundMarks: GroundMark[] = [];
   /** Yeni açılan alanların yaşı (eksi = henüz görünmez) */
   private fieldAge = new Map<number, number>();
@@ -630,6 +636,7 @@ export class HybridDungeonRenderer {
     this.golemAnim = null;
     this.golemLinger = 0;
     this.sceneFx = [];
+    this.basinDrain.clear();
     this.groundMarks = [];
     this.fieldAge.clear();
     this.waveVis.clear();
@@ -2517,6 +2524,44 @@ export class HybridDungeonRenderer {
           }
           if (onBeatComplete) onBeatComplete();
         });
+      } else if (ev.type === 'weapon_dip' && ev.oil) {
+        const oil = ev.oil, col = WEAPON_OILS[oil].color;
+        const hitAt = ev.weaponVisual ? SKILL_TIMING.dip.hit : 0.12;
+        this.dipBefore = { weaponCoat: ev.element, weaponOil: ev.prevOil };
+        if (ev.weaponVisual) this.beginSkill('dip', 0, ev.x - heroPos.x, ev.y - heroPos.y);
+        else this.heroInteractTimer = 0.28;
+        const pid = ev.propId ?? -1, bx = ev.x, by = ev.y;
+        this.basinDrain.set(pid, -hitAt);
+        // Nesnenin ön yüzü silahın önüne geçer: silah gerçekten içine girer.
+        if (ev.weaponVisual && oil !== 'blood' && by >= heroPos.y) this.addFx({
+          age: 0, dur: 0.34, layer: 'top',
+          draw: (c, css, ts, _p, _age, t) => {
+            const [px, py] = css(bx, by);
+            c.beginPath(); c.rect(px, py + ts * 0.42, ts, ts * 0.6); c.clip();
+            const { level, stir } = this.basinState(pid, true);
+            drawCoatBasin(c, px, py, ts, oil, level, stir, t);
+          },
+        }, hitAt - 0.06);
+        this.schedule(hitAt, () => {
+          sfx.dipWeapon(oil);
+          this.addFx(fxOilHit(oil === 'blood' || oil === 'moon' ? 'moon' : oil, ev.x + 0.5, ev.y + 0.32, 0));
+        });
+        this.schedule(hitAt + 0.24, () => {
+          sfx.dipDone(oil);
+          this.pushFloat({ x: heroPos.x + 0.5, y: heroPos.y - 0.18, text: WEAPON_OILS[oil].label, color: col, age: 0, duration: 1.1 });
+          if (!ev.weaponVisual && ev.itemVisual) this.itemPops.push({ x: heroPos.x + 0.5, y: heroPos.y + 0.1, visual: ev.itemVisual, quality: ev.itemQuality, age: 0, duration: 0.7 });
+          if (onBeatComplete) onBeatComplete();
+        });
+      } else if (ev.type === 'coat_proc' && ev.oil) {
+        const oil = ev.oil;
+        this.schedule(heroHitAt(ev) + 0.02, () => {
+          sfx.oilProc(oil);
+          if (oil === 'blood') this.addFx(fxBloodDraw(ev.x + 0.5, ev.y + 0.5, (ev.fromX ?? state.hero.x) + 0.5, (ev.fromY ?? state.hero.y) + 0.45), 0.10);
+          else this.addFx(fxOilHit(oil, ev.x + 0.5, ev.y + 0.46, Math.sign(ev.x - (ev.fromX ?? ev.x))));
+        });
+        if (oil === 'blood') this.schedule(heroHitAt(ev) + 0.44, () => {
+          this.pushFloat({ x: state.hero.x + 0.5, y: state.hero.y, text: `+${ev.value ?? 0}`, color: '#6ee7a8', age: 0, duration: 0.85 });
+        });
       } else if (ev.type === 'weapon_axe_bleed') {
         const dx = ev.x - heroPos.x, dy = ev.y - heroPos.y;
         this.beginSkill('axe', 0, dx, dy);
@@ -2878,8 +2923,23 @@ export class HybridDungeonRenderer {
       bootsQuality: bt?.quality,
       bootsElement: bt?.bonusElement,
       weaponQuality: wp?.quality,
-      weaponCoat: wp?.coatElement,
+      ...this.shownCoat(state, wp),
     };
+  }
+
+  private basinState(id: number, used: boolean): { level: number; stir: number } {
+    const age = this.basinDrain.get(id);
+    if (age === undefined) return { level: used ? 0 : 1, stir: -1 };
+    const u = Math.max(0, Math.min(1, (age - 0.12) / 0.6));
+    return { level: 1 - u * u * (3 - 2 * u), stir: age >= 0 && age < 0.45 ? age / 0.45 : -1 };
+  }
+
+  /** Silah nesneden çıkana kadar eski kaplamasıyla görünür. */
+  private shownCoat(state: GameState, wp?: Item): Pick<HeroVisualGear, 'weaponCoat' | 'weaponOil' | 'oilOut'> {
+    const dip = this.heroSkill?.id === 'dip' ? this.heroSkill : null;
+    if (dip && this.dipBefore && (dip.delay > 0 || dip.age < DIP_OUT_AT)) return this.dipBefore;
+    const out = wp?.coatOil === 'ember' && isWaterMaterial(state.floor.tiles[state.hero.y * state.floor.width + state.hero.x] as Tile);
+    return { weaponCoat: wp?.coatElement, weaponOil: wp?.coatOil, oilOut: out };
   }
 
   /** Beceri, kılıf, yoğunlaşma ve Kasırga saatleri */
@@ -4310,6 +4370,14 @@ export class HybridDungeonRenderer {
         ctx.fillStyle = prop.used ? '#475063' : '#ffe285';
         ctx.beginPath(); ctx.arc(px + ts * 0.22, py + ts * 0.52, ts * 0.11, 0, Math.PI); ctx.fill();
         ctx.beginPath(); ctx.arc(px + ts * 0.78, py + ts * 0.52, ts * 0.11, 0, Math.PI); ctx.fill();
+      } else if (prop.kind === 'coat_basin' && prop.oil) {
+        const age = this.basinDrain.get(prop.id);
+        const { level, stir } = this.basinState(prop.id, !!prop.used);
+        if (age !== undefined) {
+          if (age > 0.8) this.basinDrain.delete(prop.id);
+          else this.basinDrain.set(prop.id, age + dt);
+        }
+        drawCoatBasin(ctx, px, py, ts, prop.oil, level, stir, t);
       }
       ctx.restore();
     }
@@ -4823,6 +4891,7 @@ export class HybridDungeonRenderer {
           }
           ctx.restore();
         }
+        if ((e.poisonTurns ?? 0) > 0 && statusLive) drawPoisonOverlay(ctx, ex, ey, ts, t, e.id);
         if (e.isShrineLeader) {
           ctx.save();
           const cx = ex + ts * 0.5;
@@ -6161,6 +6230,13 @@ export class HybridDungeonRenderer {
       drawGlow(tx, ty + 14, 108 * flick, `rgba(255, 146, 48, ${(0.22 * flick).toFixed(2)})`);
     }
 
+    for (const p of f.roomProps ?? []) {
+      if (p.kind !== 'coat_basin' || p.used || !p.oil || f.visible[p.y * f.width + p.x] !== 1) continue;
+      const [bx, by] = tileToCss(p.x + 0.5, p.y + 0.45);
+      const [col, rad] = BASIN_GLOW[p.oil];
+      drawGlow(bx, by, rad * this.tileCssPx * fp, col);
+    }
+
     // Forge Room Hearth Glow: Quality 2 (Master) radiates rich blazing warmth + sparks; Quality 1 (Simple) has faint dim embers!
     for (let fy = 0; fy < f.height; fy++) {
       for (let fx = 0; fx < f.width; fx++) {
@@ -6561,6 +6637,10 @@ export class HybridDungeonRenderer {
       submerged_chamber: ['shells', 'bucket', 'duckweed', 'moss_rock'],
       feast_grove:       ['flowers', 'mushrooms', 'driftwood', 'bones'],
       boss_arena:        bPool,
+      venom_vat:         ['mushrooms', 'bones', 'mushrooms', 'cobweb'],
+      ember_trough:      ['coal', 'scrap', 'hot_rod', 'rubble'],
+      moon_basin:        ['silver_lamp', 'cracked_mirror', 'flowers'],
+      blood_altar:       ['chains', 'bones', 'rubble'],
     };
 
     for (const rm of f.rooms ?? []) {
@@ -6978,10 +7058,17 @@ export class HybridDungeonRenderer {
   ): void {
     const ts = PIX_TILE;
     const h = hash(gx, gy);
+    // Kaplama nesnesinin altında çevresindeki zemin sürer.
+    const under = (tx: number, ty: number): Tile => {
+      const near = f.tiles[(ty + 1) * f.width + tx] as Tile;
+      return near === Tile.ForgeFloor || near === Tile.ShrineFloor ? near : Tile.Floor;
+    };
     const at = (tx: number, ty: number): Tile => {
       if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height) return Tile.Void;
-      return f.tiles[ty * f.width + tx] as Tile;
+      const tl = f.tiles[ty * f.width + tx] as Tile;
+      return tl === Tile.CoatBasin ? under(tx, ty) : tl;
     };
+    if (tile === Tile.CoatBasin) tile = under(gx, gy);
     const isOpen = (tt: Tile) => tt !== Tile.Void && tt !== Tile.Wall && tt !== Tile.SecretDoor;
 
     // SecretDoor looks 100% IDENTICAL to Wall until revealed by Search!

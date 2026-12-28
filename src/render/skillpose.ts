@@ -1,7 +1,7 @@
 import { MagicElement } from '../core/types';
 
 /** Silah becerileri ve tekme/atılış gibi bütün bedenle yapılan büyüler. */
-export type SkillAnimId = 'whirl' | 'whirl_end' | 'spear' | 'fist' | 'axe' | 'dagger' | 'kick' | 'dash';
+export type SkillAnimId = 'whirl' | 'whirl_end' | 'spear' | 'fist' | 'axe' | 'dagger' | 'kick' | 'dash' | 'dip';
 
 /**
  * Süreler tek yerde: çizim pozu ve efekt/ses/sayı aynı değerleri okur, böylece değme anı kaymaz.
@@ -16,7 +16,11 @@ export const SKILL_TIMING: Record<SkillAnimId, { dur: number; hit: number; busy:
   dagger:    { dur: 0.48, hit: 0.25, busy: 0.38 },
   kick:      { dur: 0.50, hit: 0.18, busy: 0.40 },
   dash:      { dur: 0.46, hit: 0.10, busy: 0.36 },
+  dip:       { dur: 0.86, hit: 0.28, busy: 0.66 },
 };
+
+/** Batırılan silahın kaplı hâliyle nesneden çıktığı an */
+export const DIP_OUT_AT = 0.48;
 
 /** Baltanın saplı kaldığı yerden çıktığı an: kan burada fışkırır. */
 export const AXE_PULL_AT = 0.38;
@@ -204,6 +208,26 @@ export function computeSkillPose(
       feet: [0, 0, leg * 30, -leg * 24],
       lHand: [mix(30, 14, leg), mix(64, 50, leg)],
       rHand: [mix(72, 74, leg), mix(62, 70, leg)],
+    };
+  }
+
+  if (id === 'dip') {
+    // Silahı kaldırır, ucunu nesneye daldırıp bir kez çevirir, dik çıkarıp bakar, yerine alır.
+    const tilt = dx === 0 ? (dy > 0 ? 3.05 : 0.02) : dy > 0 ? 2.4 : dy < 0 ? 0.8 : 2.25;
+    const px = dx === 0 ? 56 : 87, py = dy > 0 ? 74 : dy < 0 ? 24 : 29;
+    const reach = track(s, [[0, 0], [0.14, 0.2], [0.28, 1, ei], [0.48, 1], [0.62, 0], [T.dur, 0]]);
+    return {
+      ...base, back: dx === 0 && dy < 0 && s > 0.10 && s < 0.58,
+      yaw: track(s, [[0, 0.06], [0.16, 0.45], [0.50, 0.5], [0.66, 0.16], [T.dur, 0.06]]),
+      lean: 0.19 * reach - track(s, [[0, 0], [0.14, 0.07], [0.24, 0], [0.62, 0.05], [T.dur, 0]]),
+      drop: 5 * reach, driveX: (dx === 0 ? 0 : 5) * reach,
+      feet: [0, 0, (dx === 0 ? 0 : 5) * reach, 0],
+      pivot: [
+        track(s, [[0, rest.x], [0.14, px - 6], [0.28, px, ei], [0.36, px + 3], [0.44, px - 2], [0.48, px], [0.62, 70, eo], [0.74, 70], [T.dur, rest.x]]),
+        track(s, [[0, rest.y], [0.14, Math.min(38, py - 9), eo], [0.28, py, ei], [0.36, py + 2], [0.48, py], [0.62, 46, eo], [0.74, 47], [T.dur, rest.y]]),
+      ],
+      rot: track(s, [[0, rest.rot], [0.14, tilt - 0.55, eo], [0.28, tilt, ei], [0.36, tilt + 0.13], [0.44, tilt - 0.09], [0.48, tilt], [0.62, -0.06, eo], [0.74, -0.06], [T.dur, rest.rot]]),
+      rFist: [track(s, [[0, 77], [0.14, 72], [0.28, 82, ei], [0.48, 82], [0.62, 74, eo], [T.dur, 77]]), track(s, [[0, 52], [0.14, 42], [0.28, 67, ei], [0.48, 67], [0.62, 40, eo], [0.74, 41], [T.dur, 52]]), track(s, [[0, 0.28], [0.28, 2.3, ei], [0.48, 2.3], [0.62, 0, eo], [T.dur, 0.28]])],
     };
   }
 

@@ -36,6 +36,7 @@ export enum Tile {
   Meadow = 35, // Flat lush green meadow ground tile (Av Odası / Geyik Odası zemin çimeni — does NOT block sight!)
   HutFloor = 36, // Warm hand-hewn timber floor for Savaşçı Usta Kulübesi!
   ShrineFloor = 37, // Arcane-inlaid stone floor for Büyü Mabedi!
+  CoatBasin = 38, // Silah kaplama nesnesi (Zehir Kazanı, Köz Yalağı, Ay Suyu, Kan Taşı): üstünden geçilmez
 }
 
 export type GameDifficulty = 'easy' | 'normal' | 'hard';
@@ -94,7 +95,14 @@ export type RoomTypeId =
   | 'crumbling_floor'
   | 'monster_sanctuary'
   | 'spell_shrine'
-  | 'master_hut';
+  | 'master_hut'
+  | 'venom_vat'
+  | 'ember_trough'
+  | 'moon_basin'
+  | 'blood_altar';
+
+/** Kaplama odalarında silaha işlenen etki */
+export type WeaponOilId = 'venom' | 'ember' | 'moon' | 'blood';
 
 export type FloorRoomPropKind =
   | 'sarcophagus'
@@ -105,7 +113,8 @@ export type FloorRoomPropKind =
   | 'lectern'
   | 'prisoner'
   | 'scales'
-  | 'crumble';
+  | 'crumble'
+  | 'coat_basin';
 
 export interface FloorRoomProp {
   id: number;
@@ -118,6 +127,7 @@ export interface FloorRoomProp {
   revealed?: boolean;
   crumbleTimer?: number;
   element?: MagicElement;
+  oil?: WeaponOilId;
 }
 
 export interface RoomPlacementMeta {
@@ -337,6 +347,9 @@ export interface Enemy {
   sealedMana?: number;
   /** Balta Sanatı: 3 tur boyunca kanama hasarı */
   bleedTurns?: number;
+  /** Zehir kaplaması */
+  poisonTurns?: number;
+  poisonDmg?: number;
   /** Büyü Mabedi koruyucusu: sürpriz saldırı yemez (daima tetikte) */
   immuneToSurprise?: boolean;
   /** Büyü Mabedi koruyucusu: büyülere tam bağışık */
@@ -638,6 +651,8 @@ export interface Item {
   /** Kitap yakılarak silaha işlenen element kaplaması (kitabın seviyesi kadar güçlü) */
   coatElement?: MagicElement;
   coatTier?: SpellBookTier;
+  /** Kaplama odasından gelen etki; element kaplamasıyla aynı yuvayı paylaşır */
+  coatOil?: WeaponOilId;
   /** Zırh eritilerek asaya katılan büyü gücü (%, en çok 20) */
   meltedPowerPct?: number;
   // Scroll fields (per-session randomized ancient glyph!)
@@ -842,6 +857,8 @@ export interface Hero {
   hourglassUsedDepth?: number;
   /** Zindan Hücresi esir kurtarma ödülü: sonraki tüccarda indirim % */
   merchantDiscountPct?: number;
+  /** Kan Taşı kaplamasının şu an düşürdüğü azami can */
+  oilHpPenalty?: number;
   bloodCurseStacks?: number;
   inventory: Item[];
   learnedSpells?: LearnedSpell[];
@@ -918,6 +935,8 @@ export interface GameEvent {
     | 'door_locked'
     | 'equip'
     | 'sharpen'
+    | 'weapon_dip'
+    | 'coat_proc'
     | 'spark'
     | 'trap'
     | 'stairs'
@@ -1012,6 +1031,9 @@ export interface GameEvent {
   castStage?: number;
   castTotal?: number;
   spellId?: string;
+  oil?: WeaponOilId;
+  prevOil?: WeaponOilId;
+  propId?: number;
   subtle?: boolean;
   tipId?: TipId;
   text?: string;

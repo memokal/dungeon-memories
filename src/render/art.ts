@@ -3,7 +3,8 @@ import { drawBiomeBoss, drawBiomeBossDeath, drawBiomeBossRemnant, isBiomeBoss } 
 import { drawBiomeMonster, drawBiomeMonsterDeath, drawBiomeRemnant, isBiomeMonster } from './biomeMonsters';
 import { drawLegacyNormalDeath, drawLegacyNormalMonster, drawLegacyNormalRemnant, isLegacyNormalMonster } from './legacyMonsters';
 import { computeCastPose, computeSkillPose, SkillAnimId } from './skillpose';
-import { ChestTier, EliteMod, EnemyKind, ItemQuality, MagicElement, PotionBottleShape, PotionColorId, PotionEffectId, ScrollEffectId, SpellBookTier, VisualStyleId } from '../core/types';
+import { drawOilAura } from './coatfx';
+import { ChestTier, EliteMod, EnemyKind, ItemQuality, MagicElement, PotionBottleShape, PotionColorId, PotionEffectId, ScrollEffectId, SpellBookTier, VisualStyleId, WeaponOilId } from '../core/types';
 
 let sessionPotionShapes: Partial<Record<PotionColorId, PotionBottleShape>> = {};
 
@@ -28,6 +29,8 @@ export interface HeroVisualGear {
   weaponWeight?: number;
   /** Örste işlenmiş element (kaplama) */
   weaponCoat?: MagicElement;
+  weaponOil?: WeaponOilId;
+  oilOut?: boolean;
   headQuality?: ItemQuality;
   headElement?: MagicElement;
   bodyQuality?: ItemQuality;
@@ -1829,6 +1832,7 @@ export function drawHeroModular(
     const gy = isHeavy2H ? (isSwordVisual ? 60 : 44) : 58;
     const top = isDaggerVisual ? 26 : isStaffVisual ? 16 : 14;
     const at = (u: number) => gy + (top - gy) * u + br;
+    if (gear.weaponOil) drawOilAura(ctx, gear.weaponOil, at, t, !!gear.oilOut);
     if (gear.weaponCoat) {
       const col = COAT_COLORS[gear.weaponCoat];
       ctx.save();

@@ -7,6 +7,8 @@ import { getFloorStone } from './core/biomes';
 import { DamageKind, FAMILIES, getDominationRestriction, KIND_RULES, KIND_SPECS } from './core/bestiary';
 import { getBiome } from './core/biomes';
 import { getRegionInfo, ROOM_REGISTRY } from './core/rooms';
+import { WEAPON_OILS } from './core/oils';
+import { drawCoatBasin } from './render/coatfx';
 import { hasSavedGame, loadRecords, saveGame } from './core/save';
 import { ALL_ENEMY_KINDS } from './core/testArena';
 import {
@@ -960,16 +962,19 @@ function syncHUD(): void {
 
   const nearActiveForge = engine.isAdjacentToActiveForge();
   const nearActiveArmory = engine.isAdjacentToActiveArmory();
+  const nearBasin = nearActiveForge || nearActiveArmory ? undefined : engine.getAdjacentBasin();
   const nearMerchant = s.alive && engine.isAdjacentToMerchant();
   const nearMaster = s.alive && engine.isAdjacentToWeaponMaster();
-  forgeBtn.classList.toggle('show', (nearActiveForge || nearActiveArmory) && !onStairs);
+  forgeBtn.classList.toggle('show', (nearActiveForge || nearActiveArmory || !!nearBasin) && !onStairs);
   if (nearActiveForge) {
     forgeBtn.textContent = `⚒ Bileme Örsü (${s.floor.forgeCharges} Hak)`;
   } else if (nearActiveArmory) {
     forgeBtn.textContent = `🛡 Sağlamlaştırma Tezgâhı (${s.floor.armoryCharges} Hak)`;
+  } else if (nearBasin?.oil) {
+    forgeBtn.textContent = WEAPON_OILS[nearBasin.oil].basin;
   }
-  merchantBtn.classList.toggle('show', nearMerchant && !onStairs && !nearActiveForge && !nearActiveArmory);
-  masterBtn.classList.toggle('show', nearMaster && !onStairs && !nearActiveForge && !nearActiveArmory && !nearMerchant);
+  merchantBtn.classList.toggle('show', nearMerchant && !onStairs && !nearActiveForge && !nearActiveArmory && !nearBasin);
+  masterBtn.classList.toggle('show', nearMaster && !onStairs && !nearActiveForge && !nearActiveArmory && !nearBasin && !nearMerchant);
 
   syncModeSwitcherUI();
 
@@ -1972,6 +1977,15 @@ function diffBadge(diff: number, lowerIsBetter = false): string {
   return `<span class="${good ? 'stat-up' : 'stat-down'}">${diff > 0 ? '▲' : '▼'}${String(n).replace('.', ',')}</span>`;
 }
 
+/** Silahın kaplaması: oda etkisi ya da kitaptan gelen element (ikisi aynı yuvada) */
+function coatLabel(item: Item): { text: string; color: string } | null {
+  if (item.coatOil) return { text: WEAPON_OILS[item.coatOil].label, color: WEAPON_OILS[item.coatOil].color };
+  if (!item.coatElement) return null;
+  const cm = ELEMENT_META[item.coatElement];
+  const ct = item.coatTier ?? 1;
+  return { text: `${cm.label} +${ct}–${ct + 1}`, color: cm.color };
+}
+
 function buildStructuredStatBlock(item: Item): HTMLElement | null {
   // Unidentified equipment: hide exact stats & passives until identified by use or Identify scroll!
   if (!engine.isItemIdentified(item)) {
@@ -2130,12 +2144,9 @@ function buildStructuredStatBlock(item: Item): HTMLElement | null {
       color: is2HLabel ? '#ffd085' : undefined,
       diff: cmp('weight'), low: true,
     });
-    if (item.coatElement) {
-      const cm = ELEMENT_META[item.coatElement];
-      const ct = item.coatTier ?? 1;
-      rows.push({ lbl: 'Kaplama', val: `${cm.label} +${ct}–${ct + 1}`, color: cm.color });
-    }
   }
+  const coat = coatLabel(item);
+  if (coat) rows.push({ lbl: 'Kaplama', val: coat.text, color: coat.color });
   if (item.bonusEvade) rows.push({ lbl: 'Kaçınma', val: `+%${item.bonusEvade}`, color: '#8af2b8', diff: cmp('bonusEvade') });
   if (item.bonusProtection) rows.push({ lbl: 'Büyü Koruması', val: `+%${item.bonusProtection}`, color: '#6be4ff', diff: cmp('bonusProtection') });
   if (item.bonusHp) rows.push({ lbl: 'Maks. Can', val: `+${item.bonusHp}`, color: '#8af2b8', diff: cmp('bonusHp') });
@@ -3257,7 +3268,7 @@ function renderDungeonMap(): void {
         mapCtx.strokeRect(px + 0.35, py + 0.35, cell - 0.7, cell - 0.7);
       }
 
-      if (t === Tile.StairsDown || t === Tile.ForgeAnvil || t === Tile.ArmorBench || t === Tile.TrapRevealed) {
+      if (t === Tile.StairsDown || t === Tile.ForgeAnvil || t === Tile.ArmorBench || t === Tile.CoatBasin || t === Tile.TrapRevealed) {
         specialTiles.push({ x, y, tile: t });
       }
     }
@@ -3282,6 +3293,9 @@ function renderDungeonMap(): void {
       drawMiniAnvilIcon(mapCtx, cx - landmarkSz / 2, cy - landmarkSz / 2, landmarkSz);
     } else if (st.tile === Tile.ArmorBench) {
       drawMiniBenchIcon(mapCtx, cx - landmarkSz / 2, cy - landmarkSz / 2, landmarkSz);
+    } else if (st.tile === Tile.CoatBasin) {
+      const bp = (f.roomProps ?? []).find((p) => p.kind === 'coat_basin' && p.x === st.x && p.y === st.y);
+      if (bp?.oil) drawCoatBasin(mapCtx, cx - landmarkSz / 2, cy - landmarkSz / 2, landmarkSz, bp.oil, bp.used ? 0 : 1, -1, 0);
     } else if (st.tile === Tile.TrapRevealed) {
       drawMiniTrapIcon(mapCtx, cx - landmarkSz * 0.45, cy - landmarkSz * 0.45, landmarkSz * 0.9);
     }
@@ -3860,6 +3874,64 @@ function openFloorArmoryModal(): void {
   });
 }
 
+/** Kaplama odası: silahını seç, batır. Bir kez kullanılır. */
+function openBasinModal(): void {
+  const basin = engine.getAdjacentBasin();
+  if (!basin?.oil) return;
+  cancelWalk();
+  setBeltAssignMode(null);
+  setThrowMode(null);
+  const def = WEAPON_OILS[basin.oil];
+  activeForgeCtx = null;
+  forgeTitle.textContent = def.basin;
+  forgeSub.textContent = def.rule;
+  forgeNote.textContent = 'Bir kez kullanılır. Kaplama tek silahta durur, yenisi eskisini siler.';
+  forgeList.innerHTML = '';
+  const equipped = engine.state.hero.equipment.weapon;
+  const weapons = engine.state.hero.inventory.filter((it) => it.kind === 'weapon')
+    .sort((a, b) => Number(b.id === equipped) - Number(a.id === equipped));
+  const oiled = weapons.find((it) => it.coatOil);
+  if (!weapons.length) forgeList.insertAdjacentHTML('beforeend', '<div class="ins-desc" style="padding:10px 2px;">Yanında silah yok.</div>');
+  for (const it of weapons) {
+    const btn = document.createElement('button');
+    btn.className = `forge-item-btn${it.id === equipped ? ' is-equipped' : ''}`;
+    const cv = document.createElement('canvas');
+    cv.width = 88; cv.height = 88;
+    drawItemIcon(cv.getContext('2d')!, it.visual, 88, it.quality ?? -1, null, it.bonusElement, it.bookTier ?? 1);
+    btn.appendChild(cv);
+    const meta = document.createElement('div');
+    meta.className = 'forge-meta';
+    const nameRow = document.createElement('div');
+    nameRow.className = 'forge-name-row';
+    const nm = document.createElement('div');
+    nm.className = 'forge-name';
+    nm.textContent = engine.getItemDisplayName(it);
+    nameRow.appendChild(nm);
+    if (it.id === equipped) {
+      const badge = document.createElement('span');
+      badge.className = 'forge-eq-badge';
+      badge.textContent = 'GİYİLİ · SİLAH';
+      nameRow.appendChild(badge);
+    }
+    const pv = document.createElement('div');
+    pv.className = 'forge-preview';
+    pv.style.color = def.color;
+    const lost = [coatLabel(it)?.text, oiled && oiled !== it ? `${oiled.name}: ${coatLabel(oiled)?.text}` : undefined].filter(Boolean);
+    pv.textContent = it.coatOil === basin.oil ? `${def.label} zaten var` : lost.length ? `${def.label} işlenir · ${lost.join(', ')} silinir` : `${def.label} işlenir`;
+    btn.disabled = it.coatOil === basin.oil;
+    meta.appendChild(nameRow);
+    meta.appendChild(pv);
+    btn.appendChild(meta);
+    btn.addEventListener('click', () => {
+      if (!engine.dipWeapon(it.id)) return;
+      forgeOverlay.classList.remove('show');
+      flushEventsAndSyncUI();
+    });
+    forgeList.appendChild(btn);
+  }
+  forgeOverlay.classList.add('show');
+}
+
 let chestPick = 0;
 function renderChestChoice(): void {
   const choice = engine.state.chestChoice;
@@ -4192,6 +4264,8 @@ function executeStep(tx: number, ty: number, useSpeedStep: boolean): { acted: bo
       openFloorForgeModal();
     } else if (res.openedArmory && (engine.state.floor.armoryCharges ?? 0) > 0) {
       openFloorArmoryModal();
+    } else if (res.openedBasin) {
+      openBasinModal();
     } else if (res.openedMerchant) {
       openMerchantModal();
     } else if (res.openedMaster) {
@@ -5326,6 +5400,7 @@ stairsBtn.addEventListener('click', () => triggerDescendWithFade());
 forgeBtn.addEventListener('click', () => {
   if (engine.isAdjacentToActiveForge()) openFloorForgeModal();
   else if (engine.isAdjacentToActiveArmory()) openFloorArmoryModal();
+  else openBasinModal();
 });
 
 btnRestart.addEventListener('click', () => {

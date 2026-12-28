@@ -1466,6 +1466,33 @@ class SoundEngine {
     this.sweep(2700, 1500, 0.17, 0.045, 0, 5);
     this.sweep(500, 240, 0.12, 0.05, 0.02, 1.2);
   }
+  /** Silah kazana, köze, suya ya da taşa değer */
+  dipWeapon(oil: 'venom' | 'ember' | 'moon' | 'blood'): void {
+    if (oil === 'ember') {
+      this.sweep(3200, 1200, 0.34, 0.11, 0, 0.9);
+      this.sweep(700, 240, 0.22, 0.07, 0.02, 1.1, 'lowpass');
+    } else if (oil === 'blood') {
+      this.sweep(1500, 620, 0.26, 0.09, 0, 3.2);
+      this.tone('sine', 74, 48, 0.20, 0.20, 0.04);
+      this.tone('sine', 68, 44, 0.18, 0.14, 0.24);
+    } else {
+      this.sweep(420, 1100, 0.10, 0.12, 0, 1.6);
+      this.tone('sine', 210, 520, 0.09, 0.10, 0.03);
+      this.tone('sine', 330, oil === 'venom' ? 180 : 760, 0.12, 0.07, 0.14);
+      if (oil === 'venom') this.tone('sine', 150, 290, 0.08, 0.08, 0.24);
+    }
+  }
+  dipDone(oil: 'venom' | 'ember' | 'moon' | 'blood'): void {
+    const f = { venom: 392, ember: 494, moon: 784, blood: 262 }[oil];
+    this.tone('triangle', f, f, 0.26, 0.06);
+    this.tone('sine', f * 1.5, f * 1.5, 0.34, 0.05, 0.08);
+  }
+  oilProc(oil: 'venom' | 'ember' | 'moon' | 'blood'): void {
+    if (oil === 'venom') this.sweep(900, 420, 0.09, 0.05, 0.02, 2);
+    else if (oil === 'ember') this.sweep(2600, 900, 0.16, 0.06, 0.01, 1);
+    else if (oil === 'moon') this.tone('sine', 1180, 1560, 0.16, 0.035, 0.01);
+    else this.tone('sine', 96, 58, 0.20, 0.10, 0.06);
+  }
   spearRise(): void {
     this.tone('triangle', 172, 236, 0.13, 0.05);
     this.sweep(520, 1100, 0.15, 0.05, 0.02, 1.2);

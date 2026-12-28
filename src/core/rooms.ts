@@ -443,6 +443,66 @@ export const ROOM_REGISTRY: Record<RoomTypeId, RoomDefinition> = {
     entryLog: 'Ahşap zeminli sıcak bir kulübeye girdin — içeride yaşlı bir Savaşçı Usta seni bekliyor.',
     entryTone: 'good',
   },
+  venom_vat: {
+    id: 'venom_vat',
+    name: 'Zehir Kazanı',
+    category: 'utility',
+    minWidth: 5,
+    minHeight: 5,
+    minDepth: 2,
+    maxDepth: 25,
+    weight: 4,
+    maxPerFloor: 1,
+    allowEnemies: true,
+    enemyBonus: 0,
+    entryLog: 'Keskin bir koku genzini yaktı: ortada fokurdayan bir Zehir Kazanı var. Silahını bir kez batırabilirsin.',
+    entryTone: 'good',
+  },
+  ember_trough: {
+    id: 'ember_trough',
+    name: 'Köz Yalağı',
+    category: 'utility',
+    minWidth: 5,
+    minHeight: 5,
+    minDepth: 2,
+    maxDepth: 25,
+    weight: 4,
+    maxPerFloor: 1,
+    allowEnemies: true,
+    enemyBonus: 0,
+    entryLog: 'Taş yalağın içinde közler hâlâ canlı. Silahını bir kez bu ateşe yatırabilirsin.',
+    entryTone: 'good',
+  },
+  moon_basin: {
+    id: 'moon_basin',
+    name: 'Ay Suyu Havuzu',
+    category: 'utility',
+    minWidth: 5,
+    minHeight: 5,
+    minDepth: 2,
+    maxDepth: 25,
+    weight: 4,
+    maxPerFloor: 1,
+    allowEnemies: true,
+    enemyBonus: 0,
+    entryLog: 'Ay ışığı durgun bir havuza dökülüyor. Silahını bir kez Ay Suyuna daldırabilirsin.',
+    entryTone: 'good',
+  },
+  blood_altar: {
+    id: 'blood_altar',
+    name: 'Kan Taşı',
+    category: 'utility',
+    minWidth: 5,
+    minHeight: 5,
+    minDepth: 2,
+    maxDepth: 25,
+    weight: 4,
+    maxPerFloor: 1,
+    allowEnemies: true,
+    enemyBonus: 0,
+    entryLog: 'Oyuğundan kan sızan bir taş, kalp gibi atıyor. Silahını bir kez ona sürtebilirsin; bedeli var.',
+    entryTone: 'good',
+  },
 };
 
 export interface RegionInfo {
@@ -486,6 +546,11 @@ export const RUN_ROOM_POOL: RoomTypeId[] = [
   'crumbling_floor', 'pillar_arena', 'trap_vault', 'key_vault', 'flooded_bridge',
 ];
 export const RUN_ROOM_COUNT = 8;
+/** Kaplama odaları: her oyunda dördünden ikisi. */
+export const COAT_ROOMS: RoomTypeId[] = ['venom_vat', 'ember_trough', 'moon_basin', 'blood_altar'];
+const COAT_ROOM_CHANCE = 0.30;
+
+export const rollCoatRooms = (): RoomTypeId[] => shuffle(COAT_ROOMS).slice(0, 2);
 
 function shuffle<T>(list: readonly T[]): T[] {
   const out = [...list];
@@ -502,7 +567,7 @@ export function rollRunRooms(): RoomTypeId[] {
   if (!shuffled.includes('spell_shrine') && !shuffled.includes('master_hut')) {
     shuffled[shuffled.length - 1] = Math.random() < 0.5 ? 'spell_shrine' : 'master_hut';
   }
-  return shuffled;
+  return [...shuffled, ...rollCoatRooms()];
 }
 
 /**
@@ -526,7 +591,7 @@ export function assignControlledRoomMechanics(
   /** Oda bu dikdörtgene büyüyebilir mi (başka odaya, nehre ya da hole taşmadan) */
   canGrow?: (room: RoomRect, x: number, y: number, w: number, h: number) => boolean
 ): void {
-  const inRun = (rt: RoomTypeId) => !plan.rooms || !RUN_ROOM_POOL.includes(rt) || plan.rooms.includes(rt);
+  const inRun = (rt: RoomTypeId) => !plan.rooms || !(RUN_ROOM_POOL.includes(rt) || COAT_ROOMS.includes(rt)) || plan.rooms.includes(rt);
   const counts: Partial<Record<RoomTypeId, number>> = {};
   let specialUsed = 0;
 
@@ -597,6 +662,13 @@ export function assignControlledRoomMechanics(
     const primary: RoomTypeId = Math.random() < 0.55 ? 'forge' : 'armory';
     tryPlace(primary);
     if (Math.random() < 0.25) tryPlace(primary === 'forge' ? 'armory' : 'forge');
+  }
+
+  // Pass 1c: Kaplama odası, kat başına en çok bir tane.
+  if (depth > 1 && profile.optionalPool.length > 0 && Math.random() < COAT_ROOM_CHANCE) {
+    for (const rt of shuffle(COAT_ROOMS)) {
+      if (inRun(rt) && (tryPlace(rt) || tryPlace(rt, true))) break;
+    }
   }
 
   // Pass 2: Probabilistic extra quotas up to maxCount
@@ -900,6 +972,18 @@ export function decorateRoomTiles(
     for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
       if (getTile(x, r.cy) === Tile.Floor) setTile(x, r.cy, Tile.CarpetRed);
     }
+  } else if (COAT_ROOMS.includes(r.roomType)) {
+    const near = (x: number, y: number) => Math.max(Math.abs(x - r.cx), Math.abs(y - r.cy));
+    for (let y = r.y; y < r.y + r.h; y++) {
+      for (let x = r.x; x < r.x + r.w; x++) {
+        if (getTile(x, y) !== Tile.Floor) continue;
+        const d = near(x, y);
+        if (r.roomType === 'ember_trough') setTile(x, y, Tile.ForgeFloor);
+        else if (r.roomType === 'moon_basin' && d <= 1) setTile(x, y, Tile.ShrineFloor);
+        else if (r.roomType === 'venom_vat' && d > 1 && Math.random() < 0.26) setTile(x, y, Tile.Grass);
+      }
+    }
+    setTile(r.cx, r.cy, Tile.CoatBasin);
   } else if (r.roomType === 'monster_sanctuary') {
     // Wide grand pillared Monster Sanctuary tailored to the biome's atmosphere!
     const safePillar = (px: number, py: number) => {
