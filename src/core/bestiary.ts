@@ -81,11 +81,12 @@ export const FAMILIES: Record<FamilyId, FamilySpec> = {
 };
 
 /**
- * Kata göre güç çarpanı. İlk altı katta dik, sonra yatık: derin biomların canavarları zaten daha yüksek
- * taban değerle gelir, iki kere büyümesinler. (Eski düz 0,16 eğimle 19. katın keşişi patrondan sert vuruyordu.)
+ * Kata göre güç çarpanı: her katta canavarlar hissedilir ama dengeli biçimde güçlenir.
+ * 1. kattan itibaren biraz daha dişli başlar, aşağı indikçe her katta kademeli artar.
  */
 export function getEnemyScale(depth: number): number {
-  return 1 + Math.min(depth - 1, 5) * 0.16 + Math.max(0, depth - 6) * 0.06;
+  const d = Math.max(1, depth);
+  return 1.12 + Math.min(d - 1, 5) * 0.17 + Math.max(0, d - 6) * 0.10;
 }
 
 export interface KindSpec {
@@ -139,6 +140,30 @@ export const KIND_SPECS: Record<EnemyKind, KindSpec> = {
   deer: { family: 'beast', threat: 0, str: 3, int: 1, agi: 6 },
   shadow_servant: { family: 'spirit', threat: 2.2, str: 7, int: 4, agi: 6, affinity: { dark: 0.5, light: 1.5, poison: 0 } },
   dummy: { family: null, threat: 0, str: 0, int: 0, agi: 0 },
+};
+
+/** İlk karşılaşmada bir kez gösterilen tek cümlelik kural. Her cümle oyundaki davranışın kendisidir. */
+export const KIND_RULES: Partial<Record<EnemyKind, string>> = {
+  rat: 'Kül Sıçanı: dört ısırıktan biri 3 tur kanatır. Delen silah en iyisi.',
+  crypt_bat: 'Mezar Yarasası: ısırır, kaçar, geri döner. Döndüğü an vur.',
+  slime: 'Balçık: ezince toparlanır, kesince dağılır.',
+  skeleton: 'İskelet: ezen silahla dağılır. Dibinde ölürse kemikleri sana saplanır.',
+  wraith: 'Gölge Tayfı: vuruşu zırhından geçer. Işık onu dağıtır.',
+  crypt_archer: 'Mahzen Okçusu: önce nişan alır, sonraki tur atar. O arada kareni değiştir.',
+  grave_priest: 'Mezar Rahibi: saldırmaz, düşen iskeleti iki turda kaldırır. Vurursan ayini bozulur.',
+  warden: 'Boşluk Muhafızı: baltasını kaldırdıysa sonraki darbesi iki kat iner. Dibinden çekil.',
+  cistern_stalker: 'Sarnıç Avcısı: sudan zıpkın atıp seni çeker. Nişan alınca uzaklaş.',
+  cistern_crab: 'Taşkabuk Yengeç: yarı canında kabuğuna çekilir. Ezen darbe kabuğu açar.',
+  drowned_bellman: 'Çan Taşıyıcı: çanı uyuyan bütün canavarları kaldırır. Önce onu sustur.',
+  spore_sac: 'Spor Kesesi: ölünce çevresine zehir bulutu bırakır. Uzaktan bitir.',
+  ember_beetle: 'Köz Böceği: ateş ona işlemez, suda söner ve zayıflar.',
+  cinder_hound: 'Köz Tazısı: gerilir, sonra durduğun kareye atlar. Çekilirsen sırtı açık kalır.',
+  rune_golem: 'Rün Golemi: iki turda bir adım atar. Ondan kaçabilirsin.',
+  moon_monk: 'Ay Keşişi: ay ışığında daha sert vurur. Gölgeye çek.',
+  moon_moth: 'Ay Güvesi: her dokunuşu 3 mana götürür.',
+  mirror_wraith: 'Ayna Tayfı: son yaptığın büyüyü sana geri yollar.',
+  memory_echo: 'Unutulmuş Yankı: son yediği vuruşa direnir. Silahını ya da büyünü değiştir.',
+  duelist: 'Kızıl Düellocu: sen vurmadıkça ya da anahtarını almadıkça saldırmaz.',
 };
 
 /** Hortlak / ölümsüz / ruh sınıfına yakın canavar mı? (Aydınlık 2 & 3 bonusları için) */

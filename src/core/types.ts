@@ -33,6 +33,9 @@ export enum Tile {
   Lava = 32, // Molten lava floor from Magma Zemin (burns & high fire dmg; 1st water -> steam, 2nd water -> CooledLava!)
   LavaSteamed = 33, // Steaming crusted lava after 1st water hit (still hot; 2nd water cools to CooledLava!)
   CooledLava = 34, // Solidified dark basalt/obsidian floor after 2nd water hit (safe, no longer burns!)
+  Meadow = 35, // Flat lush green meadow ground tile (Av Odası / Geyik Odası zemin çimeni — does NOT block sight!)
+  HutFloor = 36, // Warm hand-hewn timber floor for Savaşçı Usta Kulübesi!
+  ShrineFloor = 37, // Arcane-inlaid stone floor for Büyü Mabedi!
 }
 
 export type GameDifficulty = 'easy' | 'normal' | 'hard';
@@ -88,7 +91,10 @@ export type RoomTypeId =
   | 'silent_library'
   | 'prison_cell'
   | 'scales_chamber'
-  | 'crumbling_floor';
+  | 'crumbling_floor'
+  | 'monster_sanctuary'
+  | 'spell_shrine'
+  | 'master_hut';
 
 export type FloorRoomPropKind =
   | 'sarcophagus'
@@ -177,6 +183,47 @@ export interface FloorMerchant {
   offers: MerchantOffer[];
   identifyCost: number;
 }
+
+export type WeaponClassId = 'sword' | 'spear' | 'fist' | 'axe' | 'dagger';
+export type WeaponSkillId =
+  | 'sword_whirlwind'
+  | 'spear_overhead'
+  | 'fist_concussive'
+  | 'axe_cleave_bleed'
+  | 'dagger_shadow_leap';
+
+export interface LearnedWeaponSkill {
+  id: number;
+  skillId: WeaponSkillId;
+  weaponClass: WeaponClassId;
+  name: string;
+  desc: string;
+  range: number;
+  cooldown: number;
+  mpCost: number;
+}
+
+export interface HeroWeaponChannel {
+  skillId: 'sword_whirlwind';
+  turnsRemaining: number;
+  totalTurns: number;
+}
+
+export interface FloorWeaponMaster {
+  x: number;
+  y: number;
+  roomId: number;
+  questAccepted: boolean;
+  questCompleted: boolean;
+  carrierEnemyId?: number;
+  swordItemId?: number;
+  taughtSkillId?: WeaponSkillId;
+}
+
+export interface FloorRaidSchedule {
+  thresholds: number[]; // e.g. [0.40, 0.70] — triggers when explored ratio crosses threshold!
+  triggeredCount: number;
+}
 export type EliteMod = 'armored' | 'swift' | 'cursed' | 'flame_trail' | 'soaked_aura' | 'reflecting';
 export type EnemyAIState = 'sleeping' | 'wandering' | 'hunting';
 
@@ -218,6 +265,10 @@ export interface Enemy {
   stolenKeyTier?: 'gold' | 'diamond';
   /** Elemental & control status effects */
   burnTurns?: number;
+  /** Yanmanın tur başına hasarı; onu başlatan ateşten gelir */
+  burnDmg?: number;
+  /** Uzaktan vurulunca o tur bir adım fazla koşar */
+  rushSteps?: number;
   chillTurns?: number;
   frozenTurns?: number;
   stunTurns?: number;
@@ -284,6 +335,18 @@ export interface Enemy {
   summonedServant?: boolean;
   /** Bu dost canavarın kilitlediği (mühürlediği) Mana miktarı */
   sealedMana?: number;
+  /** Balta Sanatı: 3 tur boyunca kanama hasarı */
+  bleedTurns?: number;
+  /** Büyü Mabedi koruyucusu: sürpriz saldırı yemez (daima tetikte) */
+  immuneToSurprise?: boolean;
+  /** Büyü Mabedi koruyucusu: büyülere tam bağışık */
+  magicImmune?: boolean;
+  /** Büyü Mabedi lideri */
+  isShrineLeader?: boolean;
+  /** Savaşçı Usta görevi: Mitril Kılıç taşıyan 2x güçlendirilmiş canavar */
+  isMithrilCarrier?: boolean;
+  /** Baskın (Raid) mangası üyesi */
+  isRaidEnemy?: boolean;
 }
 
 export type ItemQuality = -3 | -2 | -1 | 0 | 1 | 2 | 3; // -3 Bronz, -2 Demir, -1 Çelik, 0 Mitril, +1 Ay Çeliği, +2 Adamantium, +3 Yeşimtaşı
@@ -368,6 +431,8 @@ export interface HeroCastingState {
   turnsRemaining: number;
   totalTurns: number;
   mpCost: number;
+  /** Tek hedefli büyülerde izlenen düşman: kareyi değil onu takip eder */
+  targetId?: number;
   previewTiles: Array<{ x: number; y: number }>;
 }
 
@@ -413,6 +478,14 @@ export interface TileHazard {
   y: number;
   kind: 'fire' | 'frost' | 'heal' | 'mana' | 'poison';
   turns: number;
+  /** Büyüden doğdu: büyü yemeyen muhafızlara işlemez */
+  spell?: boolean;
+  /** Bu tur bırakıldı: üstündekine ancak gelecek tur işler */
+  fresh?: boolean;
+  /** Bu ateşin tur başına yakma gücü (yoksa sıradan ateş) */
+  power?: number;
+  /** Bu ateşin daha önce tutuşturduğu düşmanlar: aynı ateş aynı düşmanı ikinci kez yakmaz */
+  litIds?: number[];
 }
 
 export interface FireWave {
@@ -562,6 +635,11 @@ export interface Item {
   bonusElement?: MagicElement;
   bonusElementDmgPct?: number;
   spellMpDiscount?: number;
+  /** Kitap yakılarak silaha işlenen element kaplaması (kitabın seviyesi kadar güçlü) */
+  coatElement?: MagicElement;
+  coatTier?: SpellBookTier;
+  /** Zırh eritilerek asaya katılan büyü gücü (%, en çok 20) */
+  meltedPowerPct?: number;
   // Scroll fields (per-session randomized ancient glyph!)
   scrollGlyph?: ScrollGlyphId;
   // Equipment Identification & Curses
@@ -584,6 +662,8 @@ export interface Item {
   chestTier?: ChestTier; // For chests ('normal' | 'gold' | 'diamond') and matching keys ('gold' | 'diamond')!
   keyGuaranteedQuality?: boolean; // True on Hard difficulty when key was absent on floor -> guaranteed Quality/Artifact!
   belongsToDuelist?: boolean; // True when key was placed in Duelist Hall (picking it up angers Red Duelist!)
+  isQuestMithrilSword?: boolean; // True for Savaşçı Usta'nın kayıp Mitril Kılıcı görev eşyası!
+  isSpellShrineChest?: boolean; // True for Büyü Mabedi ortasındaki en az 2. seviye kitap sandığı!
   droppedByHero?: boolean; // True when hero dropped item (stays on tile + shows pickup square above Bag!)
   lastEquipSlot?: EquipSlotKey; // Remembers last slot this item was equipped in for smart Quick-Belt re-equipping!
 }
@@ -655,6 +735,8 @@ export interface HeroStatsSummary {
   maxWeight: number;
   overweight: number;
   encumbered: boolean;
+  /** Yük basamağı: 0 rahat · 1 aşırı yük · 2 çok aşırı yük (sınırın 1,5 katı) */
+  loadTier: 0 | 1 | 2;
   minDmg: number;
   maxDmg: number;
   dmg: number;
@@ -763,6 +845,18 @@ export interface Hero {
   bloodCurseStacks?: number;
   inventory: Item[];
   learnedSpells?: LearnedSpell[];
+  learnedWeaponSkills?: LearnedWeaponSkill[];
+  weaponChannel?: HeroWeaponChannel;
+  weaponSkillCooldowns?: Record<string, number>;
+  /** Aşırı yükte atılan adım sayacı: üçüncüde düşmanlar bir tur kazanır */
+  heavySteps?: number;
+  /** Kılıcın karşılığı: sana en son saldıran düşman ve tur */
+  lastAttackerId?: number;
+  lastAttackedTurn?: number;
+  /** Yumruk serisi: aynı düşmana art arda vuruş */
+  comboTargetId?: number;
+  comboHits?: number;
+  starterElement?: MagicElement;
   equipment: EquipmentSlots;
   quickPages: [QuickBeltPage, QuickBeltPage, QuickBeltPage];
   activeQuickPage: QuickBeltPageIndex;
@@ -871,7 +965,13 @@ export interface GameEvent {
     | 'light_sanctum'
     | 'solar_flash'
     | 'dominate_bind'
-    | 'summon_servants';
+    | 'summon_servants'
+    | 'raid_alert'
+    | 'weapon_whirlwind'
+    | 'weapon_spear_overhead'
+    | 'weapon_fist_blast'
+    | 'weapon_axe_bleed'
+    | 'weapon_dagger_leap';
   phase?: 'hero' | 'enemy';
   target?: 'hero' | 'enemy';
   x: number;
@@ -915,6 +1015,8 @@ export interface GameEvent {
   subtle?: boolean;
   tipId?: TipId;
   text?: string;
+  /** world: tur sonunda olanlar (yanma, düşman sırası) · cast: yoğunlaşması biten büyünün sonucu. Boşsa kahramanın hamlesi. */
+  stage?: 'world' | 'cast';
 }
 
 export type FloorLayoutId =
@@ -978,6 +1080,8 @@ export interface DungeonFloor {
   tsunamis?: TsunamiWave[]; // Su 3. Kitap: aktif ilerleyen tsunami dalgaları
   vortices?: VortexField[]; // Hava 2. Kitap: aktif çekim hortumları
   lightZones?: LightZone[]; // Aydınlık 2. Kitap: aktif 4x4 kutsal aydınlık alanları
+  weaponMaster?: FloorWeaponMaster; // Savaşçı Usta kulübesi NPC & Mitril Kılıç görevi
+  raidSchedule?: FloorRaidSchedule; // Kat baskın zamanlaması (%5 kat / %25 çift baskın)
 }
 
 export interface GameState {
@@ -1011,4 +1115,10 @@ export interface GameState {
   /** Bu koşuda denenen canavar × hasar türü sonuçları (Canavar Bilgi Kartı için) */
   discoveredAffinities?: Partial<Record<EnemyKind, Partial<Record<string, number>>>>;
   sandbox?: SandboxState;
+  /** Bu oyunda çıkabilecek özel odalar (oyun başında seçilir) */
+  runRooms?: RoomTypeId[];
+  /** Bileme ya da Sağlamlaştırma Odası çıkan son kat */
+  lastWorkshopDepth?: number;
+  /** Açılan sandığın üç seçeneği; seçilene kadar oyun bekler */
+  chestChoice?: { x: number; y: number; tier: ChestTier; options: Item[] };
 }

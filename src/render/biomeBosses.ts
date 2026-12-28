@@ -284,18 +284,25 @@ function drawEclipsedPriestess(ctx: C, t: number, p: BiomeBossPose): void {
   const isDarkPhase = p.bossPhase >= 2;
   const bob = p.sleeping ? 2 : Math.sin(t * 3.0) * 2.4;
   const diskRot = t * (isDarkPhase ? -0.9 : 0.75);
-  const armSweep = p.atk > 0
-    ? (p.atk < 0.36 ? -sm(p.atk / 0.36) : p.atk < 0.68 ? -1 + eo((p.atk - 0.36) / 0.32) * 2 : 1 - sm((p.atk - 0.68) / 0.32))
-    : 0;
+  // Kollar başın üstünde birleşir ve disk oraya çekilir (gather); gövdeyle öne savrulur, disk vurur (strike)
+  let gather = 0, strike = 0;
+  if (p.atk > 0) {
+    if (p.atk < 0.36) gather = sm(p.atk / 0.36);
+    else if (p.atk < 0.56) { const u = eo((p.atk - 0.36) / 0.20); gather = 1 - u; strike = u; }
+    else if (p.atk < 0.66) strike = 1;
+    else strike = 1 - sm((p.atk - 0.66) / 0.34);
+  }
 
   ctx.save();
-  ctx.translate(50, 90); ctx.scale(1.13, 1.13); ctx.translate(-50, -90);
-  ctx.translate(0, bob);
+  ctx.translate(50, 90); ctx.scale(1.13, 1.13); ctx.rotate(strike * 0.20 - gather * 0.10); ctx.translate(-50, -90);
+  ctx.translate(strike * 9 - gather * 4, bob - gather * 4);
 
+  const drawDisk = () => {
   // Rotating Eclipse Halo Disk behind her head!
   ctx.save();
-  ctx.translate(50, 25);
-  ctx.rotate(diskRot);
+  ctx.translate(50 + strike * 42, 25 - gather * 13 + strike * 24);
+  ctx.scale(1 + gather * 0.12 - strike * 0.16, 1 + gather * 0.12 - strike * 0.16);
+  ctx.rotate(diskRot + strike * 5);
   // Outer lunar corona rays
   ctx.strokeStyle = isDarkPhase ? '#b878ff' : '#ffe285';
   ctx.lineWidth = 2.0;
@@ -319,6 +326,8 @@ function drawEclipsedPriestess(ctx: C, t: number, p: BiomeBossPose): void {
     ctx.beginPath(); ctx.arc(0, 0, 12.5, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.restore();
+  };
+  if (strike <= 0) drawDisk();
 
   // Flowing Split Half-Gold / Half-Obsidian Vestments!
   ctx.strokeStyle = p.ink; ctx.lineWidth = 3.4;
@@ -342,10 +351,11 @@ function drawEclipsedPriestess(ctx: C, t: number, p: BiomeBossPose): void {
   // Phase-distinctive Arms!
   // Phase 1: open wide welcoming lunar light; Phase 2: drawn inward guarding dark core; Attack: sweeps forward!
   const openSpread = isDarkPhase ? 0.25 : 1.0;
-  const lArmX = 28 - openSpread * 12 + armSweep * 10;
-  const lArmY = 50 - openSpread * 8 - Math.abs(armSweep) * 6;
-  const rArmX = 72 + openSpread * 12 + armSweep * 14;
-  const rArmY = 50 - openSpread * 8 - Math.abs(armSweep) * 6;
+  const mixP = (a: number, up: number, out: number) => a + (up - a) * gather + (out - a) * strike;
+  const lArmX = mixP(28 - openSpread * 12, 40, 70);
+  const lArmY = mixP(50 - openSpread * 8, 16, 44);
+  const rArmX = mixP(72 + openSpread * 12, 60, 86);
+  const rArmY = mixP(50 - openSpread * 8, 16, 50);
 
   // Left gold-sleeved arm
   ctx.beginPath();
@@ -376,6 +386,8 @@ function drawEclipsedPriestess(ctx: C, t: number, p: BiomeBossPose): void {
     ctx.fillStyle = isDarkPhase ? '#e09cff' : '#fff6c2';
     ctx.beginPath(); ctx.arc(46.8, 25.5, 1.8, 0, Math.PI * 2); ctx.arc(53.2, 25.5, 1.8, 0, Math.PI * 2); ctx.fill();
   }
+  // Savrulurken disk bedenin önündedir
+  if (strike > 0) drawDisk();
 
   ctx.restore();
 }

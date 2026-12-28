@@ -1411,6 +1411,132 @@ class SoundEngine {
     osc.stop(now + 0.18);
   }
 
+  /** Süzülmüş gürültü: f0 → f1, [at] sn sonra başlar */
+  private sweep(f0: number, f1: number, dur: number, peak: number, at = 0, q = 1.4, type: BiquadFilterType = 'bandpass'): void {
+    const ctx = this.getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + at;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer(ctx, dur + 0.02);
+    const filt = ctx.createBiquadFilter();
+    filt.type = type;
+    filt.frequency.setValueAtTime(f0, now);
+    filt.frequency.exponentialRampToValueAtTime(Math.max(30, f1), now + dur);
+    filt.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0008, now);
+    g.gain.linearRampToValueAtTime(peak, now + dur * 0.28);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    src.connect(filt).connect(g).connect(this.sfxOut(ctx));
+    src.start(now);
+  }
+
+  /** Tek ton: f0 → f1 */
+  private tone(type: OscillatorType, f0: number, f1: number, dur: number, peak: number, at = 0): void {
+    const ctx = this.getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + at;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0008, now);
+    g.gain.linearRampToValueAtTime(peak, now + Math.min(0.02, dur * 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    osc.connect(g).connect(this.sfxOut(ctx));
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  /** Silahı kılıfa koyma / çekme */
+  sheathe(drawing = false): void {
+    this.sweep(drawing ? 1100 : 2300, drawing ? 2600 : 900, 0.08, 0.035, 0, 3.2);
+  }
+  /** Kasırga: dönen kılıcın uğultusu */
+  whirlHum(windup = false): void {
+    if (windup) this.sweep(420, 260, 0.13, 0.05, 0, 1.1);
+    const at = windup ? 0.13 : 0;
+    this.sweep(300, 980, 0.12, 0.13, at, 2.2);
+    this.sweep(940, 260, 0.13, 0.11, at + 0.09, 2.2);
+    this.tone('triangle', 92, 128, 0.2, 0.06, at);
+  }
+  /** Kasırga sonu: uç taşa sürter */
+  swordDrag(): void {
+    this.sweep(2700, 1500, 0.17, 0.045, 0, 5);
+    this.sweep(500, 240, 0.12, 0.05, 0.02, 1.2);
+  }
+  spearRise(): void {
+    this.tone('triangle', 172, 236, 0.13, 0.05);
+    this.sweep(520, 1100, 0.15, 0.05, 0.02, 1.2);
+  }
+  spearSlam(): void {
+    this.sweep(1300, 280, 0.09, 0.15, 0, 1.1);
+    this.tone('sine', 138, 46, 0.18, 0.24, 0.05);
+    this.sweep(700, 160, 0.12, 0.09, 0.06, 0.8, 'lowpass');
+  }
+  axeWind(): void {
+    this.sweep(300, 720, 0.19, 0.05, 0, 1.1);
+  }
+  axeBite(): void {
+    this.tone('sine', 156, 50, 0.16, 0.24);
+    this.sweep(1700, 420, 0.08, 0.15, 0, 0.9);
+    this.tone('square', 98, 62, 0.05, 0.05);
+  }
+  axePull(): void {
+    this.sweep(420, 1500, 0.12, 0.08, 0, 1.8);
+    this.sweep(300, 180, 0.14, 0.07, 0.05, 0.9, 'lowpass');
+  }
+  fistBody(): void {
+    this.tone('sine', 128, 40, 0.2, 0.3);
+    this.sweep(900, 200, 0.07, 0.17, 0, 0.8, 'lowpass');
+  }
+  /** Yere yakın kayış: kumaş hışırtısı */
+  cloakRush(): void {
+    this.sweep(520, 1500, 0.09, 0.075, 0, 0.9);
+    this.sweep(1400, 460, 0.09, 0.06, 0.08, 0.9);
+  }
+  backStab(): void {
+    this.sweep(3200, 900, 0.05, 0.12, 0, 1.6);
+    this.tone('sine', 176, 70, 0.1, 0.17, 0.015);
+  }
+  /** Ayak sürüme, taş üstünde kayış */
+  skid(): void {
+    this.sweep(760, 320, 0.16, 0.07, 0, 0.8);
+  }
+  /** Golem'e yapışan tek taş */
+  stoneSet(i = 0): void {
+    this.tone('sine', 128 + i * 9, 58 + i * 5, 0.1, 0.17);
+    this.sweep(820, 260, 0.06, 0.09, 0, 0.8);
+  }
+  boulderCrack(): void {
+    this.tone('sine', 120, 38, 0.22, 0.26);
+    this.sweep(1500, 240, 0.16, 0.17, 0, 0.7);
+    this.sweep(2600, 900, 0.10, 0.06, 0.09, 1.4);
+    this.sweep(1900, 700, 0.09, 0.05, 0.17, 1.6);
+  }
+  /** Savrulan kemikler */
+  sweepBones(): void {
+    for (let i = 0; i < 4; i++) this.tone('triangle', 900 - i * 90, 620 - i * 60, 0.04, 0.06, i * 0.03);
+    this.sweep(900, 2200, 0.13, 0.05, 0, 1.2);
+  }
+  waterWash(): void {
+    this.sweep(700, 260, 0.34, 0.10, 0, 0.7);
+  }
+  waveRise(): void {
+    this.sweep(180, 900, 0.36, 0.13, 0, 0.7);
+    this.sweep(1200, 300, 0.45, 0.13, 0.30, 0.6);
+    this.tone('sine', 62, 44, 0.5, 0.12, 0.2);
+  }
+  /** Büyük büyünün hazırlığı: her turda bir perde yükselir */
+  ritualRise(element: 'fire' | 'water' | 'earth' | 'air' | 'electric' | 'light' | 'dark', stage: number, total: number): void {
+    const base: Record<string, number> = { fire: 98, water: 130, earth: 73, air: 165, electric: 196, light: 262, dark: 82 };
+    const f = (base[element] ?? 110) * Math.pow(2, Math.min(1, stage / Math.max(1, total)) * 0.58);
+    this.tone('triangle', f, f * 1.34, 0.34, 0.09);
+    this.tone('sine', f * 1.5, f * 2.02, 0.32, 0.05, 0.03);
+    this.sweep(160 + stage * 60, 420 + stage * 160, 0.32, 0.05, 0, 0.8);
+  }
+
   castChannelTick(element: 'fire' | 'water' | 'earth' | 'air' | 'electric' | 'light' | 'dark'): void {
     const ctx = this.getCtx();
     if (!ctx) return;

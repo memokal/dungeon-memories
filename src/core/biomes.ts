@@ -275,7 +275,7 @@ function buildProfile(depth: number): FloorGenerationProfile {
     mapHeight: boss ? 28 : 52,
     roomCountMin: boss ? 3 : first ? 9 : step >= 3 ? 11 : 10,
     roomCountMax: boss ? 3 : first ? 11 : step >= 3 ? 13 : 12,
-    maxSpecialRooms: boss ? 1 : step === 4 ? 8 : 7,
+    maxSpecialRooms: boss ? 1 : step === 4 ? 5 : 4,
     threatMin: tMin,
     threatMax: tMax,
     maxActiveEnemies: boss ? 5 : first ? 6 : 7 + step,
@@ -293,6 +293,24 @@ function buildProfile(depth: number): FloorGenerationProfile {
 }
 
 export const FLOOR_PROFILES: FloorGenerationProfile[] = Array.from({ length: 25 }, (_, i) => buildProfile(i + 1));
+
+/** Birlikte anlamlı olan canavarlar: ilki seçilince ötekiler aynı odaya gelir (kadroda ve bütçede yer varsa). */
+export const ENEMY_PACKS: Partial<Record<EnemyKind, EnemyKind[][]>> = {
+  rat: [['rat'], ['rat', 'rat']],
+  crypt_bat: [['crypt_bat']],
+  skeleton: [['crypt_archer'], ['skeleton']],
+  crypt_archer: [['skeleton']],
+  grave_priest: [['skeleton', 'skeleton'], ['skeleton']],
+  cistern_crab: [['drowned_bellman'], ['spore_sac']],
+  drowned_bellman: [['cistern_stalker']],
+  spore_sac: [['slime']],
+  ember_beetle: [['ember_beetle', 'ember_beetle'], ['ember_beetle']],
+  cinder_hound: [['cinder_hound'], ['ember_beetle']],
+  rune_golem: [['ember_beetle', 'ember_beetle']],
+  moon_monk: [['moon_moth']],
+  mirror_wraith: [['moon_monk']],
+  memory_echo: [['memory_echo']],
+};
 
 /** Kalan bütçeye sığan canavarı ağırlıkla seçer; hiçbiri sığmıyorsa null. */
 export function pickEnemyWithin(profile: FloorGenerationProfile, budget: number): EnemyKind | null {

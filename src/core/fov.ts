@@ -1,5 +1,6 @@
 import { DungeonFloor, Tile } from './types';
 
+// Note: Tile.Meadow is flat walkable green meadow ground and does NOT block sight (unlike tall Tile.Grass).
 export function isOpaque(tile: Tile): boolean {
   return (
     tile === Tile.Void ||

@@ -235,7 +235,7 @@ export const ROOM_REGISTRY: Record<RoomTypeId, RoomDefinition> = {
   },
   feast_grove: {
     id: 'feast_grove',
-    name: 'Yemek Odası (Av Korusu)',
+    name: 'Av Korusu (Geyik Odası)',
     category: 'treasure',
     minWidth: 7,
     minHeight: 7,
@@ -245,7 +245,7 @@ export const ROOM_REGISTRY: Record<RoomTypeId, RoomDefinition> = {
     maxPerFloor: 1,
     allowEnemies: false,
     enemyBonus: 0,
-    entryLog: 'Yanmaya müsait sık çimenlerle dolu geniş bir Yemek Odasına girdin — içeride geyikler ve nöbetçilerin koruduğu erzak sandığı var!',
+    entryLog: 'Yeşil çayır zeminli geniş bir Av Korusuna girdin — içeride geyikler, seyrek uzun çimenler ve korunan bir erzak sandığı var!',
     entryTone: 'good',
   },
   boss_arena: {
@@ -398,6 +398,51 @@ export const ROOM_REGISTRY: Record<RoomTypeId, RoomDefinition> = {
     entryLog: 'Zemin çatırdayarak sallanıyor! Bastığın çatlak taşlar kısa sürede çöker — yükün ağırsa daha da çabuk!',
     entryTone: 'warn',
   },
+  monster_sanctuary: {
+    id: 'monster_sanctuary',
+    name: 'Canavar Mabedi',
+    category: 'tactical',
+    minWidth: 7,
+    minHeight: 7,
+    minDepth: 1,
+    maxDepth: 25,
+    weight: 5,
+    maxPerFloor: 1,
+    allowEnemies: false,
+    enemyBonus: 0,
+    entryLog: 'Geniş, sütunlu bir Canavar Mabedine girdin — bu biomun yaratıkları burada toplanmış, uyuyor ve devriye geziyor!',
+    entryTone: 'warn',
+  },
+  spell_shrine: {
+    id: 'spell_shrine',
+    name: 'Büyü Mabedi',
+    category: 'treasure',
+    minWidth: 6,
+    minHeight: 6,
+    minDepth: 1,
+    maxDepth: 25,
+    weight: 4,
+    maxPerFloor: 1,
+    allowEnemies: false,
+    enemyBonus: 0,
+    entryLog: 'Kadim bir Büyü Mabedine girdin! Büyüye ve sürpriz saldırıya dirençli muhafızlar ile liderleri ortadaki kadim sandığı koruyor!',
+    entryTone: 'memory',
+  },
+  master_hut: {
+    id: 'master_hut',
+    name: 'Savaşçı Usta Kulübesi',
+    category: 'utility',
+    minWidth: 5,
+    minHeight: 5,
+    minDepth: 1,
+    maxDepth: 25,
+    weight: 4,
+    maxPerFloor: 1,
+    allowEnemies: false,
+    enemyBonus: 0,
+    entryLog: 'Ahşap zeminli sıcak bir kulübeye girdin — içeride yaşlı bir Savaşçı Usta seni bekliyor.',
+    entryTone: 'good',
+  },
 };
 
 export interface RegionInfo {
@@ -434,25 +479,89 @@ export function pickWeightedEnemy(profile: FloorGenerationProfile): EnemyKind {
  * mechanic room types strictly obeying FloorGenerationProfile quotas, maxSpecialRooms,
  * minDepth/maxDepth, maxPerFloor, and room geometry constraints!
  */
+/** Oyundan oyuna değişen odalar: her oyunda bunlardan RUN_ROOM_COUNT tanesi çıkabilir. */
+export const RUN_ROOM_POOL: RoomTypeId[] = [
+  'feast_grove', 'duelist_hall', 'spell_shrine', 'master_hut', 'overgrown_grove',
+  'submerged_chamber', 'sarcophagus_crypt', 'silent_library', 'prison_cell', 'scales_chamber',
+  'crumbling_floor', 'pillar_arena', 'trap_vault', 'key_vault', 'flooded_bridge',
+];
+export const RUN_ROOM_COUNT = 8;
+
+function shuffle<T>(list: readonly T[]): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+export function rollRunRooms(): RoomTypeId[] {
+  const shuffled = shuffle(RUN_ROOM_POOL).slice(0, RUN_ROOM_COUNT);
+  // Oyunun gidişini değiştiren iki odadan biri hep olsun: Büyü Mabedi ya da Savaşçı Usta.
+  if (!shuffled.includes('spell_shrine') && !shuffled.includes('master_hut')) {
+    shuffled[shuffled.length - 1] = Math.random() < 0.5 ? 'spell_shrine' : 'master_hut';
+  }
+  return shuffled;
+}
+
+/**
+ * Hedef odalar: katın oda bütçesinin dışındadır, yoksa bölgenin zorunlu odaları yerlerini kapar.
+ * Kat başına en çok biri çıkar. Canavar Mabedi her bölgede olur; öteki ikisi oyunun havuzuna bağlıdır.
+ */
+const SIGNATURE_ROOMS: Array<[RoomTypeId, number]> = [['monster_sanctuary', 0.30], ['spell_shrine', 0.32], ['master_hut', 0.32]];
+
+export interface RunFloorPlan {
+  /** Bu oyunda çıkabilen odalar; verilmezse hepsi */
+  rooms?: RoomTypeId[];
+  /** Bu katta Bileme/Sağlamlaştırma olsun mu; verilmezse zar atılır */
+  workshop?: boolean;
+}
+
 export function assignControlledRoomMechanics(
   rooms: RoomRect[],
   depth: number,
-  profile: FloorGenerationProfile
+  profile: FloorGenerationProfile,
+  plan: RunFloorPlan = {},
+  /** Oda bu dikdörtgene büyüyebilir mi (başka odaya, nehre ya da hole taşmadan) */
+  canGrow?: (room: RoomRect, x: number, y: number, w: number, h: number) => boolean
 ): void {
+  const inRun = (rt: RoomTypeId) => !plan.rooms || !RUN_ROOM_POOL.includes(rt) || plan.rooms.includes(rt);
   const counts: Partial<Record<RoomTypeId, number>> = {};
   let specialUsed = 0;
 
   const available = () => rooms.filter((r) => r.roomType === 'standard');
 
-  const tryPlace = (roomType: RoomTypeId): boolean => {
+  /** Kat dar odalıysa hedef odaya yer aç: sıradan bir odayı gereken boya büyüt. */
+  const growRoom = (w: number, h: number): RoomRect | null => {
+    if (!canGrow) return null;
+    for (const r of shuffle(available())) {
+      const nw = Math.max(w, r.w), nh = Math.max(h, r.h);
+      for (let ox = 0; ox <= nw - r.w; ox++) {
+        for (let oy = 0; oy <= nh - r.h; oy++) {
+          if (!canGrow(r, r.x - ox, r.y - oy, nw, nh)) continue;
+          r.x -= ox; r.y -= oy; r.w = nw; r.h = nh;
+          r.cx = r.x + ((nw / 2) | 0); r.cy = r.y + ((nh / 2) | 0);
+          return r;
+        }
+      }
+    }
+    return null;
+  };
+
+  const tryPlace = (roomType: RoomTypeId, extra = false): boolean => {
     const def = ROOM_REGISTRY[roomType];
     if (!def || depth < def.minDepth || depth > def.maxDepth) return false;
     const cur = counts[roomType] ?? 0;
     if (cur >= def.maxPerFloor) return false;
-    if (specialUsed >= profile.maxSpecialRooms) return false;
+    if (!extra && specialUsed >= profile.maxSpecialRooms) return false;
 
     const candidates = available().filter((r) => r.w >= def.minWidth && r.h >= def.minHeight);
-    if (candidates.length === 0) return false;
+    if (candidates.length === 0) {
+      const grown = extra ? growRoom(def.minWidth, def.minHeight) : null;
+      if (!grown) return false;
+      candidates.push(grown);
+    }
 
     // Fit tightly: prefer smaller qualifying rooms first so small rooms don't steal 7x7 halls needed by Feast Grove / Flooded Bridge!
     candidates.sort((a, b) => a.w * a.h - b.w * b.h);
@@ -460,9 +569,16 @@ export function assignControlledRoomMechanics(
     const chosen = candidates[Math.floor(Math.random() * poolSize)];
     chosen.roomType = roomType;
     counts[roomType] = cur + 1;
-    specialUsed++;
+    if (!extra) specialUsed++;
     return true;
   };
+
+  // Pass 0: hedef oda. Patron katında ve ilk katta yok.
+  if (depth > 1 && profile.optionalPool.length > 0) {
+    for (const [rt, chance] of shuffle(SIGNATURE_ROOMS)) {
+      if (inRun(rt) && Math.random() < chance && tryPlace(rt, true)) break;
+    }
+  }
 
   // Pass 1: Guaranteed minimum quotas FIRST, sorted largest-footprint first so Feast Grove reserves its 7x7 hall!
   const sortedQuotas = [...profile.quotas].sort((a, b) => {
@@ -476,17 +592,17 @@ export function assignControlledRoomMechanics(
     }
   }
 
-  // Pass 1b (3.2): Workshop balance — EVERY floor guarantees ONE of Forge/Armory, and rolls the other at 35%!
-  const primaryWorkshop: RoomTypeId = Math.random() < 0.5 ? 'forge' : 'armory';
-  const secondaryWorkshop: RoomTypeId = primaryWorkshop === 'forge' ? 'armory' : 'forge';
-  tryPlace(primaryWorkshop);
-  if (Math.random() < 0.35) {
-    tryPlace(secondaryWorkshop);
+  // Pass 1b: Atölye 2-3 katta bir çıkar; çıktığında dörtte bir ihtimalle ikisi birden.
+  if (plan.workshop ?? Math.random() < 0.42) {
+    const primary: RoomTypeId = Math.random() < 0.55 ? 'forge' : 'armory';
+    tryPlace(primary);
+    if (Math.random() < 0.25) tryPlace(primary === 'forge' ? 'armory' : 'forge');
   }
 
   // Pass 2: Probabilistic extra quotas up to maxCount
   for (const q of sortedQuotas) {
     const extraMax = Math.max(0, q.maxCount - (counts[q.roomType] ?? 0));
+    if (!inRun(q.roomType)) continue;
     const chance = q.chance ?? 1;
     for (let i = 0; i < extraMax; i++) {
       if (Math.random() < chance) tryPlace(q.roomType);
@@ -498,7 +614,7 @@ export function assignControlledRoomMechanics(
   while (specialUsed < profile.maxSpecialRooms && available().length > 1 && safety-- > 0) {
     const eligible = profile.optionalPool.filter((rt) => {
       const def = ROOM_REGISTRY[rt];
-      if (!def || depth < def.minDepth || depth > def.maxDepth) return false;
+      if (!def || !inRun(rt) || depth < def.minDepth || depth > def.maxDepth) return false;
       if ((counts[rt] ?? 0) >= def.maxPerFloor) return false;
       return available().some((r) => r.w >= def.minWidth && r.h >= def.minHeight);
     });
@@ -679,8 +795,8 @@ export function decorateRoomTiles(
       }
     }
   } else if (r.roomType === 'feast_grove') {
-    // Spacious Feast Grove (Yemek Odası): 4 distinct organic/architectural meadow shapes,
-    // densely carpeted with flammable Tall Grass (Tile.Grass) for fire-cooking deer & ambush hunting!
+    // Spacious Hunt / Deer Room (Av Korusu): Carpeted with flat green Meadow ground (Tile.Meadow),
+    // with only sparse decorative clumps of tall searchable/flammable Grass (Tile.Grass) so tall grass isn't everywhere!
     const canPlacePillar = (px: number, py: number): boolean => {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = px + dx;
@@ -696,12 +812,19 @@ export function decorateRoomTiles(
       if (canPlacePillar(px, py)) setTile(px, py, Tile.Pillar);
     };
 
+    // Base lush green meadow floor across the entire room!
+    for (let y = r.y; y < r.y + r.h; y++) {
+      for (let x = r.x; x < r.x + r.w; x++) {
+        setTile(x, y, Tile.Meadow);
+      }
+    }
+
     const variant = Math.floor(Math.random() * 4);
     if (variant === 0) {
-      // Variant A: Lush full meadow with 2 offset stone boulders & small corner dew spring
+      // Variant A: Open green meadow with sparse tall-grass bushes, 2 boulders & corner dew spring
       for (let y = r.y; y < r.y + r.h; y++) {
         for (let x = r.x; x < r.x + r.w; x++) {
-          if (Math.random() < 0.88) setTile(x, y, Tile.Grass);
+          if (Math.random() < 0.22) setTile(x, y, Tile.Grass);
         }
       }
       placePillarSafe(r.x + 1, r.y + 1);
@@ -709,27 +832,26 @@ export function decorateRoomTiles(
       setTile(r.x + r.w - 2, r.y + 1, Tile.Water);
       setTile(r.x + r.w - 1, r.y + 1, Tile.Water);
     } else if (variant === 1) {
-      // Variant B: Split grass meadow with a winding stone hunter's trail across the middle
+      // Variant B: a clear hunter's trail through the meadow with sparse tall grass along the borders
       const horizPath = r.w >= r.h;
       for (let y = r.y; y < r.y + r.h; y++) {
         for (let x = r.x; x < r.x + r.w; x++) {
           const onTrail = horizPath
             ? y === r.cy + ((x % 3 === 0) ? 0 : (x % 3 === 1 ? -1 : 0))
             : x === r.cx + ((y % 3 === 0) ? 0 : (y % 3 === 1 ? -1 : 0));
-          if (!onTrail && Math.random() < 0.92) setTile(x, y, Tile.Grass);
+          if (!onTrail && Math.random() < 0.24) setTile(x, y, Tile.Grass);
         }
       }
       placePillarSafe(r.x + 1, r.y + r.h - 2);
       placePillarSafe(r.x + r.w - 2, r.y + 1);
     } else if (variant === 2) {
-      // Variant C: Rounded-corner circular grass sanctuary with sculpted stone outer corners
+      // Variant C: open meadow clearing ringed by taller brush in the corners
       for (let y = r.y; y < r.y + r.h; y++) {
         for (let x = r.x; x < r.x + r.w; x++) {
           const nx = (x - r.cx) / (r.w * 0.52);
           const ny = (y - r.cy) / (r.h * 0.52);
           const d2 = nx * nx + ny * ny;
-          if (d2 <= 1.08) setTile(x, y, Tile.Grass);
-          else if (Math.random() < 0.35) setTile(x, y, Tile.Grass);
+          if (d2 > 1.08 ? Math.random() < 0.55 : Math.random() < 0.14) setTile(x, y, Tile.Grass);
         }
       }
       placePillarSafe(r.x, r.y);
@@ -737,10 +859,10 @@ export function decorateRoomTiles(
       placePillarSafe(r.x, r.y + r.h - 1);
       placePillarSafe(r.x + r.w - 1, r.y + r.h - 1);
     } else {
-      // Variant D: 4-Pillar Garden Pavilion — lush grass broken into hunting lanes by 4 inner pillars
+      // Variant D: 4-Pillar Garden Pavilion — lush meadow floor with 4 inner pillars & scattered bushes
       for (let y = r.y; y < r.y + r.h; y++) {
         for (let x = r.x; x < r.x + r.w; x++) {
-          if (Math.random() < 0.90) setTile(x, y, Tile.Grass);
+          if (Math.random() < 0.22) setTile(x, y, Tile.Grass);
         }
       }
       placePillarSafe(r.x + 2, r.y + 2);
@@ -748,8 +870,8 @@ export function decorateRoomTiles(
       placePillarSafe(r.x + 2, r.y + r.h - 3);
       placePillarSafe(r.x + r.w - 3, r.y + r.h - 3);
     }
-    // Always keep the room center walkable grass so the chest/deer have clean breathing room
-    setTile(r.cx, r.cy, Tile.Grass);
+    // Always keep the room center clean walkable Meadow so the chest/deer have clear visibility!
+    setTile(r.cx, r.cy, Tile.Meadow);
   } else if (r.roomType === 'trap_vault') {
     // Ring of hidden traps around the center treasure chest!
     const ring: Array<[number, number]> = [
@@ -778,6 +900,64 @@ export function decorateRoomTiles(
     for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
       if (getTile(x, r.cy) === Tile.Floor) setTile(x, r.cy, Tile.CarpetRed);
     }
+  } else if (r.roomType === 'monster_sanctuary') {
+    // Wide grand pillared Monster Sanctuary tailored to the biome's atmosphere!
+    const safePillar = (px: number, py: number) => {
+      if (px <= r.x || px >= r.x + r.w - 1 || py <= r.y || py >= r.y + r.h - 1) return;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nt = getTile(px + dx, py + dy);
+        if (nt === Tile.DoorClosed || nt === Tile.DoorOpen) return;
+      }
+      setTile(px, py, Tile.Pillar);
+    };
+    // Symmetrical colonnade rows of pillars along the hall
+    const colXs = r.w >= 9 ? [r.x + 2, r.cx, r.x + r.w - 3] : [r.x + 1, r.x + r.w - 2];
+    const colYs = r.h >= 9 ? [r.y + 2, r.cy, r.y + r.h - 3] : [r.y + 1, r.y + r.h - 2];
+    for (const px of colXs) {
+      for (const py of colYs) {
+        if (px === r.cx && py === r.cy) continue;
+        safePillar(px, py);
+      }
+    }
+    // Biome-flavored floor detail
+    if ((terrain?.roomSeep ?? 0) >= 0.6) {
+      pourFromSewerDrain(Math.max(4, Math.floor(r.w * r.h * 0.22)), true);
+    } else if ((terrain?.vents?.[1] ?? 0) > 0) {
+      for (let y = r.y + 1; y < r.y + r.h - 1; y++) {
+        for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
+          if (getTile(x, y) === Tile.Floor && Math.random() < 0.45) setTile(x, y, Tile.ForgeFloor);
+        }
+      }
+    } else {
+      for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
+        if (getTile(x, r.cy) === Tile.Floor) setTile(x, r.cy, Tile.CarpetRed);
+      }
+    }
+  } else if (r.roomType === 'spell_shrine') {
+    // Arcane Spell Shrine: paved with inlaid ShrineFloor + 4 symmetrical sanctuary pillars!
+    for (let y = r.y; y < r.y + r.h; y++) {
+      for (let x = r.x; x < r.x + r.w; x++) {
+        setTile(x, y, Tile.ShrineFloor);
+      }
+    }
+    const corners: Array<[number, number]> = [
+      [r.x + 1, r.y + 1],
+      [r.x + r.w - 2, r.y + 1],
+      [r.x + 1, r.y + r.h - 2],
+      [r.x + r.w - 2, r.y + r.h - 2],
+    ];
+    for (const [px, py] of corners) {
+      if (px !== r.cx || py !== r.cy) setTile(px, py, Tile.Pillar);
+    }
+    setTile(r.cx, r.cy, Tile.ShrineFloor);
+  } else if (r.roomType === 'master_hut') {
+    // Weapon Master's Cabin: warm timber floor with cozy corner rug!
+    for (let y = r.y; y < r.y + r.h; y++) {
+      for (let x = r.x; x < r.x + r.w; x++) {
+        setTile(x, y, Tile.HutFloor);
+      }
+    }
+    setTile(r.cx, r.cy, Tile.CarpetRed);
   } else if (r.roomType === 'standard') {
     // Asymmetric edge sewer trickle + organic grass (how much depends on the biome) & hidden traps!
     if (Math.random() < (terrain?.roomSeep ?? 0.35)) {

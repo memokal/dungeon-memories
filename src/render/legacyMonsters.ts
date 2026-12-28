@@ -555,27 +555,41 @@ function drawEmberBeetle(ctx: C, t: number, p: LegacyMonsterPose): void {
   const walkCycle = p.wp > 0 ? p.wp * Math.PI * 4 : t * 2.2;
   const legAmp = p.wp > 0 ? 5.2 : (p.sleeping ? 0 : 1.0);
 
-  // Jaw snap + body lunge during attack
+  // Arka ayaklarına çöker, kabuğu aralanıp közü parlar; sıçrayıp kıskacını kapatır, geri seker
   let jawOpen = 0.16;
   let bodyShift = 0;
+  let hop = 0;
+  let pitch = 0;
+  let flare = 0;
   if (p.atk > 0) {
     if (p.atk < 0.36) {
       const u = sm(p.atk / 0.36);
-      jawOpen = 0.16 + u * 0.56;
-      bodyShift = -5 * u;
-    } else if (p.atk < 0.62) {
-      const u = eo((p.atk - 0.36) / 0.26);
-      jawOpen = 0.72 - u * 0.70;
-      bodyShift = -5 + u * 16;
+      jawOpen = 0.16 + u * 0.74;
+      bodyShift = -11 * u;
+      hop = -3 * u;
+      pitch = -0.30 * u;
+      flare = u;
+    } else if (p.atk < 0.56) {
+      const u = eo((p.atk - 0.36) / 0.20);
+      jawOpen = 0.90 - u * 0.92;
+      bodyShift = -11 + u * 37;
+      hop = -3 + Math.sin(u * Math.PI * 0.8) * 13;
+      pitch = -0.30 + u * 0.46;
+      flare = 1;
     } else {
-      const u = sm((p.atk - 0.62) / 0.38);
-      jawOpen = 0.02 + u * 0.14;
-      bodyShift = 11 * (1 - u);
+      const u = sm((p.atk - 0.56) / 0.44);
+      jawOpen = -0.02 + u * 0.18;
+      bodyShift = 26 * (1 - u);
+      hop = 7.6 * (1 - u) * (1 - u);
+      pitch = 0.16 * (1 - u);
+      flare = 1 - u;
     }
   }
 
   ctx.save();
-  ctx.translate(bodyShift, bob);
+  ctx.translate(44 + bodyShift, 86 + bob - hop);
+  ctx.rotate(pitch);
+  ctx.translate(-44, -86);
 
   // 6 Articulated Chitinous Legs (3 far-side + 3 near-side alternating gait!)
   const drawLeg = (bx: number, by: number, reachX: number, phase: number, dark: boolean) => {
@@ -594,7 +608,7 @@ function drawEmberBeetle(ctx: C, t: number, p: LegacyMonsterPose): void {
   // Glowing molten core visible through split dorsal wing-casings (cools to ash gray when soaked!)
   const emberPulse = soaked ? 0.2 : 0.8 + 0.2 * Math.sin(t * 8.5);
   ctx.fillStyle = soaked ? '#545c6b' : '#ff6f24';
-  ctx.beginPath(); ctx.ellipse(47, 63, 21, 14, -0.06, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(47, 63 - flare * 3, 21, 14 + flare * 4, -0.06, 0, Math.PI * 2); ctx.fill();
   if (!soaked) {
     ctx.fillStyle = `rgba(255, 232, 118, ${emberPulse.toFixed(2)})`;
     ctx.beginPath(); ctx.ellipse(45, 59, 13, 6, -0.1, 0, Math.PI * 2); ctx.fill();
@@ -604,10 +618,14 @@ function drawEmberBeetle(ctx: C, t: number, p: LegacyMonsterPose): void {
   ctx.strokeStyle = p.ink;
   const shellHi = p.echo ? '#7ef4ff' : (soaked ? '#687182' : '#4a2729');
   const shellDk = p.echo ? '#163c4d' : (soaked ? '#2b303b' : '#1b1218');
+  // Üst kabuk boyun menteşesinden açılır
+  ctx.save();
+  ctx.translate(60, 50); ctx.rotate(flare * 0.42); ctx.translate(-60, -50);
   ctx.beginPath();
   ctx.moveTo(23, 64); ctx.quadraticCurveTo(32, 42, 60, 48); ctx.quadraticCurveTo(50, 56, 25, 66);
   ctx.closePath();
   fillInk(ctx, vGrad(ctx, 42, 66, shellHi, shellDk), 3.2);
+  ctx.restore();
   ctx.beginPath();
   ctx.moveTo(25, 69); ctx.quadraticCurveTo(46, 61, 63, 60); ctx.quadraticCurveTo(55, 78, 28, 76);
   ctx.closePath();

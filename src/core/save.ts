@@ -1,4 +1,4 @@
-import { GameState, TipId } from './types';
+import { EnemyKind, GameState, TipId } from './types';
 
 const SAVE_KEY = 'dungeon_memories_save_v23';
 const RECORDS_KEY = 'dungeon_memories_records_v1';
@@ -49,7 +49,7 @@ export function updateRecords(patch: { depth?: number; hitDmg?: number; victory?
   return cur;
 }
 
-export function hasSeenTip(tip: TipId): boolean {
+export function hasSeenTip(tip: TipId | `kind_${EnemyKind}`): boolean {
   try {
     if (typeof localStorage === 'undefined') return true;
     const raw = localStorage.getItem(TIPS_KEY);
@@ -61,7 +61,7 @@ export function hasSeenTip(tip: TipId): boolean {
   }
 }
 
-export function markTipSeen(tip: TipId): void {
+export function markTipSeen(tip: TipId | `kind_${EnemyKind}`): void {
   try {
     if (typeof localStorage === 'undefined') return;
     const raw = localStorage.getItem(TIPS_KEY);

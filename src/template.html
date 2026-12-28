@@ -1252,6 +1252,19 @@
     font-size: 11px; font-weight: 700; color: #8af0ff;
   }
   .ins-desc { font-size: 11px; color: var(--muted); font-style: italic; line-height: 1.35; }
+  .ins-role { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; font-weight: 700; color: var(--text); line-height: 1.35; }
+  .ins-role > span { flex: 1; }
+  .ins-more {
+    flex-shrink: 0; width: 28px; height: 28px; margin: -4px 0; border-radius: 50%; border: 1.5px solid #59627a;
+    background: #0c0f17; color: var(--muted); font-size: 13px; font-weight: 900; cursor: pointer;
+  }
+  .stat-up { color: #5ef59b; font-size: 10px; margin-left: 5px; }
+  .stat-down { color: #ff6b86; font-size: 10px; margin-left: 5px; }
+  .chest-opt { flex-direction: column; align-items: stretch; gap: 7px; }
+  .chest-opt.selected { border-color: var(--gold); background: #171b28; box-shadow: inset 0 0 0 1px var(--gold); }
+  .chest-opt-head { display: flex; align-items: center; gap: 10px; }
+  .chest-opt .forge-preview { white-space: normal; font-weight: 700; color: var(--muted); }
+  .chest-opt .item-stat-list { width: 100%; }
 
   /* Empty-Slot Quick-Equip Picker */
   [data-equip-slot].empty { cursor: pointer; }
@@ -1521,8 +1534,25 @@
     transition: transform 0.08s, border-color 0.12s, background 0.12s;
   }
   .forge-item-btn:hover { border-color: var(--brass-hi); background: #141926; }
+  .forge-item-btn.is-equipped {
+    border-color: var(--gold);
+    background: linear-gradient(90deg, rgba(242, 190, 84, 0.14) 0%, #101522 72%);
+    box-shadow: inset 3px 0 0 var(--gold);
+  }
   .forge-item-btn:active { transform: scale(0.98); }
   .forge-item-btn canvas { width: 44px; height: 44px; flex-shrink: 0; }
+  .forge-name-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .forge-eq-badge {
+    flex-shrink: 0;
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    padding: 1.5px 5px;
+    border-radius: 3px;
+    background: rgba(242, 190, 84, 0.22);
+    border: 1px solid var(--gold);
+    color: #ffe399;
+  }
   .forge-preview { font-size: 11px; color: var(--cyan); font-weight: 800; margin-top: 2px; }
 
   /* Test Environment / Sandbox Panel (#testOverlay) */
@@ -1874,6 +1904,7 @@
     <button class="context-pill-btn" id="stairsBtn">▼ Alt Kata İn</button>
     <button class="context-pill-btn forge" id="forgeBtn">⚒ Bileme Örsünü Kullan</button>
     <button class="context-pill-btn forge" id="merchantBtn">⚖ Gezgin Tüccar</button>
+    <button class="context-pill-btn forge" id="masterBtn">⚔ Savaşçı Usta</button>
     <div id="tipToast"></div>
     <div id="beltAssignBanner">Kemerden bir slot seç (Sekme değiştirebilirsin) · İptal için haritaya dokun</div>
     <div id="throwBanner"><span id="throwBannerText">Fırlatılacak kareyi seç</span><button class="throw-cancel-btn" id="btnCancelThrow">İptal</button></div>
@@ -1983,6 +2014,20 @@
     <!-- ITEM DETAILS POP-UP MODAL (STRUCTURED STAT LIST + PASSIVES AT BOTTOM!) -->
     <div class="overlay popup-layer" id="itemPopupOverlay">
       <div class="rpg-sheet item-popup-card" id="itemPopupBody"></div>
+    </div>
+
+    <!-- SANDIK: ÜÇ EŞYADAN BİRİ -->
+    <div class="overlay forge-layer" id="chestOverlay">
+      <div class="rpg-sheet" style="max-width:320px;">
+        <div class="sheet-head">
+          <div>
+            <h2 id="chestTitle">SANDIK</h2>
+            <div class="hero-stat-line">Birini seç, ötekiler kaybolur</div>
+          </div>
+        </div>
+        <div class="forge-list" id="chestList" style="max-height:420px;"></div>
+        <button class="menu-btn gold" id="btnTakeChest">Bunu Al</button>
+      </div>
     </div>
 
     <!-- SHARPENING / FORGE ANVIL MODAL -->
@@ -2130,6 +2175,20 @@
         </div>
         <div class="forge-list" id="merchantList" style="max-height:330px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div>
         <button class="menu-btn" id="btnCloseMerchant">Kapat</button>
+      </div>
+    </div>
+
+    <!-- SAVAŞÇI USTA KULÜBESİ MODAL -->
+    <div class="overlay forge-layer" id="masterOverlay">
+      <div class="rpg-sheet" style="max-width:332px;">
+        <div class="sheet-head">
+          <div>
+            <h2>SAVAŞÇI USTA</h2>
+            <div class="hero-stat-line" id="masterSub">Kulübesinde kayıp kılıcını arayan usta</div>
+          </div>
+        </div>
+        <div class="forge-list" id="masterBody" style="max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+        <button class="menu-btn" id="btnCloseMaster">Kapat</button>
       </div>
     </div>
 

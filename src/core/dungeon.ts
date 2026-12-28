@@ -1,13 +1,15 @@
 import { isWalkableTile } from './fov';
 import { getQualityMaterial, ROBE_ELEMENTS, ROBE_ELEMENT_STYLES } from './materials';
 import { getEnemyScale, KIND_SPECS } from './bestiary';
-import { getExitGuard, getBiome, getFloorStep, getFloorTerrain, pickEnemyWithin } from './biomes';
+import { ENEMY_PACKS, getExitGuard, getBiome, getFloorStep, getFloorTerrain, pickEnemyWithin } from './biomes';
 import {
   assignControlledRoomMechanics,
   decorateRoomTiles,
   getFloorProfile,
   ROOM_REGISTRY,
   RoomRect,
+  pickWeightedEnemy,
+  RunFloorPlan,
 } from './rooms';
 import {
   ChestTier,
@@ -17,7 +19,9 @@ import {
   EnemyKind,
   FloorLayoutId,
   FloorMerchant,
+  FloorRaidSchedule,
   FloorRoomProp,
+  FloorWeaponMaster,
   GameDifficulty,
   GearCurseId,
   Item,
@@ -70,6 +74,11 @@ export function isEquippableCurseable(item: Item): boolean {
   );
 }
 
+/** Bir atölyenin kaç iş göreceği */
+export const WORKSHOP_USES = 2;
+/** Çıkan ekipmanın bilinmeyen gelme payı */
+export const UNKNOWN_GEAR_SHARE = 0.4;
+
 export function applyUnidentifiedAndCurse(item: Item, curseChance = 0.20, forcedCurse?: ItemCurseId): Item {
   if (!isEquippableCurseable(item)) return item;
   item.identified = false;
@@ -78,7 +87,12 @@ export function applyUnidentifiedAndCurse(item: Item, curseChance = 0.20, forced
     item.cursed = true;
     item.cursedKnown = false;
     item.curseId = forcedCurse;
-  } else if (Math.random() < curseChance) {
+  } else if (Math.random() >= UNKNOWN_GEAR_SHARE) {
+    // Tanınmış çıkan eşya temizdir: lanet riski yalnız bilinmeyenlerde.
+    item.identified = true;
+    item.cursed = false;
+    item.cursedKnown = false;
+  } else if (Math.random() < Math.min(0.5, curseChance * 1.5)) {
     item.cursed = true;
     item.cursedKnown = false;
     item.curseId = item.kind === 'weapon' ? pick(WEAPON_CURSES) : pick(GEAR_CURSES);
@@ -675,35 +689,35 @@ export const DEPTH_LOOT_BANDS: DepthLootBand[] = [
     id: 'tier1', label: 'Kat 1–3 · Erken Zindan', minDepth: 1, maxDepth: 3,
     materialWeights: { [-3]: 48, [-2]: 36, [-1]: 14, [0]: 2, [1]: 0, [2]: 0, [3]: 0 },
     curseChance: 0.12, metalArmorRatio: 0.82, ringRatio: 0.85,
-    monsterItemChance: 0.38, consumableShare: 0.56,
+    monsterItemChance: 0.22, consumableShare: 0.84,
     weaponWeight: 34, armorWeight: 42, trinketWeight: 12, spellbookWeight: 9, artifactWeight: 3,
   },
   {
     id: 'tier2', label: 'Kat 4–6 · Gelişme', minDepth: 4, maxDepth: 6,
     materialWeights: { [-3]: 18, [-2]: 38, [-1]: 30, [0]: 12, [1]: 2, [2]: 0, [3]: 0 },
     curseChance: 0.16, metalArmorRatio: 0.70, ringRatio: 0.78,
-    monsterItemChance: 0.44, consumableShare: 0.48,
+    monsterItemChance: 0.22, consumableShare: 0.84,
     weaponWeight: 32, armorWeight: 39, trinketWeight: 14, spellbookWeight: 10, artifactWeight: 5,
   },
   {
     id: 'tier3', label: 'Kat 7–10 · Orta Katlar', minDepth: 7, maxDepth: 10,
     materialWeights: { [-3]: 4, [-2]: 16, [-1]: 34, [0]: 30, [1]: 13, [2]: 3, [3]: 0 },
     curseChance: 0.20, metalArmorRatio: 0.58, ringRatio: 0.72,
-    monsterItemChance: 0.48, consumableShare: 0.44,
+    monsterItemChance: 0.22, consumableShare: 0.84,
     weaponWeight: 30, armorWeight: 37, trinketWeight: 16, spellbookWeight: 10, artifactWeight: 7,
   },
   {
     id: 'tier4', label: 'Kat 11–15 · Derin Katlar', minDepth: 11, maxDepth: 15,
     materialWeights: { [-3]: 0, [-2]: 4, [-1]: 16, [0]: 34, [1]: 28, [2]: 15, [3]: 3 },
     curseChance: 0.24, metalArmorRatio: 0.48, ringRatio: 0.66,
-    monsterItemChance: 0.52, consumableShare: 0.40,
+    monsterItemChance: 0.22, consumableShare: 0.84,
     weaponWeight: 29, armorWeight: 36, trinketWeight: 17, spellbookWeight: 10, artifactWeight: 8,
   },
   {
     id: 'tier5', label: 'Kat 16+ · Zirve Derinlik', minDepth: 16, maxDepth: 99,
     materialWeights: { [-3]: 0, [-2]: 0, [-1]: 5, [0]: 20, [1]: 32, [2]: 28, [3]: 15 },
     curseChance: 0.28, metalArmorRatio: 0.42, ringRatio: 0.60,
-    monsterItemChance: 0.56, consumableShare: 0.36,
+    monsterItemChance: 0.23, consumableShare: 0.84,
     weaponWeight: 28, armorWeight: 35, trinketWeight: 18, spellbookWeight: 10, artifactWeight: 9,
   },
 ];
@@ -941,7 +955,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_fire',
     spellId: 'fire_bolt',
     bookTier: 1,
-    intReq: 1,
+    intReq: 2,
     spellElement: 'fire',
     name: 'Köz Kitabı',
     spellName: 'Alev Oku',
@@ -952,7 +966,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_fire',
     spellId: 'fireball',
     bookTier: 2,
-    intReq: 3,
+    intReq: 5,
     spellElement: 'fire',
     name: 'Alev Topu Cildi',
     spellName: 'Alev Topu',
@@ -963,7 +977,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_fire',
     spellId: 'magma_ground',
     bookTier: 3,
-    intReq: 5,
+    intReq: 9,
     spellElement: 'fire',
     name: 'Magma Mührü',
     spellName: 'Magma Zemin',
@@ -976,18 +990,18 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_water',
     spellId: 'frost_needle',
     bookTier: 1,
-    intReq: 1,
+    intReq: 2,
     spellElement: 'water',
     name: 'Buzul Kitabı',
     spellName: 'Ayaz İğnesi',
     desc: 'Hedefi üşütür; sudaki veya üşümüş hedefi dondurur. Suyu/kapıyı dondurur, ateşi söndürür.',
-    dmg: 5, mpCost: 4, range: 5, castTurns: 0, rarity: 'common',
+    dmg: 6, mpCost: 4, range: 5, castTurns: 0, rarity: 'common',
   },
   {
     visual: 'tome_water',
     spellId: 'water_prison',
     bookTier: 2,
-    intReq: 3,
+    intReq: 5,
     spellElement: 'water',
     name: 'Su Hapsi Cildi',
     spellName: 'Su Hapsi',
@@ -998,7 +1012,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_water',
     spellId: 'tsunami',
     bookTier: 3,
-    intReq: 5,
+    intReq: 9,
     spellElement: 'water',
     name: 'Tsunami Mührü',
     spellName: 'Tsunami',
@@ -1011,7 +1025,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_earth',
     spellId: 'stone_snare',
     bookTier: 1,
-    intReq: 1,
+    intReq: 2,
     spellElement: 'earth',
     name: 'Kaya Kitabı',
     spellName: 'Taş Kapanı',
@@ -1022,7 +1036,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_earth',
     spellId: 'boulder_kick',
     bookTier: 2,
-    intReq: 3,
+    intReq: 5,
     spellElement: 'earth',
     name: 'Kaya Tekmesi Cildi',
     spellName: 'Kaya Tekmesi',
@@ -1033,7 +1047,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_earth',
     spellId: 'golem_form',
     bookTier: 3,
-    intReq: 5,
+    intReq: 9,
     spellElement: 'earth',
     name: 'Golem Mührü',
     spellName: 'Golem Dönüşümü',
@@ -1046,18 +1060,18 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_air',
     spellId: 'wind_blast',
     bookTier: 1,
-    intReq: 1,
+    intReq: 2,
     spellElement: 'air',
     name: 'Rüzgar Kitabı',
     spellName: 'Hava Darbesi',
     desc: 'Düşük mana ile hedefi 2 kare geriye savurur; duvara çarparsa +3 hasar alır, tuzak ve alevleri tetikler.',
-    dmg: 4, mpCost: 3, range: 5, castTurns: 0, rarity: 'common',
+    dmg: 5, mpCost: 3, range: 5, castTurns: 0, rarity: 'common',
   },
   {
     visual: 'tome_air',
     spellId: 'cyclone_vortex',
     bookTier: 2,
-    intReq: 3,
+    intReq: 5,
     spellElement: 'air',
     name: 'Hortum Cildi',
     spellName: 'Hortum',
@@ -1068,7 +1082,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_air',
     spellId: 'gale_force',
     bookTier: 3,
-    intReq: 5,
+    intReq: 9,
     spellElement: 'air',
     name: 'Fırtına Mührü',
     spellName: 'Güçlü İttirme',
@@ -1081,18 +1095,18 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_electric',
     spellId: 'chain_lightning',
     bookTier: 1,
-    intReq: 1,
+    intReq: 2,
     spellElement: 'electric',
     name: 'Kıvılcım Kitabı',
     spellName: 'Zincir Yıldırım',
     desc: 'Rakipler arasında 2–3 kez sıçrayan zincirleme yıldırım atar. Tekli hasarı düşüktür ama kalabalıklara çok etkilidir; sudaki hedefler ağır hasar alır.',
-    dmg: 4, mpCost: 4, range: 5, castTurns: 0, rarity: 'common',
+    dmg: 5, mpCost: 4, range: 5, castTurns: 0, rarity: 'common',
   },
   {
     visual: 'tome_electric',
     spellId: 'shock_imbue',
     bookTier: 2,
-    intReq: 3,
+    intReq: 5,
     spellElement: 'electric',
     name: 'Yıldırım Yükleme Cildi',
     spellName: 'Yıldırım Yüklemesi',
@@ -1103,7 +1117,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_electric',
     spellId: 'thunder_dash',
     bookTier: 3,
-    intReq: 5,
+    intReq: 9,
     spellElement: 'electric',
     name: 'Yıldırım Atılışı Mührü',
     spellName: 'Yıldırım Atılışı',
@@ -1116,7 +1130,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_light',
     spellId: 'dawn_seal',
     bookTier: 1,
-    intReq: 1,
+    intReq: 2,
     spellElement: 'light',
     name: 'Işık Kitabı',
     spellName: 'Şafak Mührü',
@@ -1127,7 +1141,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_light',
     spellId: 'radiant_sanctum',
     bookTier: 2,
-    intReq: 3,
+    intReq: 5,
     spellElement: 'light',
     name: 'Kutsal Aydınlık Cildi',
     spellName: 'Kutsal Aydınlık',
@@ -1138,7 +1152,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_light',
     spellId: 'solar_flash',
     bookTier: 3,
-    intReq: 5,
+    intReq: 9,
     spellElement: 'light',
     name: 'Flaş Patlama Mührü',
     spellName: 'Flaş Patlama',
@@ -1151,7 +1165,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_dark',
     spellId: 'soul_drain',
     bookTier: 1,
-    intReq: 1,
+    intReq: 2,
     spellElement: 'dark',
     name: 'Gölge Kitabı',
     spellName: 'Ruh Sömürüsü',
@@ -1162,7 +1176,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_dark',
     spellId: 'dominate',
     bookTier: 2,
-    intReq: 3,
+    intReq: 5,
     spellElement: 'dark',
     name: 'Domine Cildi',
     spellName: 'Domine Et',
@@ -1173,7 +1187,7 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     visual: 'tome_dark',
     spellId: 'summon_servants',
     bookTier: 3,
-    intReq: 5,
+    intReq: 9,
     spellElement: 'dark',
     name: 'Hizmetkar Mührü',
     spellName: 'Hizmetkar Çağır',
@@ -1217,9 +1231,9 @@ export const WEAPON_CATALOG: WeaponBlueprint[] = [
   { visual: 'greatsword', name: 'Şövalye Kılıcı', desc: 'Çelik ve üzeri dövülen güçlü taban-tavan dengeli şövalye kılıcı.', dmgType: 'slash', minDmg: 4, maxDmg: 7, weight: 7, minQuality: -1, rarity: 'rare' },
   { visual: 'sword_special', name: 'Ay Hilali Kılıcı', desc: 'Ay Çeliği ve üzeri geniş savurmalı seçkin çift el hilal kılıç.', dmgType: 'slash', minDmg: 5, maxDmg: 8, weight: 8, weaponTrait: 'cleave', minQuality: 1, isSpecial: true, rarity: 'memory' },
   // Mızraklar (Bronz Tavan: 6 · Delme · Menzil 2 · Odak: Tavan · Ters: Sabit · >=4 Yük Çift El)
-  { visual: 'spear', name: 'Avcı Mızrağı', desc: 'Hafif ve tek elle seri dürten 2 kare delme mızrağı.', dmgType: 'pierce', minDmg: 1, maxDmg: 5, weight: 3, range: 2, minQuality: -3, rarity: 'common' },
+  { visual: 'spear', name: 'Avcı Mızrağı', desc: 'Hafif ve tek elle seri dürten 2 kare delme mızrağı.', dmgType: 'pierce', minDmg: 2, maxDmg: 5, weight: 3, range: 2, minQuality: -3, rarity: 'common' },
   { visual: 'trident', name: 'Üç Dişli Zıpkın', desc: 'Mızrak felsefesine aykırı: 2 kare menzilde her vuruşta sabit delme hasarı verir.', dmgType: 'pierce', minDmg: 3, maxDmg: 3, weight: 4, range: 2, minQuality: -2, rarity: 'rare' },
-  { visual: 'halberd', name: 'Savaş Kargısı', desc: 'Çelik ve üzeri 2 kare menzilli yüksek tavanlı çift el kargı.', dmgType: 'pierce', minDmg: 1, maxDmg: 6, weight: 5, range: 2, minQuality: -1, rarity: 'rare' },
+  { visual: 'halberd', name: 'Savaş Kargısı', desc: 'Çelik ve üzeri 2 kare menzilli yüksek tavanlı çift el kargı.', dmgType: 'pierce', minDmg: 2, maxDmg: 6, weight: 5, range: 2, minQuality: -1, rarity: 'rare' },
   { visual: 'dragon_lance', name: 'Ejder Mızrağı', desc: 'Ay Çeliği ve üzeri 2 kare menzilli, zırh delen seçkin turnuva mızrağı.', dmgType: 'pierce', minDmg: 3, maxDmg: 6, weight: 6, range: 2, weaponTrait: 'pierce_armor', minQuality: 1, isSpecial: true, rarity: 'memory' },
   // Baltalar (Bronz Tavan: 12 · Kesme · Savurma · Odak: Tavan · Ters: Yakın Denge · >=8 Yük Çift El)
   { visual: 'axe', name: 'Savaş Baltası', desc: 'Tek elde taşınabilen geniş tavanlı savurma baltası.', dmgType: 'slash', minDmg: 1, maxDmg: 9, weight: 6, weaponTrait: 'cleave', minQuality: -3, rarity: 'rare' },
@@ -1232,7 +1246,7 @@ export const WEAPON_CATALOG: WeaponBlueprint[] = [
   { visual: 'flail', name: 'Zincirli Gürz', desc: 'Çelik ve üzeri yüksek tabanlı tek el zincirli gürz.', dmgType: 'crush', minDmg: 4, maxDmg: 7, weight: 7, weaponTrait: 'knockback', minQuality: -1, rarity: 'rare' },
   { visual: 'warhammer', name: 'Savaş Çekici', desc: 'Ay Çeliği ve üzeri hem yüksek taban hem 10 tavanlı ağır çift el savaş çekici.', dmgType: 'crush', minDmg: 5, maxDmg: 10, weight: 10, weaponTrait: 'knockback', minQuality: 1, isSpecial: true, rarity: 'memory' },
   // Bıçaklar (Bronz Tavan: 7 · Delme · Her Zaman Tek El · Odak: Tavan · Ters: Dar Denge)
-  { visual: 'dagger', name: 'Avcı Hançeri', desc: '2 Yük ile en hafif silah; -1 Gürültü ve suikast kritik bonusu.', dmgType: 'pierce', minDmg: 1, maxDmg: 6, weight: 2, weaponTrait: 'backstab', bonusStealth: 1, minQuality: -3, rarity: 'common' },
+  { visual: 'dagger', name: 'Avcı Hançeri', desc: '2 Yük ile en hafif silah; -1 Gürültü ve suikast kritik bonusu.', dmgType: 'pierce', minDmg: 2, maxDmg: 6, weight: 2, weaponTrait: 'backstab', bonusStealth: 1, minQuality: -3, rarity: 'common' },
   { visual: 'dagger_stiletto', name: 'Stiletto', desc: 'Bıçak felsefesine aykırı: dar ve tutarlı aralıkla zırh delen ince kama.', dmgType: 'pierce', minDmg: 3, maxDmg: 4, weight: 3, weaponTrait: 'pierce_armor', minQuality: -2, rarity: 'rare' },
   { visual: 'dagger_assassin', name: 'Suikastçı Hançeri', desc: 'Çelik ve üzeri çentikli yüksek tavanlı delme hançeri (-1 Gürültü).', dmgType: 'pierce', minDmg: 2, maxDmg: 7, weight: 4, weaponTrait: 'backstab', bonusStealth: 1, minQuality: -1, rarity: 'rare' },
   { visual: 'dagger_kris', name: 'Kıvrık Kris', desc: 'Ay Çeliği ve üzeri her zaman tek el kalan dalgalı tören hançeri (-2 Gürültü).', dmgType: 'pierce', minDmg: 3, maxDmg: 7, weight: 5, weaponTrait: 'backstab', bonusStealth: 2, minQuality: 1, isSpecial: true, rarity: 'memory' },
@@ -1242,7 +1256,7 @@ export const WEAPON_CATALOG: WeaponBlueprint[] = [
   { visual: 'fist_cestus', name: 'Zırhlı Cestus', desc: 'Çelik ve üzeri perçinli ağır tek el dövüş eldiveni.', dmgType: 'crush', minDmg: 4, maxDmg: 7, weight: 7, weaponTrait: 'pierce_armor', minQuality: -1, rarity: 'rare' },
   { visual: 'fist_titan', name: 'Titan Yumruğu', desc: 'Ay Çeliği ve üzeri iki ele takılan, oyunun en yüksek tabanlı zırhlı savaş yumruğu.', dmgType: 'crush', minDmg: 6, maxDmg: 8, weight: 9, weaponTrait: 'knockback', minQuality: 1, isSpecial: true, rarity: 'memory' },
   // Yaylar & Arbaletler (Bronz Tavan: 4 · Delme · Menzilli · ÇEV ölçekler · Odak: Denge · Ters: Tavan)
-  { visual: 'bow', name: 'Avcı Yayı', desc: 'Dengeli menzilli av yayı (Çeviklikle ölçeklenir).', dmgType: 'pierce', minDmg: 1, maxDmg: 3, weight: 3, ranged: true, range: 4, minQuality: -3, rarity: 'rare' },
+  { visual: 'bow', name: 'Avcı Yayı', desc: 'Dengeli menzilli av yayı (Çeviklikle ölçeklenir).', dmgType: 'pierce', minDmg: 2, maxDmg: 3, weight: 3, ranged: true, range: 4, minQuality: -3, rarity: 'rare' },
   { visual: 'bone_bow', name: 'Kemik Yay', desc: 'Ok felsefesine aykırı: erken 4 tavan kovalayan keskin kemik yay.', dmgType: 'pierce', minDmg: 1, maxDmg: 4, weight: 3, ranged: true, range: 4, minQuality: -2, rarity: 'rare' },
   { visual: 'longbow', name: 'Uzun Yay', desc: 'Çelik ve üzeri 5 kare uzun menzilli dengeli savaş yayı.', dmgType: 'pierce', minDmg: 2, maxDmg: 4, weight: 4, ranged: true, range: 5, minQuality: -1, rarity: 'rare' },
   { visual: 'crossbow', name: 'Arbalet', desc: 'Ay Çeliği ve üzeri sabit hasarlı, zırh delen mekanik tatar yayı.', dmgType: 'pierce', minDmg: 4, maxDmg: 4, weight: 5, ranged: true, range: 4, weaponTrait: 'pierce_armor', minQuality: 1, isSpecial: true, rarity: 'memory' },
@@ -1807,13 +1821,14 @@ function buildFloorMerchant(
   qualityGear.cursedKnown = false;
   qualityGear.curseId = undefined;
 
+  // Rebalanced prices alongside the new Merchant Sell economy so selling loot feels meaningful!
   const offers: MerchantOffer[] = [
-    { id: 'food', price: foodKind === 'cooked_meat' ? 42 : 28, sold: false, item: foodItem },
-    { id: 'potion', price: 36 + Math.min(24, depth * 2), sold: false, item: potItem },
-    { id: 'scroll', price: 34 + Math.min(20, depth * 2), sold: false, item: scrollItem },
-    { id: 'gear', price: 95 + depth * 12, sold: false, item: qualityGear },
+    { id: 'food', price: foodKind === 'cooked_meat' ? 68 : 44, sold: false, item: foodItem },
+    { id: 'potion', price: 54 + Math.min(36, depth * 3), sold: false, item: potItem },
+    { id: 'scroll', price: 50 + Math.min(32, depth * 3), sold: false, item: scrollItem },
+    { id: 'gear', price: 145 + depth * 18, sold: false, item: qualityGear },
   ];
-  return { x, y, offers, identifyCost: 25 };
+  return { x, y, offers, identifyCost: 35 };
 }
 
 /** 6.4 + 8.8 Promotes one standard monster on Kat 3+ into an Elite (6 mods: armored / swift / cursed / flame_trail / soaked_aura / reflecting)! */
@@ -1874,7 +1889,7 @@ export function rollMonsterDrop(
 
   // Enemy-type affinity nudges consumables vs gear slightly while keeping full pool accessible
   let consShare = band.consumableShare;
-  if (enemyKind === 'rat' || enemyKind === 'slime') consShare = Math.min(0.70, consShare + 0.10);
+  if (enemyKind === 'rat' || enemyKind === 'slime') consShare = Math.min(0.95, consShare + 0.10);
   else if (enemyKind === 'skeleton' || enemyKind === 'warden') consShare = Math.max(0.25, consShare - 0.12);
 
   if (Math.random() < consShare) {
@@ -1923,6 +1938,29 @@ export function rollQualityEquipmentDrop(depth: number, id: number): Item {
     power: 6, dmg: 6, dmgType: 'slash', grip: '1h',
     weight: 6, minQuality: -1, rarity: 'rare',
   }, q);
+}
+
+export function createQuestMithrilSword(id: number): Item {
+  return applyQualityToItem({
+    id,
+    kind: 'weapon',
+    visual: 'sword_special',
+    name: "Usta'nın Mitril Kılıcı",
+    desc: 'Savaşçı Usta’nın kaybettiği kadim Mitril kılıcı. Kulübesine geri götürerek silah sanatları öğrenebilirsin.',
+    power: 10,
+    minDmg: 4,
+    maxDmg: 8,
+    dmg: 8,
+    dmgType: 'slash',
+    grip: '1h',
+    weight: 5,
+    minQuality: 0,
+    identified: true,
+    cursed: false,
+    isSpecial: true,
+    isQuestMithrilSword: true,
+    rarity: 'memory',
+  }, 0);
 }
 
 export function createKeyItem(id: number, tier: 'gold' | 'diamond', x?: number, y?: number): Item {
@@ -2023,7 +2061,8 @@ export function generateFloor(
   activePotionColors: PotionColorId[] = ['red', 'blue'],
   difficulty: GameDifficulty = 'normal',
   activeScrollGlyphs: ScrollGlyphId[] = ['kael', 'vorn', 'syr', 'thul', 'oth', 'nyx'],
-  richHardMode = false
+  richHardMode = false,
+  plan: RunFloorPlan = {}
 ): GeneratedFloorData {
   // 6.5 & 7.7 Dedicated Boss Floors at every 5th floor (Kat 5, 10, 15, 20, 25)!
   if (depth === 5 || depth === 10 || depth === 15 || depth === 20 || depth === 25) {
@@ -2233,12 +2272,18 @@ export function generateFloor(
   rooms[exitIdx].roomType = 'exit';
 
   // Controlled-Random Room Assignment Planner (enforces depth quotas & caps!)
-  assignControlledRoomMechanics(rooms, depth, profile);
+  assignControlledRoomMechanics(rooms, depth, profile, plan, (room, x, y, w, h) => {
+    if (x < 3 || y < 3 || x + w > width - 3 || y + h > height - 3) return false;
+    if (layoutId === 'river_split' && x <= riverX + 3 && x + w >= riverX - 1) return false;
+    const blocks = rooms.filter((r) => r !== room) as Array<{ x: number; y: number; w: number; h: number }>;
+    if (foundryHallRect) blocks.push(foundryHallRect);
+    return blocks.every((b) => x > b.x + b.w || x + w < b.x || y > b.y + b.h || y + h < b.y);
+  });
 
   // Carve rooms with natural architectural diversity:
   //  - Cavern layout (#25): rounded irregular cave chambers with eroded rocky edges
   //  - Structured rooms keep crisp walls; organic chambers get beveled corners or L-wings!
-  const structuredTypes = new Set(['forge', 'armory', 'duelist_hall', 'key_vault', 'trap_vault', 'flooded_bridge', 'mirror_hall', 'crumbling_floor', 'prison_cell']);
+  const structuredTypes = new Set(['forge', 'armory', 'duelist_hall', 'key_vault', 'trap_vault', 'flooded_bridge', 'mirror_hall', 'crumbling_floor', 'prison_cell', 'spell_shrine', 'master_hut', 'monster_sanctuary']);
   const organicTypes = new Set(['standard', 'overgrown_grove', 'submerged_chamber', 'feast_grove']);
   for (let ri = 0; ri < rooms.length; ri++) {
     const r = rooms[ri];
@@ -2544,7 +2589,7 @@ export function generateFloor(
     }
   };
 
-  const doorHeavyRooms = new Set(['forge', 'armory', 'duelist_hall', 'key_vault', 'trap_vault', 'start', 'exit']);
+  const doorHeavyRooms = new Set(['forge', 'armory', 'duelist_hall', 'key_vault', 'trap_vault', 'start', 'exit', 'master_hut', 'spell_shrine']);
   for (const r of rooms) {
     // Structured workshops/vaults get doors ~72% on narrow thresholds; natural halls stay open archways ~58% of the time!
     const doorChance = doorHeavyRooms.has(r.roomType) ? 0.72 : 0.42;
@@ -2655,7 +2700,7 @@ export function generateFloor(
       const y = randInt(r.y, r.y + r.h - 1);
       const t = getTile(x, y);
       const key = `${x},${y}`;
-      if (!occupied.has(key) && (t === Tile.Floor || t === Tile.ForgeFloor || t === Tile.CarpetRed || t === Tile.Grass || t === Tile.Bridge)) {
+      if (!occupied.has(key) && (t === Tile.Floor || t === Tile.ForgeFloor || t === Tile.CarpetRed || t === Tile.Grass || t === Tile.Meadow || t === Tile.HutFloor || t === Tile.ShrineFloor || t === Tile.Bridge)) {
         occupied.add(key);
         return { x, y };
       }
@@ -2748,6 +2793,17 @@ export function generateFloor(
     threatLeft -= KIND_SPECS[kind].threat;
     if (!roomKinds.has(room.id)) roomKinds.set(room.id, new Set());
     roomKinds.get(room.id)!.add(kind);
+    // Grup: yalnız kadroda olan ve kalan bütçeye sığan arkadaşlar gelir.
+    const packs = ENEMY_PACKS[kind];
+    if (packs && Math.random() < 0.6) {
+      for (const mate of pick(packs)) {
+        if (!profile.enemyWeights.some((w) => w.kind === mate) || KIND_SPECS[mate].threat > threatLeft + 0.35) break;
+        if (!spawnInRoom(mate, room)) break;
+        threatLeft -= KIND_SPECS[mate].threat;
+        roomLoad.set(room.id, (roomLoad.get(room.id) ?? 0) + 1);
+        roomKinds.get(room.id)!.add(mate);
+      }
+    }
   }
 
   for (let i = 1; i < rooms.length; i++) {
@@ -2770,7 +2826,7 @@ export function generateFloor(
 
     // No loose random items on dungeon floors! Only Chests spawn in rooms; items drop from slain monsters & chests.
     const lootSpot = freeSpotInRoom(r);
-    if (lootSpot && Math.random() < 0.28) {
+    if (lootSpot && Math.random() < 0.06) {
       const chestRoll = Math.random();
       const tier: ChestTier = chestRoll < 0.22 ? 'diamond' : chestRoll < 0.56 ? 'gold' : 'normal';
       const ch = createChestItem(nextId++, tier, lootSpot.x, lootSpot.y, depth);
@@ -2875,7 +2931,7 @@ export function generateFloor(
   //  - 30% chance one prop hides a portable Armor Reinforcement Kit (Sağlamlaştırma Seti)
   //  - Room-wide Spike Trap trigger (2 turns, 10+10=20 dmg!) is hidden EITHER on one of the props OR on a pressure plate 1 tile next to them!
   const armoryRooms = rooms.filter((r) => r.roomType === 'armory');
-  const armoryCharges = armoryRooms.length;
+  const armoryCharges = armoryRooms.length * WORKSHOP_USES;
   const armoryQuality: 1 | 2 = Math.random() < (depth === 1 ? 0.5 : 0.45 + Math.min(0.3, depth * 0.06)) ? 2 : 1;
   const trappedRacks: string[] = [];
   const armoryTriggerPlates: string[] = [];
@@ -2939,7 +2995,8 @@ export function generateFloor(
 
     // 2. Spawn Food Chest (100% on Kat 1, 80% on deeper floors) guarded by AT LEAST 3 monsters right around it!
     if (depth === 1 || Math.random() < 0.80) {
-      const chestSpot = !occupied.has(`${fr.cx},${fr.cy}`) && (getTile(fr.cx, fr.cy) === Tile.Grass || getTile(fr.cx, fr.cy) === Tile.Floor)
+      const centerT = getTile(fr.cx, fr.cy);
+      const chestSpot = !occupied.has(`${fr.cx},${fr.cy}`) && (centerT === Tile.Meadow || centerT === Tile.Grass || centerT === Tile.Floor)
         ? { x: fr.cx, y: fr.cy }
         : freeSpotInRoom(fr);
       if (chestSpot) {
@@ -2952,7 +3009,7 @@ export function generateFloor(
           for (let x = fr.x; x < fr.x + fr.w; x++) {
             const k = `${x},${y}`;
             const t = getTile(x, y);
-            if (!occupied.has(k) && (t === Tile.Grass || t === Tile.Floor)) {
+            if (!occupied.has(k) && (t === Tile.Meadow || t === Tile.Grass || t === Tile.Floor)) {
               guardTiles.push({ x, y, dist: Math.hypot(x - chestSpot.x, y - chestSpot.y) });
             }
           }
@@ -3474,11 +3531,146 @@ export function generateFloor(
     }
   }
 
+  // NEW ROOM 1: CANAVAR MABEDİ (Monster Sanctuary) — densely populated biome congregation hall!
+  const sanctuaryRooms = rooms.filter((r) => r.roomType === 'monster_sanctuary');
+  for (const sr of sanctuaryRooms) {
+    const count = randInt(6, 9);
+    for (let i = 0; i < count; i++) {
+      const spot = freeSpotInRoom(sr);
+      if (!spot) break;
+      const kind = pickWeightedEnemy(profile);
+      const e = createEnemy(kind, spot.x, spot.y);
+      e.state = Math.random() < 0.55 ? 'sleeping' : 'wandering';
+      enemies.push(e);
+    }
+    const cSpot = freeSpotInRoom(sr);
+    if (cSpot) {
+      items.push(createChestItem(nextId++, Math.random() < 0.45 ? 'gold' : 'normal', cSpot.x, cSpot.y, depth));
+    }
+  }
+
+  // NEW ROOM 2: BÜYÜ MABEDİ (Spell Shrine) — surprise/magic-immune guardians + Leader + central Tier 2+ Spellbook Chest!
+  const shrineRooms = rooms.filter((r) => r.roomType === 'spell_shrine');
+  for (const sh of shrineRooms) {
+    const chestPos = !occupied.has(`${sh.cx},${sh.cy}`)
+      ? { x: sh.cx, y: sh.cy }
+      : freeSpotInRoom(sh);
+    if (chestPos) {
+      occupied.add(`${chestPos.x},${chestPos.y}`);
+      const shrineChest: Item = {
+        id: nextId++,
+        kind: 'chest',
+        visual: 'chest_gold',
+        chestTier: 'normal', // Unlocked ornate arcane chest — guarded by the Shrine Leader & Wardens!
+        isSpellShrineChest: true,
+        name: 'Büyü Mabedi Sandığı',
+        desc: 'Kadim rünlerle mühürlü sandık — içinden en az 2. seviye büyü kitabı çıkar!',
+        x: chestPos.x,
+        y: chestPos.y,
+        power: depth + 2,
+        rarity: 'memory',
+      };
+      items.push(shrineChest);
+    }
+
+    // Spawn 1 strong Shrine Leader (both immune to surprise & magic!) + 3–4 Shrine Guardians
+    const leaderSpot = freeSpotInRoom(sh);
+    if (leaderSpot) {
+      const leaderKind = getExitGuard(Math.max(3, depth)) ?? pickWeightedEnemy(profile);
+      const leader = createEnemy(leaderKind, leaderSpot.x, leaderSpot.y);
+      leader.name = `Mabet Lideri ${leader.name}`;
+      leader.maxHp = Math.round(leader.maxHp * 1.65);
+      leader.hp = leader.maxHp;
+      leader.dmg = Math.round(leader.dmg * 1.25);
+      leader.prot += 1;
+      leader.xpValue = Math.round(leader.xpValue * 1.8);
+      leader.isShrineLeader = true;
+      leader.immuneToSurprise = true;
+      leader.magicImmune = true;
+      leader.state = 'wandering';
+      leader.allyGroup = `spell_shrine_${sh.id}`;
+      enemies.push(leader);
+    }
+    const guardCount = randInt(3, 4);
+    for (let g = 0; g < guardCount; g++) {
+      const gSpot = freeSpotInRoom(sh);
+      if (!gSpot) break;
+      const gKind = pickWeightedEnemy(profile);
+      const guard = createEnemy(gKind, gSpot.x, gSpot.y);
+      if (g % 2 === 0) {
+        guard.magicImmune = true;
+        guard.name = `Büyükesen ${guard.name}`;
+      } else {
+        guard.immuneToSurprise = true;
+        guard.name = `Tetikte ${guard.name}`;
+      }
+      guard.state = 'wandering';
+      guard.allyGroup = `spell_shrine_${sh.id}`;
+      enemies.push(guard);
+    }
+  }
+
+  // NEW ROOM 3: SAVAŞÇI USTA KULÜBESİ (Weapon Master Hut) — NPC + 2x empowered wandering Mithril Sword carrier!
+  let weaponMaster: FloorWeaponMaster | undefined;
+  const hutRoom = rooms.find((r) => r.roomType === 'master_hut');
+  if (hutRoom) {
+    occupied.add(`${hutRoom.cx},${hutRoom.cy}`);
+    const questSword = createQuestMithrilSword(nextId++);
+    // Pick ANY eligible monster on the floor (including Duelists in Duelist Hall!) to be the 2x empowered carrier!
+    const eligibleCarriers = enemies.filter(
+      (e) => e.hp > 0 && !e.isBoss && !e.isShrineLeader && e.kind !== 'deer' && e.kind !== 'dummy' && e.kind !== 'statue'
+    );
+    let carrier: Enemy | undefined = eligibleCarriers.length > 0 ? pick(eligibleCarriers) : undefined;
+    if (!carrier) {
+      const fallbackRoom = rooms.find((r) => r.id !== hutRoom.id && r.roomType !== 'start') ?? rooms[0];
+      const spot = freeSpotInRoom(fallbackRoom);
+      if (spot) {
+        carrier = createEnemy(pickWeightedEnemy(profile), spot.x, spot.y);
+        enemies.push(carrier);
+      }
+    }
+    if (carrier) {
+      carrier.maxHp = Math.round(carrier.maxHp * 2);
+      carrier.hp = carrier.maxHp;
+      carrier.dmg = Math.round(carrier.dmg * 1.45);
+      carrier.prot += 1;
+      carrier.xpValue = Math.round(carrier.xpValue * 2);
+      carrier.isMithrilCarrier = true;
+      carrier.name = `Kılıç Hırsızı ${carrier.name}`;
+      if (carrier.kind !== 'duelist' && carrier.kind !== 'duelist_archer') {
+        carrier.passiveUntilHit = false;
+        carrier.state = 'wandering';
+      }
+      carrier.guaranteedDrop = questSword;
+    }
+    weaponMaster = {
+      x: hutRoom.cx,
+      y: hutRoom.cy,
+      roomId: hutRoom.id,
+      questAccepted: false,
+      questCompleted: false,
+      carrierEnemyId: carrier?.id,
+      swordItemId: questSword.id,
+    };
+  }
+
+  // BASKIN (RAID) SCHEDULE: 5% chance per floor; if present, 25% chance for 2 raids at random exploration %!
+  let raidSchedule: FloorRaidSchedule | undefined;
+  if (Math.random() < 0.05) {
+    const raidCount = Math.random() < 0.25 ? 2 : 1;
+    const thresholds: number[] = [];
+    for (let i = 0; i < raidCount; i++) {
+      thresholds.push(Number((0.22 + Math.random() * 0.64).toFixed(2)));
+    }
+    thresholds.sort((a, b) => a - b);
+    raidSchedule = { thresholds, triggeredCount: 0 };
+  }
+
   return {
     floor: {
       depth, width, height, tiles, explored, visible,
       torches, moonShafts, stairsX, stairsY, spawnX, spawnY,
-      forgeCharges: forgeCount,
+      forgeCharges: forgeCount * WORKSHOP_USES,
       forgeQuality,
       armoryCharges,
       armoryQuality,
@@ -3505,6 +3697,8 @@ export function generateFloor(
       richHardMode,
       lastRoomId: startRoom.id,
       merchant,
+      weaponMaster,
+      raidSchedule,
     },
     enemies,
     items,

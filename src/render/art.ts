@@ -2,6 +2,7 @@ import { getItemMaterialSpec, ROBE_ELEMENT_STYLES } from '../core/materials';
 import { drawBiomeBoss, drawBiomeBossDeath, drawBiomeBossRemnant, isBiomeBoss } from './biomeBosses';
 import { drawBiomeMonster, drawBiomeMonsterDeath, drawBiomeRemnant, isBiomeMonster } from './biomeMonsters';
 import { drawLegacyNormalDeath, drawLegacyNormalMonster, drawLegacyNormalRemnant, isLegacyNormalMonster } from './legacyMonsters';
+import { computeCastPose, computeSkillPose, SkillAnimId } from './skillpose';
 import { ChestTier, EliteMod, EnemyKind, ItemQuality, MagicElement, PotionBottleShape, PotionColorId, PotionEffectId, ScrollEffectId, SpellBookTier, VisualStyleId } from '../core/types';
 
 let sessionPotionShapes: Partial<Record<PotionColorId, PotionBottleShape>> = {};
@@ -25,6 +26,8 @@ export interface HeroVisualGear {
   weapon: VisualStyleId | null;
   weaponGrip?: '1h' | '2h';
   weaponWeight?: number;
+  /** Örste işlenmiş element (kaplama) */
+  weaponCoat?: MagicElement;
   headQuality?: ItemQuality;
   headElement?: MagicElement;
   bodyQuality?: ItemQuality;
@@ -124,6 +127,11 @@ function drawWithSilhouetteFlash(
   drawWithSilhouetteTint(destCtx, drawFn, '255, 255, 255', alpha);
 }
 
+/** Silah kaplamasının ağız kenarında görünen rengi. */
+export const COAT_COLORS: Record<MagicElement, string> = {
+  fire: '#ff7a2e', water: '#5fd0ff', earth: '#c79a55', air: '#8ef0d0', electric: '#5ee6ff', light: '#ffe27a', dark: '#b678ff',
+};
+
 export interface HeroAnimOptions {
   flash?: boolean;
   invisible?: boolean;
@@ -136,7 +144,11 @@ export interface HeroAnimOptions {
   chestOpenDir?: { dx: number; dy: number }; // Tile offset from hero toward chest (4-way: side/north-back/south)
   searchPhase?: number; // 0..1 = magnifying glass sweep search animation!
   bowPhase?: number; // 0..1 = draw bowstring back -> release arrow!
-  castSpell?: { phase: number; element: MagicElement }; // 0..1 = element-specific 2.5D shoulder & hand choreography!
+  castSpell?: { phase: number; element: MagicElement; spellId?: string }; // 0..1 = element-specific 2.5D shoulder & hand choreography!
+  /** Silah becerisi / tekme / atılış: age saniye, dx-dy hedef yönü (dünya), phi Kasırga açısı */
+  skill?: { id: SkillAnimId; age: number; dx: number; dy: number; phi?: number };
+  /** 0 = silah elde, 1 = belde ya da sırtta (büyü yaparken) */
+  sheath?: number;
   deathPhase?: number; // 0..1 = stagger -> kneel -> collapse onto stone with loose arms!
   stairsPhase?: number; // 0..1 = 2.5D turn into stairwell & descend step-by-step!
   /** Optional explicit 2.5D yaw (-1..+1) & back-facing override for inspection/cutscenes */
@@ -459,7 +471,10 @@ export function drawHeroModular(
     const INK_G = '#0a0b12';
     const gBob = Math.sin(t * 2.8) * 1.3 + (effWalkFrame === 1 ? -2.4 : effWalkFrame === 2 ? -1.4 : 0);
     const atkP = opts?.attackPhase ?? 0;
-    const smash = atkP > 0 ? Math.sin(atkP * Math.PI) : 0;
+    // Kol omzun üstüne kalkar, tüm gövdeyle iner, ağır ağır toplanır
+    const gsm = (u: number) => { const c = Math.max(0, Math.min(1, u)); return c * c * (3 - 2 * c); };
+    const wind = atkP <= 0 ? 0 : atkP < 0.30 ? gsm(atkP / 0.30) : 1 - gsm((atkP - 0.30) / 0.16);
+    const smash = atkP <= 0 ? 0 : atkP < 0.30 ? 0 : atkP < 0.48 ? gsm((atkP - 0.30) / 0.18) : 1 - gsm((atkP - 0.62) / 0.38);
     const pulse = 0.55 + 0.45 * Math.sin(t * 5.2);
 
     // Ground shadow
@@ -479,8 +494,8 @@ export function drawHeroModular(
     // Heavy Stone Torso & Pauldrons
     ctx.save();
     ctx.translate(50, 62 + gBob);
-    ctx.rotate(smash * 0.16);
-    ctx.translate(-50, -(62 + gBob));
+    ctx.rotate(smash * 0.24 - wind * 0.14);
+    ctx.translate(-50 + smash * 6 - wind * 3, -(62 + gBob));
 
     // Back Left Stone Fist
     fillGradRect(ctx, 16, 46 + gBob, 16, 26, '#756858', '#383129', 6); ctx.stroke();
@@ -520,8 +535,8 @@ export function drawHeroModular(
     ctx.fillRect(53, 23.5 + gBob, 5, 3);
 
     // Lead Smashing Stone Gauntlet
-    const fistX = 68 + smash * 14;
-    const fistY = 47 + gBob - smash * 8;
+    const fistX = 68 + smash * 20 - wind * 8;
+    const fistY = 47 + gBob + smash * 6 - wind * 34;
     fillGradRect(ctx, fistX, fistY, 18, 26, '#b8ab97', '#52493f', 6); ctx.stroke();
     ctx.strokeStyle = '#ffcf66'; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(fistX + 5, fistY + 8); ctx.lineTo(fistX + 13, fistY + 14); ctx.stroke();
@@ -556,6 +571,21 @@ export function drawHeroModular(
   const weaponQStep = Math.max(0, (gear.weaponQuality ?? -3) + 3); // 0 (Bronz) .. 6 (Yeşimtaşı)
   const wScale = Math.max(0.84, Math.min(1.48, 0.80 + effWeight * 0.032 + weaponQStep * 0.034));
   const spPhase = opts?.spearThrust?.phase ?? 0;
+  const isStaffVisual = weapon === 'staff' || weapon === 'staff_rune' || weapon === 'staff_astral';
+  const armed = gear.weapon !== null;
+  const skill = opts?.skill && deathP === 0 && stairsP === 0 ? opts.skill : undefined;
+  const pose = skill
+    ? computeSkillPose(skill.id, skill.age, skill.dx * facing, skill.dy, {
+        x: isHeavy2H ? (isSwordVisual ? 40 : isSpearVisual ? 45 : 52) : isDaggerVisual ? 75 : 76,
+        y: isHeavy2H ? 66 : 63,
+        rot: isHeavy2H ? (isSpearVisual ? 1.44 : isSwordVisual ? 1.18 : 1.38) : (weapon === 'dagger' || weapon === 'dagger_assassin') ? 2.48 : 0,
+        heavy: isHeavy2H,
+      }, skill.phi ?? 0)
+    : null;
+  // Yıldırım Yüklemesi: silah elde kalır, boş el kabzadan uca kayar.
+  const imbueP = !pose && castP > 0 && opts?.castSpell?.spellId === 'shock_imbue' && armed && !isFistVisual && !isRangedVisual ? castP : 0;
+  const cast = !pose && imbueP === 0 && castP > 0 ? computeCastPose(opts?.castSpell?.spellId, castP) : null;
+  const sheath = armed && !isFistVisual ? Math.max(0, Math.min(1, opts?.sheath ?? 0)) : 0;
 
   // Foot-planted 3-phase power curve (-1 = windup coil back, +1 = strike drive forward, 0 = neutral idle)
   const sm = (u: number) => u * u * (3 - 2 * u);
@@ -572,7 +602,7 @@ export function drawHeroModular(
       else stanceCoil = 1 - sm((atk - 0.66) / 0.34);
     } else if (bowP > 0) {
       stanceCoil = bowP < 0.52 ? -0.55 * sm(bowP / 0.52) : -0.55 * (1 - sm((bowP - 0.52) / 0.48));
-    } else if (castP > 0) {
+    } else if (castP > 0 && !cast && imbueP === 0) {
       if (castP < 0.30) stanceCoil = -0.68 * sm(castP / 0.30);
       else if (castP < 0.64) stanceCoil = -0.68 + 1.68 * eo((castP - 0.30) / 0.34);
       else stanceCoil = 1 - sm((castP - 0.64) / 0.36);
@@ -585,10 +615,10 @@ export function drawHeroModular(
     : 0;
   const deathKneelP = deathP > 0.16 ? eo(Math.min(1, (deathP - 0.16) / 0.34)) : 0;
   const deathCollapseP = deathP > 0.46 ? eo(Math.min(1, (deathP - 0.46) / 0.36)) : 0;
-  const stanceDropY = deathP > 0
+  const stanceDropY = pose ? pose.drop : cast ? cast.drop : deathP > 0
     ? deathKneelP * 11 + deathCollapseP * 5
     : Math.abs(stanceCoil) * (isHeavy2H ? 3.2 : 1.8) + earthSlamDrop;
-  const torsoDriveX = deathP > 0
+  const torsoDriveX = pose ? pose.driveX : cast ? cast.drive : deathP > 0
     ? (deathP < 0.18 ? -sm(deathP / 0.18) * 5 : -5 * (1 - deathKneelP) + deathCollapseP * 4)
     : stanceCoil * (isHeavy2H ? 4.4 : 2.8);
 
@@ -759,6 +789,15 @@ export function drawHeroModular(
   } else if (searchP > 0) {
     torsoYaw = Math.sin(searchP * Math.PI * 2) * 0.34;
   }
+  if (pose) {
+    torsoYaw = pose.yaw; backFacing = pose.back;
+    lShOffX = 0; lShOffY = 0; rShOffX = 0; rShOffY = 0;
+  } else if (cast) {
+    torsoYaw = cast.yaw; backFacing = false;
+    lShOffX = 0; lShOffY = cast.lift; rShOffX = Math.max(0, cast.drive) * 0.5; rShOffY = cast.lift;
+  } else if (imbueP > 0) {
+    torsoYaw = 0.18; backFacing = false;
+  }
   if (opts?.yawOverride !== undefined) torsoYaw = Math.max(-1, Math.min(1, opts.yawOverride));
   if (opts?.backFacingOverride !== undefined) backFacing = opts.backFacingOverride;
 
@@ -794,7 +833,7 @@ export function drawHeroModular(
   const chestLean = chestP > 0 && !backFacing
     ? (chestP < 0.38 ? sm(chestP / 0.38) : chestP < 0.76 ? 1 : 1 - sm((chestP - 0.76) / 0.24)) * 0.08 * ((opts?.chestOpenDir?.dx ?? 1) === 0 ? 0 : 1)
     : 0;
-  const leanAngle = deathP > 0
+  const leanAngle = pose ? pose.lean : cast ? cast.lean : deathP > 0
     ? (deathP < 0.18 ? -sm(deathP / 0.18) * 0.22 : -0.22 * (1 - deathKneelP) + deathKneelP * 0.28 + deathCollapseP * 0.16)
     : stairsP > 0
       ? (stairsP < 0.24 ? 0.08 * sm(stairsP / 0.24) : 0.10)
@@ -885,10 +924,10 @@ export function drawHeroModular(
     boots_day: { top: '#f5efe0', bot: '#b8a274', cuff: '#ffe078', trim: '#ffae33' },
   };
   const bs = bootPalette[boots] ?? bootPalette.leather;
-  const leftOffX = deathP > 0 ? deathCollapseP * 5 : (effWalkFrame === 1 ? -4 : effWalkFrame === 2 ? 4 : 0);
-  const leftOffY = deathP > 0 ? -deathKneelP * 2 : (effWalkFrame === 1 ? -4.5 : 0);
-  const rightOffX = deathP > 0 ? -deathCollapseP * 4 : (effWalkFrame === 1 ? 4 : effWalkFrame === 2 ? -3 : 0);
-  const rightOffY = deathP > 0 ? 0 : (effWalkFrame === 2 ? -4.5 : 0);
+  const leftOffX = pose && pose.feet.some((v) => v !== 0) ? pose.feet[0] : deathP > 0 ? deathCollapseP * 5 : (effWalkFrame === 1 ? -4 : effWalkFrame === 2 ? 4 : 0);
+  const leftOffY = pose && pose.feet.some((v) => v !== 0) ? pose.feet[1] : deathP > 0 ? -deathKneelP * 2 : (effWalkFrame === 1 ? -4.5 : 0);
+  const rightOffX = pose && pose.feet.some((v) => v !== 0) ? pose.feet[2] : deathP > 0 ? -deathCollapseP * 4 : (effWalkFrame === 1 ? 4 : effWalkFrame === 2 ? -3 : 0);
+  const rightOffY = pose && pose.feet.some((v) => v !== 0) ? pose.feet[3] : deathP > 0 ? 0 : (effWalkFrame === 2 ? -4.5 : 0);
   const bootYawPinch = absYaw * 3.2;
 
   const drawBoot = (bx: number, by: number, flip: boolean, anklePivot = 0) => {
@@ -938,7 +977,23 @@ export function drawHeroModular(
     ? deathKneelP * 0.34
     : (!isWalking && stanceCoil > 0) ? stanceCoil * (isHeavy2H ? 0.13 : 0.08) : 0;
   drawBoot(31 + leftOffX + bootYawPinch, leftOffY, false, rearAnklePivot);
-  drawBoot(54 + rightOffX - bootYawPinch, rightOffY, true, 0);
+  if (pose?.kick) {
+    // Savrulan bacak: kalçadan çizmeye tek parça, çizme tabanı hedefe dönük.
+    const bx = 62 + rightOffX, by = 80 + rightOffY;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK; ctx.lineWidth = 15;
+    ctx.beginPath(); ctx.moveTo(56, 74); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.strokeStyle = isBareBody ? '#d9a277' : '#3a3f4e'; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(56, 74); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.translate(bx, by);
+    ctx.rotate(-1.15 * Math.min(1, rightOffX / 24));
+    ctx.translate(-62, -80);
+    drawBoot(54, 0, true, 0);
+    ctx.restore();
+  } else {
+    drawBoot(54 + rightOffX - bootYawPinch, rightOffY, true, 0);
+  }
 
   // Subtle torso/head pivot & weight drive strictly over planted boots!
   ctx.save();
@@ -1553,6 +1608,301 @@ export function drawHeroModular(
     : '#4a2b16';
   const armThick = isMetalArmor ? 6.8 : 6.0;
 
+  // Silahın kendisi (tutma noktası x=82): elde, belde ya da sırtta aynı çizim kullanılır.
+  const isStiletto = weapon === 'dagger_stiletto';
+  const imbueU = imbueP > 0 ? sm(Math.max(0, Math.min(1, (imbueP - 0.20) / 0.42))) : 1;
+  const drawWeaponShape = (daggerStreak = 0) => {
+    ctx.strokeStyle = INK; ctx.lineWidth = 3.8 / Math.sqrt(wScale);
+    if (weapon === 'greatsword') {
+      const sg = ctx.createLinearGradient(78, 10, 88, 62);
+      sg.addColorStop(0, wMat.hi); sg.addColorStop(0.5, wMat.mid); sg.addColorStop(1, wMat.dk);
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.moveTo(82, 9 + br); ctx.lineTo(89, 18 + br); ctx.lineTo(87.5, 61 + br); ctx.lineTo(76.5, 61 + br); ctx.lineTo(75, 18 + br);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = wMat.edge; ctx.fillRect(81, 18 + br, 2, 38);
+      ctx.fillStyle = wMat.trim; ctx.beginPath(); ctx.roundRect(70, 59 + br, 24, 6.5, 3); ctx.fill(); ctx.stroke();
+    } else if (weapon === 'sword_curved') {
+      const sg = ctx.createLinearGradient(78, 14, 92, 62);
+      sg.addColorStop(0, wMat.hi); sg.addColorStop(0.5, wMat.mid); sg.addColorStop(1, wMat.dk);
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.moveTo(89, 13 + br); ctx.quadraticCurveTo(95, 35 + br, 85, 61 + br);
+      ctx.lineTo(78, 61 + br); ctx.quadraticCurveTo(85, 38 + br, 81, 20 + br);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = wMat.trim; ctx.beginPath(); ctx.roundRect(73, 59 + br, 18, 5.5, 2.5); ctx.fill(); ctx.stroke();
+    } else if (weapon === 'sword_special') {
+      const sg = ctx.createLinearGradient(76, 10, 92, 62);
+      sg.addColorStop(0, wMat.hi); sg.addColorStop(0.5, wMat.mid); sg.addColorStop(1, wMat.dk);
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.moveTo(86, 8 + br); ctx.quadraticCurveTo(96, 30 + br, 87, 61 + br);
+      ctx.lineTo(77, 61 + br); ctx.quadraticCurveTo(79, 36 + br, 76, 20 + br);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = wMat.edge; ctx.beginPath(); ctx.arc(84, 34 + br, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = wMat.trim; ctx.beginPath(); ctx.roundRect(71, 59 + br, 22, 6, 3); ctx.fill(); ctx.stroke();
+    } else if (weapon === 'staff' || weapon === 'staff_rune' || weapon === 'staff_astral') {
+      ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(79, 22 + br, 6, 67 - br, 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = wMat.hiltHi; ctx.fillRect(80, 48 + br, 4, 14);
+      ctx.fillStyle = wMat.mid; ctx.beginPath(); ctx.roundRect(77.5, 23 + br, 9, 5, 2); ctx.fill(); ctx.stroke();
+      if (weapon === 'staff') {
+        const fg = ctx.createRadialGradient(82, 18 + br, 1.5, 82, 18 + br, 10);
+        fg.addColorStop(0, '#fff7bd'); fg.addColorStop(0.55, '#ff982e'); fg.addColorStop(1, '#c94c24');
+        ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(82, 18 + br, 8.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else if (weapon === 'staff_rune') {
+        ctx.fillStyle = wMat.hi;
+        ctx.beginPath();
+        ctx.moveTo(74, 24 + br); ctx.lineTo(75, 11 + br); ctx.lineTo(79, 17 + br);
+        ctx.moveTo(90, 24 + br); ctx.lineTo(89, 11 + br); ctx.lineTo(85, 17 + br);
+        ctx.stroke();
+        ctx.fillStyle = '#5ee8ff';
+        ctx.beginPath();
+        ctx.moveTo(82, 7 + br); ctx.lineTo(88, 17 + br); ctx.lineTo(82, 24 + br); ctx.lineTo(76, 17 + br);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else {
+        // Yıldız Asası: crescent gold-trimmed ring with radiant astral core
+        ctx.strokeStyle = wMat.trim; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.arc(82, 16 + br, 10.5, 0.4, Math.PI * 1.9); ctx.stroke();
+        ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
+        const ag = ctx.createRadialGradient(82, 16 + br, 1, 82, 16 + br, 7);
+        ag.addColorStop(0, '#ffffff'); ag.addColorStop(0.5, '#c794ff'); ag.addColorStop(1, '#4c6ef5');
+        ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(82, 16 + br, 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    } else if (weapon === 'axe' || weapon === 'battleaxe_double' || weapon === 'cleaver_axe' || weapon === 'executioner_axe') {
+      ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(79.5, 16 + br, 5.5, 70 - br, 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = wMat.hiltHi; ctx.fillRect(80.2, 50 + br, 4, 14);
+      ctx.fillStyle = wMat.mid;
+      ctx.beginPath(); ctx.moveTo(82.2, 8 + br); ctx.lineTo(85.5, 17 + br); ctx.lineTo(79, 17 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
+      const ag = ctx.createLinearGradient(74, 18 + br, 102, 46 + br);
+      ag.addColorStop(0, wMat.dk); ag.addColorStop(0.55, wMat.mid); ag.addColorStop(1, wMat.hi);
+      ctx.fillStyle = ag;
+      if (weapon === 'cleaver_axe') {
+        ctx.beginPath(); ctx.roundRect(82, 16 + br, 16, 26, 2); ctx.fill(); ctx.stroke();
+      } else {
+        const ext = weapon === 'executioner_axe' ? 5 : 0;
+        ctx.beginPath();
+        ctx.moveTo(83, 18 + br); ctx.quadraticCurveTo(93 + ext, 17 + br, 98 + ext, 13 + br);
+        ctx.quadraticCurveTo(105 + ext, 30 + br, 96 + ext, 49 + br); ctx.quadraticCurveTo(90, 42 + br, 83, 36 + br);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        if (weapon === 'battleaxe_double') {
+          ctx.beginPath();
+          ctx.moveTo(81, 20 + br); ctx.quadraticCurveTo(71, 19 + br, 66, 15 + br);
+          ctx.quadraticCurveTo(60, 30 + br, 68, 47 + br); ctx.quadraticCurveTo(74, 41 + br, 81, 36 + br);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        } else {
+          ctx.fillStyle = wMat.dk;
+          ctx.beginPath(); ctx.moveTo(79.5, 22 + br); ctx.lineTo(70 - ext * 0.5, 25 + br); ctx.lineTo(79.5, 29 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+      }
+    } else if (weapon === 'spear' || weapon === 'halberd' || weapon === 'trident' || weapon === 'dragon_lance') {
+      ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(80, 20 + br, 5, 68 - br, 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = wMat.tassel; ctx.fillRect(79.5, 21 + br, 6, 4);
+      ctx.fillStyle = wMat.hi;
+      ctx.beginPath(); ctx.moveTo(82.5, 4 + br); ctx.lineTo(89, 22 + br); ctx.lineTo(76, 22 + br); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      if (weapon === 'halberd') {
+        ctx.fillStyle = wMat.mid;
+        ctx.beginPath(); ctx.moveTo(85, 22 + br); ctx.quadraticCurveTo(97, 24 + br, 93, 39 + br); ctx.quadraticCurveTo(88, 34 + br, 85, 34 + br); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      } else if (weapon === 'trident') {
+        ctx.fillStyle = wMat.hi;
+        ctx.beginPath(); ctx.moveTo(75, 21 + br); ctx.lineTo(73, 7 + br); ctx.lineTo(79, 19 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(90, 21 + br); ctx.lineTo(92, 7 + br); ctx.lineTo(86, 19 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (weapon === 'dragon_lance') {
+        ctx.fillStyle = wMat.trim;
+        ctx.beginPath(); ctx.moveTo(72, 34 + br); ctx.lineTo(82.5, 24 + br); ctx.lineTo(93, 34 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    } else if (weapon === 'mace' || weapon === 'warhammer' || weapon === 'flail' || weapon === 'spiked_maul') {
+      ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(80, 26 + br, 5, isHeavy2H ? 54 : 44, 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = wMat.hiltHi; ctx.fillRect(80.6, 44 + br, 3.8, 12);
+      if (weapon === 'warhammer' || weapon === 'spiked_maul') {
+        ctx.fillStyle = wMat.mid; ctx.beginPath(); ctx.roundRect(70, 15 + br, 25, 14, weapon === 'spiked_maul' ? 5 : 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = wMat.hi; ctx.fillRect(72, 16 + br, 21, 4);
+        if (weapon === 'spiked_maul') {
+          ctx.fillStyle = wMat.edge;
+          ctx.beginPath(); ctx.moveTo(64, 22 + br); ctx.lineTo(71, 18 + br); ctx.lineTo(71, 26 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(101, 22 + br); ctx.lineTo(94, 18 + br); ctx.lineTo(94, 26 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+      } else if (weapon === 'flail') {
+        ctx.strokeStyle = wMat.hi; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(82.5, 26 + br); ctx.lineTo(93, 34 + br); ctx.stroke();
+        ctx.strokeStyle = INK; ctx.lineWidth = 3.4;
+        ctx.fillStyle = wMat.mid; ctx.beginPath(); ctx.arc(94, 41 + br, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.fillStyle = wMat.mid; ctx.beginPath(); ctx.arc(82.5, 24 + br, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = wMat.hi; ctx.fillRect(78, 20 + br, 4, 4);
+      }
+    } else if (weapon === 'dagger' || weapon === 'dagger_stiletto' || weapon === 'dagger_assassin' || weapon === 'dagger_kris') {
+      const dg = ctx.createLinearGradient(79, 26, 86, 62);
+      dg.addColorStop(0, wMat.hi); dg.addColorStop(0.5, wMat.mid); dg.addColorStop(1, wMat.dk);
+      ctx.fillStyle = dg;
+      if (weapon === 'dagger_stiletto') {
+        ctx.beginPath();
+        ctx.moveTo(82, 20 + br); ctx.lineTo(84.8, 60 + br); ctx.lineTo(79.2, 60 + br);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = wMat.edge; ctx.fillRect(81.4, 24 + br, 1.2, 34);
+      } else if (weapon === 'dagger_kris') {
+        ctx.beginPath();
+        ctx.moveTo(82, 22 + br);
+        ctx.quadraticCurveTo(89, 31 + br, 81, 40 + br);
+        ctx.quadraticCurveTo(89, 49 + br, 85, 60 + br);
+        ctx.lineTo(78, 60 + br);
+        ctx.quadraticCurveTo(82, 49 + br, 76, 41 + br);
+        ctx.quadraticCurveTo(82, 32 + br, 82, 22 + br);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (weapon === 'dagger_assassin') {
+        ctx.beginPath();
+        ctx.moveTo(83, 23 + br); ctx.lineTo(88, 35 + br); ctx.lineTo(84, 40 + br); ctx.lineTo(88.5, 47 + br);
+        ctx.lineTo(85, 60 + br); ctx.lineTo(78, 60 + br); ctx.lineTo(78.5, 34 + br);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Assassin finger-ring pommel!
+        ctx.strokeStyle = INK; ctx.lineWidth = 3.2 / Math.sqrt(wScale);
+        ctx.beginPath(); ctx.arc(82, 74 + br, 3.2, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = wMat.trim; ctx.lineWidth = 1.6 / Math.sqrt(wScale);
+        ctx.beginPath(); ctx.arc(82, 74 + br, 3.2, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = INK; ctx.lineWidth = 3.8 / Math.sqrt(wScale);
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(82, 26 + br); ctx.lineTo(87, 36 + br); ctx.lineTo(85, 60 + br); ctx.lineTo(79, 60 + br); ctx.lineTo(77, 36 + br);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = wMat.edge; ctx.fillRect(81.2, 30 + br, 1.6, 26);
+      }
+      ctx.fillStyle = wMat.trim; ctx.beginPath(); ctx.roundRect(74, 58 + br, 16, 4.6, 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(80, 62 + br, 4, 9, 1.5); ctx.fill(); ctx.stroke();
+      // Subtle silver motion glint during active dagger strike!
+      if (daggerStreak > 0.05) {
+        ctx.save();
+        ctx.globalAlpha *= daggerStreak * 0.78;
+        ctx.strokeStyle = wMat.edge;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        if (isStiletto) { ctx.moveTo(82, 54 + br); ctx.lineTo(82, 14 + br); }
+        else { ctx.moveTo(74, 34 + br); ctx.quadraticCurveTo(84, 18 + br, 90, 38 + br); }
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (weapon === 'bow' || weapon === 'longbow' || weapon === 'crossbow' || weapon === 'bone_bow') {
+      if (weapon === 'crossbow') {
+        ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(72, 46 + br, 20, 6, 2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = INK; ctx.lineWidth = 6.2;
+        ctx.beginPath(); ctx.moveTo(88, 34 + br); ctx.quadraticCurveTo(95, 49 + br, 88, 64 + br); ctx.stroke();
+        ctx.strokeStyle = wMat.mid; ctx.lineWidth = 3.4;
+        ctx.beginPath(); ctx.moveTo(88, 34 + br); ctx.quadraticCurveTo(95, 49 + br, 88, 64 + br); ctx.stroke();
+        ctx.strokeStyle = '#e8eef8'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(88, 34 + br); ctx.lineTo(80, 49 + br); ctx.lineTo(88, 64 + br); ctx.stroke();
+      } else {
+        const rad = weapon === 'longbow' ? 24 : 21;
+        ctx.strokeStyle = INK; ctx.lineWidth = weapon === 'longbow' ? 8.0 : 7.2;
+        ctx.beginPath(); ctx.arc(70, 48 + br, rad, -1.12, 1.12); ctx.stroke();
+        ctx.strokeStyle = weapon === 'bone_bow' ? '#ebe2c8' : wMat.hilt;
+        ctx.lineWidth = weapon === 'longbow' ? 4.6 : 4.0;
+        ctx.beginPath(); ctx.arc(70, 48 + br, rad, -1.12, 1.12); ctx.stroke();
+        ctx.strokeStyle = '#e8eef8'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(79, 48 + br - (rad - 2)); ctx.lineTo(79, 48 + br + (rad - 2)); ctx.stroke();
+        ctx.fillStyle = wMat.trim; ctx.fillRect(88, 44 + br, 4, 8);
+      }
+    } else {
+      const sg = ctx.createLinearGradient(80, 16, 86, 62);
+      sg.addColorStop(0, wMat.hi); sg.addColorStop(0.5, wMat.mid); sg.addColorStop(1, wMat.dk);
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.moveTo(82, 14 + br); ctx.lineTo(88, 23 + br); ctx.lineTo(86, 61 + br); ctx.lineTo(78, 61 + br); ctx.lineTo(76, 23 + br);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = wMat.edge; ctx.fillRect(81, 21 + br, 2, 36);
+      ctx.fillStyle = wMat.trim; ctx.beginPath(); ctx.roundRect(72, 59 + br, 20, 6, 2); ctx.fill(); ctx.stroke();
+      // Visible 1H sword leather grip + pommel under the hero's glove!
+      ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(79.8, 64 + br, 4.4, 10, 1.5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = wMat.trim; ctx.beginPath(); ctx.arc(82, 75 + br, 3.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    // Extend hilt slightly on 2H swords so both gauntlets sit cleanly on a true two-handed grip!
+    if (isHeavy2H && !isRangedVisual && isSwordVisual) {
+      ctx.strokeStyle = INK; ctx.lineWidth = 3.2 / Math.sqrt(wScale);
+      ctx.fillStyle = wMat.hilt;
+      ctx.beginPath(); ctx.roundRect(79.5, 64 + br, 5, 16, 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = wMat.trim;
+      ctx.beginPath(); ctx.arc(82, 81 + br, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    if (!isRangedVisual) drawWeaponAura();
+  };
+  /** Silahın üstünü izleyen iz: kaplama rengi, Yıldırım Yüklemesi kıvılcımı, Kutsal Aydınlık parıltısı. */
+  const drawWeaponAura = () => {
+    const gy = isHeavy2H ? (isSwordVisual ? 60 : 44) : 58;
+    const top = isDaggerVisual ? 26 : isStaffVisual ? 16 : 14;
+    const at = (u: number) => gy + (top - gy) * u + br;
+    if (gear.weaponCoat) {
+      const col = COAT_COLORS[gear.weaponCoat];
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.globalAlpha *= 0.72 + 0.18 * Math.sin(t * 5);
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(85.5, at(0.05)); ctx.quadraticCurveTo(88.5, at(0.5), 84, at(0.96)); ctx.stroke();
+      for (let i = 0; i < 2; i++) {
+        const u = (t * 0.7 + i * 0.5) % 1;
+        ctx.globalAlpha = Math.sin(u * Math.PI) * 0.8;
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.arc(86 + Math.sin(t * 6 + i * 3) * 2.4, at(0.2 + u * 0.8), 1.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (opts?.electricWeapon || imbueP > 0) {
+      ctx.save();
+      ctx.lineJoin = 'round';
+      for (let i = 0; i < 3; i++) {
+        const u0 = i / 3, u1 = Math.min(imbueU, (i + 1) / 3 + 0.05);
+        if (u1 <= u0) continue;
+        const j = (k: number) => Math.sin(t * 34 + i * 2.7 + k * 4.1) * 5;
+        ctx.beginPath();
+        ctx.moveTo(82 + j(0), at(u0)); ctx.lineTo(82 + j(1), at(u0 + (u1 - u0) * 0.35));
+        ctx.lineTo(82 + j(2), at(u0 + (u1 - u0) * 0.68)); ctx.lineTo(82 + j(3) * 0.6, at(u1));
+        ctx.strokeStyle = 'rgba(94, 230, 255, 0.85)'; ctx.lineWidth = 2.6; ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.0; ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (opts?.radiantWeapon) {
+      const gPulse = 0.6 + 0.4 * Math.sin(t * 6);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = `rgba(255, 226, 122, ${(0.34 * gPulse).toFixed(2)})`; ctx.lineWidth = 11;
+      ctx.beginPath(); ctx.moveTo(82, at(0.05)); ctx.lineTo(82, at(0.95)); ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 250, 206, ${(0.75 * gPulse).toFixed(2)})`; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(82, at(0.05)); ctx.lineTo(82, at(0.95)); ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  // Kılıf yeri: tek el silahlar sol belde uç aşağı, iki elliler, mızrak, asa ve yay sırtta.
+  const sheathOnBack = isHeavy2H || isSpearVisual || isRangedVisual || isStaffVisual;
+  const sheathAt = sheathOnBack
+    ? (isRangedVisual ? { x: 42, y: 58, rot: -0.42, sc: 0.90 }
+      : isSpearVisual || isStaffVisual ? { x: 53, y: 58, rot: 0.50, sc: 0.94 }
+      : isSwordVisual ? { x: 69, y: 36, rot: Math.PI + 0.66, sc: 0.92 }
+      : { x: 56, y: 56, rot: 0.56, sc: 0.90 })
+    : { x: 37, y: 69, rot: Math.PI + 0.60, sc: 0.80 };
+  const drawSheathed = () => {
+    ctx.save();
+    ctx.translate(sheathAt.x, sheathAt.y + br);
+    ctx.rotate(sheathAt.rot);
+    ctx.scale(wScale * sheathAt.sc, wScale * sheathAt.sc);
+    ctx.translate(-82, -((isHeavy2H ? (isSwordVisual ? 64 : 55) : 62) + br));
+    drawWeaponShape(0);
+    ctx.restore();
+  };
+  const drawBodyWithSheath = () => {
+    const show = armed && !isFistVisual;
+    if (show && sheathOnBack) drawSheathed();
+    drawBodyAndHead25D();
+    if (show && !sheathOnBack) drawSheathed();
+  };
+  /** Yumruk silahı elden çıkmaz; büyüde de eklemlerin üstünde görünür. */
+  const drawKnuckles = (hx: number, hy: number) => {
+    if (!armed || !isFistVisual) return;
+    ctx.save();
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.fillStyle = wMat.hi;
+    ctx.beginPath(); ctx.roundRect(hx - 1.5, hy - 6, 6, 11, 2.4); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  };
+
   if (deathP > 0) {
     // 4-Phase 2.5D Hero Death Arm & Shoulder Choreography:
     // 0.00..0.18 Stagger back (arms fling out in shock)
@@ -1733,7 +2083,28 @@ export function drawHeroModular(
       });
       drawShoulderCap('right');
     }
-  } else if (castP > 0 && castElem) {
+  } else if (pose?.sheathed) {
+    // Tekme ve atılış: silah kılıfta, eller dengede.
+    const lH = pose.lHand ?? [30, 64];
+    const rH = pose.rHand ?? [72, 62];
+    const drawL = () => {
+      drawArticulatedArm(ctx, lShX, lShY, lH[0], lH[1] + br, lH[0] > lShX ? 1 : -1, 14, 14, sleeveFill, sleeveHi, gloveFill, gloveHi, {
+        thickness: armThick * 0.94, cuffColor: cuffCol, shadeBack: lShBehind, handAngle: Math.atan2(lH[1] - 51, lH[0] - 30), maxBend: 2.6,
+      });
+      drawShoulderCap('left'); drawKnuckles(lH[0], lH[1] + br);
+    };
+    const drawR = () => {
+      drawArticulatedArm(ctx, rShX, rShY, rH[0], rH[1] + br, 1, 14, 14, sleeveFill, sleeveHi, gloveFill, gloveHi, {
+        thickness: armThick, cuffColor: cuffCol, shadeBack: rShBehind, handAngle: Math.atan2(rH[1] - 51, rH[0] - 70), maxBend: 2.6,
+      });
+      drawShoulderCap('right'); drawKnuckles(rH[0], rH[1] + br);
+    };
+    if (lShBehind) drawL();
+    if (rShBehind) drawR();
+    drawBodyWithSheath();
+    if (!lShBehind) drawL();
+    if (!rShBehind) drawR();
+  } else if (castP > 0 && castElem && imbueP === 0) {
     // 6 Bespoke 2.5D Shoulder-Driven Elemental Spellcast Choreographies!
     // Each element has distinct Gather -> Release -> Recover hand & shoulder motion + matching conjuration.
     const smC = (u: number) => u * u * (3 - 2 * u);
@@ -1746,7 +2117,13 @@ export function drawHeroModular(
     let vfxX = 78, vfxY = 48 + br;
     let slamPulse = 0;
 
-    if (castElem === 'fire') {
+    if (cast) {
+      lHx = cast.lHx; lHy = cast.lHy + br; rHx = cast.rHx; rHy = cast.rHy + br;
+      lOpen = cast.open; rOpen = cast.open;
+      lBend = lHx > 44 ? 1 : -1; rBend = 1;
+      lAng = Math.atan2(cast.lHy - 52, cast.lHx - 30); rAng = Math.atan2(cast.rHy - 52, cast.rHx - 70);
+      chargeGlow = cast.glow; vfxX = cast.vx; vfxY = cast.vy + br;
+    } else if (castElem === 'fire') {
       // FIRE: Right palm draws back-up outside right hip cupping a clear flame orb (left arm steadies) -> explodes forward!
       if (castP < 0.32) {
         const u = smC(castP / 0.32);
@@ -1888,9 +2265,10 @@ export function drawHeroModular(
 
     if (lShBehind) drawOffCast();
     if (rShBehind) drawLeadCast();
-    drawBodyAndHead25D();
+    drawBodyWithSheath();
     if (!lShBehind) drawOffCast();
     if (!rShBehind) drawLeadCast();
+    drawKnuckles(lHx, lHy); drawKnuckles(rHx, rHy);
 
     // Element-specific conjuration aligned precisely to each choreography!
     if (chargeGlow > 0.04) {
@@ -2110,7 +2488,7 @@ export function drawHeroModular(
     };
 
     // 5. Weight-Scaled Weapon with Horizontal 2H Chest-Cradle Stance, Dual-Fist Guard & Weapon-Specific Animations!
-    if (gear.weapon !== null) {
+    if (gear.weapon !== null && !(sheath >= 0.98 && !pose && atk === 0 && spPhase === 0 && imbueP === 0)) {
       if (isFistVisual) {
         // FIST WEAPONS (Max 9 · >= 8 Yük = BOTH HANDS in Framed Upright Martial Guard! · 1–7 Yük = Raised Right Fist!)
         // Local coordinates of drawFistGauntlet: (0,0) = fist center, y<0 = UP (knuckles/claws), y>0 = DOWN (wrist cuff), x<0 = inner thumb!
@@ -2322,6 +2700,11 @@ export function drawHeroModular(
               rrot = lerp(1.48, 0.30, s);
             }
           }
+          if (pose?.rFist && pose.lFist) {
+            lx = pose.lFist[0]; ly = pose.lFist[1] + br; lrot = pose.lFist[2];
+            rx = pose.rFist[0]; ry = pose.rFist[1] + br; rrot = pose.rFist[2];
+            crossStreak = pose.streak;
+          }
           // 2.5D Z-ordered Dual-Fist Arms (jab shoulder drives forward while rear shoulder tucks behind torso!)
           const drawLeftFistArm = () => {
             drawArticulatedArm(ctx, lShX, lShY, lx, ly + 4, 1, 14, 15, sleeveFill, sleeveHi, gloveFill, gloveHi, {
@@ -2374,6 +2757,10 @@ export function drawHeroModular(
               ry = lerp(49 + br, 52 + br, s);
               rrot = lerp(1.50, 0.28, s);
             }
+          }
+          if (pose?.rFist) {
+            rx = pose.rFist[0]; ry = pose.rFist[1] + br; rrot = pose.rFist[2];
+            punchStreak = pose.streak;
           }
           if (lShBehind) drawOffHandIdle();
           drawBodyAndHead25D();
@@ -2509,7 +2896,6 @@ export function drawHeroModular(
 
       const strideRock = walkFrame === 1 ? -0.07 : walkFrame === 2 ? 0.07 : 0;
       const isReverseDagger = weapon === 'dagger' || weapon === 'dagger_assassin';
-      const isStiletto = weapon === 'dagger_stiletto';
       const isKris = weapon === 'dagger_kris';
       const basePivotX = isHeavy2H
         ? (isSwordVisual ? 40 : isSpearVisual ? 45 : 52)
@@ -2680,22 +3066,40 @@ export function drawHeroModular(
         }
       }
 
+      if (pose) {
+        pivotX = pose.pivot[0]; pivotY = pose.pivot[1] + br; weapRot = pose.rot;
+        daggerStreak = isDaggerVisual ? pose.streak : 0;
+      } else if (imbueP > 0) {
+        const k = imbueP < 0.18 ? smooth(imbueP / 0.18) : imbueP > 0.74 ? 1 - smooth((imbueP - 0.74) / 0.26) : 1;
+        pivotX = lerp(pivotX, 60, k); pivotY = lerp(pivotY, 68 + br, k); weapRot = lerp(weapRot, 0.98, k);
+      } else if (sheath > 0) {
+        pivotX = lerp(pivotX, sheathAt.x, sheath); pivotY = lerp(pivotY, sheathAt.y + br, sheath);
+        weapRot = lerp(weapRot, sheathAt.rot, sheath);
+      }
+      const phi = pose?.phi;
+      const weaponBehind = phi !== undefined && Math.sin(phi) < 0;
+      // Kasırga'da kılıç derinlikte dönerken boyu kısalır.
+      const wLen = phi !== undefined ? Math.max(0.46, Math.hypot(Math.cos(phi), 0.42 * Math.sin(phi))) : 1;
+
       const localGripY = isHeavy2H ? (isSwordVisual ? 64 + br : 55 + br) : 62 + br;
       // Helper converting weapon-local point (lx, ly) into torso-space coordinates so articulated arms lock 100% onto hilts!
       const weapWorldPt = (lx: number, ly: number) => {
         const dxw = (lx - 82) * wScale;
-        const dyw = (ly - localGripY) * wScale;
+        const dyw = (ly - localGripY) * wScale * wLen;
         const cR = Math.cos(weapRot), sR = Math.sin(weapRot);
         return { x: pivotX + dxw * cR - dyw * sR, y: pivotY + dxw * sR + dyw * cR };
       };
 
       // 2.5D Dynamic Z-Order: draw behind-body arm(s) -> Torso & Head -> front arm(s) & weapon!
+      const slideY = (g: number) => imbueP > 0.12 && imbueP < 0.80 ? g + (20 + br - g) * imbueU : g;
+      const drawCore = () => {
       if (!isHeavy2H) {
+        if (imbueP > 0) { drawBodyAndHead25D(); return; }
         if (lShBehind) drawOffHandIdle();
         drawBodyAndHead25D();
         if (!lShBehind) drawOffHandIdle();
       } else if (!isRangedVisual) {
-        const gRearY = isSwordVisual ? 75 + br : 66 + br;
+        const gRearY = slideY(isSwordVisual ? 75 + br : 66 + br);
         const rearPt = weapWorldPt(82, gRearY);
         const drawRear2H = () => {
           drawArticulatedArm(ctx, lShX, lShY, rearPt.x, rearPt.y, 1, 18, 19, sleeveFill, sleeveHi, gloveFill, gloveHi, {
@@ -2708,6 +3112,30 @@ export function drawHeroModular(
         if (!lShBehind) drawRear2H();
       } else {
         drawBodyAndHead25D();
+      }
+      };
+      if (!weaponBehind) drawCore();
+
+      // Ağır becerilerde silahın kendi izi: ucun son 70 ms'de geçtiği yer.
+      if (pose && phi === undefined && pose.streak > 0.03 && skill) {
+        const L = (isDaggerVisual ? 34 : isSpearVisual ? 56 : 46) * wScale;
+        const N = 7;
+        ctx.save();
+        ctx.fillStyle = wMat.edge;
+        let prev: [number, number, number, number] | null = null;
+        for (let i = 0; i <= N; i++) {
+          const q = computeSkillPose(skill.id, skill.age - 0.07 * (1 - i / N), skill.dx * facing, skill.dy, { x: basePivotX, y: isHeavy2H ? 66 : 63, rot: restRot, heavy: isHeavy2H });
+          const ux = Math.sin(q.rot), uy = -Math.cos(q.rot);
+          const cur: [number, number, number, number] = [q.pivot[0] + ux * L, q.pivot[1] + br + uy * L, q.pivot[0] + ux * L * 0.52, q.pivot[1] + br + uy * L * 0.52];
+          if (prev) {
+            ctx.globalAlpha = pose.streak * 0.46 * (i / N);
+            ctx.beginPath();
+            ctx.moveTo(prev[0], prev[1]); ctx.lineTo(cur[0], cur[1]); ctx.lineTo(cur[2], cur[3]); ctx.lineTo(prev[2], prev[3]);
+            ctx.closePath(); ctx.fill();
+          }
+          prev = cur;
+        }
+        ctx.restore();
       }
 
       // For 1H weapons, draw the lead upper/forearm BEHIND the weapon blade, cap it with right pauldron, then wrap hand ON TOP of hilt!
@@ -2730,223 +3158,14 @@ export function drawHeroModular(
       ctx.save();
       ctx.translate(pivotX, pivotY);
       ctx.rotate(weapRot);
-      ctx.scale(wScale, wScale);
+      ctx.scale(wScale, wScale * wLen);
       ctx.translate(-82, -localGripY);
-      ctx.strokeStyle = INK; ctx.lineWidth = 3.8 / Math.sqrt(wScale);
-      if (weapon === 'greatsword') {
-        const sg = ctx.createLinearGradient(78, 10, 88, 62);
-        sg.addColorStop(0, wMat.hi); sg.addColorStop(0.5, wMat.mid); sg.addColorStop(1, wMat.dk);
-        ctx.fillStyle = sg;
-        ctx.beginPath();
-        ctx.moveTo(82, 9 + br); ctx.lineTo(89, 18 + br); ctx.lineTo(87.5, 61 + br); ctx.lineTo(76.5, 61 + br); ctx.lineTo(75, 18 + br);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = wMat.edge; ctx.fillRect(81, 18 + br, 2, 38);
-        ctx.fillStyle = wMat.trim; ctx.beginPath(); ctx.roundRect(70, 59 + br, 24, 6.5, 3); ctx.fill(); ctx.stroke();
-      } else if (weapon === 'sword_curved') {
-        const sg = ctx.createLinearGradient(78, 14, 92, 62);
-        sg.addColorStop(0, wMat.hi); sg.addColorStop(0.5, wMat.mid); sg.addColorStop(1, wMat.dk);
-        ctx.fillStyle = sg;
-        ctx.beginPath();
-        ctx.moveTo(89, 13 + br); ctx.quadraticCurveTo(95, 35 + br, 85, 61 + br);
-        ctx.lineTo(78, 61 + br); ctx.quadraticCurveTo(85, 38 + br, 81, 20 + br);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = wMat.trim; ctx.beginPath(); ctx.roundRect(73, 59 + br, 18, 5.5, 2.5); ctx.fill(); ctx.stroke();
-      } else if (weapon === 'sword_special') {
-        const sg = ctx.createLinearGradient(76, 10, 92, 62);
-        sg.addColorStop(0, wMat.hi); sg.addColorStop(0.5, wMat.mid); sg.addColorStop(1, wMat.dk);
-        ctx.fillStyle = sg;
-        ctx.beginPath();
-        ctx.moveTo(86, 8 + br); ctx.quadraticCurveTo(96, 30 + br, 87, 61 + br);
-        ctx.lineTo(77, 61 + br); ctx.quadraticCurveTo(79, 36 + br, 76, 20 + br);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = wMat.edge; ctx.beginPath(); ctx.arc(84, 34 + br, 4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = wMat.trim; ctx.beginPath(); ctx.roundRect(71, 59 + br, 22, 6, 3); ctx.fill(); ctx.stroke();
-      } else if (weapon === 'staff' || weapon === 'staff_rune' || weapon === 'staff_astral') {
-        ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(79, 22 + br, 6, 67 - br, 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = wMat.hiltHi; ctx.fillRect(80, 48 + br, 4, 14);
-        ctx.fillStyle = wMat.mid; ctx.beginPath(); ctx.roundRect(77.5, 23 + br, 9, 5, 2); ctx.fill(); ctx.stroke();
-        if (weapon === 'staff') {
-          const fg = ctx.createRadialGradient(82, 18 + br, 1.5, 82, 18 + br, 10);
-          fg.addColorStop(0, '#fff7bd'); fg.addColorStop(0.55, '#ff982e'); fg.addColorStop(1, '#c94c24');
-          ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(82, 18 + br, 8.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        } else if (weapon === 'staff_rune') {
-          ctx.fillStyle = wMat.hi;
-          ctx.beginPath();
-          ctx.moveTo(74, 24 + br); ctx.lineTo(75, 11 + br); ctx.lineTo(79, 17 + br);
-          ctx.moveTo(90, 24 + br); ctx.lineTo(89, 11 + br); ctx.lineTo(85, 17 + br);
-          ctx.stroke();
-          ctx.fillStyle = '#5ee8ff';
-          ctx.beginPath();
-          ctx.moveTo(82, 7 + br); ctx.lineTo(88, 17 + br); ctx.lineTo(82, 24 + br); ctx.lineTo(76, 17 + br);
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-        } else {
-          // Yıldız Asası: crescent gold-trimmed ring with radiant astral core
-          ctx.strokeStyle = wMat.trim; ctx.lineWidth = 3.2;
-          ctx.beginPath(); ctx.arc(82, 16 + br, 10.5, 0.4, Math.PI * 1.9); ctx.stroke();
-          ctx.strokeStyle = INK; ctx.lineWidth = 2.4;
-          const ag = ctx.createRadialGradient(82, 16 + br, 1, 82, 16 + br, 7);
-          ag.addColorStop(0, '#ffffff'); ag.addColorStop(0.5, '#c794ff'); ag.addColorStop(1, '#4c6ef5');
-          ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(82, 16 + br, 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        }
-      } else if (weapon === 'axe' || weapon === 'battleaxe_double' || weapon === 'cleaver_axe' || weapon === 'executioner_axe') {
-        ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(79.5, 16 + br, 5.5, 70 - br, 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = wMat.hiltHi; ctx.fillRect(80.2, 50 + br, 4, 14);
-        ctx.fillStyle = wMat.mid;
-        ctx.beginPath(); ctx.moveTo(82.2, 8 + br); ctx.lineTo(85.5, 17 + br); ctx.lineTo(79, 17 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
-        const ag = ctx.createLinearGradient(74, 18 + br, 102, 46 + br);
-        ag.addColorStop(0, wMat.dk); ag.addColorStop(0.55, wMat.mid); ag.addColorStop(1, wMat.hi);
-        ctx.fillStyle = ag;
-        if (weapon === 'cleaver_axe') {
-          ctx.beginPath(); ctx.roundRect(82, 16 + br, 16, 26, 2); ctx.fill(); ctx.stroke();
-        } else {
-          const ext = weapon === 'executioner_axe' ? 5 : 0;
-          ctx.beginPath();
-          ctx.moveTo(83, 18 + br); ctx.quadraticCurveTo(93 + ext, 17 + br, 98 + ext, 13 + br);
-          ctx.quadraticCurveTo(105 + ext, 30 + br, 96 + ext, 49 + br); ctx.quadraticCurveTo(90, 42 + br, 83, 36 + br);
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-          if (weapon === 'battleaxe_double') {
-            ctx.beginPath();
-            ctx.moveTo(81, 20 + br); ctx.quadraticCurveTo(71, 19 + br, 66, 15 + br);
-            ctx.quadraticCurveTo(60, 30 + br, 68, 47 + br); ctx.quadraticCurveTo(74, 41 + br, 81, 36 + br);
-            ctx.closePath(); ctx.fill(); ctx.stroke();
-          } else {
-            ctx.fillStyle = wMat.dk;
-            ctx.beginPath(); ctx.moveTo(79.5, 22 + br); ctx.lineTo(70 - ext * 0.5, 25 + br); ctx.lineTo(79.5, 29 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
-          }
-        }
-      } else if (weapon === 'spear' || weapon === 'halberd' || weapon === 'trident' || weapon === 'dragon_lance') {
-        ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(80, 20 + br, 5, 68 - br, 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = wMat.tassel; ctx.fillRect(79.5, 21 + br, 6, 4);
-        ctx.fillStyle = wMat.hi;
-        ctx.beginPath(); ctx.moveTo(82.5, 4 + br); ctx.lineTo(89, 22 + br); ctx.lineTo(76, 22 + br); ctx.closePath();
-        ctx.fill(); ctx.stroke();
-        if (weapon === 'halberd') {
-          ctx.fillStyle = wMat.mid;
-          ctx.beginPath(); ctx.moveTo(85, 22 + br); ctx.quadraticCurveTo(97, 24 + br, 93, 39 + br); ctx.quadraticCurveTo(88, 34 + br, 85, 34 + br); ctx.closePath();
-          ctx.fill(); ctx.stroke();
-        } else if (weapon === 'trident') {
-          ctx.fillStyle = wMat.hi;
-          ctx.beginPath(); ctx.moveTo(75, 21 + br); ctx.lineTo(73, 7 + br); ctx.lineTo(79, 19 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(90, 21 + br); ctx.lineTo(92, 7 + br); ctx.lineTo(86, 19 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
-        } else if (weapon === 'dragon_lance') {
-          ctx.fillStyle = wMat.trim;
-          ctx.beginPath(); ctx.moveTo(72, 34 + br); ctx.lineTo(82.5, 24 + br); ctx.lineTo(93, 34 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
-        }
-      } else if (weapon === 'mace' || weapon === 'warhammer' || weapon === 'flail' || weapon === 'spiked_maul') {
-        ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(80, 26 + br, 5, isHeavy2H ? 54 : 44, 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = wMat.hiltHi; ctx.fillRect(80.6, 44 + br, 3.8, 12);
-        if (weapon === 'warhammer' || weapon === 'spiked_maul') {
-          ctx.fillStyle = wMat.mid; ctx.beginPath(); ctx.roundRect(70, 15 + br, 25, 14, weapon === 'spiked_maul' ? 5 : 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = wMat.hi; ctx.fillRect(72, 16 + br, 21, 4);
-          if (weapon === 'spiked_maul') {
-            ctx.fillStyle = wMat.edge;
-            ctx.beginPath(); ctx.moveTo(64, 22 + br); ctx.lineTo(71, 18 + br); ctx.lineTo(71, 26 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(101, 22 + br); ctx.lineTo(94, 18 + br); ctx.lineTo(94, 26 + br); ctx.closePath(); ctx.fill(); ctx.stroke();
-          }
-        } else if (weapon === 'flail') {
-          ctx.strokeStyle = wMat.hi; ctx.lineWidth = 2.6;
-          ctx.beginPath(); ctx.moveTo(82.5, 26 + br); ctx.lineTo(93, 34 + br); ctx.stroke();
-          ctx.strokeStyle = INK; ctx.lineWidth = 3.4;
-          ctx.fillStyle = wMat.mid; ctx.beginPath(); ctx.arc(94, 41 + br, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        } else {
-          ctx.fillStyle = wMat.mid; ctx.beginPath(); ctx.arc(82.5, 24 + br, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = wMat.hi; ctx.fillRect(78, 20 + br, 4, 4);
-        }
-      } else if (weapon === 'dagger' || weapon === 'dagger_stiletto' || weapon === 'dagger_assassin' || weapon === 'dagger_kris') {
-        const dg = ctx.createLinearGradient(79, 26, 86, 62);
-        dg.addColorStop(0, wMat.hi); dg.addColorStop(0.5, wMat.mid); dg.addColorStop(1, wMat.dk);
-        ctx.fillStyle = dg;
-        if (weapon === 'dagger_stiletto') {
-          ctx.beginPath();
-          ctx.moveTo(82, 20 + br); ctx.lineTo(84.8, 60 + br); ctx.lineTo(79.2, 60 + br);
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = wMat.edge; ctx.fillRect(81.4, 24 + br, 1.2, 34);
-        } else if (weapon === 'dagger_kris') {
-          ctx.beginPath();
-          ctx.moveTo(82, 22 + br);
-          ctx.quadraticCurveTo(89, 31 + br, 81, 40 + br);
-          ctx.quadraticCurveTo(89, 49 + br, 85, 60 + br);
-          ctx.lineTo(78, 60 + br);
-          ctx.quadraticCurveTo(82, 49 + br, 76, 41 + br);
-          ctx.quadraticCurveTo(82, 32 + br, 82, 22 + br);
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-        } else if (weapon === 'dagger_assassin') {
-          ctx.beginPath();
-          ctx.moveTo(83, 23 + br); ctx.lineTo(88, 35 + br); ctx.lineTo(84, 40 + br); ctx.lineTo(88.5, 47 + br);
-          ctx.lineTo(85, 60 + br); ctx.lineTo(78, 60 + br); ctx.lineTo(78.5, 34 + br);
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-          // Assassin finger-ring pommel!
-          ctx.strokeStyle = INK; ctx.lineWidth = 3.2 / Math.sqrt(wScale);
-          ctx.beginPath(); ctx.arc(82, 74 + br, 3.2, 0, Math.PI * 2); ctx.stroke();
-          ctx.strokeStyle = wMat.trim; ctx.lineWidth = 1.6 / Math.sqrt(wScale);
-          ctx.beginPath(); ctx.arc(82, 74 + br, 3.2, 0, Math.PI * 2); ctx.stroke();
-          ctx.strokeStyle = INK; ctx.lineWidth = 3.8 / Math.sqrt(wScale);
-        } else {
-          ctx.beginPath();
-          ctx.moveTo(82, 26 + br); ctx.lineTo(87, 36 + br); ctx.lineTo(85, 60 + br); ctx.lineTo(79, 60 + br); ctx.lineTo(77, 36 + br);
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = wMat.edge; ctx.fillRect(81.2, 30 + br, 1.6, 26);
-        }
-        ctx.fillStyle = wMat.trim; ctx.beginPath(); ctx.roundRect(74, 58 + br, 16, 4.6, 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(80, 62 + br, 4, 9, 1.5); ctx.fill(); ctx.stroke();
-        // Subtle silver motion glint during active dagger strike!
-        if (daggerStreak > 0.05) {
-          ctx.save();
-          ctx.globalAlpha *= daggerStreak * 0.78;
-          ctx.strokeStyle = wMat.edge;
-          ctx.lineWidth = 2.4;
-          ctx.beginPath();
-          if (isStiletto) { ctx.moveTo(82, 54 + br); ctx.lineTo(82, 14 + br); }
-          else { ctx.moveTo(74, 34 + br); ctx.quadraticCurveTo(84, 18 + br, 90, 38 + br); }
-          ctx.stroke();
-          ctx.restore();
-        }
-      } else if (weapon === 'bow' || weapon === 'longbow' || weapon === 'crossbow' || weapon === 'bone_bow') {
-        if (weapon === 'crossbow') {
-          ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(72, 46 + br, 20, 6, 2); ctx.fill(); ctx.stroke();
-          ctx.strokeStyle = INK; ctx.lineWidth = 6.2;
-          ctx.beginPath(); ctx.moveTo(88, 34 + br); ctx.quadraticCurveTo(95, 49 + br, 88, 64 + br); ctx.stroke();
-          ctx.strokeStyle = wMat.mid; ctx.lineWidth = 3.4;
-          ctx.beginPath(); ctx.moveTo(88, 34 + br); ctx.quadraticCurveTo(95, 49 + br, 88, 64 + br); ctx.stroke();
-          ctx.strokeStyle = '#e8eef8'; ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.moveTo(88, 34 + br); ctx.lineTo(80, 49 + br); ctx.lineTo(88, 64 + br); ctx.stroke();
-        } else {
-          const rad = weapon === 'longbow' ? 24 : 21;
-          ctx.strokeStyle = INK; ctx.lineWidth = weapon === 'longbow' ? 8.0 : 7.2;
-          ctx.beginPath(); ctx.arc(70, 48 + br, rad, -1.12, 1.12); ctx.stroke();
-          ctx.strokeStyle = weapon === 'bone_bow' ? '#ebe2c8' : wMat.hilt;
-          ctx.lineWidth = weapon === 'longbow' ? 4.6 : 4.0;
-          ctx.beginPath(); ctx.arc(70, 48 + br, rad, -1.12, 1.12); ctx.stroke();
-          ctx.strokeStyle = '#e8eef8'; ctx.lineWidth = 1.6;
-          ctx.beginPath(); ctx.moveTo(79, 48 + br - (rad - 2)); ctx.lineTo(79, 48 + br + (rad - 2)); ctx.stroke();
-          ctx.fillStyle = wMat.trim; ctx.fillRect(88, 44 + br, 4, 8);
-        }
-      } else {
-        const sg = ctx.createLinearGradient(80, 16, 86, 62);
-        sg.addColorStop(0, wMat.hi); sg.addColorStop(0.5, wMat.mid); sg.addColorStop(1, wMat.dk);
-        ctx.fillStyle = sg;
-        ctx.beginPath();
-        ctx.moveTo(82, 14 + br); ctx.lineTo(88, 23 + br); ctx.lineTo(86, 61 + br); ctx.lineTo(78, 61 + br); ctx.lineTo(76, 23 + br);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = wMat.edge; ctx.fillRect(81, 21 + br, 2, 36);
-        ctx.fillStyle = wMat.trim; ctx.beginPath(); ctx.roundRect(72, 59 + br, 20, 6, 2); ctx.fill(); ctx.stroke();
-        // Visible 1H sword leather grip + pommel under the hero's glove!
-        ctx.fillStyle = wMat.hilt; ctx.beginPath(); ctx.roundRect(79.8, 64 + br, 4.4, 10, 1.5); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = wMat.trim; ctx.beginPath(); ctx.arc(82, 75 + br, 3.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      }
-      // Extend hilt slightly on 2H swords so both gauntlets sit cleanly on a true two-handed grip!
-      if (isHeavy2H && !isRangedVisual && isSwordVisual) {
-        ctx.strokeStyle = INK; ctx.lineWidth = 3.2 / Math.sqrt(wScale);
-        ctx.fillStyle = wMat.hilt;
-        ctx.beginPath(); ctx.roundRect(79.5, 64 + br, 5, 16, 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = wMat.trim;
-        ctx.beginPath(); ctx.arc(82, 81 + br, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      }
+      drawWeaponShape(daggerStreak);
       ctx.restore();
 
       // Wrap articulated foreground arm(s) & gripping gauntlets cleanly ON TOP of the weapon hilt!
       if (isHeavy2H && !isRangedVisual) {
-        const gRearY = isSwordVisual ? 75 + br : 66 + br;
+        const gRearY = slideY(isSwordVisual ? 75 + br : 66 + br);
         const gLeadY = isSwordVisual ? 67 + br : 48 + br;
         const rearPt = weapWorldPt(82, gRearY);
         const leadPt2 = weapWorldPt(82, gLeadY);
@@ -2960,7 +3179,15 @@ export function drawHeroModular(
       } else {
         // 1H weapon / idle bow gripping gauntlet locked directly onto weapon grip!
         drawHeroHand(ctx, leadPt.x, leadPt.y, weapRot, gloveFill, gloveHi, cuffCol, false, 1);
+        if (imbueP > 0) {
+          const slidePt = weapWorldPt(82, slideY(64 + br));
+          drawArticulatedArm(ctx, lShX, lShY, slidePt.x, slidePt.y, 1, 16, 17, sleeveFill, sleeveHi, gloveFill, gloveHi, {
+            thickness: armThick * 0.94, cuffColor: cuffCol, palmOpen: true, handAngle: weapRot - Math.PI / 2, maxBend: 2.8,
+          });
+          drawShoulderCap('left');
+        }
       }
+      if (weaponBehind) drawCore();
       }
     } else if (atk > 0) {
       // Unarmed bare-knuckle planted punch with 2.5D shoulder turn!
@@ -2989,7 +3216,7 @@ export function drawHeroModular(
         if (!backFacing) drawShoulderCap('left');
       }
       if (rShBehind) drawRightIdle();
-      drawBodyAndHead25D();
+      drawBodyWithSheath();
       if (backFacing) {
         drawShoulderCap('left');
         drawShoulderCap('right');
@@ -3001,7 +3228,7 @@ export function drawHeroModular(
   }
 
   // Weapon Buff Visuals: Elektrik 2 (crackling arcs on weapon!) & Aydınlık 2 (golden weapon shine!)
-  if (opts?.electricWeapon && gear.weapon !== null) {
+  if (opts?.electricWeapon && (isFistVisual || isRangedVisual) && armed) {
     ctx.save();
     ctx.strokeStyle = '#5ee6ff';
     ctx.lineWidth = 2.0;
@@ -3028,7 +3255,7 @@ export function drawHeroModular(
     ctx.stroke();
     ctx.restore();
   }
-  if (opts?.radiantWeapon && gear.weapon !== null) {
+  if (opts?.radiantWeapon && (isFistVisual || isRangedVisual) && armed) {
     ctx.save();
     const gPulse = 0.55 + 0.45 * Math.sin(t * 8);
     const rg = ctx.createRadialGradient(73, 48 + br, 2, 73, 48 + br, 16);
@@ -8953,5 +9180,198 @@ export function drawSpellIcon(
   }
   ctx.restore();
 }
+
+/** Savaşçı Usta (Weapon Master NPC in Master Hut): seasoned bearded master in steel-trimmed leather & crimson sash! */
+export function drawWeaponMasterCraft(ctx: CanvasRenderingContext2D, t: number, drill?: { id: string; p: number; facing: 1 | -1 }): void {
+  const bob = drill ? 0 : Math.sin(t * 2.2) * 1.1;
+  // Öğrettiği hareketi sopasıyla kendisi yapar: gerilir, indirir, toplanır
+  const s3 = (u: number) => { const c = Math.max(0, Math.min(1, u)); return c * c * (3 - 2 * c); };
+  const wind = !drill ? 0 : drill.p < 0.34 ? s3(drill.p / 0.34) : 1 - s3((drill.p - 0.34) / 0.12);
+  const hit = !drill ? 0 : drill.p < 0.34 ? 0 : drill.p < 0.48 ? s3((drill.p - 0.34) / 0.14) : drill.p < 0.68 ? 1 : 1 - s3((drill.p - 0.68) / 0.32);
+  const spin = drill?.id === 'whirl' ? s3(drill.p) * Math.PI * 2 : 0;
+  ctx.save();
+  ctx.translate(50, 52 + bob);
+  if (drill) {
+    ctx.scale(drill.facing, 1);
+    ctx.translate((drill.id === 'dagger' || drill.id === 'spear' ? 16 : 8) * hit - 4 * wind, 0);
+    ctx.translate(0, 32); ctx.rotate(0.16 * hit - 0.12 * wind); ctx.translate(0, -32);
+  }
+  /** Sopa: iki elin tuttuğu yer ve açısı */
+  const staff = (x: number, y: number, a: number, front: number, back: number) => {
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(a);
+    for (const [w, c] of [[5.4, '#0c0806'], [2.8, '#9e6b3b']] as Array<[number, string]>) {
+      ctx.strokeStyle = c; ctx.lineWidth = w;
+      ctx.beginPath(); ctx.moveTo(-back, 0); ctx.lineTo(front, 0); ctx.stroke();
+    }
+    ctx.restore();
+  };
+  const arm = (sx: number, sy: number, hx: number, hy: number) => {
+    for (const [w, c] of [[9, '#0c0806'], [5.6, '#353e52']] as Array<[number, string]>) {
+      ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(hx, hy); ctx.stroke();
+    }
+    ctx.fillStyle = '#e5b893'; ctx.strokeStyle = '#0c0806'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(hx, hy, 4.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  };
+  // Dönerken sopa arkadan geçiyorsa bedenin altında kalır
+  const orbitX = Math.cos(spin) * 20, orbitY = 2 + Math.sin(spin) * 9;
+  if (drill?.id === 'whirl' && Math.sin(spin) < 0) staff(orbitX, orbitY, Math.atan2(Math.sin(spin) * 0.45, Math.cos(spin)), 26, 8);
+  if (drill?.id === 'whirl') ctx.scale(0.62 + 0.38 * Math.abs(Math.cos(spin)), 1);
+
+  // Warm grounded shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.44)';
+  ctx.beginPath();
+  ctx.ellipse(0, 32 - bob, 20, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Heavy iron-studded boots
+  ctx.fillStyle = '#3b281c';
+  ctx.strokeStyle = '#0c0806';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.roundRect(-13, 18, 10, 14, 3); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(3, 18, 10, 14, 3); ctx.fill(); ctx.stroke();
+
+  // Deep crimson master cloak behind shoulders
+  ctx.fillStyle = '#6b1c24';
+  ctx.beginPath();
+  ctx.moveTo(-21, -8); ctx.lineTo(21, -8); ctx.lineTo(24, 24); ctx.lineTo(-24, 24);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  // Steel-trimmed leather martial tunic + gold belt
+  ctx.fillStyle = '#353e52';
+  ctx.beginPath(); ctx.roundRect(-16, -10, 32, 30, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#9aa8c4';
+  ctx.beginPath(); ctx.arc(-16, -6, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(16, -6, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // Golden martial sash
+  ctx.fillStyle = '#d9a441';
+  ctx.fillRect(-16, 8, 32, 5);
+  ctx.strokeRect(-16, 8, 32, 5);
+
+  // Weathered head + stern eyes + silver-white master beard
+  ctx.fillStyle = '#e5b893';
+  ctx.beginPath(); ctx.arc(0, -21, 12.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // Silver hair & headband
+  ctx.fillStyle = '#cfd8e8';
+  ctx.beginPath(); ctx.arc(0, -24, 12.5, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+  ctx.fillStyle = '#a82332';
+  ctx.fillRect(-12.5, -28, 25, 4);
+  // White beard
+  ctx.fillStyle = '#dce4f2';
+  ctx.beginPath();
+  ctx.moveTo(-10, -16); ctx.quadraticCurveTo(0, -2, 10, -16);
+  ctx.lineTo(7, -19); ctx.lineTo(-7, -19);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Determined eyes
+  ctx.fillStyle = '#12151f';
+  ctx.fillRect(-5.5, -23, 2.8, 2.5);
+  ctx.fillRect(2.7, -23, 2.8, 2.5);
+
+  if (drill?.id === 'whirl') {
+    ctx.scale(1 / (0.62 + 0.38 * Math.abs(Math.cos(spin))), 1);
+    if (Math.sin(spin) >= 0) staff(orbitX, orbitY, Math.atan2(Math.sin(spin) * 0.45, Math.cos(spin)), 26, 8);
+    arm(9, -3, orbitX * 0.8, orbitY); arm(-9, -3, orbitX * 0.5, orbitY + 2);
+  } else if (drill?.id === 'fist') {
+    staff(-19, 4, Math.PI / 2, 27, 30);
+    arm(-14, -3, -10 + 6 * wind, 4);
+    arm(14, -3, 14 - 16 * wind + 22 * hit, 0 + 4 * wind - 3 * hit);
+  } else if (drill?.id === 'dagger') {
+    const hx = 12 - 16 * wind + 20 * hit, hy = 4 - 4 * hit;
+    staff(hx, hy, 0.5 * wind, 18, 6);
+    arm(-14, -3, -16, 8); arm(14, -3, hx, hy);
+  } else if (drill) {
+    // Mızrak ve balta: iki elle başın üstünden
+    const a = -Math.PI / 2 - 0.75 * wind + 1.95 * hit;
+    const hx = 10 - 8 * wind + 12 * hit, hy = -4 - 26 * wind + 6 * hit;
+    staff(hx, hy, a, 34, 16);
+    arm(-14, -3, hx - Math.cos(a) * 9, hy - Math.sin(a) * 9); arm(14, -3, hx + Math.cos(a) * 5, hy + Math.sin(a) * 5);
+  } else {
+    // Eğitim sopası sağ yanında dik durur
+    staff(20, 2, Math.PI / 2 + 0.036, 28, 28);
+  }
+
+  ctx.restore();
+}
+
+/** 5 Custom Learned Weapon Skill Icons for Spells/Skills Tab, Quick-Belt, and Master Hut Modal */
+export function drawWeaponSkillIcon(ctx: CanvasRenderingContext2D, skillId: string, size = 64): void {
+  const s = size / 48;
+  ctx.save();
+  ctx.scale(s, s);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Deep martial iron-bronze radial backdrop
+  const bg = ctx.createRadialGradient(24, 24, 3, 24, 24, 23);
+  bg.addColorStop(0, '#36261a');
+  bg.addColorStop(1, '#120d0a');
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.roundRect(2, 2, 44, 44, 6); ctx.fill();
+  ctx.strokeStyle = '#b58a47';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  if (skillId === 'sword_whirlwind') {
+    // 360-degree steel slash cyclone + bright sword blade
+    ctx.strokeStyle = '#e8f4ff';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.arc(24, 24, 15, -0.4, Math.PI * 1.15); ctx.stroke();
+    ctx.strokeStyle = '#f2be54';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(24, 24, 11, Math.PI * 0.6, Math.PI * 2.15); ctx.stroke();
+    // Diagonal gleaming sword
+    ctx.strokeStyle = '#0b0e16'; ctx.lineWidth = 5.5;
+    ctx.beginPath(); ctx.moveTo(14, 34); ctx.lineTo(35, 13); ctx.stroke();
+    ctx.strokeStyle = '#dce8ff'; ctx.lineWidth = 3.0;
+    ctx.beginPath(); ctx.moveTo(16, 32); ctx.lineTo(35, 13); ctx.stroke();
+    ctx.strokeStyle = '#e6b85c'; ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.moveTo(14, 28); ctx.lineTo(20, 34); ctx.stroke();
+  } else if (skillId === 'spear_overhead') {
+    // Extended spear shaft plunging downward with impact burst!
+    ctx.strokeStyle = '#8ef5d4'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(28, 34, 9, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+    ctx.strokeStyle = '#0b0e16'; ctx.lineWidth = 5.2;
+    ctx.beginPath(); ctx.moveTo(10, 10); ctx.lineTo(34, 34); ctx.stroke();
+    ctx.strokeStyle = '#b57b42'; ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.moveTo(10, 10); ctx.lineTo(27, 27); ctx.stroke();
+    ctx.fillStyle = '#e2f0ff'; ctx.strokeStyle = '#0b0e16'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(38, 38); ctx.lineTo(26, 32); ctx.lineTo(32, 26); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  } else if (skillId === 'fist_concussive') {
+    // Impact shockwave rings + heavy armored gauntlet fist!
+    ctx.strokeStyle = '#ff9d47'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(29, 24, 13, -1.0, 1.0); ctx.stroke();
+    ctx.beginPath(); ctx.arc(32, 24, 9, -0.9, 0.9); ctx.stroke();
+    ctx.fillStyle = '#d4a359'; ctx.strokeStyle = '#0b0e16'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.roundRect(9, 15, 19, 18, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffe1a8';
+    ctx.fillRect(23, 17, 4, 4); ctx.fillRect(23, 22, 4, 4); ctx.fillRect(23, 27, 4, 4);
+  } else if (skillId === 'axe_cleave_bleed') {
+    // Heavy crimson-edged battleaxe + blood droplets
+    ctx.strokeStyle = '#0b0e16'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(13, 37); ctx.lineTo(31, 13); ctx.stroke();
+    ctx.strokeStyle = '#9c6638'; ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.moveTo(13, 37); ctx.lineTo(31, 13); ctx.stroke();
+    ctx.fillStyle = '#c8d4e8'; ctx.strokeStyle = '#0b0e16'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(22, 16); ctx.quadraticCurveTo(39, 10, 38, 27); ctx.quadraticCurveTo(30, 26, 22, 22); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Crimson bleed drops
+    ctx.fillStyle = '#e8344c';
+    ctx.beginPath(); ctx.arc(35, 34, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(28, 37, 2.2, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // dagger_shadow_leap: violet shadow arc + sharp twin backstab dagger
+    ctx.strokeStyle = '#b97aff'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(8, 34); ctx.quadraticCurveTo(22, 6, 38, 18); ctx.stroke();
+    ctx.fillStyle = '#e8f4ff'; ctx.strokeStyle = '#0b0e16'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(38, 36); ctx.lineTo(24, 26); ctx.lineTo(28, 21); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#f2be54'; ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.moveTo(21, 27); ctx.lineTo(27, 19); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 
 
