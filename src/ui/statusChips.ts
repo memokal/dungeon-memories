@@ -1,10 +1,18 @@
 /** Sol üstteki durum şeritleri: üstünde ne yazar, dokununca ne anlatır. */
 import type { GameEngine } from '../core/game';
+import type { MagicElement } from '../core/types';
 import { MEAL_BUFF_TEXT, MEALS } from '../core/cooking';
 import { CLANS, HOLD_RANGE, SEAL_TURNS } from '../core/clans';
 import { WEAPON_SKILL_CATALOG } from '../core/weaponSkills';
+import { TRAITS, traitsDue } from '../core/traits';
 
 export interface StatusChip { id: string; cls: string; label: string; title: string; body: string }
+
+const BLADE_NAME: Record<MagicElement, string> = { fire: 'Alevli', water: 'Islak', earth: 'Taşlı', air: 'Rüzgârlı', electric: 'Yıldırımlı', light: 'Işıklı', dark: 'Karanlık' };
+const BLADE_TEXT: Record<MagicElement, string> = {
+  fire: 'Sıradaki vuruşun düşmanı tutuşturur', water: 'Sıradaki vuruşun düşmanı ıslatır, ıslaksa dondurur', earth: 'Sıradaki vuruşun düşmanın zırhını çatlatır',
+  air: 'Sıradaki vuruşun düşmanı geri iter', electric: 'Sıradaki vuruşun düşmanı sersemletir', light: 'Sıradaki vuruşun düşmanın gözünü kamaştırır', dark: 'Sıradaki vuruşun düşmanın canını sana çeker',
+};
 
 export function getStatusChips(engine: GameEngine): StatusChip[] {
   const h = engine.state.hero;
@@ -15,6 +23,7 @@ export function getStatusChips(engine: GameEngine): StatusChip[] {
   };
   const left = (n: number) => `<strong>${n} tur</strong> kaldı.`;
 
+  add(engine.getGameMode() === 'dungeon' && traitsDue(h.level, h.traits?.length ?? 0) > 0, 'trait', 'light', 'Huyunu seç', 'Huyunu seç', '');
   if (h.casting) add(1, 'cast', 'light', `Yoğunlaşma ${h.casting.turnsRemaining}T`, 'Yoğunlaşma', `Büyün hazırlanıyor, ${left(h.casting.turnsRemaining)}<br>Bitince kendiliğinden çıkar. Bu sürede başka bir şey yapamazsın.`);
   if (h.weaponChannel) add(1, 'whirl', 'buff', `Kasırga ${h.weaponChannel.turnsRemaining}T`, 'Kasırga Dönüşü', `Dönerken yanındaki herkese vurursun, ${left(h.weaponChannel.turnsRemaining)}<br>Yalnız yürüyebilirsin.`);
   if (h.guard) {
@@ -34,6 +43,7 @@ export function getStatusChips(engine: GameEngine): StatusChip[] {
   if (h.meal) add(1, 'meal', 'buff', `${MEALS[h.meal.id].name} ${h.meal.turns}T`, MEALS[h.meal.id].name, `${MEAL_BUFF_TEXT[MEALS[h.meal.id].buff!]}, ${left(h.meal.turns)}<br>Etkili başka bir yemek yersen onunki yerine geçer.`);
   if (h.golemForm) add(1, 'golem', 'buff', `Golem ${h.golemForm.turnsRemaining}T`, 'Golem Formu', `7 Koruma, en az 8 Güç ve ezen yumruk, ${left(h.golemForm.turnsRemaining)}<br>Can çubuğu taş bedenin canıdır. Biterse kendi canına dönersin.`);
   add(elec > 0, 'elec', 'light', `Elektrikli silah ${elec}T`, 'Elektrikli silah', `Her vuruş 1-5 elektrik hasarı ekler, ${left(elec)}`);
+  if (h.bladeCharge) add(1, 'blade', 'light', `${BLADE_NAME[h.bladeCharge.element]} silah ${h.bladeCharge.turns}T`, TRAITS.spellblade.name, `${BLADE_TEXT[h.bladeCharge.element]}, ${left(h.bladeCharge.turns)}<br>İlk vuruşta boşalır.`);
   const ember = h.emberWalk ?? 0, wall = h.windWall ?? 0;
   add(ember > 0, 'ember', ember <= 2 ? 'burn' : 'light', `Köz ${ember}T`, 'Köz Yürüyüşü', `Ateş ve lav sana işlemez, geçtiğin yer yanar, ${left(ember)}<br>Bitmeden lavdan çık.`);
   add(wall > 0, 'wall', 'light', `Rüzgâr ${wall}T`, 'Rüzgâr Kalkanı', `Oklar ve büyüler atana döner, dibine gelen savrulur, ${left(wall)}`);

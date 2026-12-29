@@ -1845,6 +1845,28 @@
   .clan-note.warn { color: #ffb4a4; }
   .clan-btns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 8px; }
   .clan-btns .ibtn { padding: 11px 8px; }
+  .trait-sheet { max-width: 372px; }
+  .trait-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .trait-card { position: relative; padding: 0; background: #0c0f17; border: 2px solid #3c455e; border-radius: 4px; overflow: hidden; cursor: pointer; font: inherit; color: var(--parchment); }
+  .trait-card .scene { width: 100%; height: auto; display: block; }
+  .trait-card .mark { width: 26px; height: 26px; }
+  .trait-card span { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 4px 6px; border-top: 1px solid #2b3347; font-family: Georgia, "Times New Roman", serif; font-size: 13.5px; font-weight: 700; line-height: 1.15; text-align: left; }
+  .trait-card.sel { border-color: var(--trait, #d4ae62); }
+  .trait-card.sel span { background: #1c2335; }
+  .trait-cards.picked .trait-card:not(.sel) .scene { opacity: 0.45; }
+  .trait-strip { display: flex; align-items: center; justify-content: center; min-height: 58px; margin-top: 8px; padding: 6px 10px; font-size: 13px; line-height: 1.45; text-align: center; color: var(--text); }
+  .trait-strip.hint { color: var(--muted); }
+  #traitBtns .ibtn:disabled { opacity: 0.42; filter: saturate(0.4); cursor: default; }
+  .cs-traits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding-top: 4px; }
+  .cs-trait { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 68px; padding: 6px 2px; background: #131826; border: 1px solid #2b3347; border-radius: 4px; font: inherit; font-size: 11px; line-height: 1.15; color: var(--muted); text-align: center; }
+  .cs-trait canvas { width: 32px; height: 32px; }
+  .cs-trait.on { color: var(--parchment); cursor: pointer; }
+  .cs-trait.off { cursor: pointer; }
+  .cs-trait.off canvas { opacity: 0.55; }
+  .cs-trait.next { border-style: dashed; }
+  .cs-trait.next b { font-family: Georgia, "Times New Roman", serif; font-size: 18px; color: var(--muted); }
+  .cs-trait.pick { background: #2a2314; border-color: #8a7043; color: #ffe299; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .cs-trait.on:active, .cs-trait.pick:active { background: #1d2435; }
   .shop-row {
     background: #0c0f17; border: 1.5px solid #3c455e; border-radius: 4px;
     padding: 7px 8px; display: flex; align-items: center; gap: 8px;
@@ -2320,6 +2342,15 @@
         <div class="clan-ranks" id="clanRanks"></div>
         <div class="clan-note" id="clanNote"></div>
         <div class="clan-btns" id="clanBtns"></div>
+      </div>
+    </div>
+
+    <div class="overlay forge-layer" id="traitOverlay">
+      <div class="rpg-sheet trait-sheet">
+        <div class="clan-head"><h2>Huyunu seç</h2><div class="hero-stat-line" id="traitLine"></div></div>
+        <div class="trait-cards" id="traitCards"></div>
+        <div class="trait-strip" id="traitText"></div>
+        <div class="clan-btns" id="traitBtns"></div>
       </div>
     </div>
 

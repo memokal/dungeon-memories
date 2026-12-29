@@ -2056,6 +2056,86 @@ class SoundEngine {
     this.tone('triangle', 1180, 1180, 0.03, 0.09, 0.56);
     this.tone('triangle', 880, 880, 0.03, 0.09, 0.70);
   }
+  /** Huy kazanmak: alçaktan açılan üçlü ve göğse inen tok vuruş */
+  traitGain(): void {
+    [196, 294, 392].forEach((f, i) => { this.tone('triangle', f, f, 0.55 - i * 0.08, 0.09, i * 0.10); this.tone('sine', f * 2, f * 2, 0.4, 0.035, i * 0.10); });
+    this.sweep(400, 1800, 0.4, 0.05, 0, 0.8);
+    this.tone('sine', 150, 62, 0.22, 0.2, 1.22);
+    [588, 784].forEach((f, i) => this.tone('sine', f, f, 0.5, 0.05, 1.26 + i * 0.05));
+  }
+  cardTick(): void {
+    this.tone('triangle', 660, 520, 0.05, 0.06);
+    this.sweep(1800, 900, 0.05, 0.03);
+  }
+  softStep(): void {
+    this.sweep(520, 240, 0.07, 0.035, 0, 0.7);
+  }
+  farSteps(): void {
+    [0, 0.17].forEach((d) => { this.tone('sine', 96, 52, 0.09, 0.09, d); this.sweep(260, 120, 0.08, 0.04, d, 0.8); });
+  }
+  trialSolved(): void {
+    [392, 494, 587, 784].forEach((f, i) => { this.tone('triangle', f, f, 0.34, 0.08, i * 0.085); this.tone('sine', f * 2, f * 2, 0.26, 0.03, i * 0.085); });
+  }
+  slipPast(): void {
+    this.sweep(300, 900, 0.34, 0.05, 0, 0.7);
+    [330, 494].forEach((f, i) => this.tone('sine', f, f, 0.36, 0.07, 0.12 + i * 0.14));
+  }
+  ramHit(): void {
+    this.tone('sine', 140, 38, 0.26, 0.3);
+    this.tone('triangle', 230, 90, 0.12, 0.14);
+    this.sweep(900, 180, 0.2, 0.2, 0, 0.7);
+  }
+  plant(): void {
+    this.tone('sine', 110, 58, 0.12, 0.1);
+    this.sweep(420, 180, 0.1, 0.05, 0.01, 0.8);
+  }
+  braceHold(): void {
+    this.tone('triangle', 310, 180, 0.09, 0.15);
+    this.tone('sine', 120, 70, 0.16, 0.18);
+    [0.2, 0.27, 0.36].forEach((d, i) => this.sweep(900 - i * 160, 420, 0.05, 0.05, d, 1.6));
+  }
+  breathIn(): void {
+    this.sweep(500, 1700, 0.42, 0.07, 0, 0.9);
+    [523, 659].forEach((f, i) => this.tone('sine', f, f * 1.01, 0.4, 0.07, 0.36 + i * 0.09));
+  }
+  quickSwap(): void {
+    this.sweep(1400, 3000, 0.1, 0.09, 0, 1.2);
+    this.tone('triangle', 1250, 980, 0.05, 0.08, 0.09);
+    this.tone('triangle', 1680, 1420, 0.06, 0.07, 0.15);
+  }
+  trapTickle(): void {
+    [0, 0.05, 0.11, 0.2].forEach((d, i) => this.tone('triangle', 1500 + i * 190, 1250 + i * 150, 0.035, 0.05, d));
+    this.tone('triangle', 420, 260, 0.06, 0.07, 0.3);
+  }
+  forget(): void {
+    this.tone('sine', 392, 370, 0.16, 0.07);
+    this.tone('sine', 311, 247, 0.26, 0.07, 0.18);
+    this.sweep(900, 320, 0.4, 0.035, 0.3, 0.7);
+  }
+  /** Ses başlarken boğulur */
+  hushKill(): void {
+    this.sweep(2600, 160, 0.3, 0.12, 0, 0.8);
+    this.tone('sine', 220, 70, 0.34, 0.12, 0.02);
+    this.tone('sine', 98, 92, 0.5, 0.06, 0.3);
+  }
+  rekindle(): void {
+    this.sweep(300, 2200, 0.3, 0.09, 0, 1);
+    [440, 554, 659].forEach((f, i) => this.tone('triangle', f, f * 1.02, 0.12, 0.06, 0.28 + i * 0.07));
+    this.sweep(700, 1500, 0.14, 0.08, 0.5, 0.7);
+  }
+  bladeBurst(el: string): void {
+    if (el === 'fire') { this.sweep(500, 1600, 0.12, 0.14, 0, 0.7); this.sweep(1200, 300, 0.3, 0.09, 0.08, 0.6); }
+    else if (el === 'water') { this.sweep(1500, 420, 0.22, 0.13, 0, 0.9); [0.08, 0.15].forEach((d) => this.tone('sine', 620, 980, 0.05, 0.06, d)); }
+    else if (el === 'electric') for (let i = 0; i < 5; i++) this.tone('square', 1800 - i * 210, 700, 0.03, 0.05, i * 0.035);
+    else if (el === 'earth') { this.tone('sine', 130, 48, 0.2, 0.2); [0.06, 0.12, 0.2].forEach((d) => this.sweep(700, 300, 0.05, 0.08, d, 1.4)); }
+    else if (el === 'air') this.sweep(500, 2400, 0.28, 0.14, 0, 0.8);
+    else if (el === 'light') [1047, 1319, 1568].forEach((f, i) => this.tone('sine', f, f, 0.24, 0.05, i * 0.03));
+    else { this.tone('sawtooth', 180, 74, 0.34, 0.07); this.sweep(260, 900, 0.36, 0.07, 0.05, 1.2); }
+  }
+  bloodPay(): void {
+    [0, 0.13].forEach((d) => this.tone('sine', 92, 46, 0.11, 0.2, d));
+    [0.16, 0.26, 0.37].forEach((d, i) => this.tone('sine', 330 + i * 90, 620 + i * 110, 0.06, 0.06, d));
+  }
   /** Körük dolar, örs vınlar, ipek yumak olur */
   lateCharge(kind: string): void {
     if (kind === 'bellows_man') {

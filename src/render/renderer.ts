@@ -28,6 +28,9 @@ import { isLimping } from '../core/bestiary';
 import { drawMoodSigns, easeMood, fxStomp, LOW_HEAD, makeMoodView, MoodView, poseMood, ROAR_STOMP, startBeat } from './moodfx';
 import { HUSH_RADIUS } from '../core/rares';
 import { drawHarunSkull, drawHush, fxBones, fxGulp, fxHushed, fxRewind } from './rarefx';
+import {
+  drawBladeCharge, drawBreath, drawRamReady, fxBladeBurst, fxBloodPay, fxBrace, fxBreathIn, fxForget, fxHear, fxHushKill, fxHushStep, fxPlant, fxRamHit, fxRamRun, fxRekindle, fxSwap, fxTickle, fxTracks, fxTraitGain, fxTraitPop,
+} from './traitfx';
 import { makeLateView, drawWeb, drawWebWrap, easeLate, fxBellowsBurst, fxGust, fxMagnetCatch, fxMagnetDead, fxMagnetPull, fxMarbleDust, fxWebBurn, fxWebCut, fxWebShot, isLateMonster, lateStill, LateView, WebLayer } from './lateMonsters';
 import { drawHoleLight, fxFloorCollapse, fxFloorCrack, fxItemPlunge } from './pitfx';
 import { DIRS, traceBeam } from '../core/trials';
@@ -544,6 +547,12 @@ export class HybridDungeonRenderer {
   private golemIdle = 9;
   private golemFall = -1;
   private sceneFx: SceneFx[] = [];
+  /** Huylar: karelerde bekleyen soluklar, silahtaki büyü ve koşu çizgileri */
+  private breaths = new Map<string, { x: number; y: number; age: number; k: number; left: number; gone: boolean }>();
+  private bladeShown: MagicElement | undefined;
+  private bladeWait = 0;
+  private bladeCue: { k: number; el: MagicElement } = { k: 0, el: 'fire' };
+  private ramCue = { k: 0, dx: 1, dy: 0 };
   private films = new FilmLayer();
   private webs = new WebLayer();
   private websFresh = true;
@@ -751,6 +760,9 @@ export class HybridDungeonRenderer {
     this.golemIdle = 9;
     this.golemFall = -1;
     this.sceneFx = [];
+    this.breaths.clear();
+    this.bladeShown = undefined;
+    this.bladeWait = this.ramCue.k = this.bladeCue.k = 0;
     this.films.reset();
     this.webs.reset();
     this.websFresh = true;
@@ -1311,6 +1323,8 @@ export class HybridDungeonRenderer {
       : mainSkill ? SKILL_TIMING[mainSkill].busy
         : mainSpell === 'shock_imbue' ? 0.42 : maxHeroImpactDelay + 0.10;
     const enemyPhaseDelay = castResult ? 0.04 : hasHeroCombat ? Math.max(0.24, maxHeroImpactDelay + 0.08, heroBusy) : 0;
+    // Büyü ele geçince silah parlar, vuruş inince söner
+    if (state.hero.bladeCharge?.element !== this.bladeShown && maxHeroImpactDelay > 0) this.bladeWait = Math.max(this.bladeWait, maxHeroImpactDelay + (state.hero.bladeCharge ? 0.22 : 0));
     const enemyAt = (ev: GameEvent): number => enemyPhaseDelay + (slotByActor.get(ev.actorId ?? -1) ?? 0);
     for (const en of state.enemies) { const v = isLateMonster(en.kind) ? this.enemyVis.get(en.id) : undefined; if (v) v.late.wait = Math.max(v.late.wait, enemyPhaseDelay + (slotByActor.get(en.id) ?? 0)); }
     /** Dünya sırasındaki etkiler (yanma, zehir, kanama) kahramanın darbesinden sonra gelir */
@@ -1936,7 +1950,8 @@ export class HybridDungeonRenderer {
             if (bId === 'ember' || tileAt === Tile.ForgeFloor || tileAt === Tile.ArmoryFloor) surf = 'iron';
             else if (bId === 'moon' || bId === 'palace') surf = 'marble';
           }
-          sfx.step(surf, !!ev.loudStep);
+          if (ev.hushStep) { sfx.softStep(); this.addFx(fxHushStep(ev.x, ev.y), 0.05); }
+          else sfx.step(surf, !!ev.loudStep);
         }
         if (ev.loudStep && !inAir) {
           // Expanding acoustic sound-wave rings around hero's footsteps!
@@ -3658,6 +3673,21 @@ export class HybridDungeonRenderer {
         const v = this.enemyVis.get(ev.actorId ?? -1);
         this.addFx(fxGulp(ev.x, ev.y, ev.itemVisual, ev.itemQuality, (c, vis, s, q) => drawItemIcon(c, vis, s, q)), enemyPhaseDelay + 0.1);
         this.schedule(enemyPhaseDelay + 0.32, () => { sfx.gulp(); if (v) { v.squashX = 1.28; v.squashY = 0.76; } });
+      } else if (ev.type === 'trait_gain' && ev.trait) {
+        this.addFx(fxTraitGain(ev.x, ev.y, ev.trait), 0.12);
+        this.schedule(0.12, () => sfx.traitGain());
+      } else if (ev.type === 'trait_hear') {
+        const at = enemyPhaseDelay + 0.05;
+        this.addFx(fxHear(ev.x, ev.y, state.hero.x, state.hero.y), at);
+        if (events.find((q) => q.type === 'trait_hear') === ev) this.schedule(at, () => sfx.farSteps());
+      } else if (ev.type === 'trial_solved' || ev.type === 'slip_past') {
+        const slip = ev.type === 'slip_past', at = slip ? 0.9 : 0.35;
+        this.schedule(at, () => {
+          if (slip) sfx.slipPast(); else sfx.trialSolved();
+          this.pushFloat({ x: state.hero.x + 0.5, y: state.hero.y - 0.1, text: `+${ev.value} TP`, color: slip ? '#c3d2f6' : '#ffe588', age: 0, duration: 1.35 });
+        });
+      } else if (ev.type === 'trait_fire' && ev.trait) {
+        this.playTrait(ev, state, ev.phase === 'enemy' ? enemyAt(ev) : heroHitAt(ev));
       } else if (ev.type === 'hush_cast') {
         this.addFx(fxHushed(ev.x, ev.y));
         sfx.hushedWord();
@@ -3960,7 +3990,7 @@ export class HybridDungeonRenderer {
     this.spawnMaterialBurst(tx, ty, 'spark', count, color);
   }
 
-  private getHeroVisualGear(state: GameState): HeroVisualGear {
+  getHeroVisualGear(state: GameState): HeroVisualGear {
     const eq = state.hero.equipment;
     const findItem = (id: number | null) => state.hero.inventory.find((i) => i.id === id);
     const hd = findItem(eq.head);
@@ -4000,11 +4030,36 @@ export class HybridDungeonRenderer {
     const dip = this.heroSkill?.id === 'dip' ? this.heroSkill : null;
     if (dip && this.dipBefore && (dip.delay > 0 || dip.age < DIP_OUT_AT)) return this.dipBefore;
     const out = wp?.coatOil === 'ember' && isWaterMaterial(state.floor.tiles[state.hero.y * state.floor.width + state.hero.x] as Tile);
-    return { weaponCoat: wp?.coatElement, weaponOil: wp?.coatOil, oilOut: out };
+    return { weaponCoat: this.bladeShown ?? wp?.coatElement, weaponOil: wp?.coatOil, oilOut: out };
+  }
+
+  private advanceTraits(state: GameState, dt: number): void {
+    const h = state.hero;
+    if (this.bladeWait > 0) this.bladeWait -= dt;
+    else this.bladeShown = h.bladeCharge?.element;
+    if (this.bladeShown) this.bladeCue.el = this.bladeShown;
+    this.bladeCue.k = Math.max(0, Math.min(1, this.bladeCue.k + (this.bladeShown ? dt / 0.3 : -dt / 0.18)));
+    const r = h.run, ready = !!r && r.n >= 2 && state.turn - r.turn <= 1 && !!h.traits?.includes('ram');
+    if (ready) { this.ramCue.dx = r.dx; this.ramCue.dy = r.dy; }
+    this.ramCue.k = Math.max(0, Math.min(1, this.ramCue.k + (ready ? dt / 0.16 : -dt / 0.22)));
+    for (const b of state.floor.breaths ?? []) {
+      const key = `${b.x},${b.y}`, v = this.breaths.get(key), left = Math.min(1, b.turns / 3);
+      // Yeni soluk, gövde yere serildikten sonra yükselir
+      if (!v || v.gone) this.breaths.set(key, { x: b.x, y: b.y, age: -0.95, k: 0, left, gone: false });
+      else v.left += (left - v.left) * Math.min(1, dt * 6);
+    }
+    for (const [key, v] of this.breaths) {
+      const on = !v.gone && (state.floor.breaths ?? []).some((b) => b.x === v.x && b.y === v.y);
+      if (!on) v.gone = true;
+      v.age += dt;
+      v.k = Math.max(0, Math.min(1, v.k + (on ? (v.age > 0 ? dt / 0.4 : 0) : -dt / 0.4)));
+      if (v.gone && v.k <= 0) this.breaths.delete(key);
+    }
   }
 
   /** Beceri, kılıf, yoğunlaşma ve Kasırga saatleri */
   private advanceHeroSkills(state: GameState, dt: number): void {
+    this.advanceTraits(state, dt);
     const s = this.heroSkill;
     if (this.guardHold > 0) this.guardHold -= dt;
     const otherMove = this.heroAttackAnim !== null || this.heroBowTimer > 0 || this.whirlOn || this.heroCastAnim !== null || this.castView !== null || !!state.hero.golemForm;
@@ -4309,6 +4364,56 @@ export class HybridDungeonRenderer {
     if (d && d.age > 0 && mine(d.x, d.y)) drawLightDecoy(ctx, d.art, ...css(d.x, d.y), ts, t, Math.min(1, d.age / 0.42), d.hit, d.hitDx);
   }
 
+  /** Huy işledi. at: darbenin ya da düşman sırasının anı */
+  private playTrait(ev: GameEvent, state: GameState, at: number): void {
+    const id = ev.trait!, h = state.hero, tx = ev.targetX ?? ev.x, ty = ev.targetY ?? ev.y, fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y;
+    const face: 1 | -1 = h.facing === -1 ? -1 : 1;
+    const pop = (delay: number) => this.addFx(fxTraitPop(h.x, h.y, id), delay);
+    if (id === 'ram') {
+      const dx = Math.sign(tx - ev.x), dy = Math.sign(ty - ev.y);
+      this.addFx(fxRamRun(fx, fy, ev.x, ev.y));
+      this.addFx(fxRamHit(tx, ty, dx, dy), at);
+      this.schedule(at, () => { sfx.ramHit(); this.triggerShake(dx, dy, 2, 0.14); });
+      pop(at + 0.05);
+    } else if (id === 'brace' && ev.actorId === undefined) {
+      this.addFx(fxPlant(ev.x, ev.y));
+      sfx.plant();
+    } else if (id === 'brace') {
+      this.addFx(fxBrace(ev.x, ev.y, Math.sign(fx - ev.x), Math.sign(fy - ev.y)), at + 0.03);
+      this.schedule(at + 0.12, () => sfx.braceHold());
+    } else if (id === 'harvest') {
+      this.breaths.delete(`${ev.x},${ev.y}`);
+      this.addFx(fxBreathIn(ev.x, ev.y), 0.1);
+      this.schedule(0.1, () => sfx.breathIn());
+      this.schedule(0.62, () => this.pushFloat({ x: ev.x + 0.5, y: ev.y, text: `+${ev.value} Can`, color: '#6ee7a8', age: 0, duration: 1 }));
+    } else if (id === 'quickhands') {
+      this.addFx(fxSwap(ev.x, ev.y, face));
+      sfx.quickSwap();
+      pop(0.1);
+    } else if (id === 'fade') {
+      const e = state.enemies.find((q) => q.id === ev.actorId), dx = e ? ev.x - e.x : 1, dy = e ? ev.y - e.y : 0, seen = (x: number, y: number) => state.floor.visible[y * state.floor.width + x] === 1;
+      if (seen(ev.x, ev.y)) this.addFx(fxTracks(ev.x, ev.y, dx || (dy ? 0 : 1), dy), at);
+      if (e && seen(e.x, e.y)) { this.addFx(fxForget(e.x, e.y), at + 0.1); this.schedule(at + 0.1, () => sfx.forget()); }
+    } else if (id === 'trapfoot') {
+      this.addFx(fxTickle(ev.x, ev.y), 0.16);
+      this.schedule(0.16, () => sfx.trapTickle());
+    } else if (id === 'hushkill') {
+      this.addFx(fxHushKill(tx, ty), at + 0.04);
+      this.schedule(at + 0.04, () => sfx.hushKill());
+    } else if (id === 'rekindle') {
+      this.addFx(fxRekindle(ev.x, ev.y, tx, ty, ev.element ?? 'fire'), at + 0.22);
+      this.schedule(at + 0.22, () => sfx.rekindle());
+      if (ev.value) this.schedule(at + 0.75, () => this.pushFloat({ x: ev.x + 0.5, y: ev.y, text: `+${ev.value} MANA`, color: '#8fc0ff', age: 0, duration: 1 }));
+    } else if (id === 'spellblade') {
+      this.addFx(fxBladeBurst(ev.element ?? 'fire', ev.x, ev.y, Math.sign(ev.x - fx), Math.sign(ev.y - fy)), at);
+      this.schedule(at, () => sfx.bladeBurst(ev.element ?? 'fire'));
+    } else if (id === 'bloodcast') {
+      this.addFx(fxBloodPay(ev.x, ev.y, face, ev.value ?? 2));
+      sfx.bloodPay();
+      this.pushFloat({ x: ev.x + 0.5, y: ev.y, text: `-${ev.value} KAN`, color: '#ff8da3', age: 0, duration: 1 });
+    }
+  }
+
   private drawSceneFx(ctx: CanvasRenderingContext2D, css: (x: number, y: number) => [number, number], t: number, layer: 'floor' | 'top'): void {
     for (const fx of this.sceneFx) {
       if (fx.layer !== layer || fx.age < 0 || fx.age >= fx.dur) continue;
@@ -4363,6 +4468,13 @@ export class HybridDungeonRenderer {
     for (let i = 1; i < bound.length; i++) {
       const [x1, y1] = css(bound[i - 1].v!.x + 0.5, bound[i - 1].v!.y + 0.5), [x2, y2] = css(bound[i].v!.x + 0.5, bound[i].v!.y + 0.5);
       drawSoulThread(ctx, x1, y1, x2, y2, ts, t, this.soulEase);
+    }
+    if (this.bladeCue.k > 0) { const [wx, wy] = css(this.heroVisX + 0.5, this.heroVisY + 0.5); drawBladeCharge(ctx, wx, wy, ts, t, this.bladeCue.k, this.bladeCue.el, state.hero.facing === -1 ? -1 : 1); }
+    // Son nefes, ölenden düşen eşyanın üstünde yükselir
+    for (const v of this.breaths.values()) {
+      if (state.floor.visible[v.y * state.floor.width + v.x] !== 1) continue;
+      const [bx, by] = css(v.x + 0.5, v.y + (state.groundItems.some((i) => i.x === v.x && i.y === v.y) ? 0.14 : 0.5));
+      drawBreath(ctx, bx, by, ts, t, v.k, v.left);
     }
     this.drawSceneFx(ctx, css, t, 'top');
   }
@@ -4862,6 +4974,7 @@ export class HybridDungeonRenderer {
     this.films.drawFloor(ctx, f, tileToCss, this.tileCssPx, t);
     this.webs.step(f, dt, this.websFresh);
     this.websFresh = false;
+    if (this.ramCue.k > 0) { const [rx, ry] = tileToCss(this.heroVisX + 0.5, this.heroVisY + 0.5); drawRamReady(ctx, rx, ry, this.tileCssPx, t, this.ramCue.k, this.ramCue.dx, this.ramCue.dy); }
     for (const e of state.enemies) if (e.rare === 'suskun') {
       const v = this.enemyVis.get(e.id), key = -e.id - 0.35, on = e.hp > 0 && f.visible[e.y * f.width + e.x] === 1 && !e.dominatedByHero, k = Math.max(0, Math.min(1, (this.trialEase.get(key) ?? 0) + (on ? dt / 0.5 : -dt / 0.4)));
       this.trialEase.set(key, k);

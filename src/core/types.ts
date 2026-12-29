@@ -1,4 +1,5 @@
 import type { MilestoneId } from './milestones';
+import type { TraitId } from './traits';
 import type { FloorTrial, StagePlan } from './trials';
 
 export enum Tile {
@@ -539,6 +540,11 @@ export interface Enemy {
   moodTurns?: number;
   moodShock?: boolean;
   grieved?: boolean;
+  /** Kahraman onu gördü / o kahramanın peşine düştü: gizlice geçme tecrübesi için */
+  glimpsed?: boolean;
+  /** İz Silen: kaç tur sırtını dönük tutar */
+  dullTurns?: number;
+  roused?: boolean;
   /** Sürüsünü beklerken çevrende dolaştığı tur ve o andaki canı */
   stalkTurns?: number;
   stalkHp?: number;
@@ -1102,6 +1108,16 @@ export interface Hero {
   bloodPrice?: number;
   /** Duyurulmuş özellik eşikleri */
   milestonesSeen?: MilestoneId[];
+  /** Seviye huyları: seçilenler, şimdiye dek gösterilenler ve seçim bekleyen ikili */
+  traits?: TraitId[];
+  traitsShown?: TraitId[];
+  traitOffer?: TraitId[];
+  /** Koçbaşı: aynı yöne art arda kaç adım, son adım hangi turda */
+  run?: { dx: number; dy: number; n: number; turn: number };
+  /** Sağlam Duruş: bu tur bekledi */
+  braced?: boolean;
+  /** Büyülü Çelik: son büyünün elementi silahta kaç tur daha durur */
+  bladeCharge?: { element: MagicElement; turns: number };
   /** Islak: elektrik daha çok çarpar, alev tutmaz */
   wetTurns?: number;
   /** Süzülüyor: tuzağa, suya, uçuruma basmaz */
@@ -1308,6 +1324,11 @@ export interface GameEvent {
     | 'dipsiz_gulp'
     | 'hush_cast'
     | 'dun_rewind'
+    | 'trait_gain'
+    | 'trait_fire'
+    | 'trait_hear'
+    | 'trial_solved'
+    | 'slip_past'
     | 'bellows_gust'
     | 'bellows_burst'
     | 'magnet_pull'
@@ -1386,6 +1407,9 @@ export interface GameEvent {
   value?: number;
   clan?: ClanId;
   rare?: RareId;
+  trait?: TraitId;
+  /** Adımın sesi yok (Duvar Dibi) */
+  hushStep?: boolean;
   mood?: 'fear' | 'rage';
   proper?: boolean;
   /** Boşluğa düştü ama ölmedi */
@@ -1496,6 +1520,8 @@ export interface OneWayDoor {
 }
 
 export interface DungeonFloor {
+  /** Son Nefes: yenilen düşmanın yerinde kalan soluk */
+  breaths?: Array<{ x: number; y: number; turns: number }>;
   depth: number;
   width: number;
   height: number;

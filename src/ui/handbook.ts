@@ -1,4 +1,5 @@
 /** Kitapçık: oyunun kuralları, her satırda bir resim ve bir cümle. Resimler oyunun kendi çizimleridir. */
+import { drawTraitIcon } from '../render/traitfx';
 import { CLANS } from '../core/clans';
 import { INGREDIENT_ORDER, INGREDIENTS, MEAL_ORDER, mealLines, MEALS } from '../core/cooking';
 import { getItemMaterialSpec, MATERIAL_TIERS } from '../core/materials';
@@ -82,6 +83,8 @@ const pages = (recipes: readonly MealId[]): Page[] => [
     { pic: item('dagger'), title: 'Çeviklik', text: 'Kaçınma ve hız verir. Hançer, mızrak ve yayı güçlendirir, kritik şansını artırır.' },
     { pic: item('staff'), title: 'Zeka', text: 'Büyü gücü, mana ve büyü koruması verir. Asayı güçlendirir.' },
     { pic: item('dagger_kris', 1), title: 'Karma silahlar', text: 'Kıvrık Kris Çeviklik ve Zeka, Ay Hilali Güç ve Zeka, Üç Dişli Zıpkın Güç ve Çeviklik ile güçlenir.' },
+    { pic: (c, s) => drawTraitIcon(c, 'ram', s / 2, s / 2, s * 0.8), title: 'Huylar', text: '4, 8, 12 ve 16. seviyede iki huydan birini seçersin. Sayı vermez, oynayışını değiştirir. Seçtiklerin karakter sayfasında durur.' },
+    { pic: item('chest'), title: 'Tecrübe', text: 'Yalnız dövüşten gelmez. Sınav çözmek ve gördüğün canavarları fark ettirmeden geride bırakmak da tecrübe verir.' },
     { pic: sign('star'), title: '6 ve 12', text: 'Bir özellik 6 ve 12 olunca yeni bir kural açılır. Karakter sayfasında özelliğe basınca ne olduğu yazar.' },
   ] },
   { id: 'vurus', title: 'Vuruş', rows: [

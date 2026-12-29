@@ -2,6 +2,9 @@ import { sfx } from './audio/sfx';
 import { itemPushPct, BOOK_TIER_LABELS, computeWeaponGrip, CURSE_INFO, isEquippableCurseable, POTION_EFFECT_INFO, SCROLL_EFFECT_INFO, STARTER_OPTIONS, StarterOptionSpec } from './core/dungeon';
 import { Point } from './core/fov';
 import { MILESTONES, StatKey } from './core/milestones';
+import { TraitId, TRAITS, traitsDue } from './core/traits';
+import { drawTraitIcon, FAMILY_COLOR } from './render/traitfx';
+import { drawTraitScene, SCENE_H, SCENE_W } from './render/traitscenes';
 import { drawRubble } from './render/escapefx';
 import { canEquipInSlot, canReinforceArmor, canSharpenWeapon, canUpgradeTrinket, GameEngine, getItemRole, getStatWeaponBonus, getWeaponScaleKind, isMeltableArmor, MAX_ENCHANT, MAX_MELTED_POWER, MELT_POWER_PER_PROT } from './core/game';
 import { getItemMaterialSpec, getMaterialSlotBg, getQualityLabel, getRobeElementSlotBg, isRobeSetVisual, MATERIAL_TIERS } from './core/materials';
@@ -198,6 +201,7 @@ const masterOverlay = document.getElementById('masterOverlay')!;
 const masterSub = document.getElementById('masterSub')!;
 const masterBody = document.getElementById('masterBody')!;
 const clanOverlay = document.getElementById('clanOverlay')!;
+const traitOverlay = document.getElementById('traitOverlay')!;
 const smelterOverlay = document.getElementById('smelterOverlay')!;
 const btnCloseMaster = document.getElementById('btnCloseMaster')!;
 const devMenuOverlay = document.getElementById('devMenuOverlay')!;
@@ -555,6 +559,7 @@ function hasOpenModal(): boolean {
     merchantOverlay.classList.contains('show') ||
     masterOverlay.classList.contains('show') ||
     clanOverlay.classList.contains('show') ||
+    traitOverlay.classList.contains('show') ||
     smelterOverlay.classList.contains('show') ||
     chestOverlay.classList.contains('show') ||
     enemyInfoOverlay.classList.contains('show') ||
@@ -716,6 +721,22 @@ function flushEventsAndSyncUI(): void {
     syncHUD();
   }
   if (engine.state.hero.falling && !isTransitioning) fallToNextFloor();
+  if (evs.some((e) => e.type === 'levelup')) traitLater = false;
+  queueTraitOffer(evs.some((e) => e.type === 'levelup') ? 1500 : 350);
+}
+
+/** Mana yetiyorsa mavi, Kan Bedeli ile candan ödenecekse sarı, hiç yetmiyorsa kırmızı */
+function costColor(sp: Item | LearnedSpell): string {
+  return engine.state.hero.mp >= engine.getSpellEffectiveMpCost(sp) ? '#6be4ff' : engine.canAffordSpell(sp) ? '#ffc46b' : '#ff6b86';
+}
+function costText(sp: Item | LearnedSpell): string {
+  const cost = engine.getSpellEffectiveMpCost(sp), lack = cost - engine.state.hero.mp;
+  return lack > 0 && engine.canAffordSpell(sp) ? `${cost} MP, ${lack} canından` : `${cost} MP`;
+}
+
+/** Kahramanın o anki görünüşü: seçim sahnelerinde oyuncunun kendisi oynar */
+function heroGearNow(): ReturnType<typeof renderer.getHeroVisualGear> {
+  return renderer.getHeroVisualGear(engine.state);
 }
 
 function drawModularPortraitOn(ctx: CanvasRenderingContext2D): void {
@@ -826,7 +847,7 @@ function renderQuickBelt(): void {
         badge.style.color = '#ff7a92';
         badge.textContent = `${cdLeft}T`;
       } else {
-        badge.style.color = engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86';
+        badge.style.color = costColor(learnedSpell);
         badge.textContent = `${mpCost}M`;
       }
       btn.appendChild(badge);
@@ -982,7 +1003,7 @@ function syncHUD(): void {
 
   drawModularPortraitOn(hudHeroCtx);
   uiLevel.textContent = String(h.level);
-  btnHeroPortrait.classList.toggle('has-stat-points', h.statPoints > 0);
+  btnHeroPortrait.classList.toggle('has-stat-points', h.statPoints > 0 || traitsDue(h.level, h.traits?.length ?? 0) > 0);
 
   const hpPct = h.maxHp > 0 ? Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100)) : 0;
   uiHpBar.style.width = `${hpPct}%`;
@@ -1102,6 +1123,7 @@ function syncHUD(): void {
     merchantOverlay.classList.remove('show');
     masterOverlay.classList.remove('show');
     clanOverlay.classList.remove('show');
+    traitOverlay.classList.remove('show');
     smelterOverlay.classList.remove('show');
     testOverlay.classList.remove('show');
     statsOverlay.classList.remove('show');
@@ -1181,6 +1203,7 @@ uiStatusBadges.addEventListener('click', (e) => {
   const chip = id && getStatusChips(engine).find((c) => c.id === id);
   if (!chip) return;
   cancelWalk();
+  if (chip.id === 'trait') { openTraitModal(); return; }
   openInfoCard(chip.title, chip.body);
 });
 
@@ -1238,6 +1261,17 @@ function renderStatsSheet(): void {
       });
     });
   }
+
+  statsBody.querySelectorAll<HTMLCanvasElement>('[data-traiticon]').forEach((cv) => drawTraitIcon(cv.getContext('2d')!, cv.dataset.traiticon as TraitId, 32, 32, 58));
+  statsBody.querySelectorAll<HTMLElement>('[data-trait]').forEach((el) => el.addEventListener('click', () => { const tr = TRAITS[el.dataset.trait as TraitId]; openInfoCard(tr.name, tr.text); }));
+  statsBody.querySelectorAll<HTMLElement>('[data-traitpick]').forEach((el) => el.addEventListener('click', () => { statsOverlay.classList.remove('show'); openTraitModal(); }));
+  statsBody.querySelectorAll<HTMLElement>('[data-traittoggle]').forEach((el) => el.addEventListener('click', () => {
+    const id = el.dataset.traittoggle as TraitId;
+    engine.toggleTrait(id);
+    flushEventsAndSyncUI();
+    renderStatsSheet();
+    if (engine.hasTrait(id)) showTipToast(`${TRAITS[id].name}: ${TRAITS[id].text}`);
+  }));
 
   statsBody.querySelectorAll<HTMLElement>('[data-tt]').forEach((el) => {
     el.addEventListener('click', () => {
@@ -1645,7 +1679,7 @@ function makeLearnedSpellSlot(sp: LearnedSpell): HTMLElement {
   const mpCost = engine.getSpellEffectiveMpCost(sp);
   const tag = document.createElement('span');
   tag.className = 's-tag';
-  tag.style.color = engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86';
+  tag.style.color = costColor(sp);
   tag.textContent = `${mpCost} MP`;
   el.appendChild(tag);
 
@@ -2062,13 +2096,12 @@ function buildStructuredStatBlock(item: Item): HTMLElement | null {
       rows.push({ lbl: 'Element', val: meta.label, color: meta.color });
     } else {
       const sDmg = engine.getSpellScaledDmg(item);
-      const mpCost = engine.getSpellEffectiveMpCost(item);
       primaryLabel = `${item.spellName ?? item.name} (${meta.label})`;
       primaryVal = (item.dmg ?? 0) > 0 ? `${sDmg} Hasar` : (item.selfCast ? 'Destek / Dönüşüm' : 'Kontrol / Çağrı');
       primaryCls = 'mag';
       rows.push({ lbl: 'Kitap Tipi', val: BOOK_TIER_LABELS[tier], color: '#f2be54' });
       rows.push({ lbl: 'Zeka Gereksinimi', val: `${req} (Sen: ${heroInt})`, color: heroInt >= req ? '#8af2b8' : '#ff6b86' });
-      rows.push({ lbl: 'Mana Bedeli', val: `${mpCost} MP`, color: engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86' });
+      rows.push({ lbl: 'Mana Bedeli', val: costText(item), color: costColor(item) });
       if (item.castTurns) rows.push({ lbl: 'Yoğunlaşma (Cast)', val: `${item.castTurns} Tur`, color: '#ffe082' });
       if (item.cooldown) rows.push({ lbl: 'Bekleme Süresi', val: `${item.cooldown} Tur`, color: '#9bf5d8' });
       if (item.sealedMp) rows.push({ lbl: 'Mühürlü Mana', val: `~${item.sealedMp} MP`, color: '#c796ff' });
@@ -2444,7 +2477,6 @@ function renderLearnedSpellPopup(sp: LearnedSpell): void {
   itemPopupBody.innerHTML = '';
   const meta = ELEMENT_META[sp.spellElement];
   const sDmg = engine.getSpellScaledDmg(sp);
-  const mpCost = engine.getSpellEffectiveMpCost(sp);
 
   const head = document.createElement('div');
   head.className = 'ins-head';
@@ -2481,7 +2513,7 @@ function renderLearnedSpellPopup(sp: LearnedSpell): void {
   const cdLeft = engine.getSpellCooldown(sp.spellId);
   box.innerHTML = `
     ${sp.dmg > 0 ? `<div class="is-primary mag"><span>Hasar (${meta.label})</span><span>${sDmg}</span></div>` : `<div class="is-primary mag"><span>Rol</span><span>${sp.selfCast && sp.spellId !== 'soul_bind' ? 'Destek / Dönüşüm' : 'Kontrol / Çağrı'}</span></div>`}
-    <div class="is-row"><span class="lbl">Mana Bedeli</span><span class="val" style="color:${engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86'}">${mpCost} MP</span></div>
+    <div class="is-row"><span class="lbl">Mana Bedeli</span><span class="val" style="color:${costColor(sp)}">${costText(sp)}</span></div>
     ${sp.castTurns ? `<div class="is-row"><span class="lbl">Yoğunlaşma (Cast)</span><span class="val" style="color:#ffe082">${sp.castTurns} Tur</span></div>` : ''}
     ${sp.cooldown ? `<div class="is-row"><span class="lbl">Bekleme Süresi</span><span class="val" style="color:${cdLeft > 0 ? '#ff7a92' : '#9bf5d8'}">${cdLeft > 0 ? `${cdLeft} / ${sp.cooldown} Tur` : `${sp.cooldown} Tur`}</span></div>` : ''}
     ${sp.sealedMp ? `<div class="is-row"><span class="lbl">Mühürlü Mana</span><span class="val" style="color:#c796ff">~${sp.sealedMp} MP</span></div>` : ''}
@@ -4266,6 +4298,73 @@ function renderSmelter(propId: number): void {
   if (it && s.key) add('Anahtar dök', true, () => melt('key'));
 }
 
+// ---- Huy seçimi: eşikte iki hareketli kart -----------------------------
+let traitPick: TraitId | null = null, traitLater = false, traitTimer = 0, traitRaf = 0;
+/** Ortalık sakinse pencere kendiliğinden açılır; "Sonra" denirse bir sonraki seviyeye dek açılmaz */
+function queueTraitOffer(delay: number): void {
+  const h = engine.state.hero;
+  if (traitLater || engine.getGameMode() !== 'dungeon' || traitsDue(h.level, h.traits?.length ?? 0) === 0) return;
+  window.clearTimeout(traitTimer);
+  traitTimer = window.setTimeout(() => {
+    const s = engine.state;
+    if (!s.alive || traitLater || engine.getGameMode() !== 'dungeon') return;
+    if (s.enemies.some((q) => q.hp > 0 && q.state === 'hunting' && !engine.isHeroAlly(q) && engine.isVisible(q.x, q.y))) return;
+    if (isTransitioning || hasOpenModal() || renderer.isAnimatingCombat() || s.chestChoice || s.hero.casting) { queueTraitOffer(500); return; }
+    openTraitModal();
+  }, delay);
+}
+function openTraitModal(): void {
+  const offer = engine.getTraitOffer();
+  if (!offer.length || isTransitioning) return;
+  cancelWalk();
+  setBeltAssignMode(null);
+  setThrowMode(null);
+  traitPick = null;
+  const cards = document.getElementById('traitCards')!, gear = heroGearNow();
+  document.getElementById('traitLine')!.textContent = `Seviye ${engine.state.hero.level}`;
+  cards.innerHTML = '';
+  const scenes = offer.map((id) => {
+    const btn = document.createElement('button'), cv = document.createElement('canvas'), mark = document.createElement('canvas'), name = document.createElement('span');
+    btn.className = 'trait-card'; btn.dataset.id = id;
+    btn.style.setProperty('--trait', FAMILY_COLOR[TRAITS[id].family][1]);
+    cv.className = 'scene'; cv.width = SCENE_W; cv.height = SCENE_H;
+    mark.className = 'mark'; mark.width = mark.height = 52;
+    drawTraitIcon(mark.getContext('2d')!, id, 26, 26, 48);
+    name.append(mark, TRAITS[id].name);
+    btn.append(cv, name);
+    btn.addEventListener('click', () => { traitPick = id; sfx.cardTick(); renderTraitChoice(); });
+    cards.appendChild(btn);
+    return { id, c: cv.getContext('2d')! };
+  });
+  renderTraitChoice();
+  traitOverlay.classList.add('show');
+  cancelAnimationFrame(traitRaf);
+  const t0 = performance.now();
+  const draw = () => {
+    if (!traitOverlay.classList.contains('show')) return;
+    const sec = (performance.now() - t0) / 1000 + 0.2;
+    for (const q of scenes) drawTraitScene(q.c, q.id, sec, gear);
+    traitRaf = requestAnimationFrame(draw);
+  };
+  draw();
+}
+function renderTraitChoice(): void {
+  const cards = document.getElementById('traitCards')!, strip = document.getElementById('traitText')!, btns = document.getElementById('traitBtns')!;
+  cards.classList.toggle('picked', !!traitPick);
+  cards.querySelectorAll<HTMLElement>('.trait-card').forEach((q) => q.classList.toggle('sel', q.dataset.id === traitPick));
+  strip.classList.toggle('hint', !traitPick);
+  strip.textContent = traitPick ? TRAITS[traitPick].text : 'Birine dokun, ne yaptığını oku. Seçtiğin huy bu zindan boyunca seninle kalır.';
+  btns.innerHTML = '';
+  const add = (label: string, gold: boolean, on: () => void) => { const b = document.createElement('button'); b.className = `ibtn${gold ? ' gold' : ''}`; b.textContent = label; b.disabled = gold && !traitPick; b.addEventListener('click', on); btns.appendChild(b); };
+  add('Sonra', false, () => { traitLater = true; traitOverlay.classList.remove('show'); syncHUD(); });
+  add('Bunu seç', true, () => {
+    if (!traitPick || !engine.chooseTrait(traitPick)) return;
+    traitOverlay.classList.remove('show');
+    flushEventsAndSyncUI();
+    queueTraitOffer(2200);
+  });
+}
+
 let clanOpen: ClanId | null = null, clanPick = 0, clanAsk = false, clanRaf = 0;
 /** Elçinin penceresi: kim, ne istiyor, ne veriyor */
 function openClanModal(id: ClanId): void {
@@ -5202,7 +5301,7 @@ function enterSpellAimMode(spell: Item | LearnedSpell): void {
     return;
   }
   const mpCost = engine.getSpellEffectiveMpCost(spell);
-  if (engine.state.hero.mp < mpCost) {
+  if (!engine.canAffordSpell(spell)) {
     engine.addLog(`Yetersiz Mana! ${spName} için ${mpCost} Mana gerekli.`, 'warn');
     syncHUD();
     return;
@@ -5280,7 +5379,7 @@ function useQuickSlotItem(itemId: number): void {
       if (target && engine.isVisible(target.x, target.y) && Math.hypot(target.x - engine.state.hero.x, target.y - engine.state.hero.y) <= maxR + 0.5) {
         const res = engine.castSpellAtTile(learnedSpell.id, target.x, target.y);
         if (res.cast) {
-          if (res.hitEnemyId === null || engine.state.hero.mp < engine.getSpellEffectiveMpCost(learnedSpell)) {
+          if (res.hitEnemyId === null || !engine.canAffordSpell(learnedSpell)) {
             clearRangedLock();
           } else {
             spellAimItemId = null;
@@ -5700,6 +5799,9 @@ window.addEventListener('keydown', (e) => {
       closeSlotPicker();
     } else if (bagTargetMode !== null) {
       exitBagTargetMode();
+    } else if (traitOverlay.classList.contains('show')) {
+      traitLater = true;
+      traitOverlay.classList.remove('show');
     } else if (hasOpenModal()) {
       closeBagOverlay();
       testOverlay.classList.remove('show');

@@ -2,6 +2,7 @@
 import type { AdjustableStatKey, Item, MagicElement } from '../core/types';
 import type { GameEngine } from '../core/game';
 import { MILESTONES } from '../core/milestones';
+import { TRAIT_IDS, TRAIT_LEVELS, TRAITS, traitsDue } from '../core/traits';
 
 const ELEMENTS: Array<[MagicElement, string, string, AdjustableStatKey]> = [
   ['fire', 'Ateş', '#ff784f', 'resistFire'], ['water', 'Su', '#4dc8ff', 'resistWater'], ['earth', 'Toprak', '#c99c5b', 'resistEarth'],
@@ -67,6 +68,8 @@ export function renderStatsHtml(c: StatsSheetContext): string {
   if (st.spellMpDiscount > 0) extras.push(`Büyüler ${st.spellMpDiscount} mana ucuz`);
   for (const [el, name] of ELEMENTS) if (st.elementDmgBonus[el] > 0) extras.push(`${name} hasarı +%${st.elementDmgBonus[el]}`);
 
+  const own = h.traits ?? [], due = traitsDue(h.level, own.length);
+
   let off = 0;
   const slices = load.map((l, i) => { const s = `<i style="left:${(off / cap) * 100}%;width:${(l.weight / cap) * 100}%;background:${LOAD_TONES[i % LOAD_TONES.length]}"></i>`; off += l.weight; return s; }).join('');
   const notches = `background-size:${100 / cap}% 100%`;
@@ -99,6 +102,11 @@ export function renderStatsHtml(c: StatsSheetContext): string {
     ${attr('agi', 'Çeviklik', st.agi, h.agi, '+%3 kaçınma, 3 puanda +1 hız')}
     ${attr('int', 'Zeka', st.int, h.int, '+%8 büyü, +5 mana')}
   </div>
+
+  <section class="cs-group"><h3>Huylar</h3><div class="cs-traits">${sandbox
+    ? TRAIT_IDS.map((id) => `<button class="cs-trait ${own.includes(id) ? 'on' : 'off'}" data-traittoggle="${id}"><canvas width="64" height="64" data-traiticon="${id}"></canvas>${TRAITS[id].name}</button>`).join('')
+    : TRAIT_LEVELS.map((lv, i) => own[i] ? `<button class="cs-trait on" data-trait="${own[i]}"><canvas width="64" height="64" data-traiticon="${own[i]}"></canvas>${TRAITS[own[i]].name}</button>`
+      : i < own.length + due ? '<button class="cs-trait pick" data-traitpick>Seç</button>' : `<div class="cs-trait next"><b>${lv}</b>seviyede</div>`).join('')}</div></section>
 
   ${group('Saldırı', [
     row('Hasar', `${st.minDmg}-${st.maxDmg}`, 'dmg', 1, 'dmg', c.dmgLabel),
