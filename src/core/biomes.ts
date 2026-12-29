@@ -115,7 +115,7 @@ export const BIOMES: BiomeDef[] = [
       { roomType: 'flooded_bridge', minCount: 1, maxCount: 1 },
       ...COMMON_QUOTAS,
     ],
-    optionalPool: ['valve_chamber', 'silent_library', 'prison_cell', 'scales_chamber', 'crumbling_floor', 'submerged_chamber', 'overgrown_grove', 'pillar_arena', 'trap_vault', 'key_vault'],
+    optionalPool: ['silent_library', 'prison_cell', 'scales_chamber', 'crumbling_floor', 'submerged_chamber', 'overgrown_grove', 'pillar_arena', 'trap_vault', 'key_vault'],
     terrain: { corridorWater: 0.17, roomSeep: 0.75, grass: 0.12, moonShaft: 0.2, vents: [0, 0] },
     stone: [0.66, 1.1, 1.12],
     void: '#040b0d',
@@ -137,7 +137,7 @@ export const BIOMES: BiomeDef[] = [
       ['warden', 18, 14, 16, 16],
     ],
     quotas: [
-      { roomType: 'pillar_arena', minCount: 1, maxCount: 2, chance: 0.6 },
+      { roomType: 'pillar_arena', minCount: 0, maxCount: 1, chance: 0.5 },
       { roomType: 'submerged_chamber', minCount: 1, maxCount: 1 }, // soğutma havuzu: kor türüne karşı cephane
       { roomType: 'feast_grove', minCount: 0, maxCount: 1, chance: 0.45 },
       { roomType: 'duelist_hall', minCount: 0, maxCount: 1, chance: 0.5 },
@@ -164,7 +164,7 @@ export const BIOMES: BiomeDef[] = [
       ['rune_golem', 0, 8, 10, 11],
     ],
     quotas: [
-      { roomType: 'pillar_arena', minCount: 1, maxCount: 2, chance: 0.6 },
+      { roomType: 'pillar_arena', minCount: 0, maxCount: 1, chance: 0.5 },
       { roomType: 'key_vault', minCount: 0, maxCount: 1, chance: 0.5 },
       ...COMMON_QUOTAS,
     ],
@@ -189,7 +189,7 @@ export const BIOMES: BiomeDef[] = [
       ['mirror_wraith', 10, 10, 10, 6],
     ],
     quotas: [
-      { roomType: 'pillar_arena', minCount: 1, maxCount: 2, chance: 0.5 },
+      { roomType: 'pillar_arena', minCount: 0, maxCount: 1, chance: 0.5 },
       ...COMMON_QUOTAS,
     ],
     optionalPool: ['memory_chamber', 'silent_library', 'prison_cell', 'scales_chamber', 'crumbling_floor', 'pillar_arena', 'trap_vault', 'key_vault', 'duelist_hall', 'overgrown_grove', 'submerged_chamber', 'flooded_bridge'],

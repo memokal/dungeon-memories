@@ -1,5 +1,5 @@
 import { BiomeTerrain, FLOOR_PROFILES, getBiome } from './biomes';
-import { FloorChestPlan } from './trials';
+import { BIOME_TRIALS, FloorChestPlan } from './trials';
 import { EnemyKind, PotionColorId, RoomTypeId, Tile } from './types';
 
 export interface RoomRect {
@@ -289,7 +289,7 @@ export const ROOM_REGISTRY: Record<RoomTypeId, RoomDefinition> = {
     maxPerFloor: 1,
     allowEnemies: true,
     enemyBonus: 0,
-    entryLog: 'Paslı pirinç bir vana bu odadaki suları tutuyor — çevirirsen yollar ve sandık açılır, ama saklananlar da!',
+    entryLog: 'Suyun ortasında paslı bir vana. Çevirirsen sular çekilir, suda saklananlar da ortaya çıkar.',
     entryTone: 'memory',
   },
   smelter_room: {
@@ -304,7 +304,7 @@ export const ROOM_REGISTRY: Record<RoomTypeId, RoomDefinition> = {
     maxPerFloor: 1,
     allowEnemies: false,
     enemyBonus: 0,
-    entryLog: 'Kızgın bir Eritme Ocağı buldun! Yedek bir silahını eritip kuşandığın silahın malzemesini bir kademe yükseltebilirsin.',
+    entryLog: 'Kızgın bir Eritme Ocağı. Metali eritip başka bir işe yarar hâle getirebilirsin.',
     entryTone: 'good',
   },
   mirror_corridor: {
@@ -319,7 +319,7 @@ export const ROOM_REGISTRY: Record<RoomTypeId, RoomDefinition> = {
     maxPerFloor: 1,
     allowEnemies: true,
     enemyBonus: 1,
-    entryLog: 'Gümüş aynalarla kaplı bir oda — büyüler aynalardan sekerek köşedeki düşmanı vurabilir (ya da sana dönebilir)!',
+    entryLog: 'Zeminin ortasından gümüş bir çizgi geçiyor. Büyüler köşedeki aynalardan seker.',
     entryTone: 'memory',
   },
   memory_chamber: {
@@ -334,7 +334,7 @@ export const ROOM_REGISTRY: Record<RoomTypeId, RoomDefinition> = {
     maxPerFloor: 1,
     allowEnemies: false,
     enemyBonus: 0,
-    entryLog: 'Parlayan bir Anı Sunağı seni bekliyor — eski bir katın yankısını yenerek yadigâr bir eşya kazanabilirsin.',
+    entryLog: 'Ortada bir Anı Sunağı parlıyor. Dokunursan sana bir şey hatırlatacak.',
     entryTone: 'memory',
   },
   silent_library: {
@@ -667,6 +667,9 @@ export function assignControlledRoomMechanics(
     if (CHEST_ROOMS.has(roomType)) chestRoomsLeft--;
     return true;
   };
+
+  // Bölgenin kendi sınavının odası her şeyden önce yer alır.
+  if (plan.chestPlan?.sign) tryPlace(BIOME_TRIALS[getBiome(depth).index - 1].room, true);
 
   // Pass 0: hedef oda. Patron katında ve ilk katta yok.
   if (depth > 1 && profile.optionalPool.length > 0) {

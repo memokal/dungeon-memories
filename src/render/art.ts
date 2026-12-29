@@ -6945,6 +6945,31 @@ function drawItemInk48(ctx: CanvasRenderingContext2D, visual: VisualStyleId, siz
       ctx.beginPath(); ctx.moveTo(24, 22); ctx.lineTo(24, 34); ctx.moveTo(19, 30); ctx.lineTo(24, 35); ctx.lineTo(29, 30); ctx.stroke();
       break;
     }
+    case 'scrap_iron': {
+      ctx.fillStyle = 'rgba(8, 10, 16, 0.5)'; ctx.beginPath(); ctx.ellipse(24, 41, 18, 4, 0, 0, Math.PI * 2); ctx.fill();
+      const blade = (x: number, y: number, a: number, l: number, c1: string, c2: string) => {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+        ctx.fillStyle = c1; ctx.beginPath(); ctx.moveTo(-3.6, 0); ctx.lineTo(-3.6, -l); ctx.lineTo(-0.6, -l + 5); ctx.lineTo(1.4, -l - 2); ctx.lineTo(3.6, -l + 3); ctx.lineTo(3.6, 0); ctx.closePath(); ctx.fill(); stroke(2.2);
+        ctx.fillStyle = c2; ctx.fillRect(-2, -l + 7, 1.8, l - 8); ctx.restore();
+      };
+      blade(14, 38, -0.62, 24, '#7a8296', '#b9c2d4'); blade(34, 38, 0.72, 21, '#7d6a5c', '#b0937c'); blade(24, 40, 0.08, 31, '#8d97ad', '#d3dbe9');
+      ctx.fillStyle = '#5f5048'; ctx.beginPath(); ctx.moveTo(6, 40); ctx.quadraticCurveTo(10, 29, 21, 33); ctx.quadraticCurveTo(30, 27, 42, 40); ctx.quadraticCurveTo(24, 45, 6, 40); ctx.fill(); stroke(2.5);
+      ctx.fillStyle = '#a0603a'; for (const [rx, ry] of [[14, 37], [22, 36.4], [31, 37.6], [36, 39]]) { ctx.beginPath(); ctx.arc(rx, ry, 1.6, 0, Math.PI * 2); ctx.fill(); }
+      ctx.strokeStyle = '#8b7a6e'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(10, 36); ctx.quadraticCurveTo(14, 32, 20, 35); ctx.stroke();
+      break;
+    }
+    case 'key_cast': {
+      for (const [c, w] of [[INK, 9], ['#6d7488', 5]] as const) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(28, 20); ctx.lineTo(9, 39); ctx.stroke(); }
+      ctx.fillStyle = '#6d7488'; ctx.beginPath(); ctx.moveTo(9, 35); ctx.lineTo(16, 43); ctx.lineTo(21, 38); ctx.lineTo(14, 31); ctx.closePath(); ctx.fill(); stroke(2.2);
+      ctx.fillStyle = '#e8762c'; ctx.beginPath(); ctx.moveTo(9.6, 37); ctx.lineTo(15.4, 42); ctx.lineTo(18, 39.4); ctx.lineTo(12.4, 34.4); ctx.closePath(); ctx.fill();
+      // Kare, dövülmeden bırakılmış baş
+      ctx.save(); ctx.translate(33.5, 14.5); ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#7f879c'; ctx.beginPath(); ctx.roundRect(-9, -9, 18, 18, 3); ctx.fill(); stroke(2.5);
+      ctx.fillStyle = '#b6bfd2'; ctx.fillRect(-7, -7.2, 14, 2.2);
+      ctx.fillStyle = '#0c0f17'; ctx.beginPath(); ctx.roundRect(-3.8, -3.8, 7.6, 7.6, 1.4); ctx.fill(); stroke(1.8); ctx.restore();
+      ctx.strokeStyle = '#ffb36b'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(24, 23); ctx.lineTo(15, 32); ctx.stroke();
+      break;
+    }
     case 'whetstone_rough':
     case 'whetstone_fine': {
       ctx.fillStyle = visual === 'whetstone_fine' ? '#4e73a3' : '#6e6964';

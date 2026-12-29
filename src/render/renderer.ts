@@ -21,6 +21,7 @@ import {
   fxRampartSink, fxSoulPain, fxWindReturn, MASTERY_MERGE, PAIN_RUN, WIND_IN, WIND_OUT, WIND_TURN,
 } from './masteryfx';
 import { drawAimSeal, drawClanBanner, drawClanBox, drawEnvoy, drawPlinth, drawSealStone, drawVeilRipple, fxClanBlast, fxClanBlink, fxClanMark, fxEnvoyLeave, fxSealWake, fxShieldClang, fxStandFast, fxVeil } from './clanfx';
+import { CAST_RISE, drawDeepSwell, drawGateSign, drawLidLever, drawLidRune, drawMemoryAltar, drawMemoryPrint, drawSilverLine, drawSilverMirror, drawSmelter, drawTwinPlate, drawValve, fxCasting, fxDrainSwirl, fxKeyInLock, fxMemoryBreak, fxMemoryWalk, fxTwinGlass, MEMORY_STEP, paintDeepWater } from './biomefx';
 import { HOLD_TURNS } from '../core/clans';
 import { drawHoleLight, fxFloorCollapse, fxFloorCrack, fxItemPlunge } from './pitfx';
 import { DIRS, traceBeam } from '../core/trials';
@@ -537,6 +538,9 @@ export class HybridDungeonRenderer {
   private windEase = 0;
   private soulEase = 0;
   private soulIds: number[] = [];
+  private castHeat = 0;
+  /** Yansıma Kapısı'nın sureti: hedefe kahramanla aynı hızda yürür */
+  private twinVis: { x: number; y: number; k: number; key: string; art: HTMLCanvasElement } | null = null;
   private decoyVis: { id: number; x: number; y: number; age: number; hit: number; hitDx: number; leaving: boolean; art: HTMLCanvasElement } | null = null;
   private fieldSeen = new Map<number, { kind: 'light' | 'vortex' | 'rod'; cx: number; cy: number }>();
   private dyingFields: Array<{ kind: 'light' | 'vortex' | 'rod'; cx: number; cy: number; age: number }> = [];
@@ -729,6 +733,8 @@ export class HybridDungeonRenderer {
     this.soulEase = state.floor.soulLink ? 1 : 0;
     this.soulIds = [];
     this.decoyVis = null;
+    this.twinVis = null;
+    this.castHeat = 0;
     this.tileCovers = [];
     this.shownTiles = null;
     this.trialEase.clear();
@@ -1357,11 +1363,23 @@ export class HybridDungeonRenderer {
         });
       } else if (ev.type === 'gate_open' && ev.trial) {
         const id = ev.trial;
-        const at = ev.stage === 'world' ? (id === 'plate' ? Math.max(0.10, shatterBaseDelay) : worldAt) : events.some((q) => q.type === 'throw') ? shatterBaseDelay : id === 'lever' ? 0.20 : id === 'mirror' ? 0.34 : mainEv ? mainImpact : 0.06;
+        const at = ev.stage === 'world' ? (id === 'plate' ? Math.max(0.10, shatterBaseDelay) : worldAt) : events.some((q) => q.type === 'throw') ? shatterBaseDelay : id === 'lever' ? 0.20 : id === 'mirror' ? 0.34 : id === 'tomb' && !ev.broken ? SARC_OPEN + 0.38 : id === 'cast' && !ev.broken ? 0.52 : id === 'twin' || id === 'memory' ? 0.30 : id === 'flood' ? 0.55 : mainEv ? mainImpact : 0.06;
         const tr = (state.floor.trials ?? []).find((q) => q.x === ev.x && q.y === ev.y);
-        const fx = fxGate(ev.x, ev.y, id, at, ev.broken, tr?.dx, tr?.dy);
+        if (id === 'flood') {
+          const pool = ev.areaTiles ?? [], far = pool[pool.length - 1] ?? ev;
+          this.coverTiles('water', state, pool, far.x, far.y, at);
+          this.addFx(fxDrainSwirl(ev.x + (tr?.dx ?? 0), ev.y + (tr?.dy ?? 0), 0.9), at);
+          this.schedule(at, () => { sfx.gateOpen(id); this.triggerShake(0, 1, 1.4, 0.3); });
+          continue;
+        }
+        if (id === 'cast' && !ev.broken) {
+          this.heroInteractTimer = 0.24;
+          sfx.keyTurn(true);
+        }
+        const fx = fxGate(ev.x, ev.y, id, at, ev.broken, tr?.dx, tr?.dy, tr?.order?.[0]);
         if (id === 'chasm') fx.layer = 'floor';
         this.addFx(fx);
+        if (id === 'cast' && !ev.broken) this.addFx(fxKeyInLock(ev.x, ev.y, at, (c, s) => drawItemIcon(c, 'key_cast', s)));
         this.schedule(at, () => {
           if (ev.broken) { if (id === 'barricade') sfx.woodSplit(); else sfx.acidSizzle(true); } else sfx.gateOpen(id);
           if (id === 'chasm') this.triggerShake(0, 1, 1.6, 0.4);
@@ -1443,10 +1461,52 @@ export class HybridDungeonRenderer {
         sfx.stoneGrind();
         this.addFx(fxDust(ev.x + 0.8, ev.y + 0.85, 1, 0, 4, 0.8), SARC_OPEN * 0.7);
         this.schedule(SARC_OPEN * 0.8, () => sfx.stoneSet());
+        if (ev.good) {
+          const lid = (state.floor.roomProps ?? []).find((q) => q.kind === 'sarcophagus' && q.x === ev.x && q.y === ev.y);
+          if (lid) this.trialEase.set(-lid.id - 0.5, 0);
+          this.schedule(SARC_OPEN + 0.12, () => sfx.leverPull());
+        }
         if (ev.droppedItemId !== undefined) this.hiddenDrops.set(ev.droppedItemId, { delay: SARC_OPEN * 0.7, fadeAge: 0 });
         if (ev.itemVisual) this.schedule(SARC_OPEN * 0.7, () => {
           this.itemPops.push({ x: ev.x + 0.5, y: ev.y + 0.35, visual: ev.itemVisual!, quality: ev.itemQuality, age: 0, duration: 0.72 });
         });
+      } else if (ev.type === 'valve_turn') {
+        this.heroInteractTimer = 0.24;
+        sfx.valveTurn();
+        const dry = ev.areaTiles ?? [];
+        this.coverTiles('water', state, dry, ev.x, ev.y, 0.45);
+        this.addFx(fxDrainSwirl(ev.x, ev.y, 2.1), 0.40);
+        if (dry.length) this.schedule(0.45, () => sfx.gateOpen('flood'));
+      } else if (ev.type === 'flood_freeze') {
+        const at = events.some((q) => q.type === 'potion_shatter') ? bottleAt(ev) + 0.05 : mainEv ? mainImpact : 0.08;
+        this.coverTiles('water', state, ev.areaTiles ?? [], ev.x, ev.y, at);
+        this.schedule(at, () => sfx.iceSpread());
+      } else if (ev.type === 'washed_out') {
+        const x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y;
+        this.heroPath = { delay: 0.12, age: 0, dur: 0.34, x0, y0, mx: (x0 + ev.x) / 2, my: (y0 + ev.y) / 2 + 0.25, x1: ev.x, y1: ev.y, facing: state.hero.facing ?? 1, ghosts: false };
+        this.schedule(0.06, () => { sfx.waterSplash(); this.spawnBurst(x0 + 0.5, y0 + 0.5, '#7fd6e8', 12); });
+      } else if (ev.type === 'key_cast' && ev.itemVisual) {
+        const vis = ev.itemVisual, q = ev.itemQuality;
+        this.heroInteractTimer = 0.24;
+        this.castHeat = 1;
+        this.addFx(fxCasting(ev.x, ev.y, state.hero.x, state.hero.y, (c, s) => drawItemIcon(c, vis, s, q ?? -1)));
+        sfx.castPour();
+        this.schedule(CAST_RISE + 0.5, () => sfx.pickup(true));
+      } else if (ev.type === 'memory_show') {
+        this.heroInteractTimer = 0.24;
+        const path = ev.areaTiles ?? [];
+        this.addFx(fxMemoryWalk(path, this.tintedHero(state, 1, 'rgba(232, 214, 255, 0.86)', 'rgba(140, 92, 214, 0.78)')), 0.12);
+        path.forEach((_, i) => this.schedule(0.47 + i * MEMORY_STEP, () => sfx.memoryNote(i)));
+      } else if (ev.type === 'memory_step') {
+        if (ev.good) this.schedule(0.10, () => sfx.memoryNote((ev.value ?? 1) - 1));
+        else {
+          this.addFx(fxMemoryBreak(ev.areaTiles ?? []), 0.10);
+          this.schedule(0.10, () => sfx.memoryBreak());
+        }
+      } else if (ev.type === 'twin_on' || ev.type === 'twin_off') {
+        const at = this.twinVis && ev.type === 'twin_off' ? { x: this.twinVis.x, y: this.twinVis.y } : ev;
+        this.addFx(fxTwinGlass(at.x, at.y, ev.type === 'twin_on'));
+        sfx.twinGlass(ev.type === 'twin_on');
       } else if (ev.type === 'mirror_turn') {
         this.heroInteractTimer = 0.24;
         sfx.mirrorTurn();
@@ -3597,7 +3657,7 @@ export class HybridDungeonRenderer {
   private coverTiles(kind: 'lava' | 'water' | 'door', state: GameState, all: Array<{ x: number; y: number }>, cx: number, cy: number, delay: number): void {
     const f = state.floor, shown = this.shownTiles;
     if (!shown || shown.length !== f.tiles.length) return;
-    const tiles = all.filter((p) => shown[p.y * f.width + p.x] !== f.tiles[p.y * f.width + p.x] && (kind === 'door' || isWalkableTile(shown[p.y * f.width + p.x] as Tile)));
+    const tiles = all.filter((p) => shown[p.y * f.width + p.x] !== f.tiles[p.y * f.width + p.x] && (kind === 'door' || shown[p.y * f.width + p.x] === Tile.DeepWater || isWalkableTile(shown[p.y * f.width + p.x] as Tile)));
     if (tiles.length === 0) return;
     const img = document.createElement('canvas');
     img.width = tiles.length * PIX_TILE; img.height = PIX_TILE;
@@ -3945,6 +4005,7 @@ export class HybridDungeonRenderer {
       const v = this.enemyVis.get(id), en = state.enemies.find((o) => o.id === id);
       if (v && en && seen(en.x, en.y)) drawSoulRing(ctx, ...css(v.x, v.y), ts, t, Math.min(1, this.soulEase * 1.6));
     }
+    this.stepTwinVis(state, dt);
     if (f.decoy && this.decoyVis?.id !== f.decoy.id) this.decoyVis = this.makeDecoyVis(state, f.decoy, 9);
     if (!f.decoy && this.decoyVis && !this.decoyVis.leaving) this.decoyVis = null;
     if (this.decoyVis) { this.decoyVis.age += dt; this.decoyVis.hit += dt; }
@@ -3999,17 +4060,41 @@ export class HybridDungeonRenderer {
     this.drawSceneFx(ctx, css, t, 'floor');
   }
 
-  private makeDecoyVis(state: GameState, d: { id: number; x: number; y: number; facing: 1 | -1 }, age: number): NonNullable<HybridDungeonRenderer['decoyVis']> {
+  /** Kahramanın boyanmış sureti (ışık sureti, yansıma, anı) */
+  private tintedHero(state: GameState, facing: 1 | -1, top: string, low: string): HTMLCanvasElement {
     const art = document.createElement('canvas');
     art.width = art.height = 300;
     const c = art.getContext('2d')!;
     c.save(); c.scale(2, 2); c.translate(25, 25);
-    drawHeroModular(c, this.getHeroVisualGear(state), 0, { facing: d.facing });
+    drawHeroModular(c, this.getHeroVisualGear(state), 0, { facing });
     c.restore();
     c.globalCompositeOperation = 'source-atop';
     const g = c.createLinearGradient(0, 40, 0, 260);
-    g.addColorStop(0, 'rgba(255, 248, 214, 0.78)'); g.addColorStop(1, 'rgba(255, 206, 92, 0.62)');
+    g.addColorStop(0, top); g.addColorStop(1, low);
     c.fillStyle = g; c.fillRect(0, 0, 300, 300);
+    return art;
+  }
+
+  private stepTwinVis(state: GameState, dt: number): void {
+    const tr = (state.floor.trials ?? []).find((q) => q.id === 'twin'), goal = tr?.twin, v = this.twinVis;
+    if (!goal) {
+      if (v && (v.k -= dt / 0.22) <= 0) this.twinVis = null;
+      return;
+    }
+    const facing = state.hero.facing === -1 ? 1 : -1, eq = state.hero.equipment, key = `${facing}:${eq.weapon}:${eq.head}:${eq.body}:${eq.boots}`;
+    if (!v || Math.abs(v.x - goal.x) > 1.6 || Math.abs(v.y - goal.y) > 1.6) {
+      this.twinVis = { x: goal.x, y: goal.y, k: 0, key, art: this.tintedHero(state, facing, 'rgba(216, 234, 255, 0.70)', 'rgba(112, 152, 214, 0.66)') };
+      return;
+    }
+    if (v.key !== key) { v.key = key; v.art = this.tintedHero(state, facing, 'rgba(216, 234, 255, 0.70)', 'rgba(112, 152, 214, 0.66)'); }
+    const step = dt / 0.17;
+    v.x += Math.max(-step, Math.min(step, goal.x - v.x));
+    v.y += Math.max(-step, Math.min(step, goal.y - v.y));
+    v.k = Math.min(1, v.k + dt / 0.3);
+  }
+
+  private makeDecoyVis(state: GameState, d: { id: number; x: number; y: number; facing: 1 | -1 }, age: number): NonNullable<HybridDungeonRenderer['decoyVis']> {
+    const art = this.tintedHero(state, d.facing, 'rgba(255, 248, 214, 0.78)', 'rgba(255, 206, 92, 0.62)');
     return { id: d.id, x: d.x, y: d.y, age, hit: 9, hitDx: 0, leaving: false, art };
   }
 
@@ -4024,6 +4109,15 @@ export class HybridDungeonRenderer {
       if (a > 0 && mine(r.x, r.y)) drawStormRod(ctx, ...css(r.x, r.y), ts, t, Math.min(1, a / 0.12), 0);
     }
     for (const d of this.dyingFields) if (d.kind === 'rod' && mine(d.cx, d.cy)) drawStormRod(ctx, ...css(d.cx, d.cy), ts, t, 1, Math.min(1, d.age / 0.5));
+    const tw = this.twinVis;
+    if (tw && mine(Math.round(tw.x), Math.round(tw.y))) {
+      const [px, py] = css(tw.x, tw.y), sz = ts * 1.77;
+      ctx.save();
+      ctx.fillStyle = `rgba(176, 208, 246, ${(0.30 * tw.k).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(px + ts * 0.5, py + ts * 0.88, ts * 0.42, ts * 0.15, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = tw.k * (0.80 + 0.05 * Math.sin(t * 2.3));
+      ctx.drawImage(tw.art, px - ts * 0.385, py - ts * 0.455, sz, sz);
+      ctx.restore();
+    }
     const d = this.decoyVis;
     if (d && d.age > 0 && mine(d.x, d.y)) drawLightDecoy(ctx, d.art, ...css(d.x, d.y), ts, t, Math.min(1, d.age / 0.42), d.hit, d.hitDx);
   }
@@ -4976,6 +5070,25 @@ export class HybridDungeonRenderer {
       const [hx, hy] = tileToCss(o.x, o.y);
       drawHoleLight(ctx, hx, hy, this.tileCssPx, t, o.x * 7 + o.y);
     }
+    for (const tr of f.trials ?? []) {
+      const room = tr.room === undefined ? undefined : f.rooms.find((q) => q.id === tr.room);
+      if (!room) continue;
+      const inside = state.hero.x >= room.x && state.hero.x < room.x + room.w && state.hero.y >= room.y && state.hero.y < room.y + room.h;
+      if (tr.id === 'twin') {
+        const [lx, y0] = tileToCss(room.x + room.w / 2, room.y), [, y1] = tileToCss(room.x, room.y + room.h);
+        const seen = [...Array(room.h).keys()].some((o) => f.explored[(room.y + o) * f.width + room.x + (room.w >> 1)] === 1);
+        if (seen) { ctx.save(); if (!inside) ctx.globalAlpha = 0.42; drawSilverLine(ctx, lx, y0, y1, this.tileCssPx, t); ctx.restore(); }
+      } else if (tr.id === 'memory' && tr.path) {
+        // Doğru basılan kareler yanık kalır.
+        tr.path.forEach((q, i) => {
+          const key = -(q.y * f.width + q.x + 1) - 0.125, on = !tr.open && i < (tr.progress ?? 0), was = this.trialEase.get(key) ?? 0;
+          const k = was + Math.max(-dt / (tr.open ? 0.9 : 0.12), Math.min(dt / 0.2, (on ? 1 : 0) - was));
+          this.trialEase.set(key, k);
+          const a = tr.path![i + 1] ? q : tr.path![i - 1], b = tr.path![i + 1] ?? q;
+          if (k > 0) drawMemoryPrint(ctx, ...tileToCss(q.x, q.y), this.tileCssPx, b.x - a.x, b.y - a.y, k, t);
+        });
+      }
+    }
     for (const prop of f.roomProps ?? []) {
       const idx = prop.y * f.width + prop.x;
       if (f.explored[idx] !== 1) continue;
@@ -5008,30 +5121,23 @@ export class HybridDungeonRenderer {
         const k = Math.min(goal, was + dt / SARC_OPEN);
         this.trialEase.set(prop.id, k);
         drawSarcophagus(ctx, px, py, ts, k, prop.revealed ? (prop.hasReward ? '#ffe066' : '#c77dff') : undefined);
-      } else if (prop.kind === 'valve') {
-        ctx.strokeStyle = prop.used ? '#5c6678' : '#d9a443'; ctx.lineWidth = 3.2;
-        ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.5, ts * 0.28, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(px + ts * 0.24, py + ts * 0.5); ctx.lineTo(px + ts * 0.76, py + ts * 0.5);
-        ctx.moveTo(px + ts * 0.5, py + ts * 0.24); ctx.lineTo(px + ts * 0.5, py + ts * 0.76);
-        ctx.stroke();
-      } else if (prop.kind === 'smelter') {
-        ctx.fillStyle = '#2d2428'; ctx.strokeStyle = '#090b12'; ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.roundRect(px + ts * 0.14, py + ts * 0.20, ts * 0.72, ts * 0.64, 6); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = prop.used ? '#4d464a' : '#ff7b24';
-        ctx.beginPath(); ctx.ellipse(px + ts * 0.5, py + ts * 0.46, ts * 0.24, ts * 0.14, 0, 0, Math.PI * 2); ctx.fill();
-      } else if (prop.kind === 'mirror_panel') {
-        ctx.strokeStyle = '#9cf5ff'; ctx.lineWidth = 3.4;
-        ctx.beginPath(); ctx.moveTo(px + ts * 0.2, py + ts * 0.78); ctx.lineTo(px + ts * 0.8, py + ts * 0.22); ctx.stroke();
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.moveTo(px + ts * 0.24, py + ts * 0.72); ctx.lineTo(px + ts * 0.74, py + ts * 0.22); ctx.stroke();
-      } else if (prop.kind === 'memory_altar') {
-        ctx.fillStyle = '#2b3959'; ctx.strokeStyle = prop.used ? '#526080' : '#7ef4ff'; ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.52, ts * 0.30, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        if (!prop.used) {
-          ctx.fillStyle = '#ffe89c';
-          ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.52, ts * 0.10, 0, Math.PI * 2); ctx.fill();
+        if (prop.trial !== undefined && prop.used) {
+          const pull = Math.min(1, (this.trialEase.get(-prop.id - 0.5) ?? 1) + (k >= 1 ? dt / 0.35 : 0));
+          this.trialEase.set(-prop.id - 0.5, pull);
+          drawLidLever(ctx, px, py, ts, pull);
         }
+        if (prop.rune !== undefined) drawLidRune(ctx, px, py, ts, prop.rune, k);
+      } else if (prop.kind === 'valve' || prop.kind === 'smelter' || prop.kind === 'memory_altar') {
+        const goal = prop.used ? 1 : 0, was = this.trialEase.get(prop.id) ?? goal, k = Math.min(goal, was + dt / (prop.kind === 'valve' ? 0.7 : 1.1));
+        this.trialEase.set(prop.id, k);
+        if (prop.kind === 'valve') drawValve(ctx, px, py, ts, k * k * (3 - 2 * k));
+        else if (prop.kind === 'memory_altar') drawMemoryAltar(ctx, px, py, ts, t, 1 - k);
+        else {
+          this.castHeat = Math.max(0, this.castHeat - dt / 1.2);
+          drawSmelter(ctx, px, py, ts, t, 1 - k, Math.sin(this.castHeat * Math.PI));
+        }
+      } else if (prop.kind === 'mirror_panel') {
+        drawSilverMirror(ctx, px, py, ts, t + prop.id);
       } else if (prop.kind === 'lectern') {
         ctx.fillStyle = '#5c3c20'; ctx.strokeStyle = '#090b12'; ctx.lineWidth = 2;
         ctx.fillRect(px + ts * 0.36, py + ts * 0.46, ts * 0.28, ts * 0.38);
@@ -5080,6 +5186,13 @@ export class HybridDungeonRenderer {
         else if (prop.kind === 'clan_seal') drawSealStone(ctx, px, py, ts, t, k, prop.id);
         else if (prop.kind === 'clan_box') drawClanBox(ctx, px, py, ts, prop.clan, k);
         else { ctx.translate(px, py - ts * 0.18); ctx.scale(ts / 100, ts / 100); ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b0d14'; drawClanBanner(ctx, prop.clan, t, 1, 92); }
+      } else if (prop.kind === 'trial_twin') {
+        const tr = f.trials?.[prop.trial ?? -1], room = (f.rooms ?? []).find((q) => q.id === prop.roomId);
+        const on = !!tr?.open || (state.hero.x === prop.x && state.hero.y === prop.y) || (tr?.twin?.x === prop.x && tr.twin.y === prop.y);
+        const was = this.trialEase.get(prop.id) ?? (on ? 1 : 0), k = was + Math.max(-dt / 0.18, Math.min(dt / 0.18, (on ? 1 : 0) - was));
+        if (on && was === 0) sfx.plateTick();
+        this.trialEase.set(prop.id, k);
+        drawTwinPlate(ctx, px, py, ts, !!room && 2 * (prop.x - room.x) > room.w - 1, k);
       } else if (prop.kind.startsWith('trial_')) {
         // Kol, levha ve rünler bir hâlden ötekine yumuşak geçer.
         const goal = prop.kind === 'trial_plate' ? (f.trials?.[prop.trial ?? -1]?.open ? 1 : 0) : prop.kind === 'trial_mirror' ? prop.rune ?? 0 : prop.used ? 1 : 0;
@@ -5391,6 +5504,12 @@ export class HybridDungeonRenderer {
       const idx = tr.y * f.width + tr.x, tl = f.tiles[idx] as Tile;
       const key = -(idx + 1);
       if (tr.id === 'mirror' && f.explored[idx] === 1) this.drawMirrorLight(ctx, f, tr, tileToCss, t, dt);
+      if (tr.id === 'flood' && tl === Tile.DeepWater) {
+        const v = tr.vault, cells = [[tr.x, tr.y]];
+        if (tr.dy) for (let x = v.x; x < v.x + v.w; x++) cells.push([x, tr.y + tr.dy]); else for (let y = v.y; y < v.y + v.h; y++) cells.push([tr.x + tr.dx, y]);
+        for (const [x, y] of cells) if (f.visible[y * f.width + x] === 1) drawDeepSwell(ctx, ...tileToCss(x, y), this.tileCssPx, t, x * 7 + y * 3);
+        continue;
+      }
       if (tl < Tile.Barricade || tl === Tile.Chasm) { this.trialEase.set(key, 1); continue; }
       const up = Math.max(0, (this.trialEase.get(key) ?? 0) - dt / 0.24);
       this.trialEase.set(key, up);
@@ -5407,6 +5526,7 @@ export class HybridDungeonRenderer {
       } else {
         drawIronGate(ctx, px, py, ts, up * up);
         if (tr.id === 'mirror') drawCrystal(ctx, px, py, ts, this.trialEase.get(key - 0.25) ?? 0, t);
+        else drawGateSign(ctx, px, py, ts, tr.id, up * up, t, tr.order?.[0]);
       }
       ctx.restore();
     }
@@ -7395,6 +7515,11 @@ export class HybridDungeonRenderer {
         if (k > 0.02) drawGlow(gx, gy, this.tileCssPx * (2.7 + 0.12 * Math.sin(t * 5.3 + p.id) + 0.08 * Math.sin(t * 8.1)) * (0.5 + 0.5 * k), `rgba(255, 150, 70, ${(0.26 * k).toFixed(3)})`);
         continue;
       }
+      if ((p.kind === 'smelter' || p.kind === 'memory_altar') && f.visible[p.y * f.width + p.x] === 1) {
+        const k = 1 - (this.trialEase.get(p.id) ?? (p.used ? 1 : 0)), [gx, gy] = tileToCss(p.x + 0.5, p.y + 0.5), pour = p.kind === 'smelter' ? Math.sin(this.castHeat * Math.PI) : 0;
+        if (k > 0.02) drawGlow(gx, gy, this.tileCssPx * (2.2 + pour + 0.08 * Math.sin(t * 4 + p.id)) * k, p.kind === 'smelter' ? `rgba(255, 128, 48, ${(0.24 + 0.14 * pour).toFixed(2)})` : 'rgba(176, 128, 255, 0.20)');
+        continue;
+      }
       if (p.kind !== 'coat_basin' || p.used || !p.oil || f.visible[p.y * f.width + p.x] !== 1) continue;
       const [bx, by] = tileToCss(p.x + 0.5, p.y + 0.45);
       const [col, rad] = BASIN_GLOW[p.oil];
@@ -8239,6 +8364,11 @@ export class HybridDungeonRenderer {
     if (tile === Tile.Chasm) {
       const pit = (tx: number, ty: number) => f.tiles[ty * f.width + tx] === Tile.Chasm;
       paintChasm(ctx, x, y, ts, { n: pit(gx, gy - 1), s: pit(gx, gy + 1), w: pit(gx - 1, gy), e: pit(gx + 1, gy) });
+      return;
+    }
+    if (tile === Tile.DeepWater) {
+      const wet = (tx: number, ty: number) => { const q = f.tiles[ty * f.width + tx]; return q === Tile.DeepWater || q === Tile.FrozenWater || q === Tile.Water; };
+      paintDeepWater(ctx, x, y, ts, { n: wet(gx, gy - 1), s: wet(gx, gy + 1), w: wet(gx - 1, gy), e: wet(gx + 1, gy) });
       return;
     }
     if (tile === Tile.DoorLocked) tile = Tile.DoorClosed;

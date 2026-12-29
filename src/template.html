@@ -1825,6 +1825,9 @@
   #tipToast strong { color: var(--gold); }
 
   /* 7.1 Merchant Shop Rows */
+  .smelt-sheet { max-width: 332px; }
+  .smelt-sheet canvas#smeltScene { width: 100%; height: auto; display: block; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.08); margin-bottom: 10px; }
+  .smelt-sheet .starter-grid { max-height: 190px; overflow-y: auto; }
   .clan-sheet { max-width: 332px; --clan: #c2453f; --clan-light: #f2a08a; }
   .clan-sheet canvas#clanScene { width: 100%; height: auto; display: block; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.08); }
   .clan-head { display: flex; align-items: baseline; justify-content: space-between; margin-top: 10px; }
@@ -2294,6 +2297,16 @@
         </div>
         <div class="forge-list" id="merchantList" style="max-height:330px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div>
         <button class="menu-btn" id="btnCloseMerchant">Kapat</button>
+      </div>
+    </div>
+
+    <!-- ERİTME OCAĞI -->
+    <div class="overlay forge-layer" id="smelterOverlay">
+      <div class="rpg-sheet smelt-sheet">
+        <canvas id="smeltScene" width="600" height="220"></canvas>
+        <div class="starter-strip" id="smeltStrip"></div>
+        <div class="starter-grid" id="smeltGrid"></div>
+        <div class="clan-btns" id="smeltBtns"></div>
       </div>
     </div>
 

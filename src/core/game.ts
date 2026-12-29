@@ -47,7 +47,7 @@ import { FLOOR_SCALE, getBiome, getFloorStep } from './biomes';
 import { CLANS, FREE_CASTS, HOLD_RANGE, HOLD_TURNS, rollClanPair, SEAL_TURNS, VEIL_EVERY } from './clans';
 import { ingredientOf, IngredientId, MEAL_LAST, MEALS, mealFrom, mealLines, mealOf } from './cooking';
 import { fullAffinity, KIND_LORE, loadLore, Lore, saveLore, SHIFTING } from './lore';
-import { FloorTrial, isInsideVault, plateNeed, rollStagePlan, RUNE_NAMES, StagePlan, traceBeam, TRIAL_GATE, TRIAL_INFO, trialHint } from './trials';
+import { BIOME_TRIALS, FloorTrial, isInsideVault, mirrorOf, mirrorSide, plateNeed, rollStagePlan, RUNE_NAMES, StagePlan, stepTwin, traceBeam, TRIAL_GATE, TRIAL_INFO, trialHint } from './trials';
 import { COAT_ROOMS, getFloorProfile, getRegionInfo, pickWeightedEnemy, rollCoatRooms, ROOM_REGISTRY, rollRunRooms, RunFloorPlan } from './rooms';
 import {
   FLURRY_POWER, frontArc, getWeaponClassFromVisual, OVERFLOW_LOCK, OVERFLOW_TURNS, sideStep, SUNDER_PROT, WEAPON_SKILL_CATALOG,
@@ -85,6 +85,7 @@ import {
   MagicElement,
   MealId,
   PhysDamageType,
+  RoomPlacementMeta,
   PotionColorId,
   PotionEffectId,
   QuickBeltPage,
@@ -147,7 +148,7 @@ export const MAX_ENCHANT = 2;
 const OIL_LAST = 60, ACID_LAST = 4, SMOKE_LAST = 9, STEAM_LAST = 3, RAIN_LAST = 9, FLOAT_LAST = 13;
 const ACID_BITE = 3, ACID_HERO_TURNS = 12, WET_LAST = 4;
 /** Üstünden ok, büyü ve şişe geçer */
-const isAiry = (t: Tile) => isWalkableTile(t) || t === Tile.Chasm;
+const isAiry = (t: Tile) => isWalkableTile(t) || t === Tile.Chasm || t === Tile.DeepWater;
 
 /**
  * Hangi özellik hangi silaha işler:
@@ -195,6 +196,9 @@ export const MELT_POWER_PER_PROT = 4;
 const ELEMENT_LABELS_TR: Record<MagicElement, string> = {
   fire: 'Ateş', water: 'Su', earth: 'Toprak', air: 'Hava', electric: 'Elektrik', light: 'Aydınlık', dark: 'Karanlık',
 };
+
+/** Anı Sunağı'nın uyandırdığı eski katların canavarları */
+const ALTAR_ECHOES: EnemyKind[] = ['skeleton', 'cistern_stalker', 'ember_beetle', 'moon_monk'];
 
 /** Bitişikteki düşmana karşılık, arkadakini delme ve uzak atış: sınıfın ortak vuruş biçimi */
 const RIPOSTE_MUL = 1.25;
@@ -728,13 +732,18 @@ export class GameEngine {
     const colorOf = (eff: PotionEffectId) => (Object.keys(table) as PotionColorId[]).find((c) => table[c] === eff);
     return {
       rooms, workshop: sp.workshops[step - 1] ?? null,
-      chestPlan: sp.floors[step - 1] ?? { chests: [], trials: [] },
+      chestPlan: { ...(sp.floors[step - 1] ?? { chests: [], trials: [] }), sign: sp.sign === step - 1 },
       camp: sp.camp === undefined ? undefined : sp.camp === step - 1,
       fireColor: colorOf('fire'), frostColor: colorOf('frost'), floatColor: colorOf('levitate'), smokeColor: colorOf('smoke'),
     };
   }
 
   private noteWorkshop(floor: DungeonFloor): void {
+    // Bölge sınavı bu kata sığmadıysa bir sonrakine kalır.
+    const sp = this.state.stagePlan, own = BIOME_TRIALS[getBiome(floor.depth).index - 1];
+    if (sp && sp.sign === getFloorStep(floor.depth) - 1 && !(floor.trials ?? []).some((t) => t.id === own.id)) sp.sign++;
+    // Dökülen anahtar yalnız kendi katının kilidine uyar.
+    this.state.hero.inventory = this.state.hero.inventory.filter((i) => i.visual !== 'key_cast');
     if ((floor.rooms ?? []).some((r) => r.roomType === 'forge' || r.roomType === 'armory')) this.state.lastWorkshopDepth = floor.depth;
   }
 
@@ -1679,13 +1688,27 @@ export class GameEngine {
     return (this.state.floor.trials ?? []).find((t) => t.x === x && t.y === y);
   }
 
+  /** Batık Kapı'nın su altındaki kareleri: eşik ve odanın ilk sırası */
+  private isFloodTile(t: FloorTrial, x: number, y: number): boolean {
+    return (x === t.x && y === t.y) || (isInsideVault(t, x, y) && (t.dy ? y === t.y + t.dy : x === t.x + t.dx));
+  }
+
+  private floodTiles(t: FloorTrial): Point[] {
+    const v = t.vault, out: Point[] = [{ x: t.x, y: t.y }];
+    if (t.dy) for (let x = v.x; x < v.x + v.w; x++) out.push({ x, y: t.y + t.dy });
+    else for (let y = v.y; y < v.y + v.h; y++) out.push({ x: t.x + t.dx, y });
+    return out;
+  }
+
   private openTrialGate(t: FloorTrial, log = TRIAL_INFO[t.id].solved, broken = false): void {
     if (t.open) return;
     t.open = true;
     this.setTile(t.x, t.y, t.hut ? Tile.HutFloor : Tile.Floor);
     if (t.id === 'chasm') this.setTile(t.x + t.dx, t.y + t.dy, Tile.Floor);
+    const wet = t.id === 'flood' ? this.floodTiles(t) : undefined;
+    for (const p of wet ?? []) this.setTile(p.x, p.y, Tile.Floor);
     if (t.id === 'barricade' && !broken) this.setDecal(t.x, t.y, 'ash');
-    this.emit({ type: 'gate_open', phase: 'hero', x: t.x, y: t.y, trial: t.id, broken });
+    this.emit({ type: 'gate_open', phase: 'hero', x: t.x, y: t.y, trial: t.id, broken, areaTiles: wet });
     this.emitNoise(t.x, t.y, 5);
     this.addLog(log, 'good');
     this.refreshVisionAndEchoes();
@@ -1694,6 +1717,15 @@ export class GameEngine {
   /** Ateş barikatı yakar; buz ve su sönmez alevi söndürür. */
   private reactGate(x: number, y: number, by: 'fire' | 'frost' | 'water'): void {
     const tile = this.getTile(x, y);
+    if (tile === Tile.DeepWater && by === 'frost') {
+      const pool = (this.state.floor.trials ?? []).find((q) => q.id === 'flood' && this.isFloodTile(q, x, y));
+      if (!pool) return;
+      const ice = this.floodTiles(pool).filter((p) => this.getTile(p.x, p.y) === Tile.DeepWater);
+      for (const p of ice) this.setTile(p.x, p.y, Tile.FrozenWater);
+      this.emit({ type: 'flood_freeze', phase: 'hero', x, y, areaTiles: ice });
+      this.addLog('Derin su baştan başa dondu. Üstünden geçilir.', 'good');
+      return;
+    }
     if (!(tile === Tile.Barricade && by === 'fire') && !(tile === Tile.FlameGate && by !== 'fire')) return;
     const t = this.trialAt(x, y);
     if (t) this.openTrialGate(t);
@@ -1766,8 +1798,17 @@ export class GameEngine {
     if (!t) return false;
     if (x !== h.x) h.facing = x > h.x ? 1 : -1;
     if (isInsideVault(t, h.x, h.y)) {
-      this.openTrialGate(t, 'Engeli içeriden kaldırdın.', true);
+      this.openTrialGate(t, t.id === 'flood' ? 'İçerideki gideri açtın, su boşaldı.' : 'Engeli içeriden kaldırdın.', t.id !== 'flood');
       return true;
+    }
+    if (t.id === 'cast') {
+      const key = h.inventory.find((i) => i.visual === 'key_cast');
+      if (key) {
+        h.inventory = h.inventory.filter((i) => i !== key);
+        this.recalcDerivedVitals(false);
+        this.openTrialGate(t);
+        return true;
+      }
     }
     if (tile === Tile.Barricade) {
       const axe = getWeaponFamily(this.getItemById(h.equipment.weapon)?.visual) === 'axe';
@@ -1808,9 +1849,80 @@ export class GameEngine {
     return false;
   }
 
+  /** Yansıma ve Anı Kapısı her adıma bakar. */
+  private stepTrials(): void {
+    const f = this.state.floor, h = this.state.hero;
+    for (const t of f.trials ?? []) {
+      if ((t.id !== 'twin' && t.id !== 'memory') || t.room === undefined) continue;
+      const r = (f.rooms ?? []).find((q) => q.id === t.room);
+      if (!r) continue;
+      const inside = h.x >= r.x && h.x < r.x + r.w && h.y >= r.y && h.y < r.y + r.h;
+      const from = t.last;
+      if (inside && from && from.x === h.x && from.y === h.y) continue;
+      t.last = inside ? { x: h.x, y: h.y } : undefined;
+      if (t.id === 'twin') this.moveTwin(t, r, from, inside);
+      else if (!t.open && t.shown) this.walkMemory(t, r, from, inside);
+    }
+  }
+
+  private moveTwin(t: FloorTrial, r: RoomPlacementMeta, from: Point | undefined, inside: boolean): void {
+    const f = this.state.floor, h = this.state.hero;
+    const free = (x: number, y: number) => isWalkableTile(this.getTile(x, y));
+    const had = !!t.twin;
+    if (!inside) t.twin = undefined;
+    else {
+      const near = from && Math.max(Math.abs(from.x - h.x), Math.abs(from.y - h.y)) === 1 && mirrorSide(r, from.x) === mirrorSide(r, h.x);
+      const face = mirrorOf(r, h.x, h.y);
+      if (near && t.twin) t.twin = stepTwin(r, t.twin, h.x - from.x, h.y - from.y, free);
+      else t.twin = mirrorSide(r, h.x) !== 0 && free(face.x, face.y) ? face : undefined;
+    }
+    if (had !== !!t.twin && this.isVisible(t.twin?.x ?? h.x, t.twin?.y ?? h.y)) {
+      this.emit({ type: t.twin ? 'twin_on' : 'twin_off', phase: 'hero', x: t.twin?.x ?? h.x, y: t.twin?.y ?? h.y });
+    }
+    if (t.open || !t.twin || this.isFloating()) return;
+    const plates = (f.roomProps ?? []).filter((p) => p.kind === 'trial_twin' && f.trials?.[p.trial ?? -1] === t);
+    const on = (p: Point) => plates.findIndex((q) => q.x === p.x && q.y === p.y);
+    const a = on(h), b = on(t.twin);
+    if (a >= 0 && b >= 0 && a !== b) this.openTrialGate(t);
+  }
+
+  /** Gösterilen yol aynı sırayla yürünür; yanlış adım yolu siler, ilk üç yanlışta bir yankı uyanır. */
+  private walkMemory(t: FloorTrial, r: RoomPlacementMeta, from: Point | undefined, inside: boolean): void {
+    const h = this.state.hero, path = t.path ?? [], at = t.progress ?? 0;
+    const next = path[at];
+    if (inside && next && next.x === h.x && next.y === h.y && !this.isFloating()) {
+      t.progress = at + 1;
+      this.emit({ type: 'memory_step', phase: 'hero', x: h.x, y: h.y, good: true, value: t.progress });
+      if (t.progress >= path.length) {
+        for (const p of this.state.floor.roomProps ?? []) if (p.kind === 'memory_altar' && p.roomId === r.id) p.used = true;
+        this.openTrialGate(t);
+      }
+      return;
+    }
+    if (!at) return;
+    t.progress = 0;
+    this.emit({ type: 'memory_step', phase: 'hero', x: h.x, y: h.y, good: false, areaTiles: path.slice(0, at), fromX: from?.x, fromY: from?.y });
+    if ((t.echoes ?? 0) >= 3) { this.addLog('Yanlış adım. Yol silindi, baştan yürü.', 'warn'); return; }
+    t.echoes = (t.echoes ?? 0) + 1;
+    const cells: Point[] = [];
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      const d = Math.max(Math.abs(x - h.x), Math.abs(y - h.y));
+      if (d >= 2 && isWalkableTile(this.getTile(x, y)) && !this.getEnemyAt(x, y) && !(this.state.floor.roomProps ?? []).some((p) => p.x === x && p.y === y)) cells.push({ x, y });
+    }
+    if (cells.length) {
+      const spot = cells[randInt(0, cells.length - 1)];
+      const e = createEnemyForDepth(ALTAR_ECHOES[(this.state.floor.depth + t.echoes) % ALTAR_ECHOES.length], this.state.floor.depth, this.state.nextEntityId++, spot.x, spot.y);
+      e.name = `Anı ${e.name}`;
+      e.state = 'hunting'; e.lastSeenX = h.x; e.lastSeenY = h.y;
+      this.state.enemies.push(e);
+    }
+    this.addLog('Yanlış adım. Yol silindi ve bir yankı uyandı.', 'danger');
+  }
+
   private updateTrials(): void {
     const f = this.state.floor;
     const h = this.state.hero;
+    this.stepTrials();
     (f.trials ?? []).forEach((t, i) => {
       if (!t.seen && t.open) t.seen = true;
       if (!t.seen && this.isVisible(t.x, t.y)) {
@@ -1824,6 +1936,7 @@ export class GameEngine {
         }
       }
       if (t.id === 'chasm' && !t.open && isInsideVault(t, h.x, h.y) && this.getTile(h.x, h.y) !== Tile.Chasm) this.openTrialGate(t);
+      if (t.id === 'flood' && !t.open && isInsideVault(t, h.x, h.y) && this.getTile(h.x, h.y) !== Tile.DeepWater && this.getTile(h.x, h.y) !== Tile.FrozenWater) this.openTrialGate(t, 'İçerideki gideri açtın, su boşaldı.');
       if (t.id === 'mirror' && !t.open && traceBeam(f, t, i, isWalkableTile).hit) this.openTrialGate(t);
       if (t.open && !t.solved && ((h.x === t.x && h.y === t.y) || isInsideVault(t, h.x, h.y))) t.solved = true;
       if (t.id === 'eye' && !t.solved) {
@@ -3261,7 +3374,7 @@ export class GameEngine {
       t === Tile.FlameGate ||
       t === Tile.IronGate ||
       t === Tile.EyeGate ||
-      (t === Tile.Chasm && !this.isFloating()) ||
+      ((t === Tile.Chasm || t === Tile.DeepWater) && !this.isFloating()) ||
       t === Tile.TrialStone ||
       t === Tile.DoorLocked ||
       t === Tile.Rubble ||
@@ -3819,7 +3932,8 @@ export class GameEngine {
     if (gx !== h.x || gy !== h.y) {
       const line = this.traceLineTiles(h.x, h.y, gx, gy);
       // Boşluğa bırakılmaz: son sağlam kareye düşer
-      while (line.length && this.getTile(line[line.length - 1].x, line[line.length - 1].y) === Tile.Chasm) line.pop();
+      while (line.length && (this.getTile(line[line.length - 1].x, line[line.length - 1].y) === Tile.Chasm
+        || (orig.kind !== 'potion' && this.getTile(line[line.length - 1].x, line[line.length - 1].y) === Tile.DeepWater))) line.pop();
       let prevX = h.x;
       let prevY = h.y;
       for (const pt of line) {
@@ -4045,11 +4159,13 @@ export class GameEngine {
       if (f.decals[`${x},${y}`] === 'ice_shards') delete f.decals[`${x},${y}`];
       // Material-driven melting (FrozenWater -> Water, DoorFrozen -> DoorClosed)!
       if (mat.meltsTo !== undefined) {
-        const melted = mat.meltsTo;
+        // Batık Kapı'nın buzu erirse su yine derindir.
+        const deep = (f.trials ?? []).some((q) => q.id === 'flood' && !q.open && this.isFloodTile(q, x, y)) && !this.getEnemyAt(x, y) && !this.getItemAt(x, y) && (this.state.hero.x !== x || this.state.hero.y !== y);
+        const melted = deep ? Tile.DeepWater : mat.meltsTo;
         this.setTile(x, y, melted);
         delete f.doorHp[`${x},${y}`];
         this.steamAt(x, y);
-        if (isWaterMaterial(melted)) {
+        if (deep || isWaterMaterial(melted)) {
           this.cleanAshWithWater(x, y);
           return false;
         }
@@ -4358,7 +4474,19 @@ export class GameEngine {
   /** Boşluğun üstünde süzülme bitti: alt kata düşersin. İnişi arayüz oynatır, sonra finishFall çağrılır. */
   private fallIfOverChasm(): boolean {
     const h = this.state.hero;
-    if (this.isFloating() || this.getTile(h.x, h.y) !== Tile.Chasm) return false;
+    if (this.isFloating()) return false;
+    if (this.getTile(h.x, h.y) === Tile.DeepWater) {
+      // Derin suya inen kıyıya vurur.
+      const shore = this.firmSpot(h.x, h.y);
+      this.emit({ type: 'washed_out', phase: 'hero', target: 'hero', fromX: h.x, fromY: h.y, x: shore.x, y: shore.y });
+      h.x = shore.x;
+      h.y = shore.y;
+      this.applyRawHpLoss(randInt(2, 4), 'Derin Su', false);
+      this.addLog('Derin suya düştün, yutkuna yutkuna kıyıya çıktın.', 'danger');
+      this.refreshVisionAndEchoes();
+      return false;
+    }
+    if (this.getTile(h.x, h.y) !== Tile.Chasm) return false;
     h.falling = true;
     this.emit({ type: 'chasm_fall', phase: 'hero', target: 'hero', x: h.x, y: h.y });
     this.addLog('Boşluğa düştün!', 'danger');
@@ -4585,7 +4713,9 @@ export class GameEngine {
       }
     }
     const props = new Set((f.roomProps ?? []).map((p) => p.y * f.width + p.x));
-    const busy = (x: number, y: number) => props.has(y * f.width + x) || !!this.getEnemyAt(x, y) || !!this.getItemAt(x, y) || (x === h.x && y === h.y)
+    // Yansıma ve Anı odası sınavına kalsın; klan eşyası adımların önünü kesmesin.
+    const kept = f.rooms.filter((r) => (f.trials ?? []).some((q) => (q.id === 'twin' || q.id === 'memory') && q.room === r.id));
+    const busy = (x: number, y: number) => props.has(y * f.width + x) || kept.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || !!this.getEnemyAt(x, y) || !!this.getItemAt(x, y) || (x === h.x && y === h.y)
       || (f.merchant?.x === x && f.merchant.y === y) || (f.weaponMaster?.x === x && f.weaponMaster.y === y) || (f.emberVents ?? []).some((v) => v.x === x && v.y === y);
     return queue.filter((c) => plain.has(this.getTile(c.x, c.y)) && !busy(c.x, c.y)).map((c) => {
       // Çevredeki sekiz kare halka gibi gezilir: yürünür kareler tek parçaysa bu kare kapanınca yol kesilmez
@@ -5538,7 +5668,7 @@ export class GameEngine {
     }
   }
 
-  stepToward(tx: number, ty: number, useSpeedStep = false): { acted: boolean; stopAutoWalk: boolean; openedForge?: boolean; openedArmory?: boolean; openedMerchant?: boolean; openedMaster?: boolean; openedBasin?: boolean; openedClan?: ClanId } {
+  stepToward(tx: number, ty: number, useSpeedStep = false): { acted: boolean; stopAutoWalk: boolean; openedSmelter?: number; openedForge?: boolean; openedArmory?: boolean; openedMerchant?: boolean; openedMaster?: boolean; openedBasin?: boolean; openedClan?: ClanId } {
     if (!this.state.alive) return { acted: false, stopAutoWalk: true };
     const h = this.state.hero;
     if (h.frozenTurns > 0) {
@@ -5646,8 +5776,9 @@ export class GameEngine {
       return { acted: done, stopAutoWalk: true };
     }
     const propAtTarget = (this.state.floor.roomProps ?? []).find(
-      (p) => (!p.used || p.kind === 'campfire') && p.kind !== 'crumble' && p.kind !== 'mirror_panel' && p.kind !== 'coat_basin' && p.kind !== 'trial_plate' && p.x === nx && p.y === ny
+      (p) => (!p.used || p.kind === 'campfire') && p.kind !== 'crumble' && p.kind !== 'mirror_panel' && p.kind !== 'coat_basin' && p.kind !== 'trial_plate' && p.kind !== 'trial_twin' && p.x === nx && p.y === ny
     );
+    if (propAtTarget?.kind === 'smelter') return { acted: true, stopAutoWalk: true, openedSmelter: propAtTarget.id };
     if (propAtTarget) {
       const interacted = this.interactRoomProp(propAtTarget);
       if (interacted) {
@@ -5724,7 +5855,7 @@ export class GameEngine {
       this.fallIfOverChasm();
       return { acted: true, stopAutoWalk: true };
     }
-    if (tile === Tile.Barricade || tile === Tile.FlameGate || tile === Tile.IronGate || tile === Tile.EyeGate || (tile === Tile.Chasm && !floating)) {
+    if (tile === Tile.Barricade || tile === Tile.FlameGate || tile === Tile.IronGate || tile === Tile.EyeGate || ((tile === Tile.Chasm || tile === Tile.DeepWater) && !floating)) {
       if (!this.bumpGate(tile, nx, ny)) return { acted: false, stopAutoWalk: true };
       this.endHeroTurn();
       return { acted: true, stopAutoWalk: true };
@@ -5797,7 +5928,7 @@ export class GameEngine {
       this.endHeroTurn();
       return { acted: true, stopAutoWalk: true };
     }
-    if (!isWalkableTile(tile) && !(floating && tile === Tile.Chasm)) return { acted: false, stopAutoWalk: true };
+    if (!isWalkableTile(tile) && !(floating && (tile === Tile.Chasm || tile === Tile.DeepWater))) return { acted: false, stopAutoWalk: true };
     if (dx !== 0 && dy !== 0) {
       if (!isAiry(this.getTile(h.x + dx, h.y)) && !isAiry(this.getTile(h.x, h.y + dy))) {
         return { acted: false, stopAutoWalk: true };
@@ -6067,6 +6198,7 @@ export class GameEngine {
     if (didSpeedStep) {
       this.refreshVisionAndEchoes();
       for (const t of this.state.floor.trials ?? []) if (t.id === 'eye') this.watchEye(t);
+      this.stepTrials();
       saveGame(this.state);
       this.addLog(`Hız Adımı! (Kalan Hız: ${h.speed}/${h.maxSpeed})`, 'memory');
     } else {
@@ -7531,7 +7663,7 @@ export class GameEngine {
 
   /** Boşluğun üstüne düşen eşya asılı kalmaz: en yakın sağlam kareye iner (kapalı sınavın arkasına değil). */
   private firmSpot(x: number, y: number): { x: number; y: number } {
-    if (this.getTile(x, y) !== Tile.Chasm) return { x, y };
+    if (this.getTile(x, y) !== Tile.Chasm && this.getTile(x, y) !== Tile.DeepWater) return { x, y };
     const f = this.state.floor, h = this.state.hero;
     const shut = (f.trials ?? []).filter((t) => !t.open && !isInsideVault(t, h.x, h.y));
     let best = { x, y }, bestD = Infinity;
@@ -7726,7 +7858,7 @@ export class GameEngine {
           froze.push(p);
         } else if (burning) froze.push(p);
       }
-      for (const t of f.trials ?? []) if (t.id === 'flame' && !t.open && Math.hypot(t.x - h.x, t.y - h.y) <= 7.4 && this.hasClearShotTilePath(h.x, h.y, t.x, t.y)) this.reactGate(t.x, t.y, 'frost');
+      for (const t of f.trials ?? []) if ((t.id === 'flame' || t.id === 'flood') && !t.open && Math.hypot(t.x - h.x, t.y - h.y) <= 7.4 && this.hasClearShotTilePath(h.x, h.y, t.x, t.y)) this.reactGate(t.x, t.y, 'frost');
       h.burnTurns = 0;
       let iced = 0;
       for (const o of foes()) {
@@ -8992,6 +9124,53 @@ export class GameEngine {
     }
   }
 
+  /** Eritme Ocağı: çantadaki hangi metal erir, eriyince ne olur */
+  getSmelter(propId: number): { items: Item[]; key: boolean; blade: Item | null } | null {
+    const h = this.state.hero, f = this.state.floor;
+    const prop = (f.roomProps ?? []).find((p) => p.id === propId && p.kind === 'smelter' && !p.used);
+    if (!prop || !this.state.alive || Math.max(Math.abs(prop.x - h.x), Math.abs(prop.y - h.y)) > 1) return null;
+    const own = prop.trial === undefined ? undefined : f.trials?.[prop.trial];
+    const held = this.getItemById(h.equipment.weapon);
+    const worn = new Set(Object.values(h.equipment).filter((v): v is number => v !== null));
+    const items = h.inventory.filter((i) => !worn.has(i.id) && !i.isQuestMithrilSword && (i.visual === 'scrap_iron' || isMeltableArmor(i)
+      || (i.kind === 'weapon' && getWeaponFamily(i.visual) !== 'bow' && getWeaponFamily(i.visual) !== 'staff')));
+    return {
+      items, blade: held?.kind === 'weapon' && (held.quality ?? -3) < 3 ? held : null,
+      key: !!own && !own.open && ![...h.inventory, ...this.state.groundItems].some((i) => i.visual === 'key_cast'),
+    };
+  }
+
+  /** key: eşyadan kapının anahtarı dökülür · blade: yedek silah eldekine katılır, ocak söner */
+  smeltItem(propId: number, itemId: number, into: 'key' | 'blade'): boolean {
+    const s = this.getSmelter(propId), it = s?.items.find((i) => i.id === itemId), h = this.state.hero;
+    const prop = (this.state.floor.roomProps ?? []).find((p) => p.id === propId);
+    if (!s || !it || !prop || (into === 'key' ? !s.key : !s.blade || it.kind !== 'weapon')) return false;
+    h.inventory = h.inventory.filter((i) => i !== it);
+    if (prop.x !== h.x) h.facing = prop.x > h.x ? 1 : -1;
+    if (into === 'key') {
+      const key: Item = {
+        id: this.state.nextEntityId++, kind: 'stone', visual: 'key_cast', name: 'Döküm Anahtarı', power: 0, weight: 1, rarity: 'rare',
+        desc: 'Daha ılık. Bu kattaki Döküm Kapısı\'nı açar.',
+      };
+      h.inventory.push(key);
+      this.emit({ type: 'key_cast', phase: 'hero', x: prop.x, y: prop.y, itemVisual: key.visual, propId });
+      this.addLog(`${this.getItemDisplayName(it)} eridi, kalıptan bir anahtar çıktı.`, 'good');
+    } else {
+      const w = s.blade!;
+      w.quality = ((w.quality ?? -3) + 1) as ItemQuality;
+      w.minDmg = (w.minDmg ?? w.dmg ?? 1) + 1;
+      w.maxDmg = (w.maxDmg ?? w.dmg ?? 2) + 1;
+      w.dmg = w.maxDmg;
+      w.power = w.maxDmg;
+      prop.used = true;
+      this.emit({ type: 'key_cast', phase: 'hero', x: prop.x, y: prop.y, itemVisual: w.visual, itemQuality: w.quality, propId });
+      this.addLog(`${this.getItemDisplayName(it)} eridi, ${this.getItemDisplayName(w)} bir kademe yükseldi. Ocak söndü.`, 'good');
+    }
+    this.recalcDerivedVitals(false);
+    this.endHeroTurn();
+    return true;
+  }
+
   private interactRoomProp(prop: FloorRoomProp): boolean {
     if (prop.kind.startsWith('trial_')) return this.useTrialProp(prop);
     if (prop.kind === 'campfire') {
@@ -9005,6 +9184,12 @@ export class GameEngine {
 
     if (prop.kind === 'sarcophagus') {
       prop.used = true;
+      const own = prop.trial === undefined ? undefined : f.trials?.[prop.trial];
+      if (own && !own.open) {
+        this.emit({ type: 'sarc_open', phase: 'hero', x: prop.x, y: prop.y, good: true });
+        this.openTrialGate(own);
+        return true;
+      }
       if (prop.hasReward) {
         const loot = rollQualityEquipmentDrop(depth, this.state.nextEntityId++);
         loot.x = prop.x; loot.y = prop.y;
@@ -9024,17 +9209,17 @@ export class GameEngine {
 
     if (prop.kind === 'valve') {
       prop.used = true;
-      let drained = 0;
+      const dry: Point[] = [];
       for (let y = Math.max(1, prop.y - 10); y < Math.min(f.height - 1, prop.y + 11); y++) {
         for (let x = Math.max(1, prop.x - 10); x < Math.min(f.width - 1, prop.x + 11); x++) {
-          if (this.getTile(x, y) === Tile.Water) {
-            this.setTile(x, y, Tile.Floor);
-            drained++;
-          }
+          if (this.getTile(x, y) !== Tile.Water) continue;
+          this.setTile(x, y, Tile.Floor);
+          dry.push({ x, y });
         }
       }
-      const ch = createChestItem(this.state.nextEntityId++, 'gold', prop.x, prop.y, depth + 1);
-      this.state.groundItems.push(ch);
+      this.emit({ type: 'valve_turn', phase: 'hero', x: prop.x, y: prop.y, areaTiles: dry, propId: prop.id });
+      const own = prop.trial === undefined ? undefined : f.trials?.[prop.trial];
+      if (!own) this.state.groundItems.push(createChestItem(this.state.nextEntityId++, 'gold', prop.x, prop.y, depth + 1));
       let spawned = 0;
       for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
         if (spawned >= 2) break;
@@ -9046,48 +9231,23 @@ export class GameEngine {
           spawned++;
         }
       }
-      this.emit({ type: 'spark', phase: 'hero', x: prop.x, y: prop.y, text: 'SULAR ÇEKİLDİ!' });
-      this.addLog(`Vanayı çevirdin! ${drained} kare su çekildi, Altın Sandık açığa çıktı ve ${spawned} Sarnıç Avcısı fırladı!`, 'memory');
-      return true;
-    }
-
-    if (prop.kind === 'smelter') {
-      const eqW = this.getItemById(h.equipment.weapon);
-      if (!eqW || eqW.kind !== 'weapon') {
-        this.addLog('Eritme Ocağı için elinde bir silah kuşanılmış olmalı!', 'warn');
-        return false;
-      }
-      const curQ = eqW.quality ?? -3;
-      if (curQ >= 3) {
-        this.addLog(`${this.getItemDisplayName(eqW)} zaten en üst malzeme kademesinde (Yeşimtaşı +3)!`, 'warn');
-        return false;
-      }
-      const spares = h.inventory
-        .filter((it) => it.kind === 'weapon' && it.id !== eqW.id)
-        .sort((a, b) => (a.quality ?? -3) - (b.quality ?? -3));
-      if (spares.length === 0) {
-        this.addLog('Eritme Ocağı için çantanda eritecek yedek bir silahın daha olmalı!', 'warn');
-        return false;
-      }
-      const sac = spares[0];
-      const sacIdx = h.inventory.findIndex((i) => i.id === sac.id);
-      if (sacIdx !== -1) h.inventory.splice(sacIdx, 1);
-      const nextQ = (curQ + 1) as ItemQuality;
-      eqW.quality = nextQ;
-      eqW.minDmg = (eqW.minDmg ?? eqW.dmg ?? 1) + 1;
-      eqW.maxDmg = (eqW.maxDmg ?? eqW.dmg ?? 2) + 1;
-      eqW.dmg = eqW.maxDmg;
-      eqW.power = eqW.maxDmg;
-      prop.used = true;
-      this.emit({ type: 'spark', phase: 'hero', x: prop.x, y: prop.y, text: 'MALZEME YÜKSELDİ!' });
-      this.addLog(`Eritme Ocağı ${this.getItemDisplayName(sac)} silahını eritti — ${this.getItemDisplayName(eqW)} bir üst malzemeye yükseldi!`, 'good');
+      this.addLog(`Vana döndü, sular çekildi.${spawned ? ' Suda saklananlar ortada kaldı!' : ''}`, spawned ? 'danger' : 'good');
+      if (own) this.openTrialGate(own);
       return true;
     }
 
     if (prop.kind === 'memory_altar') {
+      const own = prop.trial === undefined ? undefined : f.trials?.[prop.trial];
+      if (own && !own.open && own.path) {
+        own.shown = true;
+        own.progress = 0;
+        own.last = undefined;
+        this.emit({ type: 'memory_show', phase: 'hero', x: prop.x, y: prop.y, areaTiles: own.path });
+        this.addLog('Sunak hatırladı: biri bu odada bir yol yürümüş. Aynısını yürü.', 'memory');
+        return true;
+      }
       prop.used = true;
-      const recalledKinds: EnemyKind[] = ['skeleton', 'cistern_stalker', 'ember_beetle', 'moon_monk'];
-      const chosen = recalledKinds[(depth + prop.id) % recalledKinds.length];
+      const chosen = ALTAR_ECHOES[(depth + prop.id) % ALTAR_ECHOES.length];
       let spawned = 0;
       for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
         if (spawned >= 2) break;

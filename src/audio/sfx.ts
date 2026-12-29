@@ -1499,10 +1499,15 @@ class SoundEngine {
     } else if (id === 'chasm') {
       this.sweep(150, 380, 0.75, 0.24, 0, 1.1, 'lowpass'); this.sweep(1300, 700, 0.60, 0.05, 0.05, 1.6);
       this.tone('sine', 78, 40, 0.30, 0.32, 0.68); this.sweep(900, 260, 0.22, 0.10, 0.70, 0.8);
+    } else if (id === 'flood') {
+      this.sweep(900, 180, 1.10, 0.20, 0, 0.8, 'lowpass'); this.sweep(2400, 700, 0.90, 0.05, 0.08, 1.1);
+      for (let i = 0; i < 6; i++) this.tone('sine', 150 + ((i * 67) % 120), 320 + ((i * 91) % 180), 0.10, 0.07, 0.35 + i * 0.13);
     } else if (id === 'eye') {
       this.tone('sine', 210, 120, 0.22, 0.10); this.sweep(420, 260, 0.16, 0.10, 0, 1.6, 'lowpass');
       this.sweep(240, 460, 0.42, 0.18, 0.20, 1.2, 'lowpass'); this.tone('sine', 84, 46, 0.18, 0.20, 0.60);
     } else {
+      if (id === 'twin') [988, 1319, 1976].forEach((f, i) => this.tone('sine', f, f, 0.6 - i * 0.1, 0.06, i * 0.06));
+      if (id === 'memory') [523, 659, 784, 1047].forEach((f, i) => this.tone('triangle', f, f, 0.5, 0.06, i * 0.07));
       if (id === 'mirror') { this.tone('sine', 1318, 1318, 0.7, 0.07); this.tone('sine', 1976, 1976, 0.5, 0.04, 0.05); }
       for (let i = 0; i < 5; i++) { this.tone('square', 190 + i * 14, 120, 0.05, 0.035, i * 0.09); this.sweep(1900, 700, 0.05, 0.07, i * 0.09, 2.2); }
       this.tone('sine', 88, 46, 0.20, 0.24, 0.48);
@@ -1528,6 +1533,23 @@ class SoundEngine {
     this.tone('sine', 110, 40, 0.24, 0.30, 0.20);
     this.sweep(2600, 900, 0.10, 0.10, 0.20, 2.5);
   }
+  waterSplash(): void { this.sweep(1500, 320, 0.30, 0.22, 0, 0.7, 'lowpass'); this.sweep(4200, 1600, 0.26, 0.06, 0.02, 0.8); for (let i = 0; i < 4; i++) this.tone('sine', 260 + i * 70, 520 + i * 60, 0.07, 0.06, 0.14 + i * 0.07); }
+  valveTurn(): void {
+    for (let i = 0; i < 4; i++) { this.sweep(1300 - i * 90, 620, 0.12, 0.10, i * 0.14, 5); this.tone('sawtooth', 118 + i * 9, 92, 0.11, 0.05, i * 0.14); }
+    this.tone('triangle', 170, 74, 0.10, 0.20, 0.58);
+  }
+  castPour(): void {
+    this.sweep(300, 760, 0.50, 0.16, 0, 0.8, 'lowpass');
+    this.sweep(5200, 2400, 0.70, 0.13, 0.52, 0.8);
+    this.tone('triangle', 720, 690, 0.30, 0.10, 0.88); this.tone('sine', 1440, 1400, 0.40, 0.05, 0.88);
+  }
+  /** Anı yolunun adımları: her adım bir ses yukarı */
+  memoryNote(i: number): void {
+    const f = [392, 440, 523, 587, 659, 784, 880, 1047][Math.max(0, Math.min(7, i))];
+    this.tone('sine', f, f, 0.42, 0.11); this.tone('triangle', f * 2, f * 2, 0.20, 0.03, 0.02);
+  }
+  memoryBreak(): void { [523, 440, 330, 233].forEach((f, i) => this.tone('triangle', f, f * 0.86, 0.20, 0.09, i * 0.07)); this.sweep(3400, 900, 0.32, 0.09, 0, 1.4); }
+  twinGlass(on: boolean): void { (on ? [1175, 1568, 2093] : [1760, 1319, 988]).forEach((f, i) => this.tone('sine', f, f, 0.30, 0.045, i * 0.05)); this.sweep(on ? 2600 : 4800, on ? 5600 : 1800, 0.22, 0.035, 0, 2); }
   mirrorTurn(): void { this.sweep(520, 340, 0.20, 0.12, 0, 1.6, 'lowpass'); this.tone('triangle', 300, 190, 0.07, 0.08, 0.17); this.tone('sine', 1568, 1500, 0.22, 0.035, 0.19); }
   oilSplat(): void {
     this.sweep(620, 170, 0.22, 0.24, 0, 0.9, 'lowpass');

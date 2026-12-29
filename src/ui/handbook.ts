@@ -8,7 +8,8 @@ import { drawCoatBasin } from '../render/coatfx';
 import { drawFloatIcon, FloatIcon } from '../render/floatfx';
 import { drawClanEmblem, drawPlinth } from '../render/clanfx';
 import { drawRubble, drawSearchMark } from '../render/escapefx';
-import { drawCampfire, drawEyeGate, drawFlameGate, drawIronGate, drawLever, drawMirror, drawPlate, drawRuneStone, drawWoodDoor, paintChasm } from '../render/trialfx';
+import { drawCampfire, drawEyeGate, drawFlameGate, drawIronGate, drawLever, drawMirror, drawPlate, drawRuneStone, drawSarcophagus, drawWoodDoor, paintChasm } from '../render/trialfx';
+import { drawLidRune, drawMemoryAltar, drawSmelter, drawTwinPlate, drawValve } from '../render/biomefx';
 
 type Ctx = CanvasRenderingContext2D;
 type Pic = (ctx: Ctx, s: number) => void;
@@ -48,6 +49,8 @@ const gate: Record<TrialId, Pic> = {
   plate: (c, s) => drawPlate(c, 0, 0, s, 0), lever: (c, s) => drawLever(c, 0, 0, s, 0), runes: (c, s) => drawRuneStone(c, 0, 0, s, 1, 1),
   chasm: (c, s) => paintChasm(c, 0, 0, s, { n: false, s: false, w: false, e: false }), eye: (c, s) => drawEyeGate(c, 0, 0, s, 0, 0, 0, 0.3, 0),
   mirror: (c, s) => drawMirror(c, 0, 0, s, 0, true),
+  tomb: (c, s) => { drawSarcophagus(c, 0, 0, s, 0); drawLidRune(c, 0, 0, s, 1, 0); }, flood: (c, s) => drawValve(c, 0, 0, s, 0),
+  cast: (c, s) => drawSmelter(c, s * 0.12, s * 0.21, s * 0.78, 0.5, 1), twin: (c, s) => drawTwinPlate(c, 0, 0, s, true, 1), memory: (c, s) => drawMemoryAltar(c, s * 0.08, s * 0.12, s * 0.86, 0, 1),
 };
 
 /** Pişirilmemiş yemek: yalnız gölgesi görünür */
@@ -119,6 +122,13 @@ const pages = (recipes: readonly MealId[]): Page[] => [
     { pic: item('key_gold'), title: 'Altın Sandık', text: 'En az Mitril eşya ya da 2. seviye kitap. Anahtarı bir canavarın belinde, bir bekçinin başında ya da bir sınavın arkasında.' },
     { pic: item('chest_diamond'), title: 'Elmas Sandık', text: 'En az Ay Çeliği eşya ya da 3. seviye kitap. Çok nadir, yolu her seferinde başka.' },
     { pic: (c, s) => drawIronGate(c, 0, 0, s, 0.35), title: 'İçeride kalmak', text: 'Her engel içeriden açılır, kapana kısılmazsın.' },
+  ] },
+  { id: 'bolge', title: 'Bölge Sınavları', rows: [
+    { pic: gate.tomb, title: 'Mahzen: Mezar Kapısı', text: 'Kapının üstündeki işareti aklında tut. Lahitlerden aynı işaretli olanın içinde bir kol var. Ötekilerde ganimet de olabilir, iskelet de.' },
+    { pic: gate.flood, title: 'Sarnıç: Batık Kapı', text: 'Vana suyu çeker ama suda saklananları da ortaya çıkarır. Suyu dondurursan üstünden sessizce geçersin.' },
+    { pic: gate.cast, title: 'Ocaklar: Döküm Kapısı', text: 'Eritme Ocağı\'nda bir metal eşyadan anahtar dök. Ocak ayrıca bir yedek silahı eritip elindekini bir kademe yükseltir, sonra söner.' },
+    { pic: gate.twin, title: 'Tapınak: Yansıma Kapısı', text: 'Yansıman sağa sola senin tersine yürür, önü kapalıysa durur. Sütunları kullanıp aranızı aç, iki levhaya birlikte basın.' },
+    { pic: gate.memory, title: 'Saray: Anı Kapısı', text: 'Sunağa dokun, gösterdiği yolu ezberle ve aynı sırayla yürü. Yanlış adımda yol silinir, bir yankı uyanır.' },
   ] },
   { id: 'zemin', title: 'Zemin', rows: [
     { pic: grass, title: 'Çimen', text: 'Seni gizler, sesini kısar. Ateş değerse tutuşur.' },

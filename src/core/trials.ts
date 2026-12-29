@@ -26,10 +26,28 @@ export interface FloorTrial {
   blind?: number;
   /** Ağırlık Kapısı: levhanın istediği yük (eski kayıtlarda yok) */
   need?: number;
+  /** Bölge sınavının odası */
+  room?: number;
+  /** Anı Kapısı: yürünecek yol, gösterildi mi, kaç yankı uyandı */
+  path?: Array<{ x: number; y: number }>;
+  shown?: boolean;
+  echoes?: number;
+  /** Yansıma Kapısı: yansımanın ve kahramanın son yeri */
+  twin?: { x: number; y: number };
+  last?: { x: number; y: number };
 }
 
 /** Taş odaların engelleri. Odun kapı yalnız Av Korusu'ndaki evde olur. */
 export const VAULT_TRIALS: TrialId[] = ['flame', 'plate', 'lever', 'runes', 'chasm', 'eye', 'mirror'];
+
+/** Her bölgenin kendi sınavı ve onu taşıyan oda. Aşamada bir kez, kesin çıkar. */
+export const BIOME_TRIALS: ReadonlyArray<{ id: TrialId; room: RoomTypeId }> = [
+  { id: 'tomb', room: 'sarcophagus_crypt' },
+  { id: 'flood', room: 'valve_chamber' },
+  { id: 'cast', room: 'smelter_room' },
+  { id: 'twin', room: 'mirror_corridor' },
+  { id: 'memory', room: 'memory_chamber' },
+];
 
 /** Çözümü iksirde olan sınavlar: o iksir bu oyunda yoksa sınav da çıkmaz. */
 export const TRIAL_POTION: Partial<Record<TrialId, PotionEffectId>> = { barricade: 'fire', flame: 'frost', chasm: 'levitate', eye: 'smoke' };
@@ -37,6 +55,7 @@ export const TRIAL_POTION: Partial<Record<TrialId, PotionEffectId>> = { barricad
 export const TRIAL_GATE: Record<TrialId, Tile> = {
   barricade: Tile.Barricade, flame: Tile.FlameGate, plate: Tile.IronGate, lever: Tile.IronGate, runes: Tile.IronGate,
   chasm: Tile.Chasm, eye: Tile.EyeGate, mirror: Tile.IronGate,
+  tomb: Tile.IronGate, flood: Tile.DeepWater, cast: Tile.IronGate, twin: Tile.IronGate, memory: Tile.IronGate,
 };
 
 /** Levhayı basılı tutan en az yük */
@@ -53,10 +72,17 @@ export const TRIAL_INFO: Record<TrialId, { name: string; hint: string; solved: s
   chasm: { name: 'Uçurum', hint: 'Uçurum: Yalnız süzülerek geçilir. Karşıya varınca bir köprü yükselir. Bu katta bir Süzülme İksiri var.', solved: 'Derinden bir taş köprü yükseldi.' },
   eye: { name: 'Gözcü Kapı', hint: 'Gözcü Kapı: Göz seni gördükçe kapanır, görmeyince açılır. Bu katta bir Duman İksiri var.', solved: 'Göz seni kaybetti, kapı aralandı.' },
   mirror: { name: 'Ayna Odası', hint: 'Ayna Odası: Dokununca ayna döner. Işığı kapının üstündeki kristale düşür.', solved: 'Kristal parladı, kapı açıldı.' },
+  tomb: { name: 'Mezar Kapısı', hint: 'Mezar Kapısı: Üstünde bir işaret var. Kapının kolu, aynı işareti taşıyan lahitin içinde.', solved: 'Lahitin içindeki kolu çektin, uzakta bir kapı kalktı.' },
+  flood: { name: 'Batık Kapı', hint: 'Batık Kapı: Su geçilmeyecek kadar derin. Bu kattaki vana suyu çeker, buz da üstünden geçirir.', solved: 'Su çekildi, batık odanın yolu açıldı.' },
+  cast: { name: 'Döküm Kapısı', hint: "Döküm Kapısı: Kilidi var, anahtarı yok. Bu kattaki Eritme Ocağı'nda bir metal eşyayı anahtara dök.", solved: 'Döktüğün anahtar kilide oturdu.' },
+  twin: { name: 'Yansıma Kapısı', hint: 'Yansıma Kapısı: Aynalı odada yansıman da seninle yürür. İkiniz aynı anda birer levhaya basın.', solved: 'Yansıman da levhaya bastı, kapı açıldı.' },
+  memory: { name: 'Anı Kapısı', hint: 'Anı Kapısı: Bu kattaki Anı Sunağı bir yol gösterir. O yolu aynı sırayla yürü.', solved: 'Yolu hatırladın, uzakta bir kapı açıldı.' },
 };
 
 export const trialHint = (t: FloorTrial): string =>
-  t.id === 'plate' ? `${TRIAL_INFO.plate.hint} En az ${plateNeed(t)} yük ister. Bu katta o ağırlıkta bir taş da var.` : TRIAL_INFO[t.id].hint;
+  t.id === 'plate' ? `${TRIAL_INFO.plate.hint} En az ${plateNeed(t)} yük ister. Bu katta o ağırlıkta bir taş da var.`
+    : t.id === 'tomb' && t.order ? `Mezar Kapısı: Üstünde ${RUNE_NAMES[t.order[0]]} işareti var. Kapının kolu, aynı işareti taşıyan lahitin içinde.`
+    : TRIAL_INFO[t.id].hint;
 
 export interface ChestSlot {
   tier: 'normal' | 'gold' | 'diamond';
@@ -71,6 +97,8 @@ export interface FloorChestPlan {
   trials: TrialId[];
   /** Bu katta Elmas Anahtar'ın üç parçasından biri var */
   shard?: boolean;
+  /** Bölgenin kendi sınavı bu katta */
+  sign?: boolean;
 }
 
 export interface StagePlan {
@@ -78,6 +106,8 @@ export interface StagePlan {
   floors: FloorChestPlan[];
   /** Kamp ateşi yanan kat (0-3); eski planlarda yok */
   camp?: number;
+  /** Bölge sınavının katı (0-3); eski planlarda yok */
+  sign?: number;
   /** Hangi katta hangi atölye var */
   workshops: Array<'forge' | 'armory' | null>;
 }
@@ -128,7 +158,9 @@ export function rollStagePlan(stage: number, forced?: DiamondQuestId, effects?: 
     };
   });
   const [first, second] = shuffled(['forge', 'armory'] as const);
-  return { stage, camp: Math.floor(Math.random() * 4), floors, workshops: Math.random() < 0.5 ? [null, first, null, second] : [null, first, second, null] };
+  // Oyunun ilk katı sade kalsın.
+  const sign = i === 0 ? 1 + Math.floor(Math.random() * 3) : Math.floor(Math.random() * 4);
+  return { stage, camp: Math.floor(Math.random() * 4), sign, floors, workshops: Math.random() < 0.5 ? [null, first, null, second] : [null, first, second, null] };
 }
 
 interface GridApi {
@@ -168,7 +200,43 @@ export function traceBeam(
   }
   return { pts: [...pts, { x, y }], hit: false };
 }
-const NO_HOST: ReadonlySet<RoomTypeId> = new Set(['start', 'duelist_hall', 'spell_shrine', 'monster_sanctuary', 'master_hut', 'armory', 'forge', 'key_vault', 'crumbling_floor', 'prison_cell', 'boss_arena']);
+/** Yansıma: aynanın öbür yarısında, sağı solu ters yürür. Önü kapalıysa yerinde kalır. */
+export interface MirrorHall { x: number; y: number; w: number; h: number }
+export const mirrorSide = (r: MirrorHall, x: number): number => Math.sign(2 * (x - r.x) - (r.w - 1));
+export const mirrorOf = (r: MirrorHall, x: number, y: number): { x: number; y: number } => ({ x: r.x + r.w - 1 - (x - r.x), y });
+export function stepTwin(r: MirrorHall, twin: { x: number; y: number }, dx: number, dy: number, free: (x: number, y: number) => boolean): { x: number; y: number } {
+  const x = twin.x - dx, y = twin.y + dy;
+  const inside = x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+  return inside && mirrorSide(r, x) === mirrorSide(r, twin.x) && free(x, y) ? { x, y } : twin;
+}
+/** Düz adımlarla en kısa çözüm; yoksa null. start: odaya girilen kare */
+export function solveTwin(r: MirrorHall, start: { x: number; y: number }, plates: Array<{ x: number; y: number }>, free: (x: number, y: number) => boolean): Array<[number, number]> | null {
+  type S = { x: number; y: number; twin?: { x: number; y: number }; from: number; step: [number, number] };
+  const on = (p: { x: number; y: number } | undefined, q: { x: number; y: number }) => !!p && p.x === q.x && p.y === q.y;
+  const enter = (x: number, y: number) => { const m = mirrorOf(r, x, y); return mirrorSide(r, x) !== 0 && free(m.x, m.y) ? m : undefined; };
+  const key = (s: S) => `${s.x},${s.y},${s.twin?.x ?? -1},${s.twin?.y ?? -1}`;
+  const list: S[] = [{ ...start, twin: enter(start.x, start.y), from: -1, step: [0, 0] }], seen = new Set([key(list[0])]);
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    if ((on(s, plates[0]) && on(s.twin, plates[1])) || (on(s, plates[1]) && on(s.twin, plates[0]))) {
+      const out: Array<[number, number]> = [];
+      for (let k = i; list[k].from >= 0; k = list[k].from) out.unshift(list[k].step);
+      return out;
+    }
+    for (const [dx, dy] of DIRS) {
+      const x = s.x + dx, y = s.y + dy;
+      if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h || !free(x, y)) continue;
+      const same = s.twin && mirrorSide(r, x) === mirrorSide(r, s.x);
+      const n: S = { x, y, twin: same ? stepTwin(r, s.twin!, dx, dy, free) : enter(x, y), from: i, step: [dx, dy] };
+      if (seen.has(key(n))) continue;
+      seen.add(key(n));
+      list.push(n);
+    }
+  }
+  return null;
+}
+
+const NO_HOST: ReadonlySet<RoomTypeId> = new Set(['mirror_corridor', 'memory_chamber', 'start', 'duelist_hall', 'spell_shrine', 'monster_sanctuary', 'master_hut', 'armory', 'forge', 'key_vault', 'crumbling_floor', 'prison_cell', 'boss_arena']);
 
 /**
  * Katın boş kayasına tek kapılı küçük bir oda oyar. Çevresindeki bir karelik şerit kaya kalır,

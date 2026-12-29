@@ -437,6 +437,9 @@ export const TILE_MATERIALS: Partial<Record<Tile, TileMaterialSpec>> = {
   [Tile.FrozenWater]: {
     meltsTo: Tile.Water,
   },
+  [Tile.DeepWater]: {
+    freezesTo: Tile.FrozenWater,
+  },
   [Tile.Grass]: {
     flammable: true,
     burnResult: Tile.Floor,

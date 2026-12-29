@@ -1825,6 +1825,9 @@
   #tipToast strong { color: var(--gold); }
 
   /* 7.1 Merchant Shop Rows */
+  .smelt-sheet { max-width: 332px; }
+  .smelt-sheet canvas#smeltScene { width: 100%; height: auto; display: block; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.08); margin-bottom: 10px; }
+  .smelt-sheet .starter-grid { max-height: 190px; overflow-y: auto; }
   .clan-sheet { max-width: 332px; --clan: #c2453f; --clan-light: #f2a08a; }
   .clan-sheet canvas#clanScene { width: 100%; height: auto; display: block; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.08); }
   .clan-head { display: flex; align-items: baseline; justify-content: space-between; margin-top: 10px; }
@@ -2294,6 +2297,16 @@
         </div>
         <div class="forge-list" id="merchantList" style="max-height:330px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div>
         <button class="menu-btn" id="btnCloseMerchant">Kapat</button>
+      </div>
+    </div>
+
+    <!-- ERİTME OCAĞI -->
+    <div class="overlay forge-layer" id="smelterOverlay">
+      <div class="rpg-sheet smelt-sheet">
+        <canvas id="smeltScene" width="600" height="220"></canvas>
+        <div class="starter-strip" id="smeltStrip"></div>
+        <div class="starter-grid" id="smeltGrid"></div>
+        <div class="clan-btns" id="smeltBtns"></div>
       </div>
     </div>
 
@@ -3833,12 +3846,18 @@
         this.sweep(1300, 700, 0.6, 0.05, 0.05, 1.6);
         this.tone("sine", 78, 40, 0.3, 0.32, 0.68);
         this.sweep(900, 260, 0.22, 0.1, 0.7, 0.8);
+      } else if (id === "flood") {
+        this.sweep(900, 180, 1.1, 0.2, 0, 0.8, "lowpass");
+        this.sweep(2400, 700, 0.9, 0.05, 0.08, 1.1);
+        for (let i = 0; i < 6; i++) this.tone("sine", 150 + i * 67 % 120, 320 + i * 91 % 180, 0.1, 0.07, 0.35 + i * 0.13);
       } else if (id === "eye") {
         this.tone("sine", 210, 120, 0.22, 0.1);
         this.sweep(420, 260, 0.16, 0.1, 0, 1.6, "lowpass");
         this.sweep(240, 460, 0.42, 0.18, 0.2, 1.2, "lowpass");
         this.tone("sine", 84, 46, 0.18, 0.2, 0.6);
       } else {
+        if (id === "twin") [988, 1319, 1976].forEach((f, i) => this.tone("sine", f, f, 0.6 - i * 0.1, 0.06, i * 0.06));
+        if (id === "memory") [523, 659, 784, 1047].forEach((f, i) => this.tone("triangle", f, f, 0.5, 0.06, i * 0.07));
         if (id === "mirror") {
           this.tone("sine", 1318, 1318, 0.7, 0.07);
           this.tone("sine", 1976, 1976, 0.5, 0.04, 0.05);
@@ -3884,6 +3903,38 @@
       this.sweep(1500, 500, 0.18, 0.1, 0, 1.6);
       this.tone("sine", 110, 40, 0.24, 0.3, 0.2);
       this.sweep(2600, 900, 0.1, 0.1, 0.2, 2.5);
+    }
+    waterSplash() {
+      this.sweep(1500, 320, 0.3, 0.22, 0, 0.7, "lowpass");
+      this.sweep(4200, 1600, 0.26, 0.06, 0.02, 0.8);
+      for (let i = 0; i < 4; i++) this.tone("sine", 260 + i * 70, 520 + i * 60, 0.07, 0.06, 0.14 + i * 0.07);
+    }
+    valveTurn() {
+      for (let i = 0; i < 4; i++) {
+        this.sweep(1300 - i * 90, 620, 0.12, 0.1, i * 0.14, 5);
+        this.tone("sawtooth", 118 + i * 9, 92, 0.11, 0.05, i * 0.14);
+      }
+      this.tone("triangle", 170, 74, 0.1, 0.2, 0.58);
+    }
+    castPour() {
+      this.sweep(300, 760, 0.5, 0.16, 0, 0.8, "lowpass");
+      this.sweep(5200, 2400, 0.7, 0.13, 0.52, 0.8);
+      this.tone("triangle", 720, 690, 0.3, 0.1, 0.88);
+      this.tone("sine", 1440, 1400, 0.4, 0.05, 0.88);
+    }
+    /** Anı yolunun adımları: her adım bir ses yukarı */
+    memoryNote(i) {
+      const f = [392, 440, 523, 587, 659, 784, 880, 1047][Math.max(0, Math.min(7, i))];
+      this.tone("sine", f, f, 0.42, 0.11);
+      this.tone("triangle", f * 2, f * 2, 0.2, 0.03, 0.02);
+    }
+    memoryBreak() {
+      [523, 440, 330, 233].forEach((f, i) => this.tone("triangle", f, f * 0.86, 0.2, 0.09, i * 0.07));
+      this.sweep(3400, 900, 0.32, 0.09, 0, 1.4);
+    }
+    twinGlass(on) {
+      (on ? [1175, 1568, 2093] : [1760, 1319, 988]).forEach((f, i) => this.tone("sine", f, f, 0.3, 0.045, i * 0.05));
+      this.sweep(on ? 2600 : 4800, on ? 5600 : 1800, 0.22, 0.035, 0, 2);
     }
     mirrorTurn() {
       this.sweep(520, 340, 0.2, 0.12, 0, 1.6, "lowpass");
@@ -5095,7 +5146,7 @@
     return true;
   }
   function isWalkableTile(tile2) {
-    return tile2 !== 0 /* Void */ && tile2 !== 1 /* Wall */ && tile2 !== 22 /* DoorFrozen */ && tile2 !== 43 /* DoorLocked */ && tile2 !== 44 /* Rubble */ && tile2 !== 16 /* SecretDoor */ && tile2 !== 6 /* Pillar */ && tile2 !== 14 /* ForgeAnvil */ && tile2 !== 24 /* ArmorBench */ && tile2 !== 38 /* CoatBasin */ && tile2 !== 39 /* Barricade */ && tile2 !== 40 /* FlameGate */ && tile2 !== 41 /* IronGate */ && tile2 !== 42 /* TrialStone */ && tile2 !== 45 /* Chasm */ && tile2 !== 46 /* EyeGate */ && tile2 !== 25 /* ArmorRack */ && tile2 !== 26 /* ArmorRackEmpty */ && tile2 !== 28 /* ArmoryCrate */ && tile2 !== 29 /* ArmoryShields */ && tile2 !== 30 /* BanquetTable */ && tile2 !== 31 /* OrnateChair */ && tile2 !== 17 /* StatueInert */;
+    return tile2 !== 0 /* Void */ && tile2 !== 1 /* Wall */ && tile2 !== 22 /* DoorFrozen */ && tile2 !== 43 /* DoorLocked */ && tile2 !== 44 /* Rubble */ && tile2 !== 16 /* SecretDoor */ && tile2 !== 6 /* Pillar */ && tile2 !== 14 /* ForgeAnvil */ && tile2 !== 24 /* ArmorBench */ && tile2 !== 38 /* CoatBasin */ && tile2 !== 39 /* Barricade */ && tile2 !== 40 /* FlameGate */ && tile2 !== 41 /* IronGate */ && tile2 !== 42 /* TrialStone */ && tile2 !== 45 /* Chasm */ && tile2 !== 47 /* DeepWater */ && tile2 !== 46 /* EyeGate */ && tile2 !== 25 /* ArmorRack */ && tile2 !== 26 /* ArmorRackEmpty */ && tile2 !== 28 /* ArmoryCrate */ && tile2 !== 29 /* ArmoryShields */ && tile2 !== 30 /* BanquetTable */ && tile2 !== 31 /* OrnateChair */ && tile2 !== 17 /* StatueInert */;
   }
   function computeFOV(floor, ox, oy, radius = 7) {
     const { width, height, tiles, visible, explored } = floor;
@@ -5133,7 +5184,7 @@
     if (gx < 0 || gy < 0 || gx >= width || gy >= height) return [];
     if (sx === gx && sy === gy) return [];
     const goalTile = tiles[gy * width + gx];
-    if (!isWalkableTile(goalTile) && !(overChasm && goalTile === 45 /* Chasm */)) return [];
+    if (!isWalkableTile(goalTile) && !(overChasm && (goalTile === 45 /* Chasm */ || goalTile === 47 /* DeepWater */))) return [];
     const size = width * height;
     const gScore = new Float32Array(size);
     gScore.fill(1e9);
@@ -5184,7 +5235,7 @@
         if (closed[nIdx]) continue;
         const nTile = tiles[nIdx];
         const bar2 = nTile === 43 /* DoorLocked */ || nTile === 44 /* Rubble */;
-        if (!isWalkableTile(nTile) && !(throughBlocks && bar2 && (dx === 0 || dy === 0)) && !(overChasm && nTile === 45 /* Chasm */)) continue;
+        if (!isWalkableTile(nTile) && !(throughBlocks && bar2 && (dx === 0 || dy === 0)) && !(overChasm && (nTile === 45 /* Chasm */ || nTile === 47 /* DeepWater */))) continue;
         if (!ignoreExplored && nIdx !== goalIdx && !explored[nIdx]) continue;
         if (nIdx !== goalIdx && isBlocked && isBlocked(nx, ny)) continue;
         if (dx !== 0 && dy !== 0) {
@@ -5571,6 +5622,9 @@
     [18 /* FrozenWater */]: {
       meltsTo: 3 /* Water */
     },
+    [47 /* DeepWater */]: {
+      freezesTo: 18 /* FrozenWater */
+    },
     [9 /* Grass */]: {
       flammable: true,
       burnResult: 2 /* Floor */,
@@ -5895,7 +5949,7 @@
         { roomType: "flooded_bridge", minCount: 1, maxCount: 1 },
         ...COMMON_QUOTAS
       ],
-      optionalPool: ["valve_chamber", "silent_library", "prison_cell", "scales_chamber", "crumbling_floor", "submerged_chamber", "overgrown_grove", "pillar_arena", "trap_vault", "key_vault"],
+      optionalPool: ["silent_library", "prison_cell", "scales_chamber", "crumbling_floor", "submerged_chamber", "overgrown_grove", "pillar_arena", "trap_vault", "key_vault"],
       terrain: { corridorWater: 0.17, roomSeep: 0.75, grass: 0.12, moonShaft: 0.2, vents: [0, 0] },
       stone: [0.66, 1.1, 1.12],
       void: "#040b0d"
@@ -5917,7 +5971,7 @@
         ["warden", 18, 14, 16, 16]
       ],
       quotas: [
-        { roomType: "pillar_arena", minCount: 1, maxCount: 2, chance: 0.6 },
+        { roomType: "pillar_arena", minCount: 0, maxCount: 1, chance: 0.5 },
         { roomType: "submerged_chamber", minCount: 1, maxCount: 1 },
         // soğutma havuzu: kor türüne karşı cephane
         { roomType: "feast_grove", minCount: 0, maxCount: 1, chance: 0.45 },
@@ -5945,7 +5999,7 @@
         ["rune_golem", 0, 8, 10, 11]
       ],
       quotas: [
-        { roomType: "pillar_arena", minCount: 1, maxCount: 2, chance: 0.6 },
+        { roomType: "pillar_arena", minCount: 0, maxCount: 1, chance: 0.5 },
         { roomType: "key_vault", minCount: 0, maxCount: 1, chance: 0.5 },
         ...COMMON_QUOTAS
       ],
@@ -5970,7 +6024,7 @@
         ["mirror_wraith", 10, 10, 10, 6]
       ],
       quotas: [
-        { roomType: "pillar_arena", minCount: 1, maxCount: 2, chance: 0.5 },
+        { roomType: "pillar_arena", minCount: 0, maxCount: 1, chance: 0.5 },
         ...COMMON_QUOTAS
       ],
       optionalPool: ["memory_chamber", "silent_library", "prison_cell", "scales_chamber", "crumbling_floor", "pillar_arena", "trap_vault", "key_vault", "duelist_hall", "overgrown_grove", "submerged_chamber", "flooded_bridge"],
@@ -6086,6 +6140,198 @@
       if (r <= 0) return e.kind;
     }
     return fit[0].kind;
+  }
+
+  // src/core/trials.ts
+  var VAULT_TRIALS = ["flame", "plate", "lever", "runes", "chasm", "eye", "mirror"];
+  var BIOME_TRIALS = [
+    { id: "tomb", room: "sarcophagus_crypt" },
+    { id: "flood", room: "valve_chamber" },
+    { id: "cast", room: "smelter_room" },
+    { id: "twin", room: "mirror_corridor" },
+    { id: "memory", room: "memory_chamber" }
+  ];
+  var TRIAL_POTION = { barricade: "fire", flame: "frost", chasm: "levitate", eye: "smoke" };
+  var TRIAL_GATE = {
+    barricade: 39 /* Barricade */,
+    flame: 40 /* FlameGate */,
+    plate: 41 /* IronGate */,
+    lever: 41 /* IronGate */,
+    runes: 41 /* IronGate */,
+    chasm: 45 /* Chasm */,
+    eye: 46 /* EyeGate */,
+    mirror: 41 /* IronGate */,
+    tomb: 41 /* IronGate */,
+    flood: 47 /* DeepWater */,
+    cast: 41 /* IronGate */,
+    twin: 41 /* IronGate */,
+    memory: 41 /* IronGate */
+  };
+  var plateNeed = (t) => t.need ?? 6;
+  var RUNE_NAMES = ["Ay", "G\xF6z", "Alev", "Dal", "Dalga"];
+  var TRIAL_INFO = {
+    barricade: { name: "Av Kul\xFCbesi", hint: "Av Kul\xFCbesi: Kap\u0131s\u0131 odun. Ate\u015F yakar, balta k\u0131rar. Korudaki k\xFCt\xFCkte bir balta, kat\u0131n ba\u015Fka bir yerinde bir Ate\u015F \u0130ksiri var.", solved: "Kul\xFCbenin kap\u0131s\u0131 yand\u0131." },
+    flame: { name: "S\xF6nmez Alev", hint: "S\xF6nmez Alev: Buz ya da su s\xF6nd\xFCr\xFCr. Bu katta bir Buz \u0130ksiri var.", solved: "Alev s\xF6nd\xFC, yol a\xE7\u0131k." },
+    plate: { name: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131", hint: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131: Yerdeki levhaya bas\u0131nca kalkar, inince kapan\u0131r. \xDCst\xFCne a\u011F\u0131r bir silah ya da z\u0131rh b\u0131rak.", solved: "Levha bas\u0131l\u0131 kald\u0131, kap\u0131 a\xE7\u0131k." },
+    lever: { name: "Kollu Kap\u0131", hint: "Kollu Kap\u0131: Bu kap\u0131y\u0131 a\xE7an kol kat\u0131n ba\u015Fka bir odas\u0131nda.", solved: "Uzakta bir kap\u0131 g\u0131c\u0131rdayarak kalkt\u0131." },
+    runes: { name: "R\xFCn Kap\u0131s\u0131", hint: "R\xFCn Kap\u0131s\u0131: \xDC\xE7 r\xFCn ta\u015F\u0131na do\u011Fru s\u0131rayla dokun. S\u0131ra bu kattaki bir kitabede yaz\u0131l\u0131.", solved: "R\xFCnler s\u0131rayla yand\u0131, kap\u0131 a\xE7\u0131k." },
+    chasm: { name: "U\xE7urum", hint: "U\xE7urum: Yaln\u0131z s\xFCz\xFClerek ge\xE7ilir. Kar\u015F\u0131ya var\u0131nca bir k\xF6pr\xFC y\xFCkselir. Bu katta bir S\xFCz\xFClme \u0130ksiri var.", solved: "Derinden bir ta\u015F k\xF6pr\xFC y\xFCkseldi." },
+    eye: { name: "G\xF6zc\xFC Kap\u0131", hint: "G\xF6zc\xFC Kap\u0131: G\xF6z seni g\xF6rd\xFCk\xE7e kapan\u0131r, g\xF6rmeyince a\xE7\u0131l\u0131r. Bu katta bir Duman \u0130ksiri var.", solved: "G\xF6z seni kaybetti, kap\u0131 araland\u0131." },
+    mirror: { name: "Ayna Odas\u0131", hint: "Ayna Odas\u0131: Dokununca ayna d\xF6ner. I\u015F\u0131\u011F\u0131 kap\u0131n\u0131n \xFCst\xFCndeki kristale d\xFC\u015F\xFCr.", solved: "Kristal parlad\u0131, kap\u0131 a\xE7\u0131ld\u0131." },
+    tomb: { name: "Mezar Kap\u0131s\u0131", hint: "Mezar Kap\u0131s\u0131: \xDCst\xFCnde bir i\u015Faret var. Kap\u0131n\u0131n kolu, ayn\u0131 i\u015Fareti ta\u015F\u0131yan lahitin i\xE7inde.", solved: "Lahitin i\xE7indeki kolu \xE7ektin, uzakta bir kap\u0131 kalkt\u0131." },
+    flood: { name: "Bat\u0131k Kap\u0131", hint: "Bat\u0131k Kap\u0131: Su ge\xE7ilmeyecek kadar derin. Bu kattaki vana suyu \xE7eker, buz da \xFCst\xFCnden ge\xE7irir.", solved: "Su \xE7ekildi, bat\u0131k odan\u0131n yolu a\xE7\u0131ld\u0131." },
+    cast: { name: "D\xF6k\xFCm Kap\u0131s\u0131", hint: "D\xF6k\xFCm Kap\u0131s\u0131: Kilidi var, anahtar\u0131 yok. Bu kattaki Eritme Oca\u011F\u0131'nda bir metal e\u015Fyay\u0131 anahtara d\xF6k.", solved: "D\xF6kt\xFC\u011F\xFCn anahtar kilide oturdu." },
+    twin: { name: "Yans\u0131ma Kap\u0131s\u0131", hint: "Yans\u0131ma Kap\u0131s\u0131: Aynal\u0131 odada yans\u0131man da seninle y\xFCr\xFCr. \u0130kiniz ayn\u0131 anda birer levhaya bas\u0131n.", solved: "Yans\u0131man da levhaya bast\u0131, kap\u0131 a\xE7\u0131ld\u0131." },
+    memory: { name: "An\u0131 Kap\u0131s\u0131", hint: "An\u0131 Kap\u0131s\u0131: Bu kattaki An\u0131 Suna\u011F\u0131 bir yol g\xF6sterir. O yolu ayn\u0131 s\u0131rayla y\xFCr\xFC.", solved: "Yolu hat\u0131rlad\u0131n, uzakta bir kap\u0131 a\xE7\u0131ld\u0131." }
+  };
+  var trialHint = (t) => t.id === "plate" ? `${TRIAL_INFO.plate.hint} En az ${plateNeed(t)} y\xFCk ister. Bu katta o a\u011F\u0131rl\u0131kta bir ta\u015F da var.` : t.id === "tomb" && t.order ? `Mezar Kap\u0131s\u0131: \xDCst\xFCnde ${RUNE_NAMES[t.order[0]]} i\u015Fareti var. Kap\u0131n\u0131n kolu, ayn\u0131 i\u015Fareti ta\u015F\u0131yan lahitin i\xE7inde.` : TRIAL_INFO[t.id].hint;
+  var CHESTS_PER_FLOOR = 2;
+  var GOLD_PER_STAGE = [1, 2, 2, 3, 3];
+  var DIAMOND_CHANCE = [0.1, 0.25, 0.5, 0.75, 1];
+  var DIAMOND_QUESTS = ["guard", "chain", "shards", "price"];
+  var REWARD_ORDER = ["kit", "kit", "gear", "book", "trinket", "gear", "gear"];
+  function shuffled(list) {
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  function rollStagePlan(stage, forced, effects) {
+    const i = Math.max(0, Math.min(4, stage - 1));
+    const steps = shuffled(i === 0 ? [1, 2, 3] : [0, 1, 2, 3]);
+    const quest = forced ?? (Math.random() < DIAMOND_CHANCE[i] ? shuffled(DIAMOND_QUESTS)[0] : void 0);
+    const diamondStep = !quest ? -1 : quest === "shards" ? 3 : steps[0];
+    const goldSteps = steps.filter((s) => s !== diamondStep).slice(0, GOLD_PER_STAGE[i]);
+    const loose = 4 * CHESTS_PER_FLOOR - goldSteps.length - (quest ? 1 : 0);
+    const rewards = REWARD_ORDER.slice(0, loose);
+    const rest = shuffled(rewards.slice(2));
+    const firsts = i === 0 ? ["gear", ...shuffled(["kit", "kit", rest.splice(rest.findIndex((r) => r !== "gear"), 1)[0]])] : shuffled(["kit", "kit", ...rest.splice(0, 2)]);
+    if (i === 0) rest.splice(rest.indexOf("gear"), 1);
+    const order = shuffled(VAULT_TRIALS.filter((t) => !effects || !TRIAL_POTION[t] || effects.includes(TRIAL_POTION[t])));
+    const floors = [0, 1, 2, 3].map((f) => {
+      const second2 = f === diamondStep ? { tier: "diamond", quest } : goldSteps.includes(f) ? { tier: "gold" } : { tier: "normal", reward: rest.shift() ?? "gear" };
+      return {
+        chests: [{ tier: "normal", reward: firsts[f] }, second2],
+        trials: order.map((_, k) => order[(f * 2 + k) % order.length]),
+        shard: quest === "shards" && f < 3 ? true : void 0
+      };
+    });
+    const [first, second] = shuffled(["forge", "armory"]);
+    const sign2 = i === 0 ? 1 + Math.floor(Math.random() * 3) : Math.floor(Math.random() * 4);
+    return { stage, camp: Math.floor(Math.random() * 4), sign: sign2, floors, workshops: Math.random() < 0.5 ? [null, first, null, second] : [null, first, second, null] };
+  }
+  var DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+  function bounceDir(dx, dy, lean) {
+    return lean === 0 ? [-dy || 0, -dx || 0] : [dy, dx];
+  }
+  function traceBeam(f, gate2, trial, walkable) {
+    const props = (f.roomProps ?? []).filter((p) => p.trial === trial);
+    const lamp = props.find((p) => p.kind === "trial_lamp");
+    if (!lamp) return { pts: [], hit: false };
+    let { x, y } = lamp, [dx, dy] = DIRS[lamp.rune ?? 0];
+    const pts = [{ x, y }];
+    for (let i = 0; i < 40; i++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx === gate2.x && ny === gate2.y) return { pts: [...pts, { x: nx, y: ny }], hit: true };
+      const m = props.find((p) => p.kind === "trial_mirror" && p.x === nx && p.y === ny);
+      if (!m && !walkable(f.tiles[ny * f.width + nx])) break;
+      x = nx;
+      y = ny;
+      if ((f.films ?? []).some((z) => z.x === x && z.y === y && (z.kind === "smoke" || z.kind === "steam"))) break;
+      if (m) {
+        pts.push({ x, y });
+        [dx, dy] = bounceDir(dx, dy, m.rune ?? 0);
+      }
+    }
+    return { pts: [...pts, { x, y }], hit: false };
+  }
+  var mirrorSide = (r, x) => Math.sign(2 * (x - r.x) - (r.w - 1));
+  var mirrorOf = (r, x, y) => ({ x: r.x + r.w - 1 - (x - r.x), y });
+  function stepTwin(r, twin, dx, dy, free) {
+    const x = twin.x - dx, y = twin.y + dy;
+    const inside = x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+    return inside && mirrorSide(r, x) === mirrorSide(r, twin.x) && free(x, y) ? { x, y } : twin;
+  }
+  function solveTwin(r, start, plates, free) {
+    const on = (p, q) => !!p && p.x === q.x && p.y === q.y;
+    const enter = (x, y) => {
+      const m = mirrorOf(r, x, y);
+      return mirrorSide(r, x) !== 0 && free(m.x, m.y) ? m : void 0;
+    };
+    const key = (s) => `${s.x},${s.y},${s.twin?.x ?? -1},${s.twin?.y ?? -1}`;
+    const list = [{ ...start, twin: enter(start.x, start.y), from: -1, step: [0, 0] }], seen = /* @__PURE__ */ new Set([key(list[0])]);
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      if (on(s, plates[0]) && on(s.twin, plates[1]) || on(s, plates[1]) && on(s.twin, plates[0])) {
+        const out = [];
+        for (let k = i; list[k].from >= 0; k = list[k].from) out.unshift(list[k].step);
+        return out;
+      }
+      for (const [dx, dy] of DIRS) {
+        const x = s.x + dx, y = s.y + dy;
+        if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h || !free(x, y)) continue;
+        const same = s.twin && mirrorSide(r, x) === mirrorSide(r, s.x);
+        const n = { x, y, twin: same ? stepTwin(r, s.twin, dx, dy, free) : enter(x, y), from: i, step: [dx, dy] };
+        if (seen.has(key(n))) continue;
+        seen.add(key(n));
+        list.push(n);
+      }
+    }
+    return null;
+  }
+  var NO_HOST = /* @__PURE__ */ new Set(["mirror_corridor", "memory_chamber", "start", "duelist_hall", "spell_shrine", "monster_sanctuary", "master_hut", "armory", "forge", "key_vault", "crumbling_floor", "prison_cell", "boss_arena"]);
+  function carveTrialVault(g, id, rooms, taken, hut = false) {
+    const solid = (x, y) => {
+      const t = g.get(x, y);
+      return t === 0 /* Void */ || t === 1 /* Wall */;
+    };
+    const spots = [];
+    for (let y = 3; y < g.height - 3; y++) {
+      for (let x = 3; x < g.width - 3; x++) {
+        if (g.get(x, y) !== 1 /* Wall */) continue;
+        for (const [dx, dy] of DIRS) {
+          if (g.get(x - dx, y - dy) !== 2 /* Floor */ || g.get(x + dx, y + dy) !== 0 /* Void */) continue;
+          if (g.get(x + dy, y + dx) !== 1 /* Wall */ || g.get(x - dy, y - dx) !== 1 /* Wall */) continue;
+          const host = rooms.find((r) => x - dx >= r.x && x - dx < r.x + r.w && y - dy >= r.y && y - dy < r.y + r.h);
+          if (hut ? host?.roomType !== "feast_grove" : host && (NO_HOST.has(host.roomType) || host.roomType === "feast_grove")) continue;
+          if (!host && (id === "runes" || id === "plate" || id === "mirror")) continue;
+          if (taken.some((t) => Math.abs(t.x - x) + Math.abs(t.y - y) < 6)) continue;
+          spots.push({ x, y, dx, dy, score: (hut ? dy < 0 ? 4 : dy > 0 ? 0 : 2 : host?.roomType === "standard" ? 2 : host ? 1 : 0) + Math.random() * 2 });
+        }
+      }
+    }
+    spots.sort((a, b) => b.score - a.score);
+    for (const s of spots) {
+      for (const [w, h] of [[5, 4], [4, 4], [4, 3], [3, 3]]) {
+        const span = s.dx ? h : w, shifts = shuffled(Array.from({ length: span }, (_, i) => i));
+        if (hut) shifts.sort((a, b) => Math.abs(a - (span - 1) / 2) - Math.abs(b - (span - 1) / 2));
+        for (const shift of shifts) {
+          const vx = s.dx > 0 ? s.x + 1 : s.dx < 0 ? s.x - w : s.x - shift;
+          const vy = s.dy > 0 ? s.y + 1 : s.dy < 0 ? s.y - h : s.y - shift;
+          if (vx < 2 || vy < 2 || vx + w > g.width - 2 || vy + h > g.height - 2) continue;
+          if (rooms.some((r) => vx < r.x + r.w && vx + w > r.x && vy < r.y + r.h && vy + h > r.y)) continue;
+          let free = true;
+          for (let y = vy - 1; y <= vy + h && free; y++) {
+            for (let x = vx - 1; x <= vx + w && free; x++) if (!solid(x, y)) free = false;
+          }
+          if (!free) continue;
+          for (let y = vy - 1; y <= vy + h; y++) {
+            for (let x = vx - 1; x <= vx + w; x++) {
+              const inside = x >= vx && x < vx + w && y >= vy && y < vy + h;
+              g.set(x, y, inside ? hut ? 36 /* HutFloor */ : 2 /* Floor */ : 1 /* Wall */);
+            }
+          }
+          g.set(s.x, s.y, TRIAL_GATE[id]);
+          return { id, x: s.x, y: s.y, dx: s.dx, dy: s.dy, vault: { x: vx, y: vy, w, h }, hut: hut || void 0 };
+        }
+      }
+    }
+    return null;
+  }
+  function isInsideVault(t, x, y) {
+    return x >= t.vault.x && x < t.vault.x + t.vault.w && y >= t.vault.y && y < t.vault.y + t.vault.h;
   }
 
   // src/core/rooms.ts
@@ -6317,7 +6563,7 @@
       maxPerFloor: 1,
       allowEnemies: true,
       enemyBonus: 0,
-      entryLog: "Pasl\u0131 pirin\xE7 bir vana bu odadaki sular\u0131 tutuyor \u2014 \xE7evirirsen yollar ve sand\u0131k a\xE7\u0131l\u0131r, ama saklananlar da!",
+      entryLog: "Suyun ortas\u0131nda pasl\u0131 bir vana. \xC7evirirsen sular \xE7ekilir, suda saklananlar da ortaya \xE7\u0131kar.",
       entryTone: "memory"
     },
     smelter_room: {
@@ -6332,7 +6578,7 @@
       maxPerFloor: 1,
       allowEnemies: false,
       enemyBonus: 0,
-      entryLog: "K\u0131zg\u0131n bir Eritme Oca\u011F\u0131 buldun! Yedek bir silah\u0131n\u0131 eritip ku\u015Fand\u0131\u011F\u0131n silah\u0131n malzemesini bir kademe y\xFCkseltebilirsin.",
+      entryLog: "K\u0131zg\u0131n bir Eritme Oca\u011F\u0131. Metali eritip ba\u015Fka bir i\u015Fe yarar h\xE2le getirebilirsin.",
       entryTone: "good"
     },
     mirror_corridor: {
@@ -6347,7 +6593,7 @@
       maxPerFloor: 1,
       allowEnemies: true,
       enemyBonus: 1,
-      entryLog: "G\xFCm\xFC\u015F aynalarla kapl\u0131 bir oda \u2014 b\xFCy\xFCler aynalardan sekerek k\xF6\u015Fedeki d\xFC\u015Fman\u0131 vurabilir (ya da sana d\xF6nebilir)!",
+      entryLog: "Zeminin ortas\u0131ndan g\xFCm\xFC\u015F bir \xE7izgi ge\xE7iyor. B\xFCy\xFCler k\xF6\u015Fedeki aynalardan seker.",
       entryTone: "memory"
     },
     memory_chamber: {
@@ -6362,7 +6608,7 @@
       maxPerFloor: 1,
       allowEnemies: false,
       enemyBonus: 0,
-      entryLog: "Parlayan bir An\u0131 Suna\u011F\u0131 seni bekliyor \u2014 eski bir kat\u0131n yank\u0131s\u0131n\u0131 yenerek yadig\xE2r bir e\u015Fya kazanabilirsin.",
+      entryLog: "Ortada bir An\u0131 Suna\u011F\u0131 parl\u0131yor. Dokunursan sana bir \u015Fey hat\u0131rlatacak.",
       entryTone: "memory"
     },
     silent_library: {
@@ -6647,6 +6893,7 @@
       if (CHEST_ROOMS.has(roomType)) chestRoomsLeft--;
       return true;
     };
+    if (plan.chestPlan?.sign) tryPlace(BIOME_TRIALS[getBiome(depth).index - 1].room, true);
     if (depth > 1 && profile.optionalPool.length > 0) {
       for (const [rt, chance] of shuffle(SIGNATURE_ROOMS)) {
         if (inRun(rt) && Math.random() < chance && tryPlace(rt, true)) break;
@@ -7054,146 +7301,6 @@
   var MOON_BONUS = 0.35;
   var BLOOD_HEAL_SHARE = 0.08;
   var BLOOD_HP_COST = 0.15;
-
-  // src/core/trials.ts
-  var VAULT_TRIALS = ["flame", "plate", "lever", "runes", "chasm", "eye", "mirror"];
-  var TRIAL_POTION = { barricade: "fire", flame: "frost", chasm: "levitate", eye: "smoke" };
-  var TRIAL_GATE = {
-    barricade: 39 /* Barricade */,
-    flame: 40 /* FlameGate */,
-    plate: 41 /* IronGate */,
-    lever: 41 /* IronGate */,
-    runes: 41 /* IronGate */,
-    chasm: 45 /* Chasm */,
-    eye: 46 /* EyeGate */,
-    mirror: 41 /* IronGate */
-  };
-  var plateNeed = (t) => t.need ?? 6;
-  var RUNE_NAMES = ["Ay", "G\xF6z", "Alev", "Dal", "Dalga"];
-  var TRIAL_INFO = {
-    barricade: { name: "Av Kul\xFCbesi", hint: "Av Kul\xFCbesi: Kap\u0131s\u0131 odun. Ate\u015F yakar, balta k\u0131rar. Korudaki k\xFCt\xFCkte bir balta, kat\u0131n ba\u015Fka bir yerinde bir Ate\u015F \u0130ksiri var.", solved: "Kul\xFCbenin kap\u0131s\u0131 yand\u0131." },
-    flame: { name: "S\xF6nmez Alev", hint: "S\xF6nmez Alev: Buz ya da su s\xF6nd\xFCr\xFCr. Bu katta bir Buz \u0130ksiri var.", solved: "Alev s\xF6nd\xFC, yol a\xE7\u0131k." },
-    plate: { name: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131", hint: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131: Yerdeki levhaya bas\u0131nca kalkar, inince kapan\u0131r. \xDCst\xFCne a\u011F\u0131r bir silah ya da z\u0131rh b\u0131rak.", solved: "Levha bas\u0131l\u0131 kald\u0131, kap\u0131 a\xE7\u0131k." },
-    lever: { name: "Kollu Kap\u0131", hint: "Kollu Kap\u0131: Bu kap\u0131y\u0131 a\xE7an kol kat\u0131n ba\u015Fka bir odas\u0131nda.", solved: "Uzakta bir kap\u0131 g\u0131c\u0131rdayarak kalkt\u0131." },
-    runes: { name: "R\xFCn Kap\u0131s\u0131", hint: "R\xFCn Kap\u0131s\u0131: \xDC\xE7 r\xFCn ta\u015F\u0131na do\u011Fru s\u0131rayla dokun. S\u0131ra bu kattaki bir kitabede yaz\u0131l\u0131.", solved: "R\xFCnler s\u0131rayla yand\u0131, kap\u0131 a\xE7\u0131k." },
-    chasm: { name: "U\xE7urum", hint: "U\xE7urum: Yaln\u0131z s\xFCz\xFClerek ge\xE7ilir. Kar\u015F\u0131ya var\u0131nca bir k\xF6pr\xFC y\xFCkselir. Bu katta bir S\xFCz\xFClme \u0130ksiri var.", solved: "Derinden bir ta\u015F k\xF6pr\xFC y\xFCkseldi." },
-    eye: { name: "G\xF6zc\xFC Kap\u0131", hint: "G\xF6zc\xFC Kap\u0131: G\xF6z seni g\xF6rd\xFCk\xE7e kapan\u0131r, g\xF6rmeyince a\xE7\u0131l\u0131r. Bu katta bir Duman \u0130ksiri var.", solved: "G\xF6z seni kaybetti, kap\u0131 araland\u0131." },
-    mirror: { name: "Ayna Odas\u0131", hint: "Ayna Odas\u0131: Dokununca ayna d\xF6ner. I\u015F\u0131\u011F\u0131 kap\u0131n\u0131n \xFCst\xFCndeki kristale d\xFC\u015F\xFCr.", solved: "Kristal parlad\u0131, kap\u0131 a\xE7\u0131ld\u0131." }
-  };
-  var trialHint = (t) => t.id === "plate" ? `${TRIAL_INFO.plate.hint} En az ${plateNeed(t)} y\xFCk ister. Bu katta o a\u011F\u0131rl\u0131kta bir ta\u015F da var.` : TRIAL_INFO[t.id].hint;
-  var CHESTS_PER_FLOOR = 2;
-  var GOLD_PER_STAGE = [1, 2, 2, 3, 3];
-  var DIAMOND_CHANCE = [0.1, 0.25, 0.5, 0.75, 1];
-  var DIAMOND_QUESTS = ["guard", "chain", "shards", "price"];
-  var REWARD_ORDER = ["kit", "kit", "gear", "book", "trinket", "gear", "gear"];
-  function shuffled(list) {
-    const a = [...list];
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  }
-  function rollStagePlan(stage, forced, effects) {
-    const i = Math.max(0, Math.min(4, stage - 1));
-    const steps = shuffled(i === 0 ? [1, 2, 3] : [0, 1, 2, 3]);
-    const quest = forced ?? (Math.random() < DIAMOND_CHANCE[i] ? shuffled(DIAMOND_QUESTS)[0] : void 0);
-    const diamondStep = !quest ? -1 : quest === "shards" ? 3 : steps[0];
-    const goldSteps = steps.filter((s) => s !== diamondStep).slice(0, GOLD_PER_STAGE[i]);
-    const loose = 4 * CHESTS_PER_FLOOR - goldSteps.length - (quest ? 1 : 0);
-    const rewards = REWARD_ORDER.slice(0, loose);
-    const rest = shuffled(rewards.slice(2));
-    const firsts = i === 0 ? ["gear", ...shuffled(["kit", "kit", rest.splice(rest.findIndex((r) => r !== "gear"), 1)[0]])] : shuffled(["kit", "kit", ...rest.splice(0, 2)]);
-    if (i === 0) rest.splice(rest.indexOf("gear"), 1);
-    const order = shuffled(VAULT_TRIALS.filter((t) => !effects || !TRIAL_POTION[t] || effects.includes(TRIAL_POTION[t])));
-    const floors = [0, 1, 2, 3].map((f) => {
-      const second2 = f === diamondStep ? { tier: "diamond", quest } : goldSteps.includes(f) ? { tier: "gold" } : { tier: "normal", reward: rest.shift() ?? "gear" };
-      return {
-        chests: [{ tier: "normal", reward: firsts[f] }, second2],
-        trials: order.map((_, k) => order[(f * 2 + k) % order.length]),
-        shard: quest === "shards" && f < 3 ? true : void 0
-      };
-    });
-    const [first, second] = shuffled(["forge", "armory"]);
-    return { stage, camp: Math.floor(Math.random() * 4), floors, workshops: Math.random() < 0.5 ? [null, first, null, second] : [null, first, second, null] };
-  }
-  var DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0]];
-  function bounceDir(dx, dy, lean) {
-    return lean === 0 ? [-dy || 0, -dx || 0] : [dy, dx];
-  }
-  function traceBeam(f, gate2, trial, walkable) {
-    const props = (f.roomProps ?? []).filter((p) => p.trial === trial);
-    const lamp = props.find((p) => p.kind === "trial_lamp");
-    if (!lamp) return { pts: [], hit: false };
-    let { x, y } = lamp, [dx, dy] = DIRS[lamp.rune ?? 0];
-    const pts = [{ x, y }];
-    for (let i = 0; i < 40; i++) {
-      const nx = x + dx, ny = y + dy;
-      if (nx === gate2.x && ny === gate2.y) return { pts: [...pts, { x: nx, y: ny }], hit: true };
-      const m = props.find((p) => p.kind === "trial_mirror" && p.x === nx && p.y === ny);
-      if (!m && !walkable(f.tiles[ny * f.width + nx])) break;
-      x = nx;
-      y = ny;
-      if ((f.films ?? []).some((z) => z.x === x && z.y === y && (z.kind === "smoke" || z.kind === "steam"))) break;
-      if (m) {
-        pts.push({ x, y });
-        [dx, dy] = bounceDir(dx, dy, m.rune ?? 0);
-      }
-    }
-    return { pts: [...pts, { x, y }], hit: false };
-  }
-  var NO_HOST = /* @__PURE__ */ new Set(["start", "duelist_hall", "spell_shrine", "monster_sanctuary", "master_hut", "armory", "forge", "key_vault", "crumbling_floor", "prison_cell", "boss_arena"]);
-  function carveTrialVault(g, id, rooms, taken, hut = false) {
-    const solid = (x, y) => {
-      const t = g.get(x, y);
-      return t === 0 /* Void */ || t === 1 /* Wall */;
-    };
-    const spots = [];
-    for (let y = 3; y < g.height - 3; y++) {
-      for (let x = 3; x < g.width - 3; x++) {
-        if (g.get(x, y) !== 1 /* Wall */) continue;
-        for (const [dx, dy] of DIRS) {
-          if (g.get(x - dx, y - dy) !== 2 /* Floor */ || g.get(x + dx, y + dy) !== 0 /* Void */) continue;
-          if (g.get(x + dy, y + dx) !== 1 /* Wall */ || g.get(x - dy, y - dx) !== 1 /* Wall */) continue;
-          const host = rooms.find((r) => x - dx >= r.x && x - dx < r.x + r.w && y - dy >= r.y && y - dy < r.y + r.h);
-          if (hut ? host?.roomType !== "feast_grove" : host && (NO_HOST.has(host.roomType) || host.roomType === "feast_grove")) continue;
-          if (!host && (id === "runes" || id === "plate" || id === "mirror")) continue;
-          if (taken.some((t) => Math.abs(t.x - x) + Math.abs(t.y - y) < 6)) continue;
-          spots.push({ x, y, dx, dy, score: (hut ? dy < 0 ? 4 : dy > 0 ? 0 : 2 : host?.roomType === "standard" ? 2 : host ? 1 : 0) + Math.random() * 2 });
-        }
-      }
-    }
-    spots.sort((a, b) => b.score - a.score);
-    for (const s of spots) {
-      for (const [w, h] of [[5, 4], [4, 4], [4, 3], [3, 3]]) {
-        const span = s.dx ? h : w, shifts = shuffled(Array.from({ length: span }, (_, i) => i));
-        if (hut) shifts.sort((a, b) => Math.abs(a - (span - 1) / 2) - Math.abs(b - (span - 1) / 2));
-        for (const shift of shifts) {
-          const vx = s.dx > 0 ? s.x + 1 : s.dx < 0 ? s.x - w : s.x - shift;
-          const vy = s.dy > 0 ? s.y + 1 : s.dy < 0 ? s.y - h : s.y - shift;
-          if (vx < 2 || vy < 2 || vx + w > g.width - 2 || vy + h > g.height - 2) continue;
-          if (rooms.some((r) => vx < r.x + r.w && vx + w > r.x && vy < r.y + r.h && vy + h > r.y)) continue;
-          let free = true;
-          for (let y = vy - 1; y <= vy + h && free; y++) {
-            for (let x = vx - 1; x <= vx + w && free; x++) if (!solid(x, y)) free = false;
-          }
-          if (!free) continue;
-          for (let y = vy - 1; y <= vy + h; y++) {
-            for (let x = vx - 1; x <= vx + w; x++) {
-              const inside = x >= vx && x < vx + w && y >= vy && y < vy + h;
-              g.set(x, y, inside ? hut ? 36 /* HutFloor */ : 2 /* Floor */ : 1 /* Wall */);
-            }
-          }
-          g.set(s.x, s.y, TRIAL_GATE[id]);
-          return { id, x: s.x, y: s.y, dx: s.dx, dy: s.dy, vault: { x: vx, y: vy, w, h }, hut: hut || void 0 };
-        }
-      }
-    }
-    return null;
-  }
-  function isInsideVault(t, x, y) {
-    return x >= t.vault.x && x < t.vault.x + t.vault.w && y >= t.vault.y && y < t.vault.y + t.vault.h;
-  }
 
   // src/core/dungeon.ts
   var WEAPON_CURSES = ["disorient", "dull", "blink", "volatile", "loud_steps"];
@@ -10558,6 +10665,11 @@
       return true;
     };
     const looseRewards = chestPlan.chests.filter((c) => c.tier === "normal").map((c) => c.reward ?? "gear");
+    const own = BIOME_TRIALS[biome.index - 1], ownRoom = chestPlan.sign ? rooms.find((r) => r.roomType === own.room) : void 0;
+    if (ownRoom && looseRewards.length) {
+      gates.unshift(own.id);
+      if (carve({ kind: "chest", tier: "normal", reward: looseRewards[0] })) looseRewards.shift();
+    }
     const roomChests = /* @__PURE__ */ new Map();
     if (rooms.some((r) => r.roomType === "spell_shrine")) {
       const drop = ["book", "trinket", "gear", "kit"].find((r) => looseRewards.includes(r));
@@ -10767,6 +10879,83 @@
         return true;
       }
       if (t.id === "mirror") return !!host && placeMirrors(t, host, front, add);
+      if (t.id === own.id) {
+        if (!ownRoom) return false;
+        t.room = ownRoom.id;
+        if (t.id === "flood") {
+          const v = t.vault;
+          if (t.dy) for (let x = v.x; x < v.x + v.w; x++) setTile(x, t.y + t.dy, 47 /* DeepWater */);
+          else for (let y = v.y; y < v.y + v.h; y++) setTile(t.x + t.dx, y, 47 /* DeepWater */);
+        }
+        const r = ownRoom, whole = t.id === "twin" || t.id === "memory";
+        const placed = t.id === "twin" ? placeTwin(r, ti) : t.id === "memory" ? placeMemoryPath(t, r) : true;
+        for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+          const near = Math.max(Math.abs(x - r.cx), Math.abs(y - r.cy));
+          if (whole || near === 0 || t.id === "tomb" && near <= 2 && Math.abs(y - r.cy) === 1) occupied.add(`${x},${y}`);
+        }
+        if (whole) return placed;
+        trialGoals.push({ x: ownRoom.cx, y: ownRoom.cy });
+        return true;
+      }
+      return true;
+    };
+    const placeTwin = (r, ti) => {
+      const cells = [];
+      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (getTile(x, y) === 2 /* Floor */ && !occupied.has(`${x},${y}`)) cells.push({ x, y });
+      const doors = cells.filter((c) => [[0, -1], [0, 1], [-1, 0], [1, 0]].some(([dx, dy]) => !inRoom(r, c.x + dx, c.y + dy) && isWalkableTile(getTile(c.x + dx, c.y + dy))));
+      const roomy = cells.filter((c) => [-1, 0, 1].every((oy) => [-1, 0, 1].every((ox) => isWalkableTile(getTile(c.x + ox, c.y + oy)) && getTile(c.x + ox, c.y + oy) !== 4 /* DoorClosed */)));
+      if (!doors.length || !roomy.length) return false;
+      let best = null;
+      for (let n = 0; n < 90; n++) {
+        const pillars = [];
+        for (const c of [...roomy].sort(() => Math.random() - 0.5)) {
+          if (pillars.length >= 1 + n % 2) break;
+          if (pillars.every((p) => Math.max(Math.abs(p.x - c.x), Math.abs(p.y - c.y)) >= 3)) pillars.push(c);
+        }
+        const free = (x, y) => inRoom(r, x, y) && getTile(x, y) === 2 /* Floor */ && !pillars.some((p) => p.x === x && p.y === y);
+        const spots = cells.filter((c) => free(c.x, c.y) && !doors.includes(c));
+        const a = pick(spots.filter((c) => 2 * (c.x - r.x) < r.w - 1)), b = pick(spots.filter((c) => 2 * (c.x - r.x) > r.w - 1));
+        if (!a || !b) continue;
+        const m = mirrorOf(r, a.x, a.y);
+        if (m.x === b.x && m.y === b.y) continue;
+        const way = solveTwin(r, doors[0], [a, b], free);
+        if (!way || way.length < 4 || way.length > 15) continue;
+        const score = Math.min(way.length, 9) + Math.random() * 2;
+        if (!best || score > best.score) best = { pillars, plates: [a, b], score };
+      }
+      if (!best) return false;
+      for (const p of best.pillars) {
+        setTile(p.x, p.y, 6 /* Pillar */);
+        occupied.add(`${p.x},${p.y}`);
+      }
+      for (const p of best.plates) {
+        occupied.add(`${p.x},${p.y}`);
+        trialGoals.push(p);
+        trialProps.push({ id: nextId++, kind: "trial_twin", x: p.x, y: p.y, roomId: r.id, trial: ti });
+      }
+      return true;
+    };
+    const placeMemoryPath = (t, r) => {
+      const ok = (x, y) => inRoom(r, x, y) && getTile(x, y) === 2 /* Floor */ && !occupied.has(`${x},${y}`) && (x !== r.cx || y !== r.cy);
+      let best = [];
+      for (let n = 0; n < 80 && best.length < 8; n++) {
+        const at = { x: randInt(r.x, r.x + r.w - 1), y: randInt(r.y, r.y + r.h - 1) };
+        if (!ok(at.x, at.y)) continue;
+        const path = [at];
+        while (path.length < 8) {
+          const c = path[path.length - 1];
+          const next = [[0, -1], [0, 1], [-1, 0], [1, 0]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })).filter((p) => ok(p.x, p.y) && path.slice(0, -1).every((q) => Math.abs(q.x - p.x) + Math.abs(q.y - p.y) > 1));
+          if (!next.length) break;
+          path.push(pick(next));
+        }
+        const bends = path.filter((p, i) => i > 1 && p.x - path[i - 1].x !== path[i - 1].x - path[i - 2].x).length;
+        if (bends >= 2 && path.length > best.length) best = path;
+      }
+      if (best.length < 6) return false;
+      t.path = best;
+      t.progress = 0;
+      for (const p of best) occupied.add(`${p.x},${p.y}`);
+      trialGoals.push(best[0], best[best.length - 1]);
       return true;
     };
     const placeMirrors = (t, host, front, add) => {
@@ -10876,7 +11065,7 @@
         if (prize.tier === "normal") chest.trialReward = prize.reward ?? "gear";
         items.push(chest);
         if (!shardPlaced && chestPlan.shard && getFloorStep(depth) === 1) {
-          items.push(createKeyShard(nextId++, getTile(mid.x - 1, mid.y) === 45 /* Chasm */ ? mid.x + 1 : mid.x - 1, mid.y));
+          items.push(createKeyShard(nextId++, getTile(mid.x - 1, mid.y) !== 2 /* Floor */ ? mid.x + 1 : mid.x - 1, mid.y));
           shardPlaced = true;
         }
       }
@@ -10898,12 +11087,23 @@
         if (sp) items.push(Object.assign(createStarterItem({ id: "axe" }, nextId++), { x: sp.x, y: sp.y, inStump: true }));
       }
       if (getTile(mid.x, v.y - 1) === 1 /* Wall */ && !t.hut) torches.push({ x: mid.x, y: v.y - 1 });
-      if (t.id !== "plate" && !TRIAL_POTION[t.id]) return;
-      const away = rooms.filter((r) => !inRoom(r, t.x - t.dx, t.y - t.dy) && r.roomType !== "duelist_hall" && r.roomType !== "feast_grove");
+      if (t.id !== "plate" && t.id !== "cast" && !TRIAL_POTION[t.id]) return;
+      const away = rooms.filter((r) => !inRoom(r, t.x - t.dx, t.y - t.dy) && r.roomType !== "duelist_hall" && r.roomType !== "feast_grove" && r !== ownRoom);
       for (const r of [...away.sort(() => Math.random() - 0.5), startRoom]) {
         const sp = freeSpotInRoom(r);
         if (!sp) continue;
-        const clue = t.id === "plate" ? {
+        const clue = t.id === "cast" ? {
+          id: nextId++,
+          kind: "stone",
+          visual: "scrap_iron",
+          name: "Hurda Demir",
+          x: sp.x,
+          y: sp.y,
+          desc: "K\u0131r\u0131k k\u0131l\u0131\xE7lardan bir y\u0131\u011F\u0131n. Ocakta erir.",
+          power: 0,
+          weight: 5,
+          rarity: "common"
+        } : t.id === "plate" ? {
           id: nextId++,
           kind: "stone",
           visual: "weight_stone",
@@ -11387,10 +11587,15 @@
       }
     }
     const roomProps = [...trialProps];
+    const ownTrial = (id) => {
+      const i = trials.findIndex((t) => t.id === id);
+      return i < 0 ? void 0 : i;
+    };
     for (const r of rooms) {
       if (r.roomType === "sarcophagus_crypt") {
         const offsets = [[-2, -1], [0, -1], [2, -1], [-1, 1], [1, 1]];
         let placedS = 0;
+        const lids = RUNE_NAMES.map((_, i) => i).sort(() => Math.random() - 0.5), ti = trials.findIndex((t) => t.id === "tomb");
         for (const [ox, oy] of offsets) {
           const sx = Math.max(r.x + 1, Math.min(r.x + r.w - 2, r.cx + ox));
           const sy = Math.max(r.y + 1, Math.min(r.y + r.h - 2, r.cy + oy));
@@ -11401,24 +11606,32 @@
             x: sx,
             y: sy,
             roomId: r.id,
+            rune: lids[placedS],
             hasReward: placedS % 2 === 0 ? Math.random() < 0.72 : Math.random() < 0.35
           });
           placedS++;
         }
+        if (ti >= 0) {
+          const lid = pick(roomProps.filter((p) => p.kind === "sarcophagus" && p.roomId === r.id));
+          lid.trial = ti;
+          lid.hasReward = true;
+          trials[ti].order = [lid.rune];
+        }
       } else if (r.roomType === "valve_chamber") {
-        roomProps.push({ id: nextId++, kind: "valve", x: r.cx, y: r.cy, roomId: r.id });
+        roomProps.push({ id: nextId++, kind: "valve", x: r.cx, y: r.cy, roomId: r.id, trial: ownTrial("flood") });
       } else if (COAT_ROOMS.includes(r.roomType)) {
         const oil = WEAPON_OIL_IDS.find((id) => WEAPON_OILS[id].roomType === r.roomType);
         if (getTile(r.cx, r.cy) === 38 /* CoatBasin */) roomProps.push({ id: nextId++, kind: "coat_basin", x: r.cx, y: r.cy, roomId: r.id, oil });
       } else if (r.roomType === "smelter_room") {
-        roomProps.push({ id: nextId++, kind: "smelter", x: r.cx, y: r.cy, roomId: r.id });
+        roomProps.push({ id: nextId++, kind: "smelter", x: r.cx, y: r.cy, roomId: r.id, trial: ownTrial("cast") });
       } else if (r.roomType === "mirror_corridor") {
         const mSpots = [[r.x + 1, r.y + 1], [r.x + r.w - 2, r.y + 1], [r.x + 1, r.y + r.h - 2], [r.x + r.w - 2, r.y + r.h - 2]];
         for (const [mx, my] of mSpots) {
+          if (getTile(mx, my) !== 2 /* Floor */ || roomProps.some((p) => p.x === mx && p.y === my)) continue;
           roomProps.push({ id: nextId++, kind: "mirror_panel", x: mx, y: my, roomId: r.id });
         }
       } else if (r.roomType === "memory_chamber") {
-        roomProps.push({ id: nextId++, kind: "memory_altar", x: r.cx, y: r.cy, roomId: r.id });
+        roomProps.push({ id: nextId++, kind: "memory_altar", x: r.cx, y: r.cy, roomId: r.id, trial: ownTrial("memory") });
       } else if (r.roomType === "silent_library") {
         const elems = ["fire", "water", "earth", "air", "light", "dark"];
         const chosenElems = [pick(elems), pick(elems), pick(elems)];
@@ -11539,7 +11752,7 @@
       for (let y = v.y - 1; y <= v.y + v.h; y++) {
         for (let x = v.x - 1; x <= v.x + v.w; x++) {
           const inside = x >= v.x && x < v.x + v.w && y >= v.y && y < v.y + v.h;
-          if (inside) setTile(x, y, t.hut ? 36 /* HutFloor */ : t.id === "chasm" && (t.dy ? y === t.y + t.dy : x === t.x + t.dx) ? 45 /* Chasm */ : 2 /* Floor */);
+          if (inside) setTile(x, y, t.hut ? 36 /* HutFloor */ : (t.id === "chasm" || t.id === "flood") && (t.dy ? y === t.y + t.dy : x === t.x + t.dx) ? TRIAL_GATE[t.id] : 2 /* Floor */);
           else if (isWalkableTile(getTile(x, y))) setTile(x, y, 1 /* Wall */);
         }
       }
@@ -14404,7 +14617,7 @@
   var ACID_BITE = 3;
   var ACID_HERO_TURNS = 12;
   var WET_LAST = 4;
-  var isAiry = (t) => isWalkableTile(t) || t === 45 /* Chasm */;
+  var isAiry = (t) => isWalkableTile(t) || t === 45 /* Chasm */ || t === 47 /* DeepWater */;
   function getWeaponScaleKind(visual) {
     if (!visual) return "heavy";
     if (visual === "dagger_kris") return "agi_int";
@@ -14449,6 +14662,7 @@
     light: "Ayd\u0131nl\u0131k",
     dark: "Karanl\u0131k"
   };
+  var ALTAR_ECHOES = ["skeleton", "cistern_stalker", "ember_beetle", "moon_monk"];
   var RIPOSTE_MUL = 1.25;
   var LONGSHOT_MUL = 1.25;
   var LONGSHOT_DIST = 3;
@@ -14975,7 +15189,7 @@
       return {
         rooms,
         workshop: sp.workshops[step - 1] ?? null,
-        chestPlan: sp.floors[step - 1] ?? { chests: [], trials: [] },
+        chestPlan: { ...sp.floors[step - 1] ?? { chests: [], trials: [] }, sign: sp.sign === step - 1 },
         camp: sp.camp === void 0 ? void 0 : sp.camp === step - 1,
         fireColor: colorOf("fire"),
         frostColor: colorOf("frost"),
@@ -14984,6 +15198,9 @@
       };
     }
     noteWorkshop(floor) {
+      const sp = this.state.stagePlan, own = BIOME_TRIALS[getBiome(floor.depth).index - 1];
+      if (sp && sp.sign === getFloorStep(floor.depth) - 1 && !(floor.trials ?? []).some((t) => t.id === own.id)) sp.sign++;
+      this.state.hero.inventory = this.state.hero.inventory.filter((i) => i.visual !== "key_cast");
       if ((floor.rooms ?? []).some((r) => r.roomType === "forge" || r.roomType === "armory")) this.state.lastWorkshopDepth = floor.depth;
     }
     /** İlk kez görülen canavarın tek cümlelik kuralı; turda en çok bir tane. */
@@ -15949,13 +16166,25 @@
     trialAt(x, y) {
       return (this.state.floor.trials ?? []).find((t) => t.x === x && t.y === y);
     }
+    /** Batık Kapı'nın su altındaki kareleri: eşik ve odanın ilk sırası */
+    isFloodTile(t, x, y) {
+      return x === t.x && y === t.y || isInsideVault(t, x, y) && (t.dy ? y === t.y + t.dy : x === t.x + t.dx);
+    }
+    floodTiles(t) {
+      const v = t.vault, out = [{ x: t.x, y: t.y }];
+      if (t.dy) for (let x = v.x; x < v.x + v.w; x++) out.push({ x, y: t.y + t.dy });
+      else for (let y = v.y; y < v.y + v.h; y++) out.push({ x: t.x + t.dx, y });
+      return out;
+    }
     openTrialGate(t, log = TRIAL_INFO[t.id].solved, broken = false) {
       if (t.open) return;
       t.open = true;
       this.setTile(t.x, t.y, t.hut ? 36 /* HutFloor */ : 2 /* Floor */);
       if (t.id === "chasm") this.setTile(t.x + t.dx, t.y + t.dy, 2 /* Floor */);
+      const wet = t.id === "flood" ? this.floodTiles(t) : void 0;
+      for (const p of wet ?? []) this.setTile(p.x, p.y, 2 /* Floor */);
       if (t.id === "barricade" && !broken) this.setDecal(t.x, t.y, "ash");
-      this.emit({ type: "gate_open", phase: "hero", x: t.x, y: t.y, trial: t.id, broken });
+      this.emit({ type: "gate_open", phase: "hero", x: t.x, y: t.y, trial: t.id, broken, areaTiles: wet });
       this.emitNoise(t.x, t.y, 5);
       this.addLog(log, "good");
       this.refreshVisionAndEchoes();
@@ -15963,6 +16192,15 @@
     /** Ateş barikatı yakar; buz ve su sönmez alevi söndürür. */
     reactGate(x, y, by) {
       const tile2 = this.getTile(x, y);
+      if (tile2 === 47 /* DeepWater */ && by === "frost") {
+        const pool = (this.state.floor.trials ?? []).find((q) => q.id === "flood" && this.isFloodTile(q, x, y));
+        if (!pool) return;
+        const ice = this.floodTiles(pool).filter((p) => this.getTile(p.x, p.y) === 47 /* DeepWater */);
+        for (const p of ice) this.setTile(p.x, p.y, 18 /* FrozenWater */);
+        this.emit({ type: "flood_freeze", phase: "hero", x, y, areaTiles: ice });
+        this.addLog("Derin su ba\u015Ftan ba\u015Fa dondu. \xDCst\xFCnden ge\xE7ilir.", "good");
+        return;
+      }
       if (!(tile2 === 39 /* Barricade */ && by === "fire") && !(tile2 === 40 /* FlameGate */ && by !== "fire")) return;
       const t = this.trialAt(x, y);
       if (t) this.openTrialGate(t);
@@ -16029,8 +16267,17 @@
       if (!t) return false;
       if (x !== h.x) h.facing = x > h.x ? 1 : -1;
       if (isInsideVault(t, h.x, h.y)) {
-        this.openTrialGate(t, "Engeli i\xE7eriden kald\u0131rd\u0131n.", true);
+        this.openTrialGate(t, t.id === "flood" ? "\u0130\xE7erideki gideri a\xE7t\u0131n, su bo\u015Fald\u0131." : "Engeli i\xE7eriden kald\u0131rd\u0131n.", t.id !== "flood");
         return true;
+      }
+      if (t.id === "cast") {
+        const key = h.inventory.find((i) => i.visual === "key_cast");
+        if (key) {
+          h.inventory = h.inventory.filter((i) => i !== key);
+          this.recalcDerivedVitals(false);
+          this.openTrialGate(t);
+          return true;
+        }
       }
       if (tile2 === 39 /* Barricade */) {
         const axe = getWeaponFamily(this.getItemById(h.equipment.weapon)?.visual) === "axe";
@@ -16068,9 +16315,82 @@
       p.lightPile = key;
       return false;
     }
+    /** Yansıma ve Anı Kapısı her adıma bakar. */
+    stepTrials() {
+      const f = this.state.floor, h = this.state.hero;
+      for (const t of f.trials ?? []) {
+        if (t.id !== "twin" && t.id !== "memory" || t.room === void 0) continue;
+        const r = (f.rooms ?? []).find((q) => q.id === t.room);
+        if (!r) continue;
+        const inside = h.x >= r.x && h.x < r.x + r.w && h.y >= r.y && h.y < r.y + r.h;
+        const from = t.last;
+        if (inside && from && from.x === h.x && from.y === h.y) continue;
+        t.last = inside ? { x: h.x, y: h.y } : void 0;
+        if (t.id === "twin") this.moveTwin(t, r, from, inside);
+        else if (!t.open && t.shown) this.walkMemory(t, r, from, inside);
+      }
+    }
+    moveTwin(t, r, from, inside) {
+      const f = this.state.floor, h = this.state.hero;
+      const free = (x, y) => isWalkableTile(this.getTile(x, y));
+      const had = !!t.twin;
+      if (!inside) t.twin = void 0;
+      else {
+        const near = from && Math.max(Math.abs(from.x - h.x), Math.abs(from.y - h.y)) === 1 && mirrorSide(r, from.x) === mirrorSide(r, h.x);
+        const face = mirrorOf(r, h.x, h.y);
+        if (near && t.twin) t.twin = stepTwin(r, t.twin, h.x - from.x, h.y - from.y, free);
+        else t.twin = mirrorSide(r, h.x) !== 0 && free(face.x, face.y) ? face : void 0;
+      }
+      if (had !== !!t.twin && this.isVisible(t.twin?.x ?? h.x, t.twin?.y ?? h.y)) {
+        this.emit({ type: t.twin ? "twin_on" : "twin_off", phase: "hero", x: t.twin?.x ?? h.x, y: t.twin?.y ?? h.y });
+      }
+      if (t.open || !t.twin || this.isFloating()) return;
+      const plates = (f.roomProps ?? []).filter((p) => p.kind === "trial_twin" && f.trials?.[p.trial ?? -1] === t);
+      const on = (p) => plates.findIndex((q) => q.x === p.x && q.y === p.y);
+      const a = on(h), b = on(t.twin);
+      if (a >= 0 && b >= 0 && a !== b) this.openTrialGate(t);
+    }
+    /** Gösterilen yol aynı sırayla yürünür; yanlış adım yolu siler, ilk üç yanlışta bir yankı uyanır. */
+    walkMemory(t, r, from, inside) {
+      const h = this.state.hero, path = t.path ?? [], at = t.progress ?? 0;
+      const next = path[at];
+      if (inside && next && next.x === h.x && next.y === h.y && !this.isFloating()) {
+        t.progress = at + 1;
+        this.emit({ type: "memory_step", phase: "hero", x: h.x, y: h.y, good: true, value: t.progress });
+        if (t.progress >= path.length) {
+          for (const p of this.state.floor.roomProps ?? []) if (p.kind === "memory_altar" && p.roomId === r.id) p.used = true;
+          this.openTrialGate(t);
+        }
+        return;
+      }
+      if (!at) return;
+      t.progress = 0;
+      this.emit({ type: "memory_step", phase: "hero", x: h.x, y: h.y, good: false, areaTiles: path.slice(0, at), fromX: from?.x, fromY: from?.y });
+      if ((t.echoes ?? 0) >= 3) {
+        this.addLog("Yanl\u0131\u015F ad\u0131m. Yol silindi, ba\u015Ftan y\xFCr\xFC.", "warn");
+        return;
+      }
+      t.echoes = (t.echoes ?? 0) + 1;
+      const cells = [];
+      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+        const d = Math.max(Math.abs(x - h.x), Math.abs(y - h.y));
+        if (d >= 2 && isWalkableTile(this.getTile(x, y)) && !this.getEnemyAt(x, y) && !(this.state.floor.roomProps ?? []).some((p) => p.x === x && p.y === y)) cells.push({ x, y });
+      }
+      if (cells.length) {
+        const spot = cells[randInt2(0, cells.length - 1)];
+        const e = createEnemyForDepth(ALTAR_ECHOES[(this.state.floor.depth + t.echoes) % ALTAR_ECHOES.length], this.state.floor.depth, this.state.nextEntityId++, spot.x, spot.y);
+        e.name = `An\u0131 ${e.name}`;
+        e.state = "hunting";
+        e.lastSeenX = h.x;
+        e.lastSeenY = h.y;
+        this.state.enemies.push(e);
+      }
+      this.addLog("Yanl\u0131\u015F ad\u0131m. Yol silindi ve bir yank\u0131 uyand\u0131.", "danger");
+    }
     updateTrials() {
       const f = this.state.floor;
       const h = this.state.hero;
+      this.stepTrials();
       (f.trials ?? []).forEach((t, i) => {
         if (!t.seen && t.open) t.seen = true;
         if (!t.seen && this.isVisible(t.x, t.y)) {
@@ -16084,6 +16404,7 @@
           }
         }
         if (t.id === "chasm" && !t.open && isInsideVault(t, h.x, h.y) && this.getTile(h.x, h.y) !== 45 /* Chasm */) this.openTrialGate(t);
+        if (t.id === "flood" && !t.open && isInsideVault(t, h.x, h.y) && this.getTile(h.x, h.y) !== 47 /* DeepWater */ && this.getTile(h.x, h.y) !== 18 /* FrozenWater */) this.openTrialGate(t, "\u0130\xE7erideki gideri a\xE7t\u0131n, su bo\u015Fald\u0131.");
         if (t.id === "mirror" && !t.open && traceBeam(f, t, i, isWalkableTile).hit) this.openTrialGate(t);
         if (t.open && !t.solved && (h.x === t.x && h.y === t.y || isInsideVault(t, h.x, h.y))) t.solved = true;
         if (t.id === "eye" && !t.solved) {
@@ -17403,7 +17724,7 @@
       if (x < 0 || y < 0 || x >= f.width || y >= f.height) return false;
       if (f.explored[y * f.width + x] !== 1) return false;
       const t = this.getTile(x, y);
-      if (t === 14 /* ForgeAnvil */ || t === 24 /* ArmorBench */ || t === 38 /* CoatBasin */ || t === 39 /* Barricade */ || t === 40 /* FlameGate */ || t === 41 /* IronGate */ || t === 46 /* EyeGate */ || t === 45 /* Chasm */ && !this.isFloating() || t === 42 /* TrialStone */ || t === 43 /* DoorLocked */ || t === 44 /* Rubble */ || t === 25 /* ArmorRack */ || t === 28 /* ArmoryCrate */ || t === 29 /* ArmoryShields */ || t === 17 /* StatueInert */ || t === 22 /* DoorFrozen */) {
+      if (t === 14 /* ForgeAnvil */ || t === 24 /* ArmorBench */ || t === 38 /* CoatBasin */ || t === 39 /* Barricade */ || t === 40 /* FlameGate */ || t === 41 /* IronGate */ || t === 46 /* EyeGate */ || (t === 45 /* Chasm */ || t === 47 /* DeepWater */) && !this.isFloating() || t === 42 /* TrialStone */ || t === 43 /* DoorLocked */ || t === 44 /* Rubble */ || t === 25 /* ArmorRack */ || t === 28 /* ArmoryCrate */ || t === 29 /* ArmoryShields */ || t === 17 /* StatueInert */ || t === 22 /* DoorFrozen */) {
         return true;
       }
       const g = this.getItemAt(x, y);
@@ -17931,7 +18252,7 @@
       let hitEnemy;
       if (gx !== h.x || gy !== h.y) {
         const line = this.traceLineTiles(h.x, h.y, gx, gy);
-        while (line.length && this.getTile(line[line.length - 1].x, line[line.length - 1].y) === 45 /* Chasm */) line.pop();
+        while (line.length && (this.getTile(line[line.length - 1].x, line[line.length - 1].y) === 45 /* Chasm */ || orig.kind !== "potion" && this.getTile(line[line.length - 1].x, line[line.length - 1].y) === 47 /* DeepWater */)) line.pop();
         let prevX = h.x;
         let prevY = h.y;
         for (const pt of line) {
@@ -18124,11 +18445,12 @@
         if (mat.isWater) return false;
         if (f.decals[`${x},${y}`] === "ice_shards") delete f.decals[`${x},${y}`];
         if (mat.meltsTo !== void 0) {
-          const melted = mat.meltsTo;
+          const deep = (f.trials ?? []).some((q) => q.id === "flood" && !q.open && this.isFloodTile(q, x, y)) && !this.getEnemyAt(x, y) && !this.getItemAt(x, y) && (this.state.hero.x !== x || this.state.hero.y !== y);
+          const melted = deep ? 47 /* DeepWater */ : mat.meltsTo;
           this.setTile(x, y, melted);
           delete f.doorHp[`${x},${y}`];
           this.steamAt(x, y);
-          if (isWaterMaterial(melted)) {
+          if (deep || isWaterMaterial(melted)) {
             this.cleanAshWithWater(x, y);
             return false;
           }
@@ -18410,7 +18732,18 @@
     /** Boşluğun üstünde süzülme bitti: alt kata düşersin. İnişi arayüz oynatır, sonra finishFall çağrılır. */
     fallIfOverChasm() {
       const h = this.state.hero;
-      if (this.isFloating() || this.getTile(h.x, h.y) !== 45 /* Chasm */) return false;
+      if (this.isFloating()) return false;
+      if (this.getTile(h.x, h.y) === 47 /* DeepWater */) {
+        const shore = this.firmSpot(h.x, h.y);
+        this.emit({ type: "washed_out", phase: "hero", target: "hero", fromX: h.x, fromY: h.y, x: shore.x, y: shore.y });
+        h.x = shore.x;
+        h.y = shore.y;
+        this.applyRawHpLoss(randInt2(2, 4), "Derin Su", false);
+        this.addLog("Derin suya d\xFC\u015Ft\xFCn, yutkuna yutkuna k\u0131y\u0131ya \xE7\u0131kt\u0131n.", "danger");
+        this.refreshVisionAndEchoes();
+        return false;
+      }
+      if (this.getTile(h.x, h.y) !== 45 /* Chasm */) return false;
       h.falling = true;
       this.emit({ type: "chasm_fall", phase: "hero", target: "hero", x: h.x, y: h.y });
       this.addLog("Bo\u015Flu\u011Fa d\xFC\u015Ft\xFCn!", "danger");
@@ -18644,7 +18977,8 @@
         }
       }
       const props = new Set((f.roomProps ?? []).map((p) => p.y * f.width + p.x));
-      const busy = (x, y) => props.has(y * f.width + x) || !!this.getEnemyAt(x, y) || !!this.getItemAt(x, y) || x === h.x && y === h.y || f.merchant?.x === x && f.merchant.y === y || f.weaponMaster?.x === x && f.weaponMaster.y === y || (f.emberVents ?? []).some((v) => v.x === x && v.y === y);
+      const kept = f.rooms.filter((r) => (f.trials ?? []).some((q) => (q.id === "twin" || q.id === "memory") && q.room === r.id));
+      const busy = (x, y) => props.has(y * f.width + x) || kept.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || !!this.getEnemyAt(x, y) || !!this.getItemAt(x, y) || x === h.x && y === h.y || f.merchant?.x === x && f.merchant.y === y || f.weaponMaster?.x === x && f.weaponMaster.y === y || (f.emberVents ?? []).some((v) => v.x === x && v.y === y);
       return queue.filter((c) => plain.has(this.getTile(c.x, c.y)) && !busy(c.x, c.y)).map((c) => {
         const ring = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]].map(([dx, dy]) => {
           const t = this.getTile(c.x + dx, c.y + dy);
@@ -19658,8 +19992,9 @@
         return { acted: done, stopAutoWalk: true };
       }
       const propAtTarget = (this.state.floor.roomProps ?? []).find(
-        (p) => (!p.used || p.kind === "campfire") && p.kind !== "crumble" && p.kind !== "mirror_panel" && p.kind !== "coat_basin" && p.kind !== "trial_plate" && p.x === nx && p.y === ny
+        (p) => (!p.used || p.kind === "campfire") && p.kind !== "crumble" && p.kind !== "mirror_panel" && p.kind !== "coat_basin" && p.kind !== "trial_plate" && p.kind !== "trial_twin" && p.x === nx && p.y === ny
       );
+      if (propAtTarget?.kind === "smelter") return { acted: true, stopAutoWalk: true, openedSmelter: propAtTarget.id };
       if (propAtTarget) {
         const interacted = this.interactRoomProp(propAtTarget);
         if (interacted) {
@@ -19750,7 +20085,7 @@
         this.fallIfOverChasm();
         return { acted: true, stopAutoWalk: true };
       }
-      if (tile2 === 39 /* Barricade */ || tile2 === 40 /* FlameGate */ || tile2 === 41 /* IronGate */ || tile2 === 46 /* EyeGate */ || tile2 === 45 /* Chasm */ && !floating) {
+      if (tile2 === 39 /* Barricade */ || tile2 === 40 /* FlameGate */ || tile2 === 41 /* IronGate */ || tile2 === 46 /* EyeGate */ || (tile2 === 45 /* Chasm */ || tile2 === 47 /* DeepWater */) && !floating) {
         if (!this.bumpGate(tile2, nx, ny)) return { acted: false, stopAutoWalk: true };
         this.endHeroTurn();
         return { acted: true, stopAutoWalk: true };
@@ -19831,7 +20166,7 @@
         this.endHeroTurn();
         return { acted: true, stopAutoWalk: true };
       }
-      if (!isWalkableTile(tile2) && !(floating && tile2 === 45 /* Chasm */)) return { acted: false, stopAutoWalk: true };
+      if (!isWalkableTile(tile2) && !(floating && (tile2 === 45 /* Chasm */ || tile2 === 47 /* DeepWater */))) return { acted: false, stopAutoWalk: true };
       if (dx !== 0 && dy !== 0) {
         if (!isAiry(this.getTile(h.x + dx, h.y)) && !isAiry(this.getTile(h.x, h.y + dy))) {
           return { acted: false, stopAutoWalk: true };
@@ -20074,6 +20409,7 @@
       if (didSpeedStep) {
         this.refreshVisionAndEchoes();
         for (const t of this.state.floor.trials ?? []) if (t.id === "eye") this.watchEye(t);
+        this.stepTrials();
         saveGame(this.state);
         this.addLog(`H\u0131z Ad\u0131m\u0131! (Kalan H\u0131z: ${h.speed}/${h.maxSpeed})`, "memory");
       } else {
@@ -21550,7 +21886,7 @@
     }
     /** Boşluğun üstüne düşen eşya asılı kalmaz: en yakın sağlam kareye iner (kapalı sınavın arkasına değil). */
     firmSpot(x, y) {
-      if (this.getTile(x, y) !== 45 /* Chasm */) return { x, y };
+      if (this.getTile(x, y) !== 45 /* Chasm */ && this.getTile(x, y) !== 47 /* DeepWater */) return { x, y };
       const f = this.state.floor, h = this.state.hero;
       const shut = (f.trials ?? []).filter((t) => !t.open && !isInsideVault(t, h.x, h.y));
       let best = { x, y }, bestD = Infinity;
@@ -21749,7 +22085,7 @@
             froze.push(p);
           } else if (burning) froze.push(p);
         }
-        for (const t of f.trials ?? []) if (t.id === "flame" && !t.open && Math.hypot(t.x - h.x, t.y - h.y) <= 7.4 && this.hasClearShotTilePath(h.x, h.y, t.x, t.y)) this.reactGate(t.x, t.y, "frost");
+        for (const t of f.trials ?? []) if ((t.id === "flame" || t.id === "flood") && !t.open && Math.hypot(t.x - h.x, t.y - h.y) <= 7.4 && this.hasClearShotTilePath(h.x, h.y, t.x, t.y)) this.reactGate(t.x, t.y, "frost");
         h.burnTurns = 0;
         let iced = 0;
         for (const o of foes()) {
@@ -22913,6 +23249,57 @@
         if (en.hp <= 0) this.onEnemyKilled(en, "trap");
       }
     }
+    /** Eritme Ocağı: çantadaki hangi metal erir, eriyince ne olur */
+    getSmelter(propId) {
+      const h = this.state.hero, f = this.state.floor;
+      const prop = (f.roomProps ?? []).find((p) => p.id === propId && p.kind === "smelter" && !p.used);
+      if (!prop || !this.state.alive || Math.max(Math.abs(prop.x - h.x), Math.abs(prop.y - h.y)) > 1) return null;
+      const own = prop.trial === void 0 ? void 0 : f.trials?.[prop.trial];
+      const held = this.getItemById(h.equipment.weapon);
+      const worn = new Set(Object.values(h.equipment).filter((v) => v !== null));
+      const items = h.inventory.filter((i) => !worn.has(i.id) && !i.isQuestMithrilSword && (i.visual === "scrap_iron" || isMeltableArmor(i) || i.kind === "weapon" && getWeaponFamily(i.visual) !== "bow" && getWeaponFamily(i.visual) !== "staff"));
+      return {
+        items,
+        blade: held?.kind === "weapon" && (held.quality ?? -3) < 3 ? held : null,
+        key: !!own && !own.open && ![...h.inventory, ...this.state.groundItems].some((i) => i.visual === "key_cast")
+      };
+    }
+    /** key: eşyadan kapının anahtarı dökülür · blade: yedek silah eldekine katılır, ocak söner */
+    smeltItem(propId, itemId, into) {
+      const s = this.getSmelter(propId), it = s?.items.find((i) => i.id === itemId), h = this.state.hero;
+      const prop = (this.state.floor.roomProps ?? []).find((p) => p.id === propId);
+      if (!s || !it || !prop || (into === "key" ? !s.key : !s.blade || it.kind !== "weapon")) return false;
+      h.inventory = h.inventory.filter((i) => i !== it);
+      if (prop.x !== h.x) h.facing = prop.x > h.x ? 1 : -1;
+      if (into === "key") {
+        const key = {
+          id: this.state.nextEntityId++,
+          kind: "stone",
+          visual: "key_cast",
+          name: "D\xF6k\xFCm Anahtar\u0131",
+          power: 0,
+          weight: 1,
+          rarity: "rare",
+          desc: "Daha \u0131l\u0131k. Bu kattaki D\xF6k\xFCm Kap\u0131s\u0131'n\u0131 a\xE7ar."
+        };
+        h.inventory.push(key);
+        this.emit({ type: "key_cast", phase: "hero", x: prop.x, y: prop.y, itemVisual: key.visual, propId });
+        this.addLog(`${this.getItemDisplayName(it)} eridi, kal\u0131ptan bir anahtar \xE7\u0131kt\u0131.`, "good");
+      } else {
+        const w = s.blade;
+        w.quality = (w.quality ?? -3) + 1;
+        w.minDmg = (w.minDmg ?? w.dmg ?? 1) + 1;
+        w.maxDmg = (w.maxDmg ?? w.dmg ?? 2) + 1;
+        w.dmg = w.maxDmg;
+        w.power = w.maxDmg;
+        prop.used = true;
+        this.emit({ type: "key_cast", phase: "hero", x: prop.x, y: prop.y, itemVisual: w.visual, itemQuality: w.quality, propId });
+        this.addLog(`${this.getItemDisplayName(it)} eridi, ${this.getItemDisplayName(w)} bir kademe y\xFCkseldi. Ocak s\xF6nd\xFC.`, "good");
+      }
+      this.recalcDerivedVitals(false);
+      this.endHeroTurn();
+      return true;
+    }
     interactRoomProp(prop) {
       if (prop.kind.startsWith("trial_")) return this.useTrialProp(prop);
       if (prop.kind === "campfire") {
@@ -22925,6 +23312,12 @@
       const depth = Math.max(1, f.depth);
       if (prop.kind === "sarcophagus") {
         prop.used = true;
+        const own = prop.trial === void 0 ? void 0 : f.trials?.[prop.trial];
+        if (own && !own.open) {
+          this.emit({ type: "sarc_open", phase: "hero", x: prop.x, y: prop.y, good: true });
+          this.openTrialGate(own);
+          return true;
+        }
         if (prop.hasReward) {
           const loot = rollQualityEquipmentDrop(depth, this.state.nextEntityId++);
           loot.x = prop.x;
@@ -22946,17 +23339,17 @@
       }
       if (prop.kind === "valve") {
         prop.used = true;
-        let drained = 0;
+        const dry = [];
         for (let y = Math.max(1, prop.y - 10); y < Math.min(f.height - 1, prop.y + 11); y++) {
           for (let x = Math.max(1, prop.x - 10); x < Math.min(f.width - 1, prop.x + 11); x++) {
-            if (this.getTile(x, y) === 3 /* Water */) {
-              this.setTile(x, y, 2 /* Floor */);
-              drained++;
-            }
+            if (this.getTile(x, y) !== 3 /* Water */) continue;
+            this.setTile(x, y, 2 /* Floor */);
+            dry.push({ x, y });
           }
         }
-        const ch = createChestItem(this.state.nextEntityId++, "gold", prop.x, prop.y, depth + 1);
-        this.state.groundItems.push(ch);
+        this.emit({ type: "valve_turn", phase: "hero", x: prop.x, y: prop.y, areaTiles: dry, propId: prop.id });
+        const own = prop.trial === void 0 ? void 0 : f.trials?.[prop.trial];
+        if (!own) this.state.groundItems.push(createChestItem(this.state.nextEntityId++, "gold", prop.x, prop.y, depth + 1));
         let spawned = 0;
         for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
           if (spawned >= 2) break;
@@ -22970,44 +23363,22 @@
             spawned++;
           }
         }
-        this.emit({ type: "spark", phase: "hero", x: prop.x, y: prop.y, text: "SULAR \xC7EK\u0130LD\u0130!" });
-        this.addLog(`Vanay\u0131 \xE7evirdin! ${drained} kare su \xE7ekildi, Alt\u0131n Sand\u0131k a\xE7\u0131\u011Fa \xE7\u0131kt\u0131 ve ${spawned} Sarn\u0131\xE7 Avc\u0131s\u0131 f\u0131rlad\u0131!`, "memory");
-        return true;
-      }
-      if (prop.kind === "smelter") {
-        const eqW = this.getItemById(h.equipment.weapon);
-        if (!eqW || eqW.kind !== "weapon") {
-          this.addLog("Eritme Oca\u011F\u0131 i\xE7in elinde bir silah ku\u015Fan\u0131lm\u0131\u015F olmal\u0131!", "warn");
-          return false;
-        }
-        const curQ = eqW.quality ?? -3;
-        if (curQ >= 3) {
-          this.addLog(`${this.getItemDisplayName(eqW)} zaten en \xFCst malzeme kademesinde (Ye\u015Fimta\u015F\u0131 +3)!`, "warn");
-          return false;
-        }
-        const spares = h.inventory.filter((it) => it.kind === "weapon" && it.id !== eqW.id).sort((a, b) => (a.quality ?? -3) - (b.quality ?? -3));
-        if (spares.length === 0) {
-          this.addLog("Eritme Oca\u011F\u0131 i\xE7in \xE7antanda eritecek yedek bir silah\u0131n daha olmal\u0131!", "warn");
-          return false;
-        }
-        const sac = spares[0];
-        const sacIdx = h.inventory.findIndex((i) => i.id === sac.id);
-        if (sacIdx !== -1) h.inventory.splice(sacIdx, 1);
-        const nextQ = curQ + 1;
-        eqW.quality = nextQ;
-        eqW.minDmg = (eqW.minDmg ?? eqW.dmg ?? 1) + 1;
-        eqW.maxDmg = (eqW.maxDmg ?? eqW.dmg ?? 2) + 1;
-        eqW.dmg = eqW.maxDmg;
-        eqW.power = eqW.maxDmg;
-        prop.used = true;
-        this.emit({ type: "spark", phase: "hero", x: prop.x, y: prop.y, text: "MALZEME Y\xDCKSELD\u0130!" });
-        this.addLog(`Eritme Oca\u011F\u0131 ${this.getItemDisplayName(sac)} silah\u0131n\u0131 eritti \u2014 ${this.getItemDisplayName(eqW)} bir \xFCst malzemeye y\xFCkseldi!`, "good");
+        this.addLog(`Vana d\xF6nd\xFC, sular \xE7ekildi.${spawned ? " Suda saklananlar ortada kald\u0131!" : ""}`, spawned ? "danger" : "good");
+        if (own) this.openTrialGate(own);
         return true;
       }
       if (prop.kind === "memory_altar") {
+        const own = prop.trial === void 0 ? void 0 : f.trials?.[prop.trial];
+        if (own && !own.open && own.path) {
+          own.shown = true;
+          own.progress = 0;
+          own.last = void 0;
+          this.emit({ type: "memory_show", phase: "hero", x: prop.x, y: prop.y, areaTiles: own.path });
+          this.addLog("Sunak hat\u0131rlad\u0131: biri bu odada bir yol y\xFCr\xFCm\xFC\u015F. Ayn\u0131s\u0131n\u0131 y\xFCr\xFC.", "memory");
+          return true;
+        }
         prop.used = true;
-        const recalledKinds = ["skeleton", "cistern_stalker", "ember_beetle", "moon_monk"];
-        const chosen = recalledKinds[(depth + prop.id) % recalledKinds.length];
+        const chosen = ALTAR_ECHOES[(depth + prop.id) % ALTAR_ECHOES.length];
         let spawned = 0;
         for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
           if (spawned >= 2) break;
@@ -41394,6 +41765,105 @@
         ctx.stroke();
         break;
       }
+      case "scrap_iron": {
+        ctx.fillStyle = "rgba(8, 10, 16, 0.5)";
+        ctx.beginPath();
+        ctx.ellipse(24, 41, 18, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const blade = (x, y, a, l, c1, c2) => {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(a);
+          ctx.fillStyle = c1;
+          ctx.beginPath();
+          ctx.moveTo(-3.6, 0);
+          ctx.lineTo(-3.6, -l);
+          ctx.lineTo(-0.6, -l + 5);
+          ctx.lineTo(1.4, -l - 2);
+          ctx.lineTo(3.6, -l + 3);
+          ctx.lineTo(3.6, 0);
+          ctx.closePath();
+          ctx.fill();
+          stroke(2.2);
+          ctx.fillStyle = c2;
+          ctx.fillRect(-2, -l + 7, 1.8, l - 8);
+          ctx.restore();
+        };
+        blade(14, 38, -0.62, 24, "#7a8296", "#b9c2d4");
+        blade(34, 38, 0.72, 21, "#7d6a5c", "#b0937c");
+        blade(24, 40, 0.08, 31, "#8d97ad", "#d3dbe9");
+        ctx.fillStyle = "#5f5048";
+        ctx.beginPath();
+        ctx.moveTo(6, 40);
+        ctx.quadraticCurveTo(10, 29, 21, 33);
+        ctx.quadraticCurveTo(30, 27, 42, 40);
+        ctx.quadraticCurveTo(24, 45, 6, 40);
+        ctx.fill();
+        stroke(2.5);
+        ctx.fillStyle = "#a0603a";
+        for (const [rx, ry] of [[14, 37], [22, 36.4], [31, 37.6], [36, 39]]) {
+          ctx.beginPath();
+          ctx.arc(rx, ry, 1.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = "#8b7a6e";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(10, 36);
+        ctx.quadraticCurveTo(14, 32, 20, 35);
+        ctx.stroke();
+        break;
+      }
+      case "key_cast": {
+        for (const [c, w] of [[INK2, 9], ["#6d7488", 5]]) {
+          ctx.strokeStyle = c;
+          ctx.lineWidth = w;
+          ctx.beginPath();
+          ctx.moveTo(28, 20);
+          ctx.lineTo(9, 39);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#6d7488";
+        ctx.beginPath();
+        ctx.moveTo(9, 35);
+        ctx.lineTo(16, 43);
+        ctx.lineTo(21, 38);
+        ctx.lineTo(14, 31);
+        ctx.closePath();
+        ctx.fill();
+        stroke(2.2);
+        ctx.fillStyle = "#e8762c";
+        ctx.beginPath();
+        ctx.moveTo(9.6, 37);
+        ctx.lineTo(15.4, 42);
+        ctx.lineTo(18, 39.4);
+        ctx.lineTo(12.4, 34.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.save();
+        ctx.translate(33.5, 14.5);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = "#7f879c";
+        ctx.beginPath();
+        ctx.roundRect(-9, -9, 18, 18, 3);
+        ctx.fill();
+        stroke(2.5);
+        ctx.fillStyle = "#b6bfd2";
+        ctx.fillRect(-7, -7.2, 14, 2.2);
+        ctx.fillStyle = "#0c0f17";
+        ctx.beginPath();
+        ctx.roundRect(-3.8, -3.8, 7.6, 7.6, 1.4);
+        ctx.fill();
+        stroke(1.8);
+        ctx.restore();
+        ctx.strokeStyle = "#ffb36b";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(24, 23);
+        ctx.lineTo(15, 32);
+        ctx.stroke();
+        break;
+      }
       case "whetstone_rough":
       case "whetstone_fine": {
         ctx.fillStyle = visual === "whetstone_fine" ? "#4e73a3" : "#6e6964";
@@ -45672,6 +46142,753 @@
     ctx.restore();
   }
 
+  // src/render/biomefx.ts
+  function unit3(ctx, x, y, ts, draw) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(ts / 48, ts / 48);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    draw();
+    ctx.restore();
+  }
+  function prints(ctx, cx, cy, s, dx, dy) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(Math.atan2(dy, dx) + Math.PI / 2);
+    ctx.scale(s, s);
+    for (const [ox, oy] of [[-4, 2], [4, -3]]) {
+      ctx.beginPath();
+      ctx.ellipse(ox, oy - 2, 2.3, 3.6, 0, 0, TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(ox, oy + 4.2, 1.7, 1.9, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawGateSign(ctx, x, y, ts, id, up, t, rune = 0) {
+    if (id !== "tomb" && id !== "cast" && id !== "twin" && id !== "memory") return;
+    unit3(ctx, x, y, ts, () => {
+      ctx.beginPath();
+      ctx.rect(0, 0, 48, 46);
+      ctx.clip();
+      ctx.translate(0, -up * 42);
+      if (id === "tomb") {
+        ctx.fillStyle = "#8f9bb8";
+        ctx.beginPath();
+        ctx.moveTo(12, 36);
+        ctx.lineTo(12, 17);
+        ctx.quadraticCurveTo(24, 5, 36, 17);
+        ctx.lineTo(36, 36);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#5b667f";
+        ctx.beginPath();
+        ctx.moveTo(15, 33.5);
+        ctx.lineTo(15, 18.5);
+        ctx.quadraticCurveTo(24, 9.5, 33, 18.5);
+        ctx.lineTo(33, 33.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#f0ddb0";
+        ctx.lineWidth = 2.6;
+        drawRune(ctx, rune, 24, 23, 6.6);
+      } else if (id === "cast") {
+        ctx.fillStyle = "#a5672f";
+        ctx.beginPath();
+        ctx.roundRect(11, 11, 26, 26, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#d99a52";
+        ctx.fillRect(13.5, 13, 21, 2.4);
+        ctx.fillStyle = "#6b3f1c";
+        for (const [bx, by] of [[15, 18], [33, 18], [15, 33], [33, 33]]) {
+          ctx.beginPath();
+          ctx.arc(bx, by, 1.5, 0, TAU);
+          ctx.fill();
+        }
+        ctx.fillStyle = "#140c08";
+        ctx.beginPath();
+        ctx.arc(24, 21.5, 4.2, 0, TAU);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(22.4, 23);
+        ctx.lineTo(25.6, 23);
+        ctx.lineTo(27, 32.5);
+        ctx.lineTo(21, 32.5);
+        ctx.closePath();
+        ctx.fill();
+      } else if (id === "twin") {
+        ctx.fillStyle = "#6f7e9c";
+        ctx.beginPath();
+        ctx.arc(24, 23, 14, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#dbe8f7";
+        ctx.beginPath();
+        ctx.arc(24, 23, 10.8, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = "#9fb6d4";
+        ctx.beginPath();
+        ctx.arc(24, 23, 10.8, -Math.PI / 2, Math.PI / 2);
+        ctx.fill();
+        for (const s of [-1, 1]) {
+          ctx.fillStyle = s < 0 ? "#39465f" : "#eef6ff";
+          ctx.beginPath();
+          ctx.arc(24 + s * 4.6, 19.4, 2.4, 0, TAU);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(24 + s * 1.6, 29.6);
+          ctx.quadraticCurveTo(24 + s * 2, 22.6, 24 + s * 4.6, 22.6);
+          ctx.quadraticCurveTo(24 + s * 7.4, 22.6, 24 + s * 7.6, 28.4);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.strokeStyle = "#4b5a76";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(24, 12.4);
+        ctx.lineTo(24, 33.6);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "#4a3a66";
+        ctx.beginPath();
+        ctx.roundRect(11, 10, 26, 27, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#6f5a94";
+        ctx.fillRect(13.5, 12, 21, 2);
+        ctx.fillStyle = `rgba(216, 190, 255, ${(0.78 + 0.2 * Math.sin(t * 2.2)).toFixed(2)})`;
+        prints(ctx, 24, 25, 1.15, 0, -1);
+      }
+    });
+  }
+  function drawLidRune(ctx, x, y, ts, rune, open) {
+    const s = sm(open);
+    unit3(ctx, x, y, ts, () => {
+      ctx.translate(24 + 19 * s, 24 + 4 * s);
+      ctx.rotate(0.2 * s);
+      ctx.fillStyle = "#4e5972";
+      ctx.beginPath();
+      ctx.arc(0, 1.5, 8.6, 0, TAU);
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.strokeStyle = "#f0ddb0";
+      ctx.lineWidth = 2.4;
+      drawRune(ctx, rune, 0, 1.5, 5.4);
+    });
+  }
+  function drawLidLever(ctx, x, y, ts, k) {
+    if (k <= 0) return;
+    unit3(ctx, x, y, ts, () => {
+      ctx.globalAlpha *= c01(k * 3);
+      ctx.beginPath();
+      ctx.rect(12.5, 10.5, 23, 28.5);
+      ctx.clip();
+      ctx.fillStyle = "#59647f";
+      ctx.beginPath();
+      ctx.roundRect(15, 23, 11, 6, 2);
+      ctx.fill();
+      const a = -0.9 + 1.7 * sm((k - 0.3) / 0.7), ex = 20.5 + Math.sin(a) * 11, ey = 25 - Math.cos(a) * 11;
+      ctx.strokeStyle = "#c2a468";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(20.5, 25);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.fillStyle = "#e0685a";
+      ctx.beginPath();
+      ctx.arc(ex, ey, 2.7, 0, TAU);
+      ctx.fill();
+    });
+  }
+  function paintDeepWater(ctx, x, y, ts, wet) {
+    const u = ts / 24, R = (col, a, b, w, h) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(x + a * u, y + b * u, w * u, h * u);
+    };
+    R("#0a2c40", 0, 0, 24, 24);
+    R("#0d374f", 0, 6, 24, 18);
+    R("#0b3046", 3, 9, 8, 2);
+    R("#0b3046", 14, 16, 7, 2);
+    R("#124862", 6, 19, 6, 1);
+    R("#124862", 15, 7, 5, 1);
+    if (!wet.n) {
+      R("#56617c", 0, 0, 24, 2);
+      R("#343d54", 0, 2, 24, 3);
+      R("#06202f", 0, 5, 24, 2);
+    }
+    if (!wet.s) {
+      R("#2f8aa0", 0, 21, 24, 1);
+      R("#7885a4", 0, 22, 24, 2);
+    }
+    if (!wet.w) {
+      R("#414b64", 0, 0, 2, 24);
+      R("#06202f", 2, 0, 1, 24);
+    }
+    if (!wet.e) {
+      R("#414b64", 22, 0, 2, 24);
+      R("#06202f", 21, 0, 1, 24);
+    }
+  }
+  function drawDeepSwell(ctx, x, y, ts, t, seed) {
+    unit3(ctx, x, y, ts, () => {
+      ctx.beginPath();
+      ctx.rect(3, 6, 42, 37);
+      ctx.clip();
+      for (let i = 0; i < 3; i++) {
+        const u = (t * 0.16 + rnd(seed, i)) % 1, wy = 12 + i * 11 + Math.sin(t * 0.9 + i * 2 + seed) * 2, wx = -10 + u * 58, a = Math.sin(u * Math.PI);
+        ctx.strokeStyle = `rgba(120, 214, 232, ${(0.42 * a).toFixed(2)})`;
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.moveTo(wx, wy);
+        ctx.quadraticCurveTo(wx + 6, wy - 3.4, wx + 12, wy);
+        ctx.quadraticCurveTo(wx + 17, wy + 2.4, wx + 21, wy);
+        ctx.stroke();
+      }
+      const b = (t * 0.38 + rnd(seed, 8)) % 1;
+      if (b < 0.5) {
+        ctx.strokeStyle = `rgba(178, 236, 246, ${(0.6 * Math.sin(b * TAU)).toFixed(2)})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(12 + rnd(seed, 9) * 24, 36 - b * 24, 1.6 + b * 1.6, 0, TAU);
+        ctx.stroke();
+      }
+    });
+  }
+  function drawValve(ctx, x, y, ts, turn) {
+    unit3(ctx, x, y, ts, () => {
+      oval(ctx, 24, 43.5, 17, 4, "rgba(4, 6, 10, 0.55)");
+      ctx.fillStyle = "#3f5a5c";
+      ctx.beginPath();
+      ctx.roundRect(17, 24, 14, 20, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#6d9391";
+      ctx.fillRect(19, 25, 3, 18);
+      ctx.fillStyle = "#54777a";
+      ctx.beginPath();
+      ctx.roundRect(13, 37, 22, 7, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#93b8b2";
+      ctx.fillRect(15, 38.2, 18, 1.6);
+      ctx.fillStyle = "#29393f";
+      for (const bx of [16.5, 24, 31.5]) {
+        ctx.beginPath();
+        ctx.arc(bx, 41.6, 1.1, 0, TAU);
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgba(94, 158, 104, 0.55)";
+      ctx.fillRect(27, 27, 3, 6);
+      ctx.fillRect(29, 34, 2, 3);
+      ctx.save();
+      ctx.translate(24, 18);
+      ctx.rotate(turn * TAU * 1.25);
+      for (const [col, w] of [[INK, 7.4], ["#b9542f", 3.6]]) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, TAU);
+        for (let i = 0; i < 3; i++) {
+          const a = i / 3 * Math.PI;
+          ctx.moveTo(Math.cos(a) * 12, Math.sin(a) * 12);
+          ctx.lineTo(-Math.cos(a) * 12, -Math.sin(a) * 12);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.strokeStyle = "#ee9a6a";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(24, 18, 14, 3.5, 5.2);
+      ctx.stroke();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.fillStyle = "#d9a443";
+      ctx.beginPath();
+      ctx.arc(24, 18, 4.2, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffe6a6";
+      ctx.beginPath();
+      ctx.arc(22.8, 16.8, 1.2, 0, TAU);
+      ctx.fill();
+    });
+  }
+  function drawSmelter(ctx, x, y, ts, t, heat, pour = 0) {
+    unit3(ctx, x, y, ts, () => {
+      oval(ctx, 24, 44, 20, 4, "rgba(4, 6, 10, 0.6)");
+      if (heat > 0.02) {
+        const g = ctx.createRadialGradient(24, 30, 2, 24, 30, 27 + Math.sin(t * 3.1) * 1.2);
+        g.addColorStop(0, `rgba(255, 140, 50, ${(0.34 * heat + 0.3 * pour).toFixed(2)})`);
+        g.addColorStop(1, "rgba(255, 110, 30, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(24, 30, 28, 0, TAU);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#4b3a3c";
+      ctx.beginPath();
+      ctx.moveTo(16, 14);
+      ctx.lineTo(18, -5);
+      ctx.lineTo(30, -5);
+      ctx.lineTo(32, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#6b5353";
+      ctx.beginPath();
+      ctx.roundRect(15.5, -8, 17, 5, 1.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#5a4648";
+      ctx.beginPath();
+      ctx.moveTo(6, 43);
+      ctx.lineTo(8, 19);
+      ctx.quadraticCurveTo(24, 5, 40, 19);
+      ctx.lineTo(42, 43);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(22, 14, 16, 0.55)";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(8, 27);
+      ctx.lineTo(13, 27);
+      ctx.moveTo(35, 27);
+      ctx.lineTo(40.6, 27);
+      ctx.moveTo(7, 35);
+      ctx.lineTo(12, 35);
+      ctx.moveTo(36, 35);
+      ctx.lineTo(41.4, 35);
+      ctx.moveTo(18, 13.5);
+      ctx.lineTo(18, 18);
+      ctx.moveTo(30, 13.5);
+      ctx.lineTo(30, 18);
+      ctx.stroke();
+      ctx.fillStyle = "#7c6261";
+      ctx.beginPath();
+      ctx.arc(24, 29, 12.6, Math.PI, 0);
+      ctx.lineTo(36.6, 40);
+      ctx.lineTo(11.4, 40);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(24, 30, 9.4, Math.PI, 0);
+      ctx.lineTo(33.4, 40);
+      ctx.lineTo(14.6, 40);
+      ctx.closePath();
+      ctx.fillStyle = "#170d0e";
+      ctx.fill();
+      ctx.stroke();
+      ctx.clip();
+      if (heat > 0.02) {
+        ctx.globalAlpha *= heat;
+        ctx.fillStyle = "#c23c12";
+        ctx.fillRect(13, 28 - 3 * pour, 22, 14);
+        for (let i = 0; i < 5; i++) {
+          const h = 9 + 4 * Math.sin(t * (5 + i) + i * 2) + 6 * pour, fx = 15 + i * 4.5;
+          ctx.fillStyle = i % 2 ? "#ff8a2c" : "#f2641c";
+          ctx.beginPath();
+          ctx.moveTo(fx - 3.4, 40);
+          ctx.quadraticCurveTo(fx - 2, 40 - h * 0.6, fx + Math.sin(t * 6 + i) * 1.4, 40 - h);
+          ctx.quadraticCurveTo(fx + 2.6, 40 - h * 0.5, fx + 3.4, 40);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = "#ffd98a";
+        ctx.beginPath();
+        ctx.ellipse(24, 40, 8, 3 + 1.2 * pour, 0, 0, TAU);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "#4d464a";
+        for (const [ax, ay, r] of [[19, 39, 3.4], [25, 38.4, 4], [30, 39.4, 3]]) {
+          ctx.beginPath();
+          ctx.arc(ax, ay, r, 0, TAU);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+      if (heat > 0.3) for (let i = 0; i < 3; i++) {
+        const u = (t * (0.5 + 0.7 * pour) + i / 3) % 1;
+        ctx.fillStyle = `rgba(255, 178, 92, ${(0.8 * heat * (1 - u)).toFixed(2)})`;
+        ctx.fillRect(23 + Math.sin(u * 5 + i * 2) * 3.4, -8 - u * 13, 1.7, 1.7);
+      }
+    });
+  }
+  function drawSmelterScene(ctx, t) {
+    const W = 600, H = 220;
+    ctx.fillStyle = "#1a1214";
+    ctx.fillRect(0, 0, W, H);
+    for (let r = 0; r < 7; r++) for (let i = -1; i < 9; i++) {
+      const v = rnd(r * 9 + i, 3);
+      ctx.fillStyle = v > 0.66 ? "#33262a" : v > 0.33 ? "#2c2024" : "#271c20";
+      ctx.fillRect(i * 74 + r % 2 * 37 + 2, r * 26 + 2, 70, 22);
+    }
+    ctx.fillStyle = "#120c0e";
+    ctx.fillRect(0, 182, W, 38);
+    const g = ctx.createRadialGradient(300, 140, 10, 300, 140, 270 + 8 * Math.sin(t * 3));
+    g.addColorStop(0, "rgba(255, 138, 50, 0.52)");
+    g.addColorStop(1, "rgba(255, 110, 30, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    drawSmelter(ctx, 222, 42, 156, t, 1, 0.25 + 0.15 * Math.sin(t * 1.3));
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4;
+    ctx.fillStyle = "#4c4044";
+    ctx.beginPath();
+    ctx.roundRect(424, 168, 96, 28, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = `rgba(255, ${Math.round(150 + 24 * Math.sin(t * 2))}, 60, 0.95)`;
+    ctx.beginPath();
+    ctx.roundRect(438, 175, 44, 8, 4);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(490, 179, 8, 0, TAU);
+    ctx.fill();
+    ctx.lineCap = "round";
+    for (const [c, w] of [[INK, 11], ["#7f889c", 5]]) {
+      ctx.strokeStyle = c;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(96, 196);
+      ctx.lineTo(150, 74);
+      ctx.moveTo(122, 198);
+      ctx.lineTo(140, 72);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 14; i++) {
+      const u = (t * (0.18 + 0.12 * rnd(i, 1)) + rnd(i, 2)) % 1;
+      ctx.fillStyle = `rgba(255, ${160 + Math.round(70 * rnd(i, 4))}, 90, ${(0.9 * Math.sin(u * Math.PI)).toFixed(2)})`;
+      ctx.fillRect(230 + rnd(i, 5) * 140 + Math.sin(u * 7 + i) * 14, 178 - u * 170, 3, 3);
+    }
+  }
+  function drawSilverMirror(ctx, x, y, ts, t) {
+    unit3(ctx, x, y, ts, () => {
+      oval(ctx, 24, 44, 12, 3.4, "rgba(4, 6, 10, 0.5)");
+      ctx.fillStyle = "#7c88a6";
+      ctx.beginPath();
+      ctx.moveTo(15, 44);
+      ctx.lineTo(20, 36);
+      ctx.lineTo(28, 36);
+      ctx.lineTo(33, 44);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#c3cede";
+      ctx.beginPath();
+      ctx.ellipse(24, 20, 13, 18, 0, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(24, 20, 9.6, 14.4, 0, 0, TAU);
+      ctx.fillStyle = "#5f83a8";
+      ctx.fill();
+      ctx.clip();
+      ctx.fillStyle = "#86aacb";
+      ctx.fillRect(12, 4, 24, 13);
+      const s = t * 0.22 % 1 * 70 - 20;
+      ctx.fillStyle = "rgba(240, 250, 255, 0.55)";
+      ctx.beginPath();
+      ctx.moveTo(s, 0);
+      ctx.lineTo(s + 7, 0);
+      ctx.lineTo(s - 7, 40);
+      ctx.lineTo(s - 14, 40);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(24, 20, 9.6, 14.4, 0, 0, TAU);
+      ctx.stroke();
+    });
+  }
+  function drawSilverLine(ctx, x, y0, y1, ts, t) {
+    const w = ts * 0.07;
+    ctx.fillStyle = "rgba(14, 18, 28, 0.7)";
+    ctx.fillRect(x - w, y0, w * 2, y1 - y0);
+    ctx.fillStyle = "rgba(176, 200, 230, 0.75)";
+    ctx.fillRect(x - w * 0.5, y0, w, y1 - y0);
+    const len = ts * 1.3, s = y0 - len + t * 0.17 % 1 * (y1 - y0 + len * 2), g = ctx.createLinearGradient(0, s, 0, s + len);
+    g.addColorStop(0, "rgba(255, 255, 255, 0)");
+    g.addColorStop(0.5, "rgba(255, 255, 255, 0.95)");
+    g.addColorStop(1, "rgba(255, 255, 255, 0)");
+    const a = Math.max(y0, s), b = Math.min(y1, s + len);
+    if (b > a) {
+      ctx.fillStyle = g;
+      ctx.fillRect(x - w * 0.5, a, w, b - a);
+    }
+  }
+  function drawTwinPlate(ctx, x, y, ts, right, down) {
+    unit3(ctx, x, y, ts, () => {
+      oval(ctx, 24, 28, 19, 15, "#12151e");
+      const lift2 = 4 * (1 - down);
+      oval(ctx, 24, 28, 16.5, 12.5, "#3d4861");
+      ctx.lineWidth = 2;
+      oval(ctx, 24, 28 - lift2, 16.5, 12.5, down > 0.5 ? "#aebfd8" : "#7f8eab", true);
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(24, 28 - lift2, 12.4, 9, 0, 0, TAU);
+      ctx.fillStyle = "#48546e";
+      ctx.fill();
+      ctx.clip();
+      ctx.fillStyle = down > 0.5 ? "#ffffff" : "#cfdcee";
+      ctx.fillRect(right ? 24 : 11, 14, 13, 28);
+      ctx.restore();
+      if (down > 0) {
+        ctx.strokeStyle = `rgba(214, 236, 255, ${(0.9 * down).toFixed(2)})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(24, 28 - lift2, 18.5, 14.4, 0, 0, TAU);
+        ctx.stroke();
+      }
+    });
+  }
+  function drawMemoryAltar(ctx, x, y, ts, t, wake) {
+    unit3(ctx, x, y, ts, () => {
+      oval(ctx, 24, 44, 17, 4, "rgba(4, 6, 10, 0.55)");
+      ctx.fillStyle = "#57486f";
+      ctx.beginPath();
+      ctx.roundRect(9, 36, 30, 8, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#463a5c";
+      ctx.beginPath();
+      ctx.moveTo(15, 36);
+      ctx.lineTo(17, 24);
+      ctx.lineTo(31, 24);
+      ctx.lineTo(33, 36);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#7c69a0";
+      ctx.beginPath();
+      ctx.roundRect(11, 19, 26, 6.5, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#a894cd";
+      ctx.fillRect(13, 20, 22, 1.6);
+      const by = 7 + Math.sin(t * 1.7) * 1.5 * wake + 6 * (1 - wake);
+      if (wake > 0.02) {
+        const g = ctx.createRadialGradient(24, by, 1, 24, by, 18);
+        g.addColorStop(0, `rgba(222, 190, 255, ${(0.55 * wake).toFixed(2)})`);
+        g.addColorStop(1, "rgba(180, 130, 255, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(24, by, 18, 0, TAU);
+        ctx.fill();
+      }
+      ctx.fillStyle = wake > 0.4 ? "#c79bff" : "#5b5470";
+      ctx.beginPath();
+      ctx.moveTo(18, by - 9);
+      ctx.lineTo(30, by - 9);
+      ctx.lineTo(25, by);
+      ctx.lineTo(30, by + 9);
+      ctx.lineTo(18, by + 9);
+      ctx.lineTo(23, by);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = wake > 0.4 ? "#f1e2ff" : "#8a83a0";
+      ctx.beginPath();
+      ctx.moveTo(20, by - 7.4);
+      ctx.lineTo(25, by - 7.4);
+      ctx.lineTo(23.4, by - 1.4);
+      ctx.closePath();
+      ctx.fill();
+    });
+  }
+  function drawMemoryPrint(ctx, x, y, ts, dx, dy, k, t) {
+    if (k <= 0) return;
+    unit3(ctx, x, y, ts, () => {
+      ctx.globalAlpha *= c01(k);
+      const g = ctx.createRadialGradient(24, 26, 2, 24, 26, 21);
+      g.addColorStop(0, `rgba(196, 150, 255, ${(0.42 + 0.08 * Math.sin(t * 3)).toFixed(2)})`);
+      g.addColorStop(1, "rgba(170, 120, 255, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(24, 26, 21, 17, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = "#ecdcff";
+      prints(ctx, 24, 26, 1.35 * (0.8 + 0.2 * eo(k)), dx, dy);
+    });
+  }
+  var MEMORY_STEP = 0.3;
+  function fxMemoryWalk(path, art) {
+    const walk = MEMORY_STEP * (path.length - 1), dur = 0.35 + walk + 0.9;
+    return {
+      age: 0,
+      dur,
+      layer: "top",
+      draw: (ctx, css, ts, _p, age, t) => {
+        const u = c01((age - 0.35) / walk) * (path.length - 1), out = 1 - sm((age - dur + 0.7) / 0.7);
+        path.forEach((q, i2) => {
+          if (i2 > u + 0.02) return;
+          const n = path[i2 + 1] ?? q, b2 = path[i2 + 1] ? q : path[i2 - 1];
+          const [px2, py2] = css(q.x, q.y);
+          drawMemoryPrint(ctx, px2, py2, ts, n.x - b2.x, n.y - b2.y, Math.min(c01((u - i2) * 3 + 0.2), out * 1.4), t);
+        });
+        const i = Math.min(path.length - 2, Math.floor(u)), f = u - i, a = path[i], b = path[i + 1];
+        const vx = a.x + (b.x - a.x) * f, vy = a.y + (b.y - a.y) * f, [px, py] = css(vx, vy);
+        const show = Math.min(sm(age / 0.35), 1 - sm((age - 0.35 - walk) / 0.45));
+        if (show <= 0) return;
+        ctx.save();
+        ctx.globalAlpha *= 0.82 * show;
+        const sz = ts * 1.77, left = px - ts * 0.385, hop = Math.abs(Math.sin(f * Math.PI)) * ts * 0.05;
+        if (b.x < a.x) {
+          ctx.translate(px + ts * 0.5, 0);
+          ctx.scale(-1, 1);
+          ctx.translate(-(px + ts * 0.5), 0);
+        }
+        ctx.drawImage(art, left, py - ts * 0.455 - hop, sz, sz);
+        ctx.restore();
+      }
+    };
+  }
+  function fxMemoryBreak(path) {
+    return {
+      age: 0,
+      dur: 0.6,
+      layer: "top",
+      draw: (ctx, css, ts, p) => {
+        path.forEach((q, n) => {
+          const [px, py] = css(q.x, q.y), a = 1 - sm(p);
+          ctx.fillStyle = `rgba(214, 178, 255, ${(0.9 * a).toFixed(2)})`;
+          for (let i = 0; i < 7; i++) {
+            const an = rnd(q.x * 5 + q.y, i) * TAU, r = eo(p) * ts * (0.2 + 0.3 * rnd(n, i + 4)), s = ts * 0.06 * a;
+            ctx.fillRect(px + ts * 0.5 + Math.cos(an) * r - s / 2, py + ts * 0.54 + Math.sin(an) * r * 0.7 - eo(p) * ts * 0.14 - s / 2, s, s);
+          }
+        });
+      }
+    };
+  }
+  function fxTwinGlass(x, y, on) {
+    return {
+      age: 0,
+      dur: 0.5,
+      layer: "top",
+      draw: (ctx, css, ts, p) => {
+        const [px, py] = css(x, y), u = on ? 1 - eo(p) : eo(p), a = on ? Math.sin(p * Math.PI) : 1 - sm(p);
+        for (let i = 0; i < 9; i++) {
+          const an = i / 9 * TAU + rnd(i, 2), r = ts * (0.12 + 0.5 * u * (0.6 + rnd(i, 5) * 0.6)), s = ts * (0.05 + 0.05 * rnd(i, 8));
+          ctx.save();
+          ctx.translate(px + ts * 0.5 + Math.cos(an) * r, py + ts * 0.42 + Math.sin(an) * r * 1.1);
+          ctx.rotate(an + p * 3);
+          ctx.fillStyle = `rgba(214, 234, 255, ${(0.85 * a).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.moveTo(-s, s * 0.7);
+          ctx.lineTo(0, -s);
+          ctx.lineTo(s, s * 0.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    };
+  }
+  var CAST_RISE = 0.85;
+  function fxCasting(x, y, hx, hy, icon) {
+    const art = document.createElement("canvas");
+    art.width = art.height = 96;
+    icon(art.getContext("2d"), 96);
+    const hot = document.createElement("canvas");
+    hot.width = hot.height = 96;
+    const hc = hot.getContext("2d");
+    hc.drawImage(art, 0, 0);
+    hc.globalCompositeOperation = "source-atop";
+    hc.fillStyle = "rgba(255, 150, 48, 0.92)";
+    hc.fillRect(0, 0, 96, 96);
+    return {
+      age: 0,
+      dur: 1.75,
+      layer: "top",
+      draw: (ctx, css, ts, _p, age) => {
+        const [px, py] = css(x, y), [qx, qy] = css(hx, hy), cx = px + ts * 0.5, mold = py + ts * 1.02;
+        const flow = c01(age / 0.5), fall = c01((age - 0.45) / 0.25), hold = 1 - sm((age - 1.15) / 0.35);
+        ctx.globalAlpha = hold;
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.fillStyle = "#3a3034";
+        ctx.beginPath();
+        ctx.roundRect(cx - ts * 0.27, mold - ts * 0.08, ts * 0.54, ts * 0.17, ts * 0.04);
+        ctx.fill();
+        ctx.stroke();
+        if (age < 0.75) {
+          const top = py + ts * 0.8 + fall * ts * 0.18, len = (mold - py - ts * 0.8) * flow;
+          ctx.fillStyle = "#ffb347";
+          ctx.fillRect(cx - ts * 0.05, top, ts * 0.1, Math.max(0, py + ts * 0.8 + len - top));
+        }
+        const cool = sm((age - 0.75) / 0.35);
+        ctx.fillStyle = `rgba(255, ${Math.round(190 - 90 * cool)}, 80, ${(flow * (1 - cool)).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, mold - ts * 0.02, ts * 0.21 * flow, ts * 0.05, 0, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        for (let i = 0; i < 6; i++) {
+          const u = c01((age - 0.55 - i * 0.05) / 0.7);
+          if (u > 0 && u < 1) oval(ctx, cx + (rnd(i, 3) - 0.5) * ts * 0.5, mold - u * ts * 0.75, ts * (0.07 + 0.1 * u), ts * (0.05 + 0.08 * u), `rgba(226, 226, 232, ${(0.4 * (1 - u)).toFixed(2)})`);
+        }
+        const rise = eo((age - CAST_RISE) / 0.35), fly = sm((age - 1.35) / 0.38);
+        if (rise <= 0) return;
+        const ex = cx + (qx + ts * 0.5 - cx) * fly, ey = mold - rise * ts * 0.62 + (qy + ts * 0.45 - mold + rise * ts * 0.62) * fly, s = ts * 0.62 * (0.7 + 0.3 * rise) * (1 - 0.55 * fly);
+        ctx.globalAlpha = 1 - sm((age - 1.62) / 0.13);
+        ctx.drawImage(art, ex - s / 2, ey - s / 2, s, s);
+        ctx.globalAlpha *= 1 - sm((age - CAST_RISE - 0.05) / 0.45);
+        ctx.drawImage(hot, ex - s / 2, ey - s / 2, s, s);
+      }
+    };
+  }
+  function fxKeyInLock(x, y, hold, icon) {
+    const art = document.createElement("canvas");
+    art.width = art.height = 96;
+    icon(art.getContext("2d"), 96);
+    return {
+      age: 0,
+      dur: hold + 0.05,
+      layer: "top",
+      draw: (ctx, css, ts, p) => {
+        const [px, py] = css(x, y), s = ts * 0.5;
+        ctx.translate(px + ts * 0.5, py + ts * 0.52);
+        ctx.globalAlpha = sm(p / 0.2);
+        ctx.rotate(-Math.PI / 4 + sm((p - 0.4) / 0.5) * Math.PI / 2);
+        ctx.drawImage(art, -s * 0.2, -s * 0.82, s, s);
+      }
+    };
+  }
+  function fxDrainSwirl(x, y, r) {
+    return {
+      age: 0,
+      dur: 1,
+      layer: "floor",
+      draw: (ctx, css, ts, p, age) => {
+        const [px, py] = css(x, y), a = Math.sin(p * Math.PI);
+        ctx.lineCap = "round";
+        for (let i = 0; i < 3; i++) {
+          const rr = ts * r * (1 - 0.7 * p) * (0.5 + i * 0.28), s = age * 7 + i * 2.1;
+          ctx.strokeStyle = `rgba(150, 226, 240, ${(0.7 * a).toFixed(2)})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.ellipse(px + ts * 0.5, py + ts * 0.55, rr, rr * 0.7, 0, s, s + 2.3);
+          ctx.stroke();
+        }
+      }
+    };
+  }
+
   // src/render/filmfx.ts
   var RISE = { oil: 0.38, acid: 0.3, smoke: 0.5, steam: 0.3 };
   var FADE = { oil: 0.45, acid: 0.6, smoke: 0.8, steam: 0.7 };
@@ -46297,7 +47514,7 @@
   }
 
   // src/render/trialfx.ts
-  function unit3(ctx, x, y, ts, draw) {
+  function unit4(ctx, x, y, ts, draw) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(ts / 48, ts / 48);
@@ -46347,7 +47564,7 @@
     }
   }
   function drawWoodDoor(ctx, x, y, ts, hit = 0) {
-    unit3(ctx, x, y, ts, () => {
+    unit4(ctx, x, y, ts, () => {
       ctx.fillStyle = "#1a100a";
       ctx.beginPath();
       ctx.roundRect(2, 1, 44, 46, 2);
@@ -46505,7 +47722,7 @@
     ctx.fill();
   }
   function drawCampfire(ctx, x, y, ts, t, k = 1) {
-    unit3(ctx, x, y, ts, () => {
+    unit4(ctx, x, y, ts, () => {
       ctx.fillStyle = "rgba(12, 10, 12, 0.55)";
       ctx.beginPath();
       ctx.ellipse(24, 36, 19, 8.6, 0, 0, TAU);
@@ -46570,7 +47787,7 @@
     });
   }
   function drawFlameGate(ctx, x, y, ts, t, k = 1) {
-    unit3(ctx, x, y, ts, () => {
+    unit4(ctx, x, y, ts, () => {
       ctx.fillStyle = "#1a1c26";
       ctx.beginPath();
       ctx.roundRect(3, 34, 42, 11, 3);
@@ -46591,7 +47808,7 @@
     });
   }
   function drawIronGate(ctx, x, y, ts, up = 0) {
-    unit3(ctx, x, y, ts, () => {
+    unit4(ctx, x, y, ts, () => {
       ctx.fillStyle = "#10131c";
       ctx.fillRect(2, 41, 44, 4);
       ctx.save();
@@ -46663,7 +47880,7 @@
   }
   var RUNE_LIT = "#8fe9ff";
   function drawRuneStone(ctx, x, y, ts, rune, lit, shake = 0) {
-    unit3(ctx, x + shake * ts * 0.05, y, ts, () => {
+    unit4(ctx, x + shake * ts * 0.05, y, ts, () => {
       oval(ctx, 24, 43, 15, 4, "rgba(4, 6, 10, 0.55)");
       const g = ctx.createLinearGradient(10, 0, 38, 0);
       g.addColorStop(0, "#7d88a2");
@@ -46695,7 +47912,7 @@
     });
   }
   function drawTablet(ctx, x, y, ts, order) {
-    unit3(ctx, x, y, ts, () => {
+    unit4(ctx, x, y, ts, () => {
       oval(ctx, 24, 44, 17, 4, "rgba(4, 6, 10, 0.55)");
       const g = ctx.createLinearGradient(0, 2, 0, 44);
       g.addColorStop(0, "#9a917c");
@@ -46719,7 +47936,7 @@
     });
   }
   function drawLever(ctx, x, y, ts, pull) {
-    unit3(ctx, x, y, ts, () => {
+    unit4(ctx, x, y, ts, () => {
       oval(ctx, 24, 43, 15, 4, "rgba(4, 6, 10, 0.55)");
       ctx.fillStyle = "#4a546c";
       ctx.beginPath();
@@ -46759,7 +47976,7 @@
     });
   }
   function drawSarcophagus(ctx, x, y, ts, open, glow) {
-    unit3(ctx, x, y, ts, () => {
+    unit4(ctx, x, y, ts, () => {
       ctx.fillStyle = "#4a5469";
       ctx.beginPath();
       ctx.roundRect(8, 5, 32, 39, 3.5);
@@ -46811,7 +48028,7 @@
     });
   }
   function drawPlate(ctx, x, y, ts, down) {
-    unit3(ctx, x, y, ts, () => {
+    unit4(ctx, x, y, ts, () => {
       ctx.fillStyle = "#12151e";
       ctx.beginPath();
       ctx.roundRect(5, 11, 38, 31, 4);
@@ -46874,7 +48091,7 @@
     }
   }
   function drawEyeGate(ctx, x, y, ts, up, lid, lx, ly, t) {
-    unit3(ctx, x, y, ts, () => {
+    unit4(ctx, x, y, ts, () => {
       ctx.fillStyle = "#10131c";
       ctx.fillRect(1, 41, 46, 5);
       ctx.save();
@@ -46957,7 +48174,7 @@
     });
   }
   function drawCrystal(ctx, x, y, ts, lit, t) {
-    unit3(ctx, x, y, ts, () => {
+    unit4(ctx, x, y, ts, () => {
       const gem = () => {
         ctx.beginPath();
         ctx.moveTo(24, -9);
@@ -47006,7 +48223,7 @@
     });
   }
   function drawLamp(ctx, x, y, ts, dx, dy, t) {
-    unit3(ctx, x, y, ts, () => {
+    unit4(ctx, x, y, ts, () => {
       oval(ctx, 24, 43, 15, 4, "rgba(4, 6, 10, 0.55)");
       ctx.fillStyle = "#4a546c";
       ctx.beginPath();
@@ -47040,7 +48257,7 @@
     });
   }
   function drawMirror(ctx, x, y, ts, turn, lit) {
-    unit3(ctx, x, y, ts, () => {
+    unit4(ctx, x, y, ts, () => {
       oval(ctx, 24, 42, 17, 5, "rgba(4, 6, 10, 0.55)");
       ctx.fillStyle = "#3f485d";
       ctx.beginPath();
@@ -47113,7 +48330,7 @@
     ctx.restore();
   }
   function meltBars(ctx, x, y, ts, p) {
-    unit3(ctx, x, y, ts, () => {
+    unit4(ctx, x, y, ts, () => {
       ctx.fillStyle = "#10131c";
       ctx.fillRect(2, 41, 44, 4);
       ctx.fillStyle = `rgba(150, 190, 50, ${(0.8 * sm(p / 0.3) * (1 - sm((p - 0.75) / 0.25))).toFixed(2)})`;
@@ -47157,12 +48374,24 @@
     else if (tl === 40 /* FlameGate */) drawFlameGate(ctx, x, y, ts, 0.5);
     else if (tl === 41 /* IronGate */) {
       drawIronGate(ctx, x, y, ts);
-      if (f.trials?.some((q) => q.x === gx && q.y === gy && q.id === "mirror")) drawCrystal(ctx, x, y, ts, 0, 0);
+      const tr = f.trials?.find((q) => q.x === gx && q.y === gy);
+      if (tr?.id === "mirror") drawCrystal(ctx, x, y, ts, 0, 0);
+      else if (tr) drawGateSign(ctx, x, y, ts, tr.id, 0, 0, tr.order?.[0]);
     } else if (tl === 46 /* EyeGate */) drawEyeGate(ctx, x, y, ts, 0, 0, 0, 0, 0);
     else if (tl === 45 /* Chasm */) paintChasm(ctx, x, y, ts, { n: false, s: false, w: false, e: false });
+    else if (tl === 47 /* DeepWater */) paintDeepWater(ctx, x, y, ts, { n: false, s: false, w: false, e: false });
     else {
       const p = (f.roomProps ?? []).find((q) => q.x === gx && q.y === gy);
-      if (p?.kind === "campfire") drawCampfire(ctx, x, y, ts, 0.5, p.used ? 0 : 1);
+      if (p?.kind === "valve") drawValve(ctx, x, y, ts, p.used ? 1 : 0);
+      else if (p?.kind === "smelter") drawSmelter(ctx, x, y, ts, 0.5, p.used ? 0 : 1);
+      else if (p?.kind === "memory_altar") drawMemoryAltar(ctx, x, y, ts, 0, p.used ? 0 : 1);
+      else if (p?.kind === "trial_twin") {
+        const r = f.rooms.find((q) => q.id === p.roomId);
+        drawTwinPlate(ctx, x, y, ts, !!r && 2 * (p.x - r.x) > r.w - 1, f.trials?.[p.trial ?? -1]?.open ? 1 : 0);
+      } else if (p?.kind === "sarcophagus") {
+        drawSarcophagus(ctx, x, y, ts, p.used ? 1 : 0);
+        if (p.rune !== void 0) drawLidRune(ctx, x, y, ts, p.rune, p.used ? 1 : 0);
+      } else if (p?.kind === "campfire") drawCampfire(ctx, x, y, ts, 0.5, p.used ? 0 : 1);
       else if (p?.clan && p.kind === "clan_envoy") {
         ctx.fillStyle = CLANS[p.clan].dark;
         ctx.beginPath();
@@ -47273,7 +48502,7 @@
       }
     };
   }
-  function fxGate(x, y, id, hold, broken = false, dx = 0, dy = 0) {
+  function fxGate(x, y, id, hold, broken = false, dx = 0, dy = 0, rune = 0) {
     if (id === "chasm") {
       const fx = fxBridge(x, y, dx, dy), draw = fx.draw, dur2 = fx.dur;
       return { ...fx, dur: dur2 + hold, draw: (ctx, css, ts, _p, age, t) => draw(ctx, css, ts, c01((age - hold) / dur2), Math.max(0, age - hold), t) };
@@ -47291,7 +48520,7 @@
         if (id === "barricade") {
           ctx.save();
           ctx.globalAlpha = 1 - sm((p - 0.6) / 0.4);
-          unit3(ctx, px, py, ts, () => {
+          unit4(ctx, px, py, ts, () => {
             for (let i = 0; i < 5; i++) {
               const f = broken ? eo((p - 0.02 * i) / 0.6) : eo((p - 0.42 - i * 0.04) / 0.4);
               const far = (rnd(seed, i) - 0.5) * (broken ? 44 : 12);
@@ -47301,7 +48530,7 @@
           ctx.restore();
           if (broken) return;
           const heat = sm(p / 0.18) * (1 - sm((p - 0.72) / 0.28));
-          if (heat > 0.02) unit3(ctx, px, py, ts, () => {
+          if (heat > 0.02) unit4(ctx, px, py, ts, () => {
             for (let i = 0; i < 6; i++) {
               const w = Math.sin(age * (9 + rnd(seed, i) * 4) + i * 2.2);
               flame(ctx, 6 + i * 7.4, 45, (30 + 12 * rnd(seed, i + 4) + 5 * w) * heat, 6, w * 3, "#d2461c");
@@ -47321,6 +48550,7 @@
           drawEyeGate(ctx, px, py, ts, eo((p - 0.3) / 0.7), sm(p / 0.28), 0, 0, 0);
         } else {
           drawIronGate(ctx, px, py, ts, eo(p));
+          drawGateSign(ctx, px, py, ts, id, eo(p), 0, rune);
           if (p < 0.9) for (let i = 0; i < 5; i++) {
             const q = c01(p * 1.3 - i * 0.05);
             oval(ctx, px + ts * (0.12 + 0.19 * i), py + ts * (0.1 + q * 0.75), 1.6, 1.6, `rgba(170, 178, 198, ${(0.7 * (1 - q)).toFixed(2)})`);
@@ -48237,6 +49467,9 @@
       __publicField(this, "windEase", 0);
       __publicField(this, "soulEase", 0);
       __publicField(this, "soulIds", []);
+      __publicField(this, "castHeat", 0);
+      /** Yansıma Kapısı'nın sureti: hedefe kahramanla aynı hızda yürür */
+      __publicField(this, "twinVis", null);
       __publicField(this, "decoyVis", null);
       __publicField(this, "fieldSeen", /* @__PURE__ */ new Map());
       __publicField(this, "dyingFields", []);
@@ -48413,6 +49646,8 @@
       this.soulEase = state.floor.soulLink ? 1 : 0;
       this.soulIds = [];
       this.decoyVis = null;
+      this.twinVis = null;
+      this.castHeat = 0;
       this.tileCovers = [];
       this.shownTiles = null;
       this.trialEase.clear();
@@ -49017,11 +50252,26 @@
           });
         } else if (ev.type === "gate_open" && ev.trial) {
           const id = ev.trial;
-          const at = ev.stage === "world" ? id === "plate" ? Math.max(0.1, shatterBaseDelay) : worldAt : events.some((q) => q.type === "throw") ? shatterBaseDelay : id === "lever" ? 0.2 : id === "mirror" ? 0.34 : mainEv ? mainImpact : 0.06;
+          const at = ev.stage === "world" ? id === "plate" ? Math.max(0.1, shatterBaseDelay) : worldAt : events.some((q) => q.type === "throw") ? shatterBaseDelay : id === "lever" ? 0.2 : id === "mirror" ? 0.34 : id === "tomb" && !ev.broken ? SARC_OPEN + 0.38 : id === "cast" && !ev.broken ? 0.52 : id === "twin" || id === "memory" ? 0.3 : id === "flood" ? 0.55 : mainEv ? mainImpact : 0.06;
           const tr = (state.floor.trials ?? []).find((q) => q.x === ev.x && q.y === ev.y);
-          const fx = fxGate(ev.x, ev.y, id, at, ev.broken, tr?.dx, tr?.dy);
+          if (id === "flood") {
+            const pool = ev.areaTiles ?? [], far = pool[pool.length - 1] ?? ev;
+            this.coverTiles("water", state, pool, far.x, far.y, at);
+            this.addFx(fxDrainSwirl(ev.x + (tr?.dx ?? 0), ev.y + (tr?.dy ?? 0), 0.9), at);
+            this.schedule(at, () => {
+              sfx.gateOpen(id);
+              this.triggerShake(0, 1, 1.4, 0.3);
+            });
+            continue;
+          }
+          if (id === "cast" && !ev.broken) {
+            this.heroInteractTimer = 0.24;
+            sfx.keyTurn(true);
+          }
+          const fx = fxGate(ev.x, ev.y, id, at, ev.broken, tr?.dx, tr?.dy, tr?.order?.[0]);
           if (id === "chasm") fx.layer = "floor";
           this.addFx(fx);
+          if (id === "cast" && !ev.broken) this.addFx(fxKeyInLock(ev.x, ev.y, at, (c, s) => drawItemIcon(c, "key_cast", s)));
           this.schedule(at, () => {
             if (ev.broken) {
               if (id === "barricade") sfx.woodSplit();
@@ -49113,10 +50363,55 @@
           sfx.stoneGrind();
           this.addFx(fxDust(ev.x + 0.8, ev.y + 0.85, 1, 0, 4, 0.8), SARC_OPEN * 0.7);
           this.schedule(SARC_OPEN * 0.8, () => sfx.stoneSet());
+          if (ev.good) {
+            const lid = (state.floor.roomProps ?? []).find((q) => q.kind === "sarcophagus" && q.x === ev.x && q.y === ev.y);
+            if (lid) this.trialEase.set(-lid.id - 0.5, 0);
+            this.schedule(SARC_OPEN + 0.12, () => sfx.leverPull());
+          }
           if (ev.droppedItemId !== void 0) this.hiddenDrops.set(ev.droppedItemId, { delay: SARC_OPEN * 0.7, fadeAge: 0 });
           if (ev.itemVisual) this.schedule(SARC_OPEN * 0.7, () => {
             this.itemPops.push({ x: ev.x + 0.5, y: ev.y + 0.35, visual: ev.itemVisual, quality: ev.itemQuality, age: 0, duration: 0.72 });
           });
+        } else if (ev.type === "valve_turn") {
+          this.heroInteractTimer = 0.24;
+          sfx.valveTurn();
+          const dry = ev.areaTiles ?? [];
+          this.coverTiles("water", state, dry, ev.x, ev.y, 0.45);
+          this.addFx(fxDrainSwirl(ev.x, ev.y, 2.1), 0.4);
+          if (dry.length) this.schedule(0.45, () => sfx.gateOpen("flood"));
+        } else if (ev.type === "flood_freeze") {
+          const at = events.some((q) => q.type === "potion_shatter") ? bottleAt(ev) + 0.05 : mainEv ? mainImpact : 0.08;
+          this.coverTiles("water", state, ev.areaTiles ?? [], ev.x, ev.y, at);
+          this.schedule(at, () => sfx.iceSpread());
+        } else if (ev.type === "washed_out") {
+          const x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y;
+          this.heroPath = { delay: 0.12, age: 0, dur: 0.34, x0, y0, mx: (x0 + ev.x) / 2, my: (y0 + ev.y) / 2 + 0.25, x1: ev.x, y1: ev.y, facing: state.hero.facing ?? 1, ghosts: false };
+          this.schedule(0.06, () => {
+            sfx.waterSplash();
+            this.spawnBurst(x0 + 0.5, y0 + 0.5, "#7fd6e8", 12);
+          });
+        } else if (ev.type === "key_cast" && ev.itemVisual) {
+          const vis = ev.itemVisual, q = ev.itemQuality;
+          this.heroInteractTimer = 0.24;
+          this.castHeat = 1;
+          this.addFx(fxCasting(ev.x, ev.y, state.hero.x, state.hero.y, (c, s) => drawItemIcon(c, vis, s, q ?? -1)));
+          sfx.castPour();
+          this.schedule(CAST_RISE + 0.5, () => sfx.pickup(true));
+        } else if (ev.type === "memory_show") {
+          this.heroInteractTimer = 0.24;
+          const path = ev.areaTiles ?? [];
+          this.addFx(fxMemoryWalk(path, this.tintedHero(state, 1, "rgba(232, 214, 255, 0.86)", "rgba(140, 92, 214, 0.78)")), 0.12);
+          path.forEach((_, i) => this.schedule(0.47 + i * MEMORY_STEP, () => sfx.memoryNote(i)));
+        } else if (ev.type === "memory_step") {
+          if (ev.good) this.schedule(0.1, () => sfx.memoryNote((ev.value ?? 1) - 1));
+          else {
+            this.addFx(fxMemoryBreak(ev.areaTiles ?? []), 0.1);
+            this.schedule(0.1, () => sfx.memoryBreak());
+          }
+        } else if (ev.type === "twin_on" || ev.type === "twin_off") {
+          const at = this.twinVis && ev.type === "twin_off" ? { x: this.twinVis.x, y: this.twinVis.y } : ev;
+          this.addFx(fxTwinGlass(at.x, at.y, ev.type === "twin_on"));
+          sfx.twinGlass(ev.type === "twin_on");
         } else if (ev.type === "mirror_turn") {
           this.heroInteractTimer = 0.24;
           sfx.mirrorTurn();
@@ -51412,7 +52707,7 @@
     coverTiles(kind, state, all, cx, cy, delay) {
       const f = state.floor, shown = this.shownTiles;
       if (!shown || shown.length !== f.tiles.length) return;
-      const tiles = all.filter((p) => shown[p.y * f.width + p.x] !== f.tiles[p.y * f.width + p.x] && (kind === "door" || isWalkableTile(shown[p.y * f.width + p.x])));
+      const tiles = all.filter((p) => shown[p.y * f.width + p.x] !== f.tiles[p.y * f.width + p.x] && (kind === "door" || shown[p.y * f.width + p.x] === 47 /* DeepWater */ || isWalkableTile(shown[p.y * f.width + p.x])));
       if (tiles.length === 0) return;
       const img = document.createElement("canvas");
       img.width = tiles.length * PIX_TILE;
@@ -51745,6 +53040,7 @@
         const v = this.enemyVis.get(id), en = state.enemies.find((o) => o.id === id);
         if (v && en && seen(en.x, en.y)) drawSoulRing(ctx, ...css(v.x, v.y), ts, t, Math.min(1, this.soulEase * 1.6));
       }
+      this.stepTwinVis(state, dt);
       if (f.decoy && this.decoyVis?.id !== f.decoy.id) this.decoyVis = this.makeDecoyVis(state, f.decoy, 9);
       if (!f.decoy && this.decoyVis && !this.decoyVis.leaving) this.decoyVis = null;
       if (this.decoyVis) {
@@ -51814,21 +53110,46 @@
       }
       this.drawSceneFx(ctx, css, t, "floor");
     }
-    makeDecoyVis(state, d, age) {
+    /** Kahramanın boyanmış sureti (ışık sureti, yansıma, anı) */
+    tintedHero(state, facing, top, low) {
       const art = document.createElement("canvas");
       art.width = art.height = 300;
       const c = art.getContext("2d");
       c.save();
       c.scale(2, 2);
       c.translate(25, 25);
-      drawHeroModular(c, this.getHeroVisualGear(state), 0, { facing: d.facing });
+      drawHeroModular(c, this.getHeroVisualGear(state), 0, { facing });
       c.restore();
       c.globalCompositeOperation = "source-atop";
       const g = c.createLinearGradient(0, 40, 0, 260);
-      g.addColorStop(0, "rgba(255, 248, 214, 0.78)");
-      g.addColorStop(1, "rgba(255, 206, 92, 0.62)");
+      g.addColorStop(0, top);
+      g.addColorStop(1, low);
       c.fillStyle = g;
       c.fillRect(0, 0, 300, 300);
+      return art;
+    }
+    stepTwinVis(state, dt) {
+      const tr = (state.floor.trials ?? []).find((q) => q.id === "twin"), goal = tr?.twin, v = this.twinVis;
+      if (!goal) {
+        if (v && (v.k -= dt / 0.22) <= 0) this.twinVis = null;
+        return;
+      }
+      const facing = state.hero.facing === -1 ? 1 : -1, eq = state.hero.equipment, key = `${facing}:${eq.weapon}:${eq.head}:${eq.body}:${eq.boots}`;
+      if (!v || Math.abs(v.x - goal.x) > 1.6 || Math.abs(v.y - goal.y) > 1.6) {
+        this.twinVis = { x: goal.x, y: goal.y, k: 0, key, art: this.tintedHero(state, facing, "rgba(216, 234, 255, 0.70)", "rgba(112, 152, 214, 0.66)") };
+        return;
+      }
+      if (v.key !== key) {
+        v.key = key;
+        v.art = this.tintedHero(state, facing, "rgba(216, 234, 255, 0.70)", "rgba(112, 152, 214, 0.66)");
+      }
+      const step = dt / 0.17;
+      v.x += Math.max(-step, Math.min(step, goal.x - v.x));
+      v.y += Math.max(-step, Math.min(step, goal.y - v.y));
+      v.k = Math.min(1, v.k + dt / 0.3);
+    }
+    makeDecoyVis(state, d, age) {
+      const art = this.tintedHero(state, d.facing, "rgba(255, 248, 214, 0.78)", "rgba(255, 206, 92, 0.62)");
       return { id: d.id, x: d.x, y: d.y, age, hit: 9, hitDx: 0, leaving: false, art };
     }
     /** Yerde duran direk ve suret: önünde biri varsa bedenlerden önce (back), yoksa sonra çizilir. */
@@ -51844,6 +53165,18 @@
         if (a > 0 && mine(r.x, r.y)) drawStormRod(ctx, ...css(r.x, r.y), ts, t, Math.min(1, a / 0.12), 0);
       }
       for (const d2 of this.dyingFields) if (d2.kind === "rod" && mine(d2.cx, d2.cy)) drawStormRod(ctx, ...css(d2.cx, d2.cy), ts, t, 1, Math.min(1, d2.age / 0.5));
+      const tw = this.twinVis;
+      if (tw && mine(Math.round(tw.x), Math.round(tw.y))) {
+        const [px, py] = css(tw.x, tw.y), sz = ts * 1.77;
+        ctx.save();
+        ctx.fillStyle = `rgba(176, 208, 246, ${(0.3 * tw.k).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(px + ts * 0.5, py + ts * 0.88, ts * 0.42, ts * 0.15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = tw.k * (0.8 + 0.05 * Math.sin(t * 2.3));
+        ctx.drawImage(tw.art, px - ts * 0.385, py - ts * 0.455, sz, sz);
+        ctx.restore();
+      }
       const d = this.decoyVis;
       if (d && d.age > 0 && mine(d.x, d.y)) drawLightDecoy(ctx, d.art, ...css(d.x, d.y), ts, t, Math.min(1, d.age / 0.42), d.hit, d.hitDx);
     }
@@ -52733,6 +54066,29 @@
         const [hx, hy] = tileToCss(o.x, o.y);
         drawHoleLight(ctx, hx, hy, this.tileCssPx, t, o.x * 7 + o.y);
       }
+      for (const tr of f.trials ?? []) {
+        const room = tr.room === void 0 ? void 0 : f.rooms.find((q) => q.id === tr.room);
+        if (!room) continue;
+        const inside = state.hero.x >= room.x && state.hero.x < room.x + room.w && state.hero.y >= room.y && state.hero.y < room.y + room.h;
+        if (tr.id === "twin") {
+          const [lx, y0] = tileToCss(room.x + room.w / 2, room.y), [, y1] = tileToCss(room.x, room.y + room.h);
+          const seen = [...Array(room.h).keys()].some((o) => f.explored[(room.y + o) * f.width + room.x + (room.w >> 1)] === 1);
+          if (seen) {
+            ctx.save();
+            if (!inside) ctx.globalAlpha = 0.42;
+            drawSilverLine(ctx, lx, y0, y1, this.tileCssPx, t);
+            ctx.restore();
+          }
+        } else if (tr.id === "memory" && tr.path) {
+          tr.path.forEach((q, i) => {
+            const key = -(q.y * f.width + q.x + 1) - 0.125, on = !tr.open && i < (tr.progress ?? 0), was = this.trialEase.get(key) ?? 0;
+            const k = was + Math.max(-dt / (tr.open ? 0.9 : 0.12), Math.min(dt / 0.2, (on ? 1 : 0) - was));
+            this.trialEase.set(key, k);
+            const a = tr.path[i + 1] ? q : tr.path[i - 1], b = tr.path[i + 1] ?? q;
+            if (k > 0) drawMemoryPrint(ctx, ...tileToCss(q.x, q.y), this.tileCssPx, b.x - a.x, b.y - a.y, k, t);
+          });
+        }
+      }
       for (const prop of f.roomProps ?? []) {
         const idx = prop.y * f.width + prop.x;
         if (f.explored[idx] !== 1) continue;
@@ -52773,57 +54129,23 @@
           const k = Math.min(goal, was + dt / SARC_OPEN);
           this.trialEase.set(prop.id, k);
           drawSarcophagus(ctx, px, py, ts, k, prop.revealed ? prop.hasReward ? "#ffe066" : "#c77dff" : void 0);
-        } else if (prop.kind === "valve") {
-          ctx.strokeStyle = prop.used ? "#5c6678" : "#d9a443";
-          ctx.lineWidth = 3.2;
-          ctx.beginPath();
-          ctx.arc(px + ts * 0.5, py + ts * 0.5, ts * 0.28, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(px + ts * 0.24, py + ts * 0.5);
-          ctx.lineTo(px + ts * 0.76, py + ts * 0.5);
-          ctx.moveTo(px + ts * 0.5, py + ts * 0.24);
-          ctx.lineTo(px + ts * 0.5, py + ts * 0.76);
-          ctx.stroke();
-        } else if (prop.kind === "smelter") {
-          ctx.fillStyle = "#2d2428";
-          ctx.strokeStyle = "#090b12";
-          ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.roundRect(px + ts * 0.14, py + ts * 0.2, ts * 0.72, ts * 0.64, 6);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = prop.used ? "#4d464a" : "#ff7b24";
-          ctx.beginPath();
-          ctx.ellipse(px + ts * 0.5, py + ts * 0.46, ts * 0.24, ts * 0.14, 0, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (prop.kind === "mirror_panel") {
-          ctx.strokeStyle = "#9cf5ff";
-          ctx.lineWidth = 3.4;
-          ctx.beginPath();
-          ctx.moveTo(px + ts * 0.2, py + ts * 0.78);
-          ctx.lineTo(px + ts * 0.8, py + ts * 0.22);
-          ctx.stroke();
-          ctx.strokeStyle = "#ffffff";
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.moveTo(px + ts * 0.24, py + ts * 0.72);
-          ctx.lineTo(px + ts * 0.74, py + ts * 0.22);
-          ctx.stroke();
-        } else if (prop.kind === "memory_altar") {
-          ctx.fillStyle = "#2b3959";
-          ctx.strokeStyle = prop.used ? "#526080" : "#7ef4ff";
-          ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.arc(px + ts * 0.5, py + ts * 0.52, ts * 0.3, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          if (!prop.used) {
-            ctx.fillStyle = "#ffe89c";
-            ctx.beginPath();
-            ctx.arc(px + ts * 0.5, py + ts * 0.52, ts * 0.1, 0, Math.PI * 2);
-            ctx.fill();
+          if (prop.trial !== void 0 && prop.used) {
+            const pull = Math.min(1, (this.trialEase.get(-prop.id - 0.5) ?? 1) + (k >= 1 ? dt / 0.35 : 0));
+            this.trialEase.set(-prop.id - 0.5, pull);
+            drawLidLever(ctx, px, py, ts, pull);
           }
+          if (prop.rune !== void 0) drawLidRune(ctx, px, py, ts, prop.rune, k);
+        } else if (prop.kind === "valve" || prop.kind === "smelter" || prop.kind === "memory_altar") {
+          const goal = prop.used ? 1 : 0, was = this.trialEase.get(prop.id) ?? goal, k = Math.min(goal, was + dt / (prop.kind === "valve" ? 0.7 : 1.1));
+          this.trialEase.set(prop.id, k);
+          if (prop.kind === "valve") drawValve(ctx, px, py, ts, k * k * (3 - 2 * k));
+          else if (prop.kind === "memory_altar") drawMemoryAltar(ctx, px, py, ts, t, 1 - k);
+          else {
+            this.castHeat = Math.max(0, this.castHeat - dt / 1.2);
+            drawSmelter(ctx, px, py, ts, t, 1 - k, Math.sin(this.castHeat * Math.PI));
+          }
+        } else if (prop.kind === "mirror_panel") {
+          drawSilverMirror(ctx, px, py, ts, t + prop.id);
         } else if (prop.kind === "lectern") {
           ctx.fillStyle = "#5c3c20";
           ctx.strokeStyle = "#090b12";
@@ -52899,6 +54221,13 @@
             ctx.strokeStyle = "#0b0d14";
             drawClanBanner(ctx, prop.clan, t, 1, 92);
           }
+        } else if (prop.kind === "trial_twin") {
+          const tr = f.trials?.[prop.trial ?? -1], room = (f.rooms ?? []).find((q) => q.id === prop.roomId);
+          const on = !!tr?.open || state.hero.x === prop.x && state.hero.y === prop.y || tr?.twin?.x === prop.x && tr.twin.y === prop.y;
+          const was = this.trialEase.get(prop.id) ?? (on ? 1 : 0), k = was + Math.max(-dt / 0.18, Math.min(dt / 0.18, (on ? 1 : 0) - was));
+          if (on && was === 0) sfx.plateTick();
+          this.trialEase.set(prop.id, k);
+          drawTwinPlate(ctx, px, py, ts, !!room && 2 * (prop.x - room.x) > room.w - 1, k);
         } else if (prop.kind.startsWith("trial_")) {
           const goal = prop.kind === "trial_plate" ? f.trials?.[prop.trial ?? -1]?.open ? 1 : 0 : prop.kind === "trial_mirror" ? prop.rune ?? 0 : prop.used ? 1 : 0;
           const was = this.trialEase.get(prop.id) ?? goal;
@@ -53234,6 +54563,13 @@
         const idx = tr.y * f.width + tr.x, tl = f.tiles[idx];
         const key = -(idx + 1);
         if (tr.id === "mirror" && f.explored[idx] === 1) this.drawMirrorLight(ctx, f, tr, tileToCss, t, dt);
+        if (tr.id === "flood" && tl === 47 /* DeepWater */) {
+          const v = tr.vault, cells = [[tr.x, tr.y]];
+          if (tr.dy) for (let x = v.x; x < v.x + v.w; x++) cells.push([x, tr.y + tr.dy]);
+          else for (let y = v.y; y < v.y + v.h; y++) cells.push([tr.x + tr.dx, y]);
+          for (const [x, y] of cells) if (f.visible[y * f.width + x] === 1) drawDeepSwell(ctx, ...tileToCss(x, y), this.tileCssPx, t, x * 7 + y * 3);
+          continue;
+        }
         if (tl < 39 /* Barricade */ || tl === 45 /* Chasm */) {
           this.trialEase.set(key, 1);
           continue;
@@ -53252,6 +54588,7 @@
         } else {
           drawIronGate(ctx, px, py, ts, up * up);
           if (tr.id === "mirror") drawCrystal(ctx, px, py, ts, this.trialEase.get(key - 0.25) ?? 0, t);
+          else drawGateSign(ctx, px, py, ts, tr.id, up * up, t, tr.order?.[0]);
         }
         ctx.restore();
       }
@@ -55349,6 +56686,11 @@
           if (k > 0.02) drawGlow(gx, gy, this.tileCssPx * (2.7 + 0.12 * Math.sin(t * 5.3 + p.id) + 0.08 * Math.sin(t * 8.1)) * (0.5 + 0.5 * k), `rgba(255, 150, 70, ${(0.26 * k).toFixed(3)})`);
           continue;
         }
+        if ((p.kind === "smelter" || p.kind === "memory_altar") && f.visible[p.y * f.width + p.x] === 1) {
+          const k = 1 - (this.trialEase.get(p.id) ?? (p.used ? 1 : 0)), [gx, gy] = tileToCss(p.x + 0.5, p.y + 0.5), pour = p.kind === "smelter" ? Math.sin(this.castHeat * Math.PI) : 0;
+          if (k > 0.02) drawGlow(gx, gy, this.tileCssPx * (2.2 + pour + 0.08 * Math.sin(t * 4 + p.id)) * k, p.kind === "smelter" ? `rgba(255, 128, 48, ${(0.24 + 0.14 * pour).toFixed(2)})` : "rgba(176, 128, 255, 0.20)");
+          continue;
+        }
         if (p.kind !== "coat_basin" || p.used || !p.oil || f.visible[p.y * f.width + p.x] !== 1) continue;
         const [bx, by] = tileToCss(p.x + 0.5, p.y + 0.45);
         const [col, rad] = BASIN_GLOW[p.oil];
@@ -56208,6 +57550,14 @@
       if (tile2 === 45 /* Chasm */) {
         const pit = (tx, ty) => f.tiles[ty * f.width + tx] === 45 /* Chasm */;
         paintChasm(ctx, x, y, ts, { n: pit(gx, gy - 1), s: pit(gx, gy + 1), w: pit(gx - 1, gy), e: pit(gx + 1, gy) });
+        return;
+      }
+      if (tile2 === 47 /* DeepWater */) {
+        const wet = (tx, ty) => {
+          const q = f.tiles[ty * f.width + tx];
+          return q === 47 /* DeepWater */ || q === 18 /* FrozenWater */ || q === 3 /* Water */;
+        };
+        paintDeepWater(ctx, x, y, ts, { n: wet(gx, gy - 1), s: wet(gx, gy + 1), w: wet(gx - 1, gy), e: wet(gx + 1, gy) });
         return;
       }
       if (tile2 === 43 /* DoorLocked */) tile2 = 4 /* DoorClosed */;
@@ -57414,7 +58764,15 @@
     runes: (c, s) => drawRuneStone(c, 0, 0, s, 1, 1),
     chasm: (c, s) => paintChasm(c, 0, 0, s, { n: false, s: false, w: false, e: false }),
     eye: (c, s) => drawEyeGate(c, 0, 0, s, 0, 0, 0, 0.3, 0),
-    mirror: (c, s) => drawMirror(c, 0, 0, s, 0, true)
+    mirror: (c, s) => drawMirror(c, 0, 0, s, 0, true),
+    tomb: (c, s) => {
+      drawSarcophagus(c, 0, 0, s, 0);
+      drawLidRune(c, 0, 0, s, 1, 0);
+    },
+    flood: (c, s) => drawValve(c, 0, 0, s, 0),
+    cast: (c, s) => drawSmelter(c, s * 0.12, s * 0.21, s * 0.78, 0.5, 1),
+    twin: (c, s) => drawTwinPlate(c, 0, 0, s, true, 1),
+    memory: (c, s) => drawMemoryAltar(c, s * 0.08, s * 0.12, s * 0.86, 0, 1)
   };
   var shade2 = (p) => (c, s) => {
     p(c, s);
@@ -57493,6 +58851,13 @@
       { pic: item("key_gold"), title: "Alt\u0131n Sand\u0131k", text: "En az Mitril e\u015Fya ya da 2. seviye kitap. Anahtar\u0131 bir canavar\u0131n belinde, bir bek\xE7inin ba\u015F\u0131nda ya da bir s\u0131nav\u0131n arkas\u0131nda." },
       { pic: item("chest_diamond"), title: "Elmas Sand\u0131k", text: "En az Ay \xC7eli\u011Fi e\u015Fya ya da 3. seviye kitap. \xC7ok nadir, yolu her seferinde ba\u015Fka." },
       { pic: (c, s) => drawIronGate(c, 0, 0, s, 0.35), title: "\u0130\xE7eride kalmak", text: "Her engel i\xE7eriden a\xE7\u0131l\u0131r, kapana k\u0131s\u0131lmazs\u0131n." }
+    ] },
+    { id: "bolge", title: "B\xF6lge S\u0131navlar\u0131", rows: [
+      { pic: gate.tomb, title: "Mahzen: Mezar Kap\u0131s\u0131", text: "Kap\u0131n\u0131n \xFCst\xFCndeki i\u015Fareti akl\u0131nda tut. Lahitlerden ayn\u0131 i\u015Faretli olan\u0131n i\xE7inde bir kol var. \xD6tekilerde ganimet de olabilir, iskelet de." },
+      { pic: gate.flood, title: "Sarn\u0131\xE7: Bat\u0131k Kap\u0131", text: "Vana suyu \xE7eker ama suda saklananlar\u0131 da ortaya \xE7\u0131kar\u0131r. Suyu dondurursan \xFCst\xFCnden sessizce ge\xE7ersin." },
+      { pic: gate.cast, title: "Ocaklar: D\xF6k\xFCm Kap\u0131s\u0131", text: "Eritme Oca\u011F\u0131'nda bir metal e\u015Fyadan anahtar d\xF6k. Ocak ayr\u0131ca bir yedek silah\u0131 eritip elindekini bir kademe y\xFCkseltir, sonra s\xF6ner." },
+      { pic: gate.twin, title: "Tap\u0131nak: Yans\u0131ma Kap\u0131s\u0131", text: "Yans\u0131man sa\u011Fa sola senin tersine y\xFCr\xFCr, \xF6n\xFC kapal\u0131ysa durur. S\xFCtunlar\u0131 kullan\u0131p aran\u0131z\u0131 a\xE7, iki levhaya birlikte bas\u0131n." },
+      { pic: gate.memory, title: "Saray: An\u0131 Kap\u0131s\u0131", text: "Suna\u011Fa dokun, g\xF6sterdi\u011Fi yolu ezberle ve ayn\u0131 s\u0131rayla y\xFCr\xFC. Yanl\u0131\u015F ad\u0131mda yol silinir, bir yank\u0131 uyan\u0131r." }
     ] },
     { id: "zemin", title: "Zemin", rows: [
       { pic: grass, title: "\xC7imen", text: "Seni gizler, sesini k\u0131sar. Ate\u015F de\u011Ferse tutu\u015Fur." },
@@ -57933,6 +59298,7 @@
   var masterSub = document.getElementById("masterSub");
   var masterBody = document.getElementById("masterBody");
   var clanOverlay = document.getElementById("clanOverlay");
+  var smelterOverlay = document.getElementById("smelterOverlay");
   var btnCloseMaster = document.getElementById("btnCloseMaster");
   var devMenuOverlay = document.getElementById("devMenuOverlay");
   var btnOpenDevMenu = document.getElementById("btnOpenDevMenu");
@@ -58220,7 +59586,7 @@
   var bestiaryOverlay = document.getElementById("bestiaryOverlay");
   var cookOverlay = document.getElementById("cookOverlay");
   function hasOpenModal() {
-    return bagOverlay.classList.contains("show") || slotPickerOverlay.classList.contains("show") || itemPopupOverlay.classList.contains("show") || forgeOverlay.classList.contains("show") || merchantOverlay.classList.contains("show") || masterOverlay.classList.contains("show") || clanOverlay.classList.contains("show") || chestOverlay.classList.contains("show") || enemyInfoOverlay.classList.contains("show") || mapOverlay.classList.contains("show") || starterPickerOverlay.classList.contains("show") || devMenuOverlay.classList.contains("show") || victoryOverlay.classList.contains("show") || testOverlay.classList.contains("show") || statsOverlay.classList.contains("show") || statInfoOverlay.classList.contains("show") || journalOverlay.classList.contains("show") || menuOverlay.classList.contains("show") || document.getElementById("handbookOverlay").classList.contains("show") || bestiaryOverlay.classList.contains("show") || cookOverlay.classList.contains("show") || mainMenuScreen.classList.contains("show") || exitScreen.classList.contains("show");
+    return bagOverlay.classList.contains("show") || slotPickerOverlay.classList.contains("show") || itemPopupOverlay.classList.contains("show") || forgeOverlay.classList.contains("show") || merchantOverlay.classList.contains("show") || masterOverlay.classList.contains("show") || clanOverlay.classList.contains("show") || smelterOverlay.classList.contains("show") || chestOverlay.classList.contains("show") || enemyInfoOverlay.classList.contains("show") || mapOverlay.classList.contains("show") || starterPickerOverlay.classList.contains("show") || devMenuOverlay.classList.contains("show") || victoryOverlay.classList.contains("show") || testOverlay.classList.contains("show") || statsOverlay.classList.contains("show") || statInfoOverlay.classList.contains("show") || journalOverlay.classList.contains("show") || menuOverlay.classList.contains("show") || document.getElementById("handbookOverlay").classList.contains("show") || bestiaryOverlay.classList.contains("show") || cookOverlay.classList.contains("show") || mainMenuScreen.classList.contains("show") || exitScreen.classList.contains("show");
   }
   var pendingInteractTarget = null;
   function cancelWalk() {
@@ -58703,6 +60069,7 @@
       merchantOverlay.classList.remove("show");
       masterOverlay.classList.remove("show");
       clanOverlay.classList.remove("show");
+      smelterOverlay.classList.remove("show");
       testOverlay.classList.remove("show");
       statsOverlay.classList.remove("show");
       statInfoOverlay.classList.remove("show");
@@ -60591,6 +61958,7 @@
         else if (t === 6 /* Pillar */) col = vis ? stoneFloor : stoneFloorDim;
         else if (t === 3 /* Water */) col = vis ? "#2373b8" : "#15436b";
         else if (t === 45 /* Chasm */) col = vis ? "#04050a" : "#020306";
+        else if (t === 47 /* DeepWater */) col = vis ? "#0f4460" : "#0a2c40";
         else if (t === 20 /* WaterHeal */) col = vis ? "#269977" : "#175946";
         else if (t === 21 /* WaterMana */) col = vis ? "#3e62cc" : "#243a7a";
         else if (t === 18 /* FrozenWater */) col = vis ? "#6be0fa" : "#34768f";
@@ -60677,9 +62045,14 @@
           mapCtx.strokeRect(px + 0.35, py + 0.35, cell - 0.7, cell - 0.7);
         }
         if (t === 7 /* StairsDown */ || t === 14 /* ForgeAnvil */ || t === 24 /* ArmorBench */ || t === 38 /* CoatBasin */ || t === 11 /* TrapRevealed */ || t >= 39 /* Barricade */) {
+          if (t === 47 /* DeepWater */ && !(f.trials ?? []).some((q) => q.x === x && q.y === y)) continue;
           specialTiles.push({ x, y, tile: t });
         }
       }
+    }
+    for (const p of f.roomProps ?? []) {
+      if (f.explored[p.y * f.width + p.x] !== 1) continue;
+      if (p.kind === "valve" || p.kind === "smelter" || p.kind === "memory_altar" || p.kind === "trial_twin" || p.kind === "sarcophagus") specialTiles.push({ x: p.x, y: p.y, tile: 42 /* TrialStone */ });
     }
     const landmarkSz = Math.max(cell * 1.35, 16);
     const itemSz = Math.max(cell * 1.45, 17);
@@ -61606,6 +62979,75 @@
     }
     merchantOverlay.classList.add("show");
   }
+  var smeltPick = 0;
+  var smeltRaf = 0;
+  function openSmelterModal(propId) {
+    const s = engine.getSmelter(propId);
+    if (!s) return;
+    cancelWalk();
+    setBeltAssignMode(null);
+    setThrowMode(null);
+    smeltPick = Math.max(0, s.items.findIndex((i) => i.visual === "scrap_iron"));
+    renderSmelter(propId);
+    smelterOverlay.classList.add("show");
+    cancelAnimationFrame(smeltRaf);
+    const c = document.getElementById("smeltScene").getContext("2d");
+    const draw = (ms) => {
+      if (!smelterOverlay.classList.contains("show")) return;
+      drawSmelterScene(c, ms / 1e3);
+      smeltRaf = requestAnimationFrame(draw);
+    };
+    drawSmelterScene(c, 0);
+    smeltRaf = requestAnimationFrame(draw);
+  }
+  function renderSmelter(propId) {
+    const s = engine.getSmelter(propId);
+    if (!s) {
+      smelterOverlay.classList.remove("show");
+      return;
+    }
+    const el = (n) => document.getElementById(n), it = s.items[smeltPick] ?? s.items[0];
+    const icon = (i) => {
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = 88;
+      drawItemIcon(cv.getContext("2d"), i.visual, 88, i.quality ?? -1);
+      return cv;
+    };
+    const strip = el("smeltStrip"), grid = el("smeltGrid"), btns = el("smeltBtns");
+    strip.innerHTML = grid.innerHTML = btns.innerHTML = "";
+    const text = document.createElement("div"), b = document.createElement("strong"), sub = document.createElement("small");
+    const canBlade = !!it && it.kind === "weapon" && !!s.blade;
+    b.textContent = it ? engine.getItemDisplayName(it) : "Eritecek metalin yok";
+    sub.textContent = !it ? "Ku\u015Fanmad\u0131\u011F\u0131n bir metal silah ya da z\u0131rh getir." : s.key && canBlade ? "Anahtar olur ya da elindeki silah\u0131 g\xFC\xE7lendirir." : s.key ? "Anahtara d\xF6k\xFCl\xFCr." : canBlade ? `Erir, ${engine.getItemDisplayName(s.blade)} bir kademe y\xFCkselir.` : "Silah olmad\u0131\u011F\u0131 i\xE7in elindekine kat\u0131lmaz.";
+    text.append(b, sub);
+    if (it) strip.append(icon(it));
+    strip.append(text);
+    s.items.forEach((i, n) => {
+      const cell = document.createElement("button");
+      cell.className = `starter-cell${i === it ? " selected" : ""}`;
+      cell.setAttribute("aria-label", engine.getItemDisplayName(i));
+      cell.append(icon(i));
+      cell.addEventListener("click", () => {
+        smeltPick = n;
+        renderSmelter(propId);
+      });
+      grid.appendChild(cell);
+    });
+    const add = (label, gold, on) => {
+      const q = document.createElement("button");
+      q.className = `ibtn${gold ? " gold" : ""}`;
+      q.textContent = label;
+      q.addEventListener("click", on);
+      btns.appendChild(q);
+    };
+    const melt = (into) => {
+      smelterOverlay.classList.remove("show");
+      if (it && engine.smeltItem(propId, it.id, into)) flushEventsAndSyncUI();
+    };
+    add("Kapat", false, () => smelterOverlay.classList.remove("show"));
+    if (canBlade) add("Silah\u0131 y\xFCkselt", !s.key, () => melt("blade"));
+    if (it && s.key) add("Anahtar d\xF6k", true, () => melt("key"));
+  }
   var clanOpen = null;
   var clanPick = 0;
   var clanAsk = false;
@@ -61821,6 +63263,8 @@
         openMerchantModal();
       } else if (res.openedMaster) {
         openMasterModal();
+      } else if (res.openedSmelter !== void 0) {
+        openSmelterModal(res.openedSmelter);
       } else if (res.openedClan) {
         openClanModal(res.openedClan);
       }
@@ -61868,8 +63312,8 @@
       if (spObj?.spellId === "gale_force") {
         if (galePushOrigin === null) {
           const isSelf = tile2.x === h0.x && tile2.y === h0.y;
-          const unit4 = isSelf ? null : engine.getEnemiesAt(tile2.x, tile2.y)[0];
-          if (!isSelf && (!unit4 || !engine.isVisible(tile2.x, tile2.y) || Math.hypot(tile2.x - h0.x, tile2.y - h0.y) > (spObj.range ?? 7) + 0.5)) {
+          const unit5 = isSelf ? null : engine.getEnemiesAt(tile2.x, tile2.y)[0];
+          if (!isSelf && (!unit5 || !engine.isVisible(tile2.x, tile2.y) || Math.hypot(tile2.x - h0.x, tile2.y - h0.y) > (spObj.range ?? 7) + 0.5)) {
             engine.addLog("G\xFC\xE7l\xFC \u0130ttirme i\xE7in g\xF6r\xFCn\xFCr bir d\xFC\u015Fman, dostun veya kendini se\xE7!", "warn");
             syncHUD();
             return;
@@ -61877,7 +63321,7 @@
           galePushOrigin = { x: tile2.x, y: tile2.y };
           if (renderer.aimPreview) renderer.aimPreview.pushOrigin = galePushOrigin;
           sfx.searchPing();
-          const tgtName = isSelf ? "Kendin" : unit4.name;
+          const tgtName = isSelf ? "Kendin" : unit5.name;
           rangedAimText.textContent = `G\xFC\xE7l\xFC \u0130ttirme (${tgtName}): \u0130tmek istedi\u011Fin y\xF6ne dokun!`;
           return;
         } else {
@@ -62303,6 +63747,9 @@
   btnCloseMerchant.addEventListener("click", () => merchantOverlay.classList.remove("show"));
   clanOverlay.addEventListener("click", (e) => {
     if (e.target === clanOverlay) closeClanModal();
+  });
+  smelterOverlay.addEventListener("click", (e) => {
+    if (e.target === smelterOverlay) smelterOverlay.classList.remove("show");
   });
   masterOverlay.addEventListener("click", (e) => {
     if (e.target === masterOverlay) masterOverlay.classList.remove("show");

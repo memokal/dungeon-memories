@@ -48,6 +48,7 @@ export enum Tile {
   Rubble = 44,
   Chasm = 45, // Uçurum: yalnız süzülen geçer
   EyeGate = 46, // Sınav odası: gözlü taş kapı (göz görmezken açılır)
+  DeepWater = 47, // Batık Kapı: vana çekene ya da donana kadar geçilmez; süzülen üstünden geçer
 }
 
 export type GameDifficulty = 'easy' | 'normal' | 'hard';
@@ -114,7 +115,9 @@ export type RoomTypeId =
   | 'trial_vault';
 
 /** Sınav odasının girişini kapatan engel */
-export type TrialId = 'barricade' | 'flame' | 'plate' | 'lever' | 'runes' | 'chasm' | 'eye' | 'mirror';
+export type TrialId = 'barricade' | 'flame' | 'plate' | 'lever' | 'runes' | 'chasm' | 'eye' | 'mirror'
+  // Bölgelerin kendi sınavları: Mahzen, Sarnıç, Ocaklar, Tapınak, Saray
+  | 'tomb' | 'flood' | 'cast' | 'twin' | 'memory';
 /** Sınav sandığının türü */
 export type TrialRewardId = 'gear' | 'book' | 'trinket' | 'kit';
 
@@ -181,7 +184,8 @@ export type FloorRoomPropKind =
   | 'trial_rune'
   | 'trial_tablet'
   | 'trial_lamp'
-  | 'trial_mirror';
+  | 'trial_mirror'
+  | 'trial_twin';
 
 export interface FloorRoomProp {
   id: number;
@@ -724,7 +728,7 @@ export type VisualStyleId =
   | 'food_ration' | 'food_apple' | 'food_raw_meat' | 'food_cooked_meat'
   | 'food_mushroom' | 'food_herb' | 'food_ember_mushroom' | 'food_brew' | 'food_stew' | 'food_herb_roast' | 'food_soup' | 'food_feast'
   | 'scroll_cyan' | 'scroll_kael' | 'scroll_vorn' | 'scroll_syr' | 'scroll_thul' | 'scroll_oth' | 'scroll_nyx'
-  | 'weight_stone' | 'key_shard_1' | 'key_shard_2' | 'whetstone_rough' | 'whetstone_fine' | 'armorkit_rough' | 'armorkit_fine'
+  | 'weight_stone' | 'scrap_iron' | 'key_cast' | 'key_shard_1' | 'key_shard_2' | 'whetstone_rough' | 'whetstone_fine' | 'armorkit_rough' | 'armorkit_fine'
   | 'key_gold' | 'key_diamond' | 'key_rusty' | 'gold' | 'chest' | 'chest_gold' | 'chest_diamond' | 'chest_food';
 
 export type WeaponPhilosophy = 'balanced' | 'ceiling' | 'fixed' | 'tight' | 'heavy_balanced';
@@ -1180,6 +1184,14 @@ export interface GameEvent {
     | 'item_freeze'
     | 'item_fling'
     | 'gate_open'
+    | 'valve_turn'
+    | 'flood_freeze'
+    | 'washed_out'
+    | 'key_cast'
+    | 'memory_show'
+    | 'memory_step'
+    | 'twin_on'
+    | 'twin_off'
     | 'gate_close'
     | 'plate_light'
     | 'sarc_open'

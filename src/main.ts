@@ -55,6 +55,7 @@ import { GOLEM_STEP_DUR } from './render/golem';
 import { toneHex } from './render/tone';
 import { RUNE_NAMES } from './core/trials';
 import { drawRuneStone, drawTrialMarker } from './render/trialfx';
+import { drawSmelterScene } from './render/biomefx';
 import { damageIcon, loreProgress, portrait, renderBestiary, weakTo } from './ui/bestiary';
 import { foodIcon, renderCook } from './ui/cook';
 import { renderHandbook } from './ui/handbook';
@@ -195,6 +196,7 @@ const masterOverlay = document.getElementById('masterOverlay')!;
 const masterSub = document.getElementById('masterSub')!;
 const masterBody = document.getElementById('masterBody')!;
 const clanOverlay = document.getElementById('clanOverlay')!;
+const smelterOverlay = document.getElementById('smelterOverlay')!;
 const btnCloseMaster = document.getElementById('btnCloseMaster')!;
 const devMenuOverlay = document.getElementById('devMenuOverlay')!;
 const btnOpenDevMenu = document.getElementById('btnOpenDevMenu')!;
@@ -551,6 +553,7 @@ function hasOpenModal(): boolean {
     merchantOverlay.classList.contains('show') ||
     masterOverlay.classList.contains('show') ||
     clanOverlay.classList.contains('show') ||
+    smelterOverlay.classList.contains('show') ||
     chestOverlay.classList.contains('show') ||
     enemyInfoOverlay.classList.contains('show') ||
     mapOverlay.classList.contains('show') ||
@@ -1084,6 +1087,7 @@ function syncHUD(): void {
     merchantOverlay.classList.remove('show');
     masterOverlay.classList.remove('show');
     clanOverlay.classList.remove('show');
+    smelterOverlay.classList.remove('show');
     testOverlay.classList.remove('show');
     statsOverlay.classList.remove('show');
     statInfoOverlay.classList.remove('show');
@@ -3147,6 +3151,7 @@ function renderDungeonMap(): void {
       else if (t === Tile.Pillar) col = vis ? stoneFloor : stoneFloorDim;
       else if (t === Tile.Water) col = vis ? '#2373b8' : '#15436b';
       else if (t === Tile.Chasm) col = vis ? '#04050a' : '#020306';
+      else if (t === Tile.DeepWater) col = vis ? '#0f4460' : '#0a2c40';
       else if (t === Tile.WaterHeal) col = vis ? '#269977' : '#175946';
       else if (t === Tile.WaterMana) col = vis ? '#3e62cc' : '#243a7a';
       else if (t === Tile.FrozenWater) col = vis ? '#6be0fa' : '#34768f';
@@ -3236,9 +3241,16 @@ function renderDungeonMap(): void {
       }
 
       if (t === Tile.StairsDown || t === Tile.ForgeAnvil || t === Tile.ArmorBench || t === Tile.CoatBasin || t === Tile.TrapRevealed || t >= Tile.Barricade) {
+        if (t === Tile.DeepWater && !(f.trials ?? []).some((q) => q.x === x && q.y === y)) continue;
         specialTiles.push({ x, y, tile: t });
       }
     }
+  }
+
+  // Bölgenin sınavını çözen nesneler haritada da görünür.
+  for (const p of f.roomProps ?? []) {
+    if (f.explored[p.y * f.width + p.x] !== 1) continue;
+    if (p.kind === 'valve' || p.kind === 'smelter' || p.kind === 'memory_altar' || p.kind === 'trial_twin' || p.kind === 'sarcophagus') specialTiles.push({ x: p.x, y: p.y, tile: Tile.TrialStone });
   }
 
   const landmarkSz = Math.max(cell * 1.35, 16);
@@ -4184,6 +4196,58 @@ function openMerchantModal(): void {
   merchantOverlay.classList.add('show');
 }
 
+let smeltPick = 0, smeltRaf = 0;
+/** Eritme Ocağı: bir metal seç, ne olacağını söyle */
+function openSmelterModal(propId: number): void {
+  const s = engine.getSmelter(propId);
+  if (!s) return;
+  cancelWalk();
+  setBeltAssignMode(null);
+  setThrowMode(null);
+  // Hurda varsa o seçili gelir.
+  smeltPick = Math.max(0, s.items.findIndex((i) => i.visual === 'scrap_iron'));
+  renderSmelter(propId);
+  smelterOverlay.classList.add('show');
+  cancelAnimationFrame(smeltRaf);
+  const c = (document.getElementById('smeltScene') as HTMLCanvasElement).getContext('2d')!;
+  const draw = (ms: number) => {
+    if (!smelterOverlay.classList.contains('show')) return;
+    drawSmelterScene(c, ms / 1000);
+    smeltRaf = requestAnimationFrame(draw);
+  };
+  drawSmelterScene(c, 0);
+  smeltRaf = requestAnimationFrame(draw);
+}
+function renderSmelter(propId: number): void {
+  const s = engine.getSmelter(propId);
+  if (!s) { smelterOverlay.classList.remove('show'); return; }
+  const el = (n: string) => document.getElementById(n)!, it = s.items[smeltPick] ?? s.items[0];
+  const icon = (i: Item) => { const cv = document.createElement('canvas'); cv.width = cv.height = 88; drawItemIcon(cv.getContext('2d')!, i.visual, 88, i.quality ?? -1); return cv; };
+  const strip = el('smeltStrip'), grid = el('smeltGrid'), btns = el('smeltBtns');
+  strip.innerHTML = grid.innerHTML = btns.innerHTML = '';
+  const text = document.createElement('div'), b = document.createElement('strong'), sub = document.createElement('small');
+  const canBlade = !!it && it.kind === 'weapon' && !!s.blade;
+  b.textContent = it ? engine.getItemDisplayName(it) : 'Eritecek metalin yok';
+  sub.textContent = !it ? 'Kuşanmadığın bir metal silah ya da zırh getir.'
+    : s.key && canBlade ? 'Anahtar olur ya da elindeki silahı güçlendirir.' : s.key ? 'Anahtara dökülür.' : canBlade ? `Erir, ${engine.getItemDisplayName(s.blade!)} bir kademe yükselir.` : 'Silah olmadığı için elindekine katılmaz.';
+  text.append(b, sub);
+  if (it) strip.append(icon(it));
+  strip.append(text);
+  s.items.forEach((i, n) => {
+    const cell = document.createElement('button');
+    cell.className = `starter-cell${i === it ? ' selected' : ''}`;
+    cell.setAttribute('aria-label', engine.getItemDisplayName(i));
+    cell.append(icon(i));
+    cell.addEventListener('click', () => { smeltPick = n; renderSmelter(propId); });
+    grid.appendChild(cell);
+  });
+  const add = (label: string, gold: boolean, on: () => void) => { const q = document.createElement('button'); q.className = `ibtn${gold ? ' gold' : ''}`; q.textContent = label; q.addEventListener('click', on); btns.appendChild(q); };
+  const melt = (into: 'key' | 'blade') => { smelterOverlay.classList.remove('show'); if (it && engine.smeltItem(propId, it.id, into)) flushEventsAndSyncUI(); };
+  add('Kapat', false, () => smelterOverlay.classList.remove('show'));
+  if (canBlade) add('Silahı yükselt', !s.key, () => melt('blade'));
+  if (it && s.key) add('Anahtar dök', true, () => melt('key'));
+}
+
 let clanOpen: ClanId | null = null, clanPick = 0, clanAsk = false, clanRaf = 0;
 /** Elçinin penceresi: kim, ne istiyor, ne veriyor */
 function openClanModal(id: ClanId): void {
@@ -4378,6 +4442,8 @@ function executeStep(tx: number, ty: number, useSpeedStep: boolean): { acted: bo
       openMerchantModal();
     } else if (res.openedMaster) {
       openMasterModal();
+    } else if (res.openedSmelter !== undefined) {
+      openSmelterModal(res.openedSmelter);
     } else if (res.openedClan) {
       openClanModal(res.openedClan);
     }
@@ -4871,6 +4937,7 @@ forgeOverlay.addEventListener('click', (e) => { if (e.target === forgeOverlay) f
 merchantOverlay.addEventListener('click', (e) => { if (e.target === merchantOverlay) merchantOverlay.classList.remove('show'); });
 btnCloseMerchant.addEventListener('click', () => merchantOverlay.classList.remove('show'));
 clanOverlay.addEventListener('click', (e) => { if (e.target === clanOverlay) closeClanModal(); });
+smelterOverlay.addEventListener('click', (e) => { if (e.target === smelterOverlay) smelterOverlay.classList.remove('show'); });
 masterOverlay.addEventListener('click', (e) => { if (e.target === masterOverlay) masterOverlay.classList.remove('show'); });
 btnCloseMaster.addEventListener('click', () => masterOverlay.classList.remove('show'));
 devMenuOverlay.addEventListener('click', (e) => { if (e.target === devMenuOverlay) devMenuOverlay.classList.remove('show'); });

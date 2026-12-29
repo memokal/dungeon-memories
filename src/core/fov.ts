@@ -64,6 +64,7 @@ export function isWalkableTile(tile: Tile): boolean {
     tile !== Tile.IronGate &&
     tile !== Tile.TrialStone &&
     tile !== Tile.Chasm &&
+    tile !== Tile.DeepWater &&
     tile !== Tile.EyeGate &&
     tile !== Tile.ArmorRack &&
     tile !== Tile.ArmorRackEmpty &&
@@ -138,7 +139,7 @@ export function findPath(
   if (sx === gx && sy === gy) return [];
 
   const goalTile = tiles[gy * width + gx] as Tile;
-  if (!isWalkableTile(goalTile) && !(overChasm && goalTile === Tile.Chasm)) return [];
+  if (!isWalkableTile(goalTile) && !(overChasm && (goalTile === Tile.Chasm || goalTile === Tile.DeepWater))) return [];
 
   const size = width * height;
   const gScore = new Float32Array(size);
@@ -193,7 +194,7 @@ export function findPath(
 
       const nTile = tiles[nIdx] as Tile;
       const bar = nTile === Tile.DoorLocked || nTile === Tile.Rubble;
-      if (!isWalkableTile(nTile) && !(throughBlocks && bar && (dx === 0 || dy === 0)) && !(overChasm && nTile === Tile.Chasm)) continue;
+      if (!isWalkableTile(nTile) && !(throughBlocks && bar && (dx === 0 || dy === 0)) && !(overChasm && (nTile === Tile.Chasm || nTile === Tile.DeepWater))) continue;
       // Don't path through unexplored void unless it's the direct goal or AI pathfinding
       if (!ignoreExplored && nIdx !== goalIdx && !explored[nIdx]) continue;
       if (nIdx !== goalIdx && isBlocked && isBlocked(nx, ny)) continue;

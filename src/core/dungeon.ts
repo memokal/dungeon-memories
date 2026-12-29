@@ -14,7 +14,7 @@ import {
   COAT_ROOMS,
 } from './rooms';
 import { WEAPON_OIL_IDS, WEAPON_OILS } from './oils';
-import { bounceDir, carveTrialVault, DIRS, FloorChestPlan, FloorTrial, plateNeed, rollStagePlan, RUNE_NAMES, TRIAL_GATE, TRIAL_POTION } from './trials';
+import { bounceDir, carveTrialVault, DIRS, BIOME_TRIALS, FloorChestPlan, FloorTrial, mirrorOf, plateNeed, rollStagePlan, RUNE_NAMES, solveTwin, TRIAL_GATE, TRIAL_POTION } from './trials';
 import {
   ChestTier,
   DungeonFloor,
@@ -40,6 +40,7 @@ import {
   PotionColorId,
   PotionEffectId,
   RoomPlacementMeta,
+  TrialId,
   TrialRewardId,
   ScrollEffectId,
   ScrollGlyphId,
@@ -2722,6 +2723,12 @@ export function generateFloor(
     return true;
   };
   const looseRewards = chestPlan.chests.filter((c) => c.tier === 'normal').map((c) => c.reward ?? 'gear');
+  // Bölgenin kendi sınavı ilk sandığı alır.
+  const own = BIOME_TRIALS[biome.index - 1], ownRoom = chestPlan.sign ? rooms.find((r) => r.roomType === own.room) : undefined;
+  if (ownRoom && looseRewards.length) {
+    gates.unshift(own.id);
+    if (carve({ kind: 'chest', tier: 'normal', reward: looseRewards[0] })) looseRewards.shift();
+  }
   /** Kendi odasında duran sandıklar */
   const roomChests = new Map<number, TrialRewardId>();
   if (rooms.some((r) => r.roomType === 'spell_shrine')) {
@@ -2969,6 +2976,86 @@ export function generateFloor(
       return true;
     }
     if (t.id === 'mirror') return !!host && placeMirrors(t, host, front, add);
+    if (t.id === own.id) {
+      if (!ownRoom) return false;
+      t.room = ownRoom.id;
+      if (t.id === 'flood') {
+        // Eşik ile odanın ilk sırası su altında
+        const v = t.vault;
+        if (t.dy) for (let x = v.x; x < v.x + v.w; x++) setTile(x, t.y + t.dy, Tile.DeepWater);
+        else for (let y = v.y; y < v.y + v.h; y++) setTile(t.x + t.dx, y, Tile.DeepWater);
+      }
+      const r = ownRoom, whole = t.id === 'twin' || t.id === 'memory';
+      const placed = t.id === 'twin' ? placeTwin(r, ti) : t.id === 'memory' ? placeMemoryPath(t, r) : true;
+      // Odanın işi için gereken kareye sandık ya da başka sınavın taşı gelmesin.
+      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+        const near = Math.max(Math.abs(x - r.cx), Math.abs(y - r.cy));
+        if (whole || near === 0 || (t.id === 'tomb' && near <= 2 && Math.abs(y - r.cy) === 1)) occupied.add(`${x},${y}`);
+      }
+      if (whole) return placed;
+      trialGoals.push({ x: ownRoom.cx, y: ownRoom.cy });
+      return true;
+    }
+    return true;
+  };
+  /** Aynalı oda: iki levha ve yansımayla kahramanın arasını açan bir iki sütun. Yalnız çözülebilen dizilim kalır. */
+  const placeTwin = (r: RoomRect, ti: number): boolean => {
+    const cells: Array<{ x: number; y: number }> = [];
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (getTile(x, y) === Tile.Floor && !occupied.has(`${x},${y}`)) cells.push({ x, y });
+    const doors = cells.filter((c) => [[0, -1], [0, 1], [-1, 0], [1, 0]].some(([dx, dy]) => !inRoom(r, c.x + dx, c.y + dy) && isWalkableTile(getTile(c.x + dx, c.y + dy))));
+    const roomy = cells.filter((c) => [-1, 0, 1].every((oy) => [-1, 0, 1].every((ox) => isWalkableTile(getTile(c.x + ox, c.y + oy)) && getTile(c.x + ox, c.y + oy) !== Tile.DoorClosed)));
+    if (!doors.length || !roomy.length) return false;
+    let best: { pillars: typeof cells; plates: typeof cells; score: number } | null = null;
+    for (let n = 0; n < 90; n++) {
+      const pillars: typeof cells = [];
+      for (const c of [...roomy].sort(() => Math.random() - 0.5)) {
+        if (pillars.length >= 1 + (n % 2)) break;
+        if (pillars.every((p) => Math.max(Math.abs(p.x - c.x), Math.abs(p.y - c.y)) >= 3)) pillars.push(c);
+      }
+      const free = (x: number, y: number) => inRoom(r, x, y) && getTile(x, y) === Tile.Floor && !pillars.some((p) => p.x === x && p.y === y);
+      const spots = cells.filter((c) => free(c.x, c.y) && !doors.includes(c));
+      const a = pick(spots.filter((c) => 2 * (c.x - r.x) < r.w - 1)), b = pick(spots.filter((c) => 2 * (c.x - r.x) > r.w - 1));
+      if (!a || !b) continue;
+      const m = mirrorOf(r, a.x, a.y);
+      if (m.x === b.x && m.y === b.y) continue;
+      const way = solveTwin(r, doors[0], [a, b], free);
+      if (!way || way.length < 4 || way.length > 15) continue;
+      const score = Math.min(way.length, 9) + Math.random() * 2;
+      if (!best || score > best.score) best = { pillars, plates: [a, b], score };
+    }
+    if (!best) return false;
+    for (const p of best.pillars) { setTile(p.x, p.y, Tile.Pillar); occupied.add(`${p.x},${p.y}`); }
+    for (const p of best.plates) {
+      occupied.add(`${p.x},${p.y}`);
+      trialGoals.push(p);
+      trialProps.push({ id: nextId++, kind: 'trial_twin', x: p.x, y: p.y, roomId: r.id, trial: ti });
+    }
+    return true;
+  };
+  /** Anı yolu: sunağın çevresinde kendini kesmeyen, köşe dönen bir yürüyüş */
+  const placeMemoryPath = (t: FloorTrial, r: RoomRect): boolean => {
+    const ok = (x: number, y: number) => inRoom(r, x, y) && getTile(x, y) === Tile.Floor && !occupied.has(`${x},${y}`) && (x !== r.cx || y !== r.cy);
+    let best: Array<{ x: number; y: number }> = [];
+    for (let n = 0; n < 80 && best.length < 8; n++) {
+      const at = { x: randInt(r.x, r.x + r.w - 1), y: randInt(r.y, r.y + r.h - 1) };
+      if (!ok(at.x, at.y)) continue;
+      const path = [at];
+      while (path.length < 8) {
+        const c = path[path.length - 1];
+        const next = [[0, -1], [0, 1], [-1, 0], [1, 0]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy }))
+          // Eski kareye değmesin ki hangi adım sırada, hep belli olsun.
+          .filter((p) => ok(p.x, p.y) && path.slice(0, -1).every((q) => Math.abs(q.x - p.x) + Math.abs(q.y - p.y) > 1));
+        if (!next.length) break;
+        path.push(pick(next));
+      }
+      const bends = path.filter((p, i) => i > 1 && (p.x - path[i - 1].x !== path[i - 1].x - path[i - 2].x)).length;
+      if (bends >= 2 && path.length > best.length) best = path;
+    }
+    if (best.length < 6) return false;
+    t.path = best;
+    t.progress = 0;
+    for (const p of best) occupied.add(`${p.x},${p.y}`);
+    trialGoals.push(best[0], best[best.length - 1]);
     return true;
   };
   /** Işık yolu: lamba, bir ya da iki ayna, kapının kristali. Taşların sekiz yanı açık kalır, yolun üstü boş durur. */
@@ -3088,7 +3175,7 @@ export function generateFloor(
       if (prize.tier === 'normal') chest.trialReward = prize.reward ?? 'gear';
       items.push(chest);
       if (!shardPlaced && chestPlan.shard && getFloorStep(depth) === 1) {
-        items.push(createKeyShard(nextId++, getTile(mid.x - 1, mid.y) === Tile.Chasm ? mid.x + 1 : mid.x - 1, mid.y));
+        items.push(createKeyShard(nextId++, getTile(mid.x - 1, mid.y) !== Tile.Floor ? mid.x + 1 : mid.x - 1, mid.y));
         shardPlaced = true;
       }
     }
@@ -3112,12 +3199,17 @@ export function generateFloor(
       if (sp) items.push(Object.assign(createStarterItem({ id: 'axe' }, nextId++), { x: sp.x, y: sp.y, inStump: true }));
     }
     if (getTile(mid.x, v.y - 1) === Tile.Wall && !t.hut) torches.push({ x: mid.x, y: v.y - 1 });
-    if (t.id !== 'plate' && !TRIAL_POTION[t.id]) return;
-    const away = rooms.filter((r) => !inRoom(r, t.x - t.dx, t.y - t.dy) && r.roomType !== 'duelist_hall' && r.roomType !== 'feast_grove');
+    if (t.id !== 'plate' && t.id !== 'cast' && !TRIAL_POTION[t.id]) return;
+    const away = rooms.filter((r) => !inRoom(r, t.x - t.dx, t.y - t.dy) && r.roomType !== 'duelist_hall' && r.roomType !== 'feast_grove' && r !== ownRoom);
     for (const r of [...away.sort(() => Math.random() - 0.5), startRoom]) {
       const sp = freeSpotInRoom(r);
       if (!sp) continue;
-      const clue: Item = t.id === 'plate'
+      const clue: Item = t.id === 'cast'
+        ? {
+            id: nextId++, kind: 'stone', visual: 'scrap_iron', name: 'Hurda Demir', x: sp.x, y: sp.y,
+            desc: 'Kırık kılıçlardan bir yığın. Ocakta erir.', power: 0, weight: 5, rarity: 'common',
+          }
+        : t.id === 'plate'
         ? {
             id: nextId++, kind: 'stone', visual: 'weight_stone', name: 'Ağırlık Taşı', x: sp.x, y: sp.y,
             desc: 'Kulplu bir taş. Bu kattaki levhayı basılı tutacak kadar ağır.', power: 0, weight: plateNeed(t), rarity: 'common',
@@ -3674,35 +3766,44 @@ export function generateFloor(
 
   // 10. Aşama: 9 Yeni Oda Türü Etkileşimli Nesneleri & Muhafızları!
   const roomProps: FloorRoomProp[] = [...trialProps];
+  const ownTrial = (id: TrialId): number | undefined => { const i = trials.findIndex((t) => t.id === id); return i < 0 ? undefined : i; };
   for (const r of rooms) {
     if (r.roomType === 'sarcophagus_crypt') {
       // 5 closed stone sarcophagi (2-3 treasure, 2-3 skeleton)
       const offsets: Array<[number, number]> = [[-2, -1], [0, -1], [2, -1], [-1, 1], [1, 1]];
       let placedS = 0;
+      const lids = RUNE_NAMES.map((_, i) => i).sort(() => Math.random() - 0.5), ti = trials.findIndex((t) => t.id === 'tomb');
       for (const [ox, oy] of offsets) {
         const sx = Math.max(r.x + 1, Math.min(r.x + r.w - 2, r.cx + ox));
         const sy = Math.max(r.y + 1, Math.min(r.y + r.h - 2, r.cy + oy));
         if (roomProps.some((p) => p.x === sx && p.y === sy)) continue;
         roomProps.push({
-          id: nextId++, kind: 'sarcophagus', x: sx, y: sy, roomId: r.id,
+          id: nextId++, kind: 'sarcophagus', x: sx, y: sy, roomId: r.id, rune: lids[placedS],
           hasReward: placedS % 2 === 0 ? Math.random() < 0.72 : Math.random() < 0.35,
         });
         placedS++;
       }
+      if (ti >= 0) {
+        const lid = pick(roomProps.filter((p) => p.kind === 'sarcophagus' && p.roomId === r.id));
+        lid.trial = ti;
+        lid.hasReward = true;
+        trials[ti].order = [lid.rune!];
+      }
     } else if (r.roomType === 'valve_chamber') {
-      roomProps.push({ id: nextId++, kind: 'valve', x: r.cx, y: r.cy, roomId: r.id });
+      roomProps.push({ id: nextId++, kind: 'valve', x: r.cx, y: r.cy, roomId: r.id, trial: ownTrial('flood') });
     } else if (COAT_ROOMS.includes(r.roomType)) {
       const oil = WEAPON_OIL_IDS.find((id) => WEAPON_OILS[id].roomType === r.roomType);
       if (getTile(r.cx, r.cy) === Tile.CoatBasin) roomProps.push({ id: nextId++, kind: 'coat_basin', x: r.cx, y: r.cy, roomId: r.id, oil });
     } else if (r.roomType === 'smelter_room') {
-      roomProps.push({ id: nextId++, kind: 'smelter', x: r.cx, y: r.cy, roomId: r.id });
+      roomProps.push({ id: nextId++, kind: 'smelter', x: r.cx, y: r.cy, roomId: r.id, trial: ownTrial('cast') });
     } else if (r.roomType === 'mirror_corridor') {
       const mSpots: Array<[number, number]> = [[r.x + 1, r.y + 1], [r.x + r.w - 2, r.y + 1], [r.x + 1, r.y + r.h - 2], [r.x + r.w - 2, r.y + r.h - 2]];
       for (const [mx, my] of mSpots) {
+        if (getTile(mx, my) !== Tile.Floor || roomProps.some((p) => p.x === mx && p.y === my)) continue;
         roomProps.push({ id: nextId++, kind: 'mirror_panel', x: mx, y: my, roomId: r.id });
       }
     } else if (r.roomType === 'memory_chamber') {
-      roomProps.push({ id: nextId++, kind: 'memory_altar', x: r.cx, y: r.cy, roomId: r.id });
+      roomProps.push({ id: nextId++, kind: 'memory_altar', x: r.cx, y: r.cy, roomId: r.id, trial: ownTrial('memory') });
     } else if (r.roomType === 'silent_library') {
       const elems: Array<'fire' | 'water' | 'earth' | 'air' | 'light' | 'dark'> = ['fire', 'water', 'earth', 'air', 'light', 'dark'];
       const chosenElems = [pick(elems), pick(elems), pick(elems)];
@@ -3846,7 +3947,7 @@ export function generateFloor(
     for (let y = v.y - 1; y <= v.y + v.h; y++) {
       for (let x = v.x - 1; x <= v.x + v.w; x++) {
         const inside = x >= v.x && x < v.x + v.w && y >= v.y && y < v.y + v.h;
-        if (inside) setTile(x, y, t.hut ? Tile.HutFloor : t.id === 'chasm' && (t.dy ? y === t.y + t.dy : x === t.x + t.dx) ? Tile.Chasm : Tile.Floor);
+        if (inside) setTile(x, y, t.hut ? Tile.HutFloor : (t.id === 'chasm' || t.id === 'flood') && (t.dy ? y === t.y + t.dy : x === t.x + t.dx) ? TRIAL_GATE[t.id] : Tile.Floor);
         else if (isWalkableTile(getTile(x, y))) setTile(x, y, Tile.Wall);
       }
     }

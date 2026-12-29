@@ -2,6 +2,7 @@ import { CLANS } from '../core/clans';
 import { DungeonFloor, Tile, TrialId } from '../core/types';
 import { drawClanBox, drawClanEmblem, drawPlinth, drawSealStone } from './clanfx';
 import { DIRS } from '../core/trials';
+import { drawGateSign, drawLidRune, drawMemoryAltar, drawSmelter, drawTwinPlate, drawValve, paintDeepWater } from './biomefx';
 import { drawItemIcon } from './art';
 import { fxBridge } from './filmfx';
 import { c01, eo, INK, oval, rnd, SceneFx, sm, TAU } from './spellfx';
@@ -484,12 +485,20 @@ export function drawTrialMarker(ctx: Ctx, f: DungeonFloor, gx: number, gy: numbe
   else if (tl === Tile.FlameGate) drawFlameGate(ctx, x, y, ts, 0.5);
   else if (tl === Tile.IronGate) {
     drawIronGate(ctx, x, y, ts);
-    if (f.trials?.some((q) => q.x === gx && q.y === gy && q.id === 'mirror')) drawCrystal(ctx, x, y, ts, 0, 0);
+    const tr = f.trials?.find((q) => q.x === gx && q.y === gy);
+    if (tr?.id === 'mirror') drawCrystal(ctx, x, y, ts, 0, 0);
+    else if (tr) drawGateSign(ctx, x, y, ts, tr.id, 0, 0, tr.order?.[0]);
   } else if (tl === Tile.EyeGate) drawEyeGate(ctx, x, y, ts, 0, 0, 0, 0, 0);
   else if (tl === Tile.Chasm) paintChasm(ctx, x, y, ts, { n: false, s: false, w: false, e: false });
+  else if (tl === Tile.DeepWater) paintDeepWater(ctx, x, y, ts, { n: false, s: false, w: false, e: false });
   else {
     const p = (f.roomProps ?? []).find((q) => q.x === gx && q.y === gy);
-    if (p?.kind === 'campfire') drawCampfire(ctx, x, y, ts, 0.5, p.used ? 0 : 1);
+    if (p?.kind === 'valve') drawValve(ctx, x, y, ts, p.used ? 1 : 0);
+    else if (p?.kind === 'smelter') drawSmelter(ctx, x, y, ts, 0.5, p.used ? 0 : 1);
+    else if (p?.kind === 'memory_altar') drawMemoryAltar(ctx, x, y, ts, 0, p.used ? 0 : 1);
+    else if (p?.kind === 'trial_twin') { const r = f.rooms.find((q) => q.id === p.roomId); drawTwinPlate(ctx, x, y, ts, !!r && 2 * (p.x - r.x) > r.w - 1, f.trials?.[p.trial ?? -1]?.open ? 1 : 0); }
+    else if (p?.kind === 'sarcophagus') { drawSarcophagus(ctx, x, y, ts, p.used ? 1 : 0); if (p.rune !== undefined) drawLidRune(ctx, x, y, ts, p.rune, p.used ? 1 : 0); }
+    else if (p?.kind === 'campfire') drawCampfire(ctx, x, y, ts, 0.5, p.used ? 0 : 1);
     else if (p?.clan && p.kind === 'clan_envoy') { ctx.fillStyle = CLANS[p.clan].dark; ctx.beginPath(); ctx.arc(x + ts / 2, y + ts / 2, ts * 0.5, 0, TAU); ctx.fill(); drawClanEmblem(ctx, p.clan, x + ts * 0.12, y + ts * 0.12, ts * 0.76); }
     else if (p?.kind === 'clan_plinth') drawPlinth(ctx, x, y, ts, p.clan!, 0.5, p.used ? 1 : 0, 0);
     else if (p?.kind === 'clan_seal') drawSealStone(ctx, x, y, ts, 0.5, p.used ? 1 : 0, p.id);
@@ -570,7 +579,7 @@ export function fxShardJoin(x: number, y: number, whole: boolean): SceneFx {
 }
 
 /** Engelin açılışı. hold: çözüm yerine varana kadar engel kapalı görünür */
-export function fxGate(x: number, y: number, id: TrialId, hold: number, broken = false, dx = 0, dy = 0): SceneFx {
+export function fxGate(x: number, y: number, id: TrialId, hold: number, broken = false, dx = 0, dy = 0, rune = 0): SceneFx {
   if (id === 'chasm') {
     const fx = fxBridge(x, y, dx, dy), draw = fx.draw, dur = fx.dur;
     return { ...fx, dur: dur + hold, draw: (ctx, css, ts, _p, age, t) => draw(ctx, css, ts, c01((age - hold) / dur), Math.max(0, age - hold), t) };
@@ -618,6 +627,7 @@ export function fxGate(x: number, y: number, id: TrialId, hold: number, broken =
         drawEyeGate(ctx, px, py, ts, eo((p - 0.30) / 0.70), sm(p / 0.28), 0, 0, 0);
       } else {
         drawIronGate(ctx, px, py, ts, eo(p));
+        drawGateSign(ctx, px, py, ts, id, eo(p), 0, rune);
         if (p < 0.9) for (let i = 0; i < 5; i++) {
           const q = c01(p * 1.3 - i * 0.05);
           oval(ctx, px + ts * (0.12 + 0.19 * i), py + ts * (0.10 + q * 0.75), 1.6, 1.6, `rgba(170, 178, 198, ${(0.7 * (1 - q)).toFixed(2)})`);
