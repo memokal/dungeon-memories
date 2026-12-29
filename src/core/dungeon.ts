@@ -29,6 +29,7 @@ import {
   GameDifficulty,
   GearCurseId,
   Item,
+  LearnedSpell,
   ItemCurseId,
   ItemQuality,
   MagicElement,
@@ -1006,6 +1007,7 @@ export const BOOK_TIER_LABELS: Record<SpellBookTier, string> = {
   1: 'Tip 1 · Çırak Defteri',
   2: 'Tip 2 · Usta Cildi',
   3: 'Tip 3 · Kadim Mühür',
+  4: 'Ustalık',
 };
 
 export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
@@ -1254,6 +1256,34 @@ export const SPELLBOOK_CATALOG: SpellbookBlueprint[] = [
     dmg: 0, mpCost: 10, range: 3, castTurns: 1, cooldown: 4, sealedMp: 6, rarity: 'memory',
   },
 ];
+
+/** 4. seviye: elementin üç büyüsünü de bilene kendiliğinden açılır. Hasardan çok iş görürler. */
+export const MASTERY_SPELLS: Array<Omit<LearnedSpell, 'id'>> = [
+  { spellId: 'ember_walk', name: 'Köz Yürüyüşü', spellElement: 'fire', bookTier: 4, visual: 'tome_fire', dmg: 3, mpCost: 10, range: 0, cooldown: 18, selfCast: true,
+    desc: '8 tur ateş ve lav sana işlemez. Bastığın her yer arkanda tutuşur, peşinden gelen yanar.' },
+  { spellId: 'deep_freeze', name: 'Büyük Ayaz', spellElement: 'water', bookTier: 4, visual: 'tome_water', dmg: 5, mpCost: 12, range: 0, cooldown: 16, selfCast: true,
+    desc: '7 kare içinde gördüğün bütün su donar, alev söner, lav taşa döner. Islak ya da sudaki düşman 4 tur donar, ötekiler yavaşlar.' },
+  { spellId: 'stone_rampart', name: 'Taş Sur', spellElement: 'earth', bookTier: 4, visual: 'tome_earth', dmg: 7, mpCost: 9, range: 4, cooldown: 12,
+    desc: 'Seçtiğin yerde 3 karelik duvar yükseltir. 12 tur yolu ve görüşü kapatır, üstündeki düşmanı geriye atar. Kırılabilir.' },
+  { spellId: 'wind_wall', name: 'Rüzgâr Kalkanı', spellElement: 'air', bookTier: 4, visual: 'tome_air', dmg: 0, mpCost: 12, range: 0, cooldown: 20, selfCast: true,
+    desc: '6 tur oklar ve büyüler atana geri döner, dibine gelen düşman 2 kare savrulur. Patronlar ve sırtı dayalı olanlar savrulmaz.' },
+  { spellId: 'storm_rod', name: 'Yıldırım Direği', spellElement: 'electric', bookTier: 4, visual: 'tome_electric', dmg: 4, mpCost: 11, range: 5, cooldown: 14,
+    desc: 'Yere bir direk diker. 8 tur boyunca 3 kare içindeki en yakın düşmanı çarpar, ıslak olanlara sıçrar. Sana atılan yıldırımı da çeker.' },
+  { spellId: 'light_decoy', name: 'Işık Sureti', spellElement: 'light', bookTier: 4, visual: 'tome_light', dmg: 6, mpCost: 10, range: 6, cooldown: 16,
+    desc: 'Seçtiğin kareye ışıktan bir kopyanı koyar. 8 tur ya da 3 vuruş dayanır. Düşmanlar ona saldırır, Gözcü Kapı ona bakar. Dağılınca yanındakileri yakar ve kör eder. Patronlar kanmaz.' },
+  { spellId: 'soul_bind', name: 'Ruh Bağı', spellElement: 'dark', bookTier: 4, visual: 'tome_dark', dmg: 0, mpCost: 11, range: 6, cooldown: 14, selfCast: true,
+    desc: '6 kare içinde gördüğün en yakın 4 düşmanı 8 tur birbirine bağlar. Birinin yediği hasarın yarısı ötekilere de geçer. En az iki düşman ister.' },
+];
+
+/** Oyuncunun üçüncü kitabını beklediği element: kitaplar ona biraz daha sık çıkar */
+let wantedBook: { element: MagicElement; tier: SpellBookTier } | undefined;
+export function setWantedBook(w: typeof wantedBook): void {
+  wantedBook = w;
+}
+/** Bu seviyeden bir kitap çıkacakken beklenen kitap olsun mu */
+export function pickWantedBook(tier: SpellBookTier): MagicElement | undefined {
+  return wantedBook?.tier === tier && Math.random() < 0.4 ? wantedBook.element : undefined;
+}
 
 export function createSpellbookItem(id: number, element: SpellbookBlueprint['spellElement'], bookTier: SpellBookTier = 1): Item {
   const bp =
@@ -1834,7 +1864,7 @@ export function rollRandomLoot(
     else if (depth >= 3 && tRoll < 0.62) tier = 2;
     const pool = SPELLBOOK_CATALOG.filter((s) => s.bookTier === tier);
     const bp = pick(pool.length ? pool : SPELLBOOK_CATALOG);
-    return createSpellbookItem(id, bp.spellElement, bp.bookTier);
+    return createSpellbookItem(id, pickWantedBook(tier) ?? bp.spellElement, bp.bookTier);
   }
 
   // Artifacts (pure active ability only — unique relic materials!)

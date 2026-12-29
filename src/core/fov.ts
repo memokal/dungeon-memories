@@ -15,10 +15,11 @@ export function isOpaque(tile: Tile): boolean {
   );
 }
 
-/** Duman ve buhar uzun çimen gibi davranır: içine bakılır, ötesi görünmez. */
+/** Duman, buhar ve Taş Sur uzun çimen gibi davranır: kendisi görünür, ötesi görünmez. */
 function cloudTiles(floor: DungeonFloor): Set<number> | null {
   let out: Set<number> | null = null;
   for (const z of floor.films ?? []) if (z.kind === 'smoke' || z.kind === 'steam') (out ??= new Set()).add(z.y * floor.width + z.x);
+  for (const b of floor.blocks ?? []) if (b.turns !== undefined) (out ??= new Set()).add(b.y * floor.width + b.x);
   return out;
 }
 

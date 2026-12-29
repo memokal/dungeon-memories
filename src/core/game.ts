@@ -11,6 +11,9 @@ import {
   createShuffledScrollSession,
   createSpellbookItem,
   createStarterItem,
+  MASTERY_SPELLS,
+  pickWantedBook,
+  setWantedBook,
   CURSE_INFO,
   GEAR_CURSES,
   WEAPON_CURSES,
@@ -103,6 +106,12 @@ import { hasMilestone, MILESTONES, MilestoneId, STAT_NAMES, StatKey } from './mi
 /** Kilitli kapının dayanımı: iskelet 3, muhafız 2 vuruşta kırar */
 const DOOR_HP = 24;
 const RUBBLE_HP = 18;
+const RAMPART_HP = 24;
+/** Taş Sur'un yükselebildiği zeminler. Gizli tuzak da içinde: yoksa önizleme tuzağı ele verirdi. */
+const RAMPART_GROUND = new Set<Tile>([
+  Tile.Floor, Tile.Grass, Tile.GrassTrampled, Tile.Meadow, Tile.CarpetRed, Tile.CooledLava, Tile.Water, Tile.WaterHeal, Tile.WaterMana, Tile.FrozenWater,
+  Tile.ForgeFloor, Tile.ArmoryFloor, Tile.HutFloor, Tile.ShrineFloor, Tile.TrapHidden, Tile.TrapRevealed, Tile.TrapTriggered,
+]);
 const PILLAR_DMG = 12;
 /** İtilip çarpanın ve tosladığı düşmanın aldığı hasar */
 const SLAM_DMG = 3;
@@ -318,6 +327,7 @@ export class GameEngine {
         }
       }
       if (!this.state.identifiedScrolls) this.state.identifiedScrolls = [];
+      this.grantMastery();
       this.recalcDerivedVitals(false);
       this.refreshVisionAndEchoes();
       if (this.state.hero.falling) this.finishFall();
@@ -447,6 +457,7 @@ export class GameEngine {
   }
 
   createNewRun(difficultyOverride?: GameDifficulty, mode: GameMode = 'dungeon', startDepth = 1, starter?: StarterChoice): GameState {
+    setWantedBook(undefined);
     clearSave();
     this.lore = loadLore();
     const difficulty: GameDifficulty = difficultyOverride ?? getSavedDifficulty();
@@ -1677,6 +1688,8 @@ export class GameEngine {
   /** Göz seni görüyor mu? Duman, görünmezlik ve kör edici ışık onu yanıltır. */
   private eyeSees(t: FloorTrial): boolean {
     const h = this.state.hero;
+    const d = this.state.floor.decoy;
+    if (d && Math.hypot(d.x - t.x, d.y - t.y) <= 8 && hasLineOfSight(this.state.floor, t.x, t.y, d.x, d.y)) return false;
     return !(t.blind ?? 0) && h.invisibleTurns <= 0 && !h.hidden && !this.inCloud(h.x, h.y)
       && hasLineOfSight(this.state.floor, t.x, t.y, h.x, h.y);
   }
@@ -1857,6 +1870,8 @@ export class GameEngine {
     const known = new Set((this.state.hero.learnedSpells ?? []).map((s) => s.spellId));
     const bookTier: SpellBookTier = tier === 'diamond' ? 3 : 2;
     let book = createSpellbookItem(id(), elems[Math.floor(Math.random() * elems.length)], bookTier);
+    const wanted = pickWantedBook(bookTier);
+    if (wanted) book = createSpellbookItem(book.id, wanted, bookTier);
     for (let i = 0; i < 20 && known.has(book.spellId!); i++) book = createSpellbookItem(book.id, elems[Math.floor(Math.random() * elems.length)], bookTier);
     const out: Item[] = [];
     for (let tries = 0; tries < 120 && out.length < 2; tries++) {
@@ -3097,7 +3112,7 @@ export class GameEngine {
     }
     const key = b.key;
     b.key = undefined;
-    this.setTile(x, y, Tile.Floor);
+    this.setTile(x, y, b.under ?? Tile.Floor);
     this.emit({ type: door ? 'door_break' : 'rubble_clear', phase: 'enemy', x, y, fromX: enemy.x, fromY: enemy.y, actorId: enemy.id, enemyKind: enemy.kind });
     if (door) this.addLog(`${enemy.name} kapıyı kırdı.${key ? ` ${key.name} kilitte parçalandı.` : ''}`, 'danger');
     this.refreshVisionAndEchoes();
@@ -3588,6 +3603,8 @@ export class GameEngine {
     if (isMeat(dropped)) dropped.bait = true;
     dropped.droppedByHero = true; // Dropped items stay on ground and show in the pickup square above Bag!
     this.state.groundItems.push(dropped);
+    const edge = this.firmSpot(h.x, h.y);
+    this.flingItem(dropped, edge.x, edge.y, 'air');
     this.recalcDerivedVitals(false);
     this.addLog(`${dropped.name} yere bırakıldı.`, 'info');
     this.updateTrials();
@@ -3908,6 +3925,8 @@ export class GameEngine {
     delete thrown.droppedByHero;
     if (isMeat(thrown)) thrown.bait = true;
     this.state.groundItems.push(thrown);
+    const edge = this.firmSpot(impactX, impactY);
+    this.flingItem(thrown, edge.x, edge.y, 'air');
     this.checkDuelistKeyReturned(thrown);
 
     // Thrown item landing makes a distraction sound at impact tile!
@@ -4121,6 +4140,7 @@ export class GameEngine {
   /** Islak olan önce kurur, sonra tutuşur. */
   private igniteHero(turns: number): void {
     const h = this.state.hero;
+    if ((h.emberWalk ?? 0) > 0) return;
     h.chillTurns = 0;
     h.frozenTurns = 0;
     if ((h.wetTurns ?? 0) > 0) {
@@ -4130,6 +4150,11 @@ export class GameEngine {
       return;
     }
     h.burnTurns = Math.max(h.burnTurns, turns);
+  }
+
+  private emberPower(): number {
+    const m = this.getLearnedSpells().find((s) => s.spellId === 'ember_walk');
+    return m ? this.getSpellScaledDmg(m) : 3;
   }
 
   private floatHero(visual?: Item['visual']): void {
@@ -5095,7 +5120,7 @@ export class GameEngine {
       const b = this.blockAt(nx, ny), st = this.getHeroStats();
       if (b) b.hp -= h.golemForm ? b.max : Math.max(6, st.dmg);
       if (!b || b.hp <= 0) {
-        this.setTile(nx, ny, Tile.Floor);
+        this.setTile(nx, ny, b?.under ?? Tile.Floor);
         this.emit({ type: 'rubble_clear', phase: 'hero', x: nx, y: ny, fromX: h.x, fromY: h.y });
       } else {
         this.emit({ type: 'door_bash', phase: 'hero', x: nx, y: ny, fromX: h.x, fromY: h.y, left: b.hp / b.max });
@@ -5242,6 +5267,7 @@ export class GameEngine {
     // Automatically close any open door the hero just stepped off!
     this.closeEmptyOpenDoors();
     const isEncumberedNow = this.getHeroStats().encumbered;
+    if ((h.emberWalk ?? 0) > 0 && this.getTile(prevX, prevY) !== Tile.StairsDown) this.addOrRefreshHazard(prevX, prevY, 'fire', 4, { power: this.emberPower() });
     const didSpeedStep = useSpeedStep && h.speed > 0 && !isEncumberedNow;
     if (useSpeedStep && h.speed > 0 && isEncumberedNow) {
       this.addLog('Aşırı yük! Hız Adımı (SP) kilitli — yükünü azalt veya Güç artır.', 'warn');
@@ -5640,8 +5666,23 @@ export class GameEngine {
       itemVisual: newSpell.visual, text: `ÖĞRENİLDİ: ${newSpell.name}!`,
     });
     this.addLog(`Yeni büyü öğrendin: ${newSpell.name}! Çantadaki Büyüler sekmesinden kullanabilir veya kemere atayabilirsin.`, 'memory');
+    this.grantMastery();
     this.endHeroTurn();
     return true;
+  }
+
+  /** Bir elementin üç büyüsünü de bilene dördüncüsü açılır; iki büyüsü olana eksik kitabı daha sık çıkar. */
+  private grantMastery(): void {
+    const h = this.state.hero, learned = this.getLearnedSpells();
+    const tiers = (el: MagicElement) => new Set(learned.filter((s) => s.spellElement === el && s.bookTier < 4).map((s) => s.bookTier));
+    for (const m of MASTERY_SPELLS) {
+      if (tiers(m.spellElement).size < 3 || learned.some((s) => s.spellId === m.spellId)) continue;
+      learned.push({ ...m, id: this.state.nextEntityId++ });
+      this.emit({ type: 'spell_mastery', phase: 'hero', x: h.x, y: h.y, element: m.spellElement, spellId: m.spellId, text: `${m.name}!` });
+      this.addLog(`Bu elementin üç büyüsünü de biliyorsun. ${m.name} kendiliğinden açıldı!`, 'memory');
+    }
+    const near = MASTERY_SPELLS.map((m) => m.spellElement).find((el) => tiers(el).size === 2);
+    setWantedBook(near && { element: near, tier: ([3, 2, 1] as SpellBookTier[]).find((t) => !tiers(near).has(t))! });
   }
 
   private teleportHeroRandom(logMsg: string, tone: 'memory' | 'warn' | 'danger' = 'memory'): boolean {
@@ -6189,6 +6230,7 @@ export class GameEngine {
     if (spellId === 'golem_form' || spellId === 'shock_imbue') {
       return [{ x: h.x, y: h.y }];
     }
+    if (spellId === 'stone_rampart') return this.rampartTiles(gx, gy);
 
     if (inBounds(gx, gy)) out.push({ x: gx, y: gy });
     return out;
@@ -6710,7 +6752,7 @@ export class GameEngine {
       target.dominatedByHero = true;
       if (target.carriesKey && target.guaranteedDrop) {
         // Artık dostun: üstündeki anahtarı ayağının dibine bırakır.
-        this.state.groundItems.push({ ...target.guaranteedDrop, x: target.x, y: target.y });
+        this.state.groundItems.push({ ...target.guaranteedDrop, ...this.firmSpot(target.x, target.y) });
         target.guaranteedDrop = undefined;
         target.carriesKey = undefined;
       }
@@ -6895,6 +6937,24 @@ export class GameEngine {
     return this.state.groundItems.filter((i) => i.kind !== 'chest' && i.x === x && i.y === y);
   }
 
+  /** Boşluğun üstüne düşen eşya asılı kalmaz: en yakın sağlam kareye iner (kapalı sınavın arkasına değil). */
+  private firmSpot(x: number, y: number): { x: number; y: number } {
+    if (this.getTile(x, y) !== Tile.Chasm) return { x, y };
+    const f = this.state.floor, h = this.state.hero;
+    const shut = (f.trials ?? []).filter((t) => !t.open && !isInsideVault(t, h.x, h.y));
+    let best = { x, y }, bestD = Infinity;
+    for (let ty = Math.max(0, y - 9); ty <= Math.min(f.height - 1, y + 9); ty++) {
+      for (let tx = Math.max(0, x - 9); tx <= Math.min(f.width - 1, x + 9); tx++) {
+        const t = this.getTile(tx, ty);
+        if (!isWalkableTile(t) || t === Tile.Lava || t === Tile.StairsDown || t === Tile.TrapHidden || t === Tile.TrapRevealed) continue;
+        if ((f.blocks ?? []).some((b) => b.x === tx && b.y === ty) || shut.some((s) => isInsideVault(s, tx, ty))) continue;
+        const d = Math.hypot(tx - x, ty - y) + Math.hypot(tx - h.x, ty - h.y) * 0.01;
+        if (d < bestD) { bestD = d; best = { x: tx, y: ty }; }
+      }
+    }
+    return best;
+  }
+
   private flingItem(it: Item, x: number, y: number, by: 'air' | 'water'): void {
     const fromX = it.x!, fromY = it.y!;
     if (fromX === x && fromY === y) return;
@@ -7020,6 +7080,287 @@ export class GameEngine {
         break;
       }
     }
+  }
+
+  /** Taş Sur'un kareleri: atış yönüne dik üç kare; dolu ya da özel zeminler atlanır. */
+  private rampartTiles(gx: number, gy: number): Point[] {
+    const h = this.state.hero, f = this.state.floor;
+    const flat = Math.abs(gx - h.x) >= Math.abs(gy - h.y), out: Point[] = [];
+    for (const i of [0, -1, 1]) {
+      const x = gx + (flat ? 0 : i), y = gy + (flat ? i : 0), t = this.getTile(x, y);
+      if (!RAMPART_GROUND.has(t)) continue;
+      if ((x === h.x && y === h.y) || this.getItemAt(x, y) || (f.roomProps ?? []).some((q) => q.x === x && q.y === y) || !hasLineOfSight(f, h.x, h.y, x, y)
+        || (f.merchant?.x === x && f.merchant.y === y) || (f.weaponMaster?.x === x && f.weaponMaster.y === y)) continue;
+      out.push({ x, y });
+    }
+    return out;
+  }
+
+  /** 4. seviye büyülerin sonucu; atılamıyorsa nedenini yazar ve false döner. */
+  private castMastery(id: string, gx: number, gy: number, dmg: number): boolean {
+    const h = this.state.hero, f = this.state.floor;
+    const foes = () => this.state.enemies.filter((o) => o.hp > 0 && !o.passiveUntilHit && !this.isHeroAlly(o) && this.isVisible(o.x, o.y));
+    const hurt = (en: Enemy, elem: MagicElement, name: string) => {
+      const res = this.applyElementalSpellDamage(en, dmg, elem, name);
+      if (res.landed) this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: en.x, y: en.y, actorId: en.id, enemyKind: en.kind, value: res.dmg, affinity: res.aff, text: `-${res.dmg}` });
+      return res;
+    };
+    if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
+
+    if (id === 'ember_walk') {
+      h.emberWalk = 9;
+      h.burnTurns = h.chillTurns = h.wetTurns = 0;
+      this.emit({ type: 'ember_walk', phase: 'hero', x: h.x, y: h.y, element: 'fire' });
+      this.addLog('Ayakların köze döndü. 8 tur ateş ve lav sana işlemez.', 'memory');
+      return true;
+    }
+
+    if (id === 'deep_freeze') {
+      const tiles = this.areaAround(h.x, h.y, 7.4).filter((p) => this.isVisible(p.x, p.y)), froze: Point[] = [];
+      const soaked = new Set(foes().filter((o) => (o.wetTurns ?? 0) > 0 || (o.waterPrisonTurns ?? 0) > 0 || (!isFlying(o.kind) && isWaterMaterial(this.getTile(o.x, o.y)))).map((o) => o.id));
+      for (const p of tiles) {
+        const t = this.getTile(p.x, p.y), burning = (f.hazards ?? []).some((z) => z.x === p.x && z.y === p.y && z.kind === 'fire');
+        if (burning) {
+          f.hazards = f.hazards.filter((z) => z.x !== p.x || z.y !== p.y || z.kind !== 'fire');
+          this.steamAt(p.x, p.y);
+        }
+        if (t === Tile.Lava || t === Tile.LavaSteamed) {
+          this.setTile(p.x, p.y, Tile.CooledLava);
+          froze.push(p);
+        } else if (isWaterMaterial(t)) {
+          const ice = getTileMaterial(t).freezesTo;
+          if (ice === undefined) continue;
+          this.setTile(p.x, p.y, ice);
+          froze.push(p);
+        } else if (burning) froze.push(p);
+      }
+      for (const t of f.trials ?? []) if (t.id === 'flame' && !t.open && Math.hypot(t.x - h.x, t.y - h.y) <= 7.4 && this.hasClearShotTilePath(h.x, h.y, t.x, t.y)) this.reactGate(t.x, t.y, 'frost');
+      h.burnTurns = 0;
+      let iced = 0;
+      for (const o of foes()) {
+        if (Math.hypot(o.x - h.x, o.y - h.y) > 7.4) continue;
+        const res = hurt(o, 'water', 'Büyük Ayaz');
+        if (!res.landed || o.hp <= 0) continue;
+        o.burnTurns = 0;
+        if (soaked.has(o.id)) {
+          o.wetTurns = 0;
+          if (this.applyControl(o, 'frozen', 4)) iced++;
+        } else {
+          o.chillTurns = 1;
+          o.slowedTurns = Math.max(o.slowedTurns ?? 0, 4);
+        }
+      }
+      this.emit({ type: 'deep_freeze', phase: 'hero', x: h.x, y: h.y, element: 'water', areaTiles: froze });
+      this.addLog(iced > 0 ? `Ayaz her yanı sardı, ${iced} düşman dondu!` : 'Ayaz her yanı sardı.', 'memory');
+      return true;
+    }
+
+    if (id === 'stone_rampart') {
+      const tiles = this.rampartTiles(gx, gy), up: Point[] = [];
+      const flat = Math.abs(gx - h.x) >= Math.abs(gy - h.y), dx = flat ? Math.sign(gx - h.x) : 0, dy = flat ? 0 : Math.sign(gy - h.y);
+      if (!tiles.length) {
+        this.addLog('Burada duvar yükselecek yer yok.', 'warn');
+        return false;
+      }
+      for (const p of tiles) {
+        const on = this.getEnemyAt(p.x, p.y);
+        if (on && !this.isHeroAlly(on) && !on.passiveUntilHit) {
+          hurt(on, 'earth', 'Taş Sur');
+          if (on.hp > 0 && on.kind !== 'dummy' && !on.isBoss) {
+            const x = on.x, y = on.y;
+            this.shove(on, dx, dy, 1);
+            if (on.x !== x || on.y !== y) this.emit({ type: 'knockback', phase: 'hero', fromX: x, fromY: y, x: on.x, y: on.y, actorId: on.id });
+          }
+        }
+        // Ezilenin düşürdüğü eşya taşın altında kalmasın
+        if (this.getEnemyAt(p.x, p.y) || this.getItemAt(p.x, p.y)) continue;
+        const under = this.getTile(p.x, p.y);
+        this.setTile(p.x, p.y, Tile.Rubble);
+        (f.blocks ??= []).push({ x: p.x, y: p.y, hp: RAMPART_HP, max: RAMPART_HP, turns: 13, under: under === Tile.Grass ? Tile.GrassTrampled : under });
+        up.push(p);
+      }
+      this.emit({ type: 'stone_rampart', phase: 'hero', x: gx, y: gy, element: 'earth', areaTiles: up });
+      this.emitNoise(gx, gy, 6);
+      this.addLog('Yerden taş bir sur yükseldi. 12 tur ayakta kalır.', 'memory');
+      this.refreshVisionAndEchoes();
+      return true;
+    }
+
+    if (id === 'wind_wall') {
+      h.windWall = 7;
+      for (const p of this.areaAround(h.x, h.y, 2.5)) this.dropFilms(p.x, p.y, ['smoke', 'steam']);
+      f.hazards = (f.hazards ?? []).filter((z) => z.kind !== 'poison' || Math.hypot(z.x - h.x, z.y - h.y) > 2.5);
+      this.emit({ type: 'wind_wall', phase: 'hero', x: h.x, y: h.y, element: 'air' });
+      this.addLog('Rüzgâr çevrende dönmeye başladı. 6 tur seni korur.', 'memory');
+      return true;
+    }
+
+    if (id === 'storm_rod' || id === 'light_decoy') {
+      const t = this.getTile(gx, gy);
+      if (!isWalkableTile(t) || t === Tile.DoorClosed || t === Tile.StairsDown || this.getEnemyAt(gx, gy) || (gx === h.x && gy === h.y)) {
+        this.addLog(id === 'storm_rod' ? 'Direk için boş bir kare seç.' : 'Suret için boş bir kare seç.', 'warn');
+        return false;
+      }
+      if (id === 'storm_rod') {
+        (f.rods ??= []).push({ id: this.state.nextEntityId++, x: gx, y: gy, turns: 9, dmg });
+        this.emit({ type: 'storm_rod', phase: 'hero', x: gx, y: gy, fromX: h.x, fromY: h.y, element: 'electric' });
+        this.addLog('Yıldırım Direği dikildi. 8 tur çevresini çarpar.', 'memory');
+      } else {
+        f.decoy = { id: this.state.nextEntityId++, x: gx, y: gy, turns: 9, hits: 3, facing: h.facing ?? 1 };
+        this.emit({ type: 'light_decoy', phase: 'hero', x: gx, y: gy, fromX: h.x, fromY: h.y, element: 'light' });
+        this.addLog('Işıktan bir kopyan belirdi. Düşmanlar onu sen sanacak.', 'memory');
+      }
+      return true;
+    }
+
+    const bound = foes().filter((o) => !o.submerged && Math.hypot(o.x - h.x, o.y - h.y) <= 6.5).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y)).slice(0, 4);
+    if (bound.length < 2) {
+      this.addLog('Ruh Bağı için yakınında en az iki düşman görmelisin.', 'warn');
+      return false;
+    }
+    f.soulLink = { turns: 9, links: bound.map((o) => ({ id: o.id, hp: o.hp, x: o.x, y: o.y })) };
+    this.emit({ type: 'soul_bind', phase: 'hero', x: h.x, y: h.y, element: 'dark', areaTiles: bound.map((o) => ({ x: o.x, y: o.y })) });
+    this.addLog(`${bound.length} düşmanın ruhu birbirine bağlandı.`, 'memory');
+    return true;
+  }
+
+  /** Bağlı düşmanlardan biri can kaybettiyse yarısını ötekiler de çeker. Hasarın nereden geldiği önemsiz. */
+  private shareSoulPain(): void {
+    const sl = this.state.floor.soulLink;
+    if (!sl) return;
+    const now = sl.links.map((l) => ({ was: l.hp, at: { x: l.x, y: l.y }, en: this.state.enemies.find((o) => o.id === l.id) }));
+    const lost = now.map(({ was, en }) => (en && this.isHeroAlly(en) ? 0 : Math.max(0, was - Math.max(0, en?.hp ?? 0))));
+    now.forEach(({ en }, i) => {
+      // Aynı anda birkaçı vurulduysa en büyük yara geçer; toplansaydı alan büyüsü kendini katlardı.
+      const pain = Math.round(Math.max(0, ...lost.filter((_, j) => j !== i)) / 2);
+      if (!en || en.hp <= 0 || pain <= 0 || this.isHeroAlly(en)) return;
+      const from = lost.reduce((best, v, j) => (j !== i && v > (best < 0 ? 0 : lost[best]) ? j : best), -1), src = this.state.enemies.find((o) => o.id === sl.links[from]?.id) ?? now[from]?.at;
+      en.hp -= pain;
+      en.hitFlash = 1;
+      this.provokeEnemy(en);
+      if (en.state === 'sleeping') en.state = 'hunting';
+      this.emit({ type: 'soul_pain', phase: 'hero', target: 'enemy', x: en.x, y: en.y, fromX: src?.x, fromY: src?.y, actorId: en.id, enemyKind: en.kind, value: pain, text: `-${pain}` });
+      if (en.kind === 'dummy') { if (en.hp <= 100) en.hp = en.maxHp; }
+      else if (en.hp <= 0) this.onEnemyKilled(en, 'magic');
+    });
+    sl.links = now.filter(({ en }) => en && en.hp > 0 && !this.isHeroAlly(en)).map(({ en }) => ({ id: en!.id, hp: en!.hp, x: en!.x, y: en!.y }));
+    if (sl.links.length < 2) this.state.floor.soulLink = undefined;
+  }
+
+  /** Sur eskir, direk çarpar, suret solar. */
+  private tickMasteries(): void {
+    const f = this.state.floor, h = this.state.hero;
+    if (f.soulLink && --f.soulLink.turns <= 0) {
+      f.soulLink = undefined;
+      this.addLog('Ruh Bağı çözüldü.', 'info');
+    }
+    for (const b of [...(f.blocks ?? [])]) {
+      if (b.turns === undefined || --b.turns > 0) continue;
+      this.setTile(b.x, b.y, b.under ?? Tile.Floor);
+      this.emit({ type: 'rampart_fall', phase: 'hero', x: b.x, y: b.y });
+    }
+    for (const r of f.rods ?? []) {
+      if (--r.turns <= 0) continue;
+      const near = (x: number, y: number, range: number, hit: Enemy[]) => this.state.enemies
+        .filter((o) => o.hp > 0 && !this.isHeroAlly(o) && !o.passiveUntilHit && !hit.includes(o) && Math.hypot(o.x - x, o.y - y) <= range && hasLineOfSight(f, x, y, o.x, o.y))
+        .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+      const first = near(r.x, r.y, 3.3, [])[0];
+      if (!first) continue;
+      const hit = [first];
+      while (hit.length < 4) {
+        const last = hit[hit.length - 1], next = near(last.x, last.y, 3.3, hit).find((o) => (o.wetTurns ?? 0) > 0 || isWaterMaterial(this.getTile(o.x, o.y)));
+        if (!next) break;
+        hit.push(next);
+      }
+      this.emit({ type: 'rod_strike', phase: 'hero', x: r.x, y: r.y, element: 'electric', chainPoints: [{ x: r.x, y: r.y }, ...hit.map((o) => ({ x: o.x, y: o.y }))] });
+      for (const o of hit) {
+        const res = this.applyElementalSpellDamage(o, r.dmg, 'electric', 'Yıldırım Direği');
+        if (!this.canEnemySeeHero(o)) { o.lastSeenX = r.x; o.lastSeenY = r.y; }
+        if (res.landed) this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: o.x, y: o.y, actorId: o.id, enemyKind: o.kind, value: res.dmg, affinity: res.aff, text: `-${res.dmg}` });
+      }
+    }
+    f.rods = (f.rods ?? []).filter((r) => r.turns > 0);
+    if (f.decoy && --f.decoy.turns <= 0) this.burstDecoy();
+    if ((h.windWall ?? 0) > 0 && --h.windWall! === 0) this.addLog('Rüzgâr Kalkanı dindi.', 'info');
+    if ((h.emberWalk ?? 0) > 0) {
+      h.emberWalk!--;
+      const t = this.getTile(h.x, h.y), hot = t === Tile.Lava || t === Tile.LavaSteamed;
+      if (h.emberWalk === 0) this.addLog('Ayaklarındaki köz söndü.', 'info');
+      else if (h.emberWalk! <= 2 && hot) this.addLog('Köz sönmek üzere, lavdan çık!', 'danger');
+    }
+  }
+
+  /** Suret dağılırken parlar: dibindekiler ışık yer ve kör olur. */
+  private burstDecoy(): void {
+    const d = this.state.floor.decoy;
+    if (!d) return;
+    this.state.floor.decoy = undefined;
+    this.emit({ type: 'decoy_burst', phase: 'hero', x: d.x, y: d.y, element: 'light' });
+    const m = this.getLearnedSpells().find((s) => s.spellId === 'light_decoy');
+    for (const o of this.state.enemies.filter((q) => q.hp > 0 && !this.isHeroAlly(q) && Math.max(Math.abs(q.x - d.x), Math.abs(q.y - d.y)) <= 1)) {
+      const res = this.applyElementalSpellDamage(o, m ? this.getSpellScaledDmg(m) : 6, 'light', 'Işık Sureti');
+      if (!res.landed) continue;
+      this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: o.x, y: o.y, actorId: o.id, enemyKind: o.kind, value: res.dmg, affinity: res.aff, text: `-${res.dmg}` });
+      if (!res.killed && !o.isBoss) o.blindTurns = Math.max(o.blindTurns ?? 0, 3);
+    }
+  }
+
+  /** Sureti gören düşman onu kahraman sanır: ona yürür, ona vurur. Dibindeysen kanmaz. */
+  private lureByDecoy(enemy: Enemy): boolean {
+    const d = this.state.floor.decoy, h = this.state.hero;
+    if (!d || enemy.isBoss) return false;
+    const far = Math.max(Math.abs(d.x - enemy.x), Math.abs(d.y - enemy.y)), toHero = Math.max(Math.abs(h.x - enemy.x), Math.abs(h.y - enemy.y));
+    if (far > 8 || (toHero <= 1 && far > 1) || !hasLineOfSight(this.state.floor, enemy.x, enemy.y, d.x, d.y)) return false;
+    enemy.state = 'hunting';
+    enemy.searchTurns = undefined;
+    enemy.charging = false;
+    enemy.pendingSpell = undefined;
+    enemy.aimTargetX = enemy.aimTargetY = undefined;
+    enemy.sawHeroLastTurn = false;
+    enemy.lastSeenX = d.x;
+    enemy.lastSeenY = d.y;
+    enemy.lookDx = Math.sign(d.x - enemy.x);
+    enemy.lookDy = Math.sign(d.y - enemy.y);
+    if (d.x !== enemy.x) enemy.facing = d.x > enemy.x ? 1 : -1;
+    const shot = far > 1 && !!enemy.rangedRange && Math.hypot(d.x - enemy.x, d.y - enemy.y) <= enemy.rangedRange + 0.35 && this.hasClearShotTilePath(enemy.x, enemy.y, d.x, d.y);
+    if (far > 1 && !shot) {
+      this.moveEnemyOneStepToward(enemy, d.x, d.y);
+      return true;
+    }
+    d.hits--;
+    this.emit({ type: 'decoy_hit', phase: 'enemy', x: d.x, y: d.y, fromX: enemy.x, fromY: enemy.y, actorId: enemy.id, enemyKind: enemy.kind, ranged: shot });
+    if (d.hits <= 0) this.burstDecoy();
+    return true;
+  }
+
+  /** Rüzgâr Kalkanı: dibine geleni savurur. Arkası kapalı olan yerinde kalır ve vurabilir. */
+  private windRepel(enemy: Enemy): boolean {
+    const h = this.state.hero;
+    if ((h.windWall ?? 0) <= 0 || enemy.isBoss || Math.max(Math.abs(enemy.x - h.x), Math.abs(enemy.y - h.y)) > 1) return false;
+    const x = enemy.x, y = enemy.y, dx = Math.sign(x - h.x), dy = Math.sign(y - h.y);
+    const res = this.shove(enemy, dx, dy, 2);
+    if (res.hit === 'chasm') return true;
+    if (enemy.x === x && enemy.y === y) return false;
+    enemy.charging = false;
+    if (res.hit) {
+      const dmg = Math.max(1, Math.round(SLAM_DMG * getAffinity(enemy, 'crush')));
+      enemy.hp -= dmg;
+      enemy.hitFlash = 1;
+      this.emit({ type: 'damage', phase: 'hero', target: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind, value: dmg, dmgType: 'crush', text: `-${dmg}` });
+    }
+    this.emit({ type: 'knockback', phase: 'enemy', fromX: x, fromY: y, x: enemy.x, y: enemy.y, actorId: enemy.id, element: 'air' });
+    if (enemy.hp <= 0) this.onEnemyKilled(enemy, 'wall');
+    return true;
+  }
+
+  /** Rüzgâr Kalkanı oku ve büyüyü atana çevirir. */
+  private windReturn(attacker: Enemy, raw: number, source: string, element?: MagicElement): void {
+    const h = this.state.hero, dmg = Math.max(1, Math.round(raw * 0.6));
+    attacker.hp -= dmg;
+    attacker.hitFlash = 1;
+    this.emit({ type: 'wind_return', phase: 'enemy', x: h.x, y: h.y, fromX: attacker.x, fromY: attacker.y, actorId: attacker.id, enemyKind: attacker.kind, element, value: dmg, text: `-${dmg}` });
+    this.addLog(`Rüzgâr ${source} atışını geri çevirdi (-${dmg}).`, 'good');
+    if (attacker.hp <= 0) this.onEnemyKilled(attacker, 'magic');
   }
 
   /**
@@ -7157,7 +7498,7 @@ export class GameEngine {
     const maxR = spell.range ?? 4;
     const allowSelfTarget =
       spell.selfCast ||
-      elem === 'light' ||
+      (elem === 'light' && spellTier < 4) ||
       spell.spellId === 'cyclone_vortex' ||
       spell.spellId === 'magma_ground' ||
       spell.spellId === 'summon_servants' ||
@@ -7198,6 +7539,15 @@ export class GameEngine {
         h.spellCooldowns[spell.spellId] = spell.cooldown;
       }
     };
+
+    if (spellTier === 4) {
+      if (!this.castMastery(spell.spellId, gx, gy, this.getSpellScaledDmg(learned!))) return { cast: false, hitEnemyId: null };
+      h.mp = Math.max(0, h.mp - mpCost);
+      h.lastCastElement = elem;
+      startCooldown();
+      this.endHeroTurn(true);
+      return { cast: true, hitEnemyId: null };
+    }
 
     // ==================== SPECIAL SPELL HANDLERS ====================
 
@@ -8282,7 +8632,7 @@ export class GameEngine {
       } else {
         chosenElem = allElems[Math.floor(Math.random() * allElems.length)];
       }
-      const tome = createSpellbookItem(this.state.nextEntityId++, chosenElem, bookTier);
+      const tome = createSpellbookItem(this.state.nextEntityId++, pickWantedBook(bookTier) ?? chosenElem, bookTier);
       tome.x = cx;
       tome.y = cy;
       this.state.groundItems.push(tome);
@@ -9459,6 +9809,9 @@ export class GameEngine {
       }
     }
 
+    const fell = droppedItemId === undefined ? undefined : this.state.groundItems.find((i) => i.id === droppedItemId);
+    if (fell) Object.assign(fell, this.firmSpot(enemy.x, enemy.y));
+
     this.emit({
       type: 'enemy_death',
       phase: finalCause === 'fire' || finalCause === 'trap' ? 'enemy' : 'hero',
@@ -9516,6 +9869,11 @@ export class GameEngine {
 
     if (attacker && !isRanged && attacker.hp > 0 && this.guardReady('sword_parry') && Math.max(Math.abs(attacker.x - h.x), Math.abs(attacker.y - h.y)) <= 1) {
       this.counterStrike(attacker, 'sword_parry');
+      return false;
+    }
+
+    if (attacker && isRanged && attacker.hp > 0 && (h.windWall ?? 0) > 0) {
+      this.windReturn(attacker, rawDmg, sourceName);
       return false;
     }
 
@@ -9617,6 +9975,17 @@ export class GameEngine {
     const h = this.state.hero;
     const st = this.getHeroStats();
 
+    if (attacker && attacker.hp > 0 && (h.windWall ?? 0) > 0) {
+      this.windReturn(attacker, rawDmg, sourceName, element);
+      return false;
+    }
+    const rod = element === 'electric' && this.state.floor.rods?.find((r) => Math.hypot(r.x - h.x, r.y - h.y) <= 6 && hasLineOfSight(this.state.floor, r.x, r.y, h.x, h.y));
+    if (rod && attacker) {
+      this.emit({ type: 'rod_strike', phase: 'enemy', x: rod.x, y: rod.y, element, chainPoints: [{ x: attacker.x, y: attacker.y }, { x: rod.x, y: rod.y }] });
+      this.addLog(`Direk ${sourceName} yıldırımını üstüne çekti.`, 'good');
+      return false;
+    }
+
     // 9.9 Ay Aynası: reflects the next incoming enemy spell right back at the caster!
     if ((h.spellReflectTurns ?? 0) > 0 && attacker && attacker.hp > 0) {
       h.spellReflectTurns = 0;
@@ -9654,7 +10023,7 @@ export class GameEngine {
       air: st.resistAir,
       electric: st.resistElectric,
     };
-    const elemResist = resistMap[element] ?? 0;
+    const elemResist = element === 'fire' && (h.emberWalk ?? 0) > 0 ? 100 : resistMap[element] ?? 0;
     dmg = dmg * (1 - elemResist / 100);
 
     const finalDmg = Math.max(0, Math.round(dmg));
@@ -9743,6 +10112,7 @@ export class GameEngine {
     const h = this.state.hero;
     if (h.falling) { this.finishFall(); return; }
     this.state.turn++;
+    this.shareSoulPain();
     if (!this.stayingStill) h.hidden = false;
     this.stayingStill = false;
     // Duruş yalnız beklerken sürer.
@@ -9851,6 +10221,8 @@ export class GameEngine {
     // Process Fire Waves, Grass Ignition, Frost Storms, Burning & Freezing!
     this.processHazardsAndStatuses();
     if (!this.state.alive) return;
+    this.tickMasteries();
+    this.shareSoulPain();
 
     // Passive HP & Mana regeneration ONLY works when not hungry (hunger >= 30)!
     if (h.hunger >= 30) {
@@ -9896,6 +10268,7 @@ export class GameEngine {
     this.closeEmptyOpenDoors();
     this.refreshVisionAndEchoes();
     this.processEnemies();
+    this.shareSoulPain();
     this.processRespawns();
     this.closeEmptyOpenDoors();
     this.refreshVisionAndEchoes();
@@ -10010,7 +10383,7 @@ export class GameEngine {
     }
 
     // Hero burning damage (2-4 fire dmg, reduced by Fire Resist; extinguishes 2 turns after leaving fire!)
-    if ((heroTile === Tile.Lava || heroTile === Tile.LavaSteamed) && !this.state.sandbox?.godMode) {
+    if ((heroTile === Tile.Lava || heroTile === Tile.LavaSteamed) && !this.state.sandbox?.godMode && !((h.emberWalk ?? 0) > 0)) {
       const stL = this.getHeroStats();
       const lavaDmg = Math.max(1, Math.round(randInt(5, 8) * (1 - stL.resistFire / 100)));
       h.wetTurns = 0;
@@ -10697,7 +11070,7 @@ export class GameEngine {
         }
       }
 
-      if (this.lureByMeat(enemy)) continue;
+      if (this.lureByMeat(enemy) || this.lureByDecoy(enemy)) continue;
 
       const seesHero = this.canEnemySeeHero(enemy);
 
@@ -10718,7 +11091,7 @@ export class GameEngine {
         enemy.sawHeroLastTurn = false;
       }
 
-      if (this.woundedRetreat(enemy, seesHero)) continue;
+      if (this.windRepel(enemy) || this.woundedRetreat(enemy, seesHero)) continue;
 
       // 7.7 Region 2–5 Monster & Boss Special Behaviors!
       // Patronun haber verdiği büyü: görüş kesildiyse (sütun arkası) boşa gider.

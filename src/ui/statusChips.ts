@@ -26,6 +26,9 @@ export function getStatusChips(engine: GameEngine): StatusChip[] {
   if (h.meal) add(1, 'meal', 'buff', `${MEALS[h.meal.id].name} ${h.meal.turns}T`, MEALS[h.meal.id].name, `${MEAL_BUFF_TEXT[MEALS[h.meal.id].buff!]}, ${left(h.meal.turns)}<br>Etkili başka bir yemek yersen onunki yerine geçer.`);
   if (h.golemForm) add(1, 'golem', 'buff', `Golem ${h.golemForm.turnsRemaining}T`, 'Golem Formu', `7 Koruma, en az 8 Güç ve ezen yumruk, ${left(h.golemForm.turnsRemaining)}<br>Can çubuğu taş bedenin canıdır. Biterse kendi canına dönersin.`);
   add(elec > 0, 'elec', 'light', `Elektrikli silah ${elec}T`, 'Elektrikli silah', `Her vuruş 1-5 elektrik hasarı ekler, ${left(elec)}`);
+  const ember = h.emberWalk ?? 0, wall = h.windWall ?? 0;
+  add(ember > 0, 'ember', ember <= 2 ? 'burn' : 'light', `Köz ${ember}T`, 'Köz Yürüyüşü', `Ateş ve lav sana işlemez, geçtiğin yer yanar, ${left(ember)}<br>Bitmeden lavdan çık.`);
+  add(wall > 0, 'wall', 'light', `Rüzgâr ${wall}T`, 'Rüzgâr Kalkanı', `Oklar ve büyüler atana döner, dibine gelen savrulur, ${left(wall)}`);
   add(engine.isHeroInLightZone(), 'holy', 'light', 'Kutsal ışık', 'Kutsal ışık', 'Işığın içinde durduğun sürece her vuruş 2-4 aydınlık hasarı ekler. Çıkınca biter.');
   const allies = engine.state.enemies.filter((e) => e.hp > 0 && engine.isHeroAlly(e)).length;
   add(allies > 0, 'ally', 'buff', `Dost ${allies}`, 'Dostların', `Yanında savaşan <strong>${allies}</strong> yaratık var. Her biri yaşadığı sürece mananın bir kısmını mühürler.`);
@@ -50,7 +53,7 @@ export function getStatusChips(engine: GameEngine): StatusChip[] {
   const seal = h.bloodCurseStacks ?? 0;
   add(seal > 0, 'seal', 'curse', `Kan Mührü ${seal}`, 'Kan Mührü', `Azami canından <strong>${seal * 10}</strong> eksildi. Karşılığında +%${seal * 10} kritik şansı ve +%${seal * 10} kritik hasarı.<br>Lanet Kaldırma Parşömeni bozar.`);
   add(st.encumbered, 'load', 'heavy', `${st.loadTier === 2 ? 'Çok ağır' : 'Ağır'} ${st.weight}/${st.maxWeight}`, st.loadTier === 2 ? 'Yükün çok ağır' : 'Yükün ağır',
-    `Taşıyabildiğinden <strong>${st.overweight}</strong> fazla yükün var.<br>Hız Adımı kapalı, her 3 adımda düşmanlar bir tur kazanır, büyüler +2 mana ister ve büyü gücün %${st.overweight * 10} düşer.${st.loadTier === 2 ? '<br>2-3. seviye büyü ve silah becerisi yapamazsın.' : ''}<br>Ağır bir parçayı çıkar ya da Güç artır.`);
+    `Taşıyabildiğinden <strong>${st.overweight}</strong> fazla yükün var.<br>Hız Adımı kapalı, her 3 adımda düşmanlar bir tur kazanır, büyüler +2 mana ister ve büyü gücün %${st.overweight * 10} düşer.${st.loadTier === 2 ? '<br>2. seviye ve üstü büyü ile silah becerisi yapamazsın.' : ''}<br>Ağır bir parçayı çıkar ya da Güç artır.`);
   add(h.hunger <= 0, 'starve', 'hungry', 'Çok aç', 'Açlıktan ölüyorsun', 'Can ve mana yenilenmez, üstüne birkaç turda bir can kaybedersin. Aç kaldıkça hızlanır.<br>Bir şey ye.');
   add(h.hunger > 0 && h.hunger < 30, 'hungry', 'hungry', 'Aç', 'Acıktın', `Tokluğun <strong>${Math.round(h.hunger)}/${h.maxHunger}</strong>. 30'un üstüne çıkana dek can ve mana yenilenmez.<br>Bir şey ye.`);
   return out;

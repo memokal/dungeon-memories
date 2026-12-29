@@ -9372,6 +9372,75 @@ export function drawSpellIcon(
       break;
     }
 
+    // ================= USTALIK (4. SEVİYE) =================
+    case 'ember_walk': {
+      // Alevin üstünde yürüyen çizme
+      for (const [x, h, c] of [[9, 13, '#e2481c'], [18, 9, '#ff9a2e'], [28, 11, '#e2481c'], [38, 15, '#ff9a2e']] as const) {
+        ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x - 6, 42); ctx.quadraticCurveTo(x - 5, 42 - h * 0.6, x + 1, 42 - h); ctx.quadraticCurveTo(x + 6, 42 - h * 0.5, x + 6, 42); ctx.closePath(); ctx.fill(); outline(2);
+      }
+      ctx.fillStyle = '#8a4a2a'; ctx.beginPath(); ctx.moveTo(16, 6); ctx.lineTo(27, 6); ctx.lineTo(27, 20); ctx.quadraticCurveTo(38, 21, 39, 29); ctx.lineTo(39, 32); ctx.lineTo(15, 32); ctx.closePath(); ctx.fill(); outline(2.4);
+      ctx.fillStyle = '#ffcf6a'; ctx.fillRect(15.5, 29, 23, 3); ctx.fillRect(17, 9, 9, 3);
+      break;
+    }
+    case 'deep_freeze': {
+      // Donmuş su üstünde büyük kristal
+      ctx.fillStyle = '#4aa8d8'; ctx.beginPath(); ctx.ellipse(24, 37, 18, 6.4, 0, 0, Math.PI * 2); ctx.fill(); outline(2.2);
+      ctx.fillStyle = '#c4f0ff'; ctx.beginPath(); ctx.ellipse(24, 36, 13, 3.8, 0, 0, Math.PI * 2); ctx.fill();
+      for (const [x, y, w, h, l] of [[14, 36, 4.4, 17, -5], [34, 36, 4.4, 19, 5], [24, 38, 6, 32, 0]] as const) {
+        ctx.fillStyle = '#bdeeff'; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x - w * 0.8 + l * 0.6, y - h * 0.7); ctx.lineTo(x + l, y - h); ctx.lineTo(x + w * 0.8 + l * 0.6, y - h * 0.7); ctx.lineTo(x + w, y); ctx.closePath(); ctx.fill(); outline(2.2);
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(x - w * 0.2, y - 1); ctx.lineTo(x + l, y - h + 2); ctx.lineTo(x - w * 0.5 + l * 0.6, y - h * 0.68); ctx.closePath(); ctx.fill();
+      }
+      break;
+    }
+    case 'stone_rampart': {
+      for (const [x, y] of [[6, 14], [18, 8], [30, 13]] as const) {
+        ctx.fillStyle = x === 18 ? '#a8a192' : '#8f8a80'; ctx.beginPath(); ctx.moveTo(x, 40); ctx.lineTo(x, y + 5); ctx.lineTo(x + 4, y); ctx.lineTo(x + 9, y + 1); ctx.lineTo(x + 12, y + 6); ctx.lineTo(x + 12, 40); ctx.closePath(); ctx.fill(); outline(2.3);
+        ctx.strokeStyle = '#ece4ce'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x + 2.6, y + 6.4); ctx.lineTo(x + 5, y + 3); ctx.lineTo(x + 8, y + 3.4); ctx.stroke();
+        ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + 13 + (x === 18 ? 4 : 0)); ctx.lineTo(x + 12, y + 12 + (x === 18 ? 5 : 0)); ctx.moveTo(x, 32); ctx.lineTo(x + 12, 31); ctx.stroke();
+      }
+      ctx.fillStyle = '#7d6a4f'; ctx.beginPath(); ctx.moveTo(3, 43); ctx.lineTo(8, 36); ctx.lineTo(17, 39); ctx.lineTo(26, 36); ctx.lineTo(37, 39); ctx.lineTo(45, 43); ctx.closePath(); ctx.fill(); outline(2.2);
+      break;
+    }
+    case 'wind_wall': {
+      // Rüzgârla dönen kalkan
+      ctx.fillStyle = '#3f8f7c'; ctx.beginPath(); ctx.moveTo(24, 9); ctx.lineTo(35, 13); ctx.quadraticCurveTo(36, 30, 24, 39); ctx.quadraticCurveTo(12, 30, 13, 13); ctx.closePath(); ctx.fill(); outline(2.4);
+      ctx.fillStyle = '#9bf5d8'; ctx.beginPath(); ctx.moveTo(24, 13); ctx.lineTo(24, 34); ctx.quadraticCurveTo(16, 27, 16.6, 15.4); ctx.closePath(); ctx.fill();
+      for (const [y, rx] of [[17, 20], [30, 17]] as const) {
+        ctx.beginPath(); ctx.ellipse(24, y, rx, 5, -0.12, 0.1, Math.PI * 1.02); outline(5); ctx.strokeStyle = '#e6fff6'; ctx.lineWidth = 2.4; ctx.stroke();
+      }
+      break;
+    }
+    case 'storm_rod': {
+      ctx.fillStyle = '#6b7a9f'; ctx.beginPath(); ctx.moveTo(14, 43); ctx.lineTo(18, 37); ctx.lineTo(28, 36); ctx.lineTo(34, 43); ctx.closePath(); ctx.fill(); outline(2.2);
+      ctx.fillStyle = '#a9b6d0'; ctx.fillRect(22, 16, 4, 24); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(22, 16, 4, 24);
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(17.5, 24 + i * 5); ctx.lineTo(30.5, 21.6 + i * 5); outline(4.6); ctx.strokeStyle = '#e0954f'; ctx.lineWidth = 2.4; ctx.stroke(); }
+      ctx.fillStyle = '#8fefff'; ctx.beginPath(); ctx.arc(24, 12, 6.2, 0, Math.PI * 2); ctx.fill(); outline(2.2);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(22, 10, 2, 0, Math.PI * 2); ctx.fill();
+      for (const s of [1, -1]) { ctx.beginPath(); ctx.moveTo(24 + s * 8, 13); ctx.lineTo(24 + s * 13, 10); ctx.lineTo(24 + s * 12, 17); ctx.lineTo(24 + s * 18, 21); outline(4.2); ctx.strokeStyle = '#fff3a0'; ctx.lineWidth = 2; ctx.stroke(); }
+      break;
+    }
+    case 'light_decoy': {
+      // Bir beden ve ışıktan ikizi
+      const body = (x: number, fill: string, line: string) => {
+        ctx.fillStyle = fill; ctx.strokeStyle = line; ctx.lineWidth = 2.3;
+        ctx.beginPath(); ctx.moveTo(x - 9, 41); ctx.lineTo(x - 8, 27); ctx.quadraticCurveTo(x, 20, x + 8, 27); ctx.lineTo(x + 9, 41); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, 15, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      };
+      body(17, '#4a5a80', INK);
+      body(31, '#ffe995', INK);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(29, 13, 2.4, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(26, 29, 2.6, 9);
+      drawGlintStar(ctx, 41, 9, 5, '#fff6cf');
+      break;
+    }
+    case 'soul_bind': {
+      ctx.beginPath(); ctx.moveTo(12, 18); ctx.quadraticCurveTo(24, 40, 36, 18); outline(6); ctx.strokeStyle = '#a865f2'; ctx.lineWidth = 3; ctx.stroke();
+      for (const [x, y] of [[12, 17], [36, 17], [24, 33]] as const) {
+        ctx.fillStyle = '#e6d2ff'; ctx.beginPath(); ctx.arc(x, y - 1, 7.4, Math.PI * 0.86, Math.PI * 0.14); ctx.lineTo(x + 4.4, y + 7); ctx.lineTo(x - 4.4, y + 7); ctx.closePath(); ctx.fill(); outline(2.2);
+        ctx.fillStyle = '#3a1364'; ctx.beginPath(); ctx.arc(x - 2.8, y - 1, 1.9, 0, Math.PI * 2); ctx.arc(x + 2.8, y - 1, 1.9, 0, Math.PI * 2); ctx.fill();
+      }
+      break;
+    }
+
     default: {
       // Fallback elemental star
       drawGlintStar(ctx, 24, 24, 15, '#ffe885');

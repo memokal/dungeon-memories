@@ -460,7 +460,8 @@ export type PotionColorId = 'red' | 'green' | 'blue' | 'amber' | 'violet' | 'sil
 export type PotionEffectId = 'heal' | 'mana' | 'fire' | 'frost' | 'levitate' | 'smoke' | 'rain' | 'oil' | 'acid';
 export type PotionBottleShape = 'round' | 'diamond' | 'teardrop' | 'square' | 'tall' | 'gourd';
 
-export type SpellBookTier = 1 | 2 | 3;
+/** 4: kitabı yok, bir elementin üç büyüsü öğrenilince kendiliğinden açılır */
+export type SpellBookTier = 1 | 2 | 3 | 4;
 export type ScrollGlyphId = 'kael' | 'vorn' | 'syr' | 'thul' | 'oth' | 'nyx' | 'mor' | 'zeth' | 'ild' | 'runa';
 export type ScrollEffectId = 'identify' | 'upgrade_trinket' | 'invisibility' | 'teleport' | 'blood_curse' | 'remove_curse' | 'discovery' | 'transmute' | 'awakening' | 'flash';
 
@@ -1035,6 +1036,10 @@ export interface Hero {
   casting?: HeroCastingState;
   golemForm?: HeroGolemForm;
   electricWeaponTurns?: number;
+  /** Köz Yürüyüşü: ateş ve lav işlemez, geçtiği yer yanar */
+  emberWalk?: number;
+  /** Rüzgâr Kalkanı: ok ve büyü döner, dibine gelen savrulur */
+  windWall?: number;
   spellCooldowns?: Record<string, number>;
   dominateSeq?: number;
 }
@@ -1180,6 +1185,20 @@ export interface GameEvent {
     | 'solar_flash'
     | 'dominate_bind'
     | 'summon_servants'
+    | 'spell_mastery'
+    | 'ember_walk'
+    | 'deep_freeze'
+    | 'stone_rampart'
+    | 'rampart_fall'
+    | 'wind_wall'
+    | 'wind_return'
+    | 'storm_rod'
+    | 'rod_strike'
+    | 'light_decoy'
+    | 'decoy_hit'
+    | 'decoy_burst'
+    | 'soul_bind'
+    | 'soul_pain'
     | 'raid_alert'
     | 'weapon_whirlwind'
     | 'weapon_spear_overhead'
@@ -1269,6 +1288,33 @@ export interface FloorBlock {
   max: number;
   /** Kilitte duran anahtar */
   key?: Item;
+  /** Taş Sur: kaç tur daha ayakta ve altındaki zemin */
+  turns?: number;
+  under?: Tile;
+}
+
+/** Işık Sureti: düşmanların kahraman sandığı kopya */
+export interface LightDecoy {
+  id: number;
+  x: number;
+  y: number;
+  turns: number;
+  hits: number;
+  facing: 1 | -1;
+}
+
+export interface StormRod {
+  id: number;
+  x: number;
+  y: number;
+  turns: number;
+  dmg: number;
+}
+
+/** Ruh Bağı: bağlı düşmanların en son bilinen canı ve yeri */
+export interface SoulLink {
+  turns: number;
+  links: Array<{ id: number; hp: number; x: number; y: number }>;
 }
 
 export interface OneWayDoor {
@@ -1334,6 +1380,9 @@ export interface DungeonFloor {
   merchant?: FloorMerchant; // 7.1 Traveling Merchant on odd floors >= 3!
   tsunamis?: TsunamiWave[]; // Su 3. Kitap: aktif ilerleyen tsunami dalgaları
   vortices?: VortexField[]; // Hava 2. Kitap: aktif çekim hortumları
+  decoy?: LightDecoy;
+  rods?: StormRod[];
+  soulLink?: SoulLink;
   lightZones?: LightZone[]; // Aydınlık 2. Kitap: aktif 4x4 kutsal aydınlık alanları
   weaponMaster?: FloorWeaponMaster; // Savaşçı Usta kulübesi NPC & Mitril Kılıç görevi
   trials?: FloorTrial[]; // Sınav odaları

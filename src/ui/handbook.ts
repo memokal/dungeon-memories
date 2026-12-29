@@ -145,6 +145,7 @@ const pages = (recipes: readonly MealId[]): Page[] => [
     { pic: item('tome_fire'), title: 'Kitap', text: 'Yeterli Zekan varsa okursun, büyüyü kalıcı öğrenirsin.' },
     { pic: sign('mana'), title: 'Mana', text: 'Büyüler ve silah becerileri mana harcar. Tokken yenilenir.' },
     { pic: sign('swirl'), title: 'Yoğunlaşma', text: 'Güçlü büyüler birkaç tur ister. Sersemlersen bozulur.' },
+    { pic: sign('star'), title: 'Ustalık', text: 'Bir elementin üç büyüsünü de öğrenince dördüncüsü kendiliğinden açılır. Onun kitabı yoktur.' },
     { pic: foe('skeleton'), title: 'Dostlar', text: 'Yanında savaşan her yaratık mananın bir kısmını tutar.' },
   ] },
   { id: 'beceri', title: 'Beceriler', rows: [

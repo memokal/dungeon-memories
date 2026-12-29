@@ -1690,6 +1690,42 @@ class SoundEngine {
     this.tone('sine', 128 + i * 9, 58 + i * 5, 0.1, 0.17);
     this.sweep(820, 260, 0.06, 0.09, 0, 0.8);
   }
+  /** Üç büyü birleşir */
+  masteryOpen(): void { [523, 659, 784, 1047].forEach((f, i) => { this.tone('sine', f, f, 0.5 - i * 0.04, 0.10, i * 0.07); this.tone('triangle', f * 2, f * 2, 0.22, 0.03, i * 0.07); }); }
+  iceSpread(): void {
+    this.sweep(1800, 6200, 0.45, 0.08, 0, 1.6);
+    for (let i = 0; i < 7; i++) this.tone('triangle', 2100 + ((i * 733) % 1700), 1700 + ((i * 419) % 1300), 0.05, 0.05, 0.04 + i * 0.055);
+  }
+  rampartRise(): void {
+    this.sweep(140, 420, 0.42, 0.30, 0, 0.8, 'lowpass');
+    this.tone('sine', 46, 78, 0.36, 0.30);
+    this.sweep(1700, 700, 0.30, 0.07, 0.08, 1.2);
+    this.tone('sine', 96, 38, 0.20, 0.28, 0.32);
+  }
+  rampartCrumble(): void {
+    this.sweep(460, 130, 0.50, 0.20, 0, 0.8, 'lowpass');
+    for (let i = 0; i < 5; i++) this.sweep(1500 - i * 180, 520, 0.06, 0.07, 0.08 + i * 0.08, 1.6);
+    this.tone('sine', 82, 36, 0.22, 0.18, 0.36);
+  }
+  windCoil(): void { this.sweep(260, 1500, 0.34, 0.12, 0, 1.4); this.sweep(1500, 420, 0.42, 0.10, 0.28, 1.2); }
+  windTurn(): void { this.sweep(700, 2400, 0.11, 0.13, 0, 2); this.sweep(2400, 900, 0.14, 0.10, 0.09, 2); }
+  rodPlant(): void {
+    this.tone('sine', 150, 46, 0.18, 0.30);
+    this.tone('triangle', 1180, 1120, 0.42, 0.10, 0.01);
+    this.tone('triangle', 1770, 1700, 0.28, 0.05, 0.01);
+    this.sweep(3400, 1500, 0.10, 0.10, 0.05, 3);
+  }
+  /** Suret belirir; hit: üstüne darbe iner */
+  decoyChime(hit = false): void {
+    if (hit) { this.tone('sine', 1320, 1240, 0.16, 0.09); this.sweep(3000, 1800, 0.08, 0.06, 0, 2); return; }
+    [784, 988, 1319].forEach((f, i) => this.tone('sine', f, f, 0.34, 0.07, 0.06 + i * 0.06));
+  }
+  decoyBreak(): void {
+    this.sweep(4200, 1300, 0.26, 0.12, 0, 1.2);
+    for (let i = 0; i < 5; i++) this.tone('sine', 1900 - i * 210, 1500 - i * 180, 0.12, 0.06, i * 0.035);
+  }
+  soulBind(): void { this.tone('sine', 110, 82, 0.55, 0.16); this.tone('sine', 116, 87, 0.55, 0.14); this.sweep(900, 240, 0.40, 0.07, 0.05, 2.4); }
+  soulPain(): void { this.tone('sine', 330, 140, 0.20, 0.14); this.tone('triangle', 248, 104, 0.18, 0.07, 0.02); }
   boulderCrack(): void {
     this.tone('sine', 120, 38, 0.22, 0.26);
     this.sweep(1500, 240, 0.16, 0.17, 0, 0.7);

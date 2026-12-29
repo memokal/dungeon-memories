@@ -2456,7 +2456,7 @@ function renderLearnedSpellPopup(sp: LearnedSpell): void {
   box.className = 'item-stat-list';
   const cdLeft = engine.getSpellCooldown(sp.spellId);
   box.innerHTML = `
-    ${sp.dmg > 0 ? `<div class="is-primary mag"><span>Hasar (${meta.label})</span><span>${sDmg}</span></div>` : `<div class="is-primary mag"><span>Rol</span><span>${sp.selfCast ? 'Destek / Dönüşüm' : 'Kontrol / Çağrı'}</span></div>`}
+    ${sp.dmg > 0 ? `<div class="is-primary mag"><span>Hasar (${meta.label})</span><span>${sDmg}</span></div>` : `<div class="is-primary mag"><span>Rol</span><span>${sp.selfCast && sp.spellId !== 'soul_bind' ? 'Destek / Dönüşüm' : 'Kontrol / Çağrı'}</span></div>`}
     <div class="is-row"><span class="lbl">Mana Bedeli</span><span class="val" style="color:${engine.state.hero.mp >= mpCost ? '#6be4ff' : '#ff6b86'}">${mpCost} MP</span></div>
     ${sp.castTurns ? `<div class="is-row"><span class="lbl">Yoğunlaşma (Cast)</span><span class="val" style="color:#ffe082">${sp.castTurns} Tur</span></div>` : ''}
     ${sp.cooldown ? `<div class="is-row"><span class="lbl">Bekleme Süresi</span><span class="val" style="color:${cdLeft > 0 ? '#ff7a92' : '#9bf5d8'}">${cdLeft > 0 ? `${cdLeft} / ${sp.cooldown} Tur` : `${sp.cooldown} Tur`}</span></div>` : ''}
@@ -5052,7 +5052,7 @@ function enterSpellAimMode(spell: Item | LearnedSpell): void {
   const maxR = spell.range ?? 4;
   const elemMeta = ELEMENT_META[spell.spellElement];
   const allowSelf =
-    spell.spellElement === 'light' ||
+    (spell.spellElement === 'light' && spId !== 'light_decoy') ||
     spId === 'cyclone_vortex' ||
     spId === 'magma_ground' ||
     spId === 'summon_servants' ||
@@ -5066,7 +5066,7 @@ function enterSpellAimMode(spell: Item | LearnedSpell): void {
   };
 
   const nearest = spId === 'gale_force' ? null : engine.findNearestVisibleEnemyInRange(maxR);
-  if (nearest && spId !== 'magma_ground' && spId !== 'cyclone_vortex' && spId !== 'radiant_sanctum' && spId !== 'summon_servants') {
+  if (nearest && spId !== 'magma_ground' && spId !== 'cyclone_vortex' && spId !== 'radiant_sanctum' && spId !== 'summon_servants' && spId !== 'stone_rampart' && spId !== 'storm_rod' && spId !== 'light_decoy') {
     if (nearest.x !== engine.state.hero.x) engine.state.hero.facing = nearest.x > engine.state.hero.x ? 1 : -1;
     lockedWeaponId = spell.id;
     lockedEnemyId = nearest.id;

@@ -510,6 +510,34 @@ export const CAST_POSES: Record<string, CastPoseSpec> = {
     keys: [K(0.28, [26, 80], [76, 80], { yaw: 0, lean: 0.18, drop: 10 }), K(0.38, [26, 80], [76, 80], { yaw: 0, lean: 0.18, drop: 10 }), K(0.62, [16, 34], [84, 34], { yaw: 0, lean: -0.09, lift: -5 }), K(0.78, [16, 34], [84, 34], { yaw: 0, lean: -0.08, lift: -5 })],
   },
   shock_imbue: { dur: 0.66, release: 0.30, open: true, focus: 'none', keys: [] },
+  ember_walk: {
+    dur: 0.76, release: 0.36, open: true, focus: 'none',
+    keys: [K(0.28, [36, 82], [64, 82], { yaw: 0, lean: 0.20, drop: 11 }), K(0.42, [34, 83], [66, 83], { yaw: 0, lean: 0.21, drop: 12 }), K(0.58, [18, 54], [82, 54], { yaw: 0, lean: -0.06, lift: -4 }), K(0.76, [22, 58], [79, 57], { yaw: 0.02, lean: -0.03, lift: -2 })],
+  },
+  deep_freeze: {
+    dur: 0.98, release: 0.44, open: true, focus: 'mid',
+    keys: [K(0.24, [42, 18], [60, 18], { yaw: 0, lean: -0.10, lift: -5 }), K(0.36, [43, 16], [59, 16], { yaw: 0, lean: -0.11, lift: -6 }), K(0.46, [16, 74], [86, 74], { yaw: 0, lean: 0.10, drop: 9 }), K(0.72, [15, 73], [87, 73], { yaw: 0, lean: 0.09, drop: 8 })],
+  },
+  stone_rampart: {
+    dur: 0.88, release: 0.38, open: true, focus: 'none',
+    keys: [K(0.24, [54, 79], [77, 81], { yaw: 0.36, lean: 0.20, drop: 11 }), K(0.36, [54, 81], [77, 83], { yaw: 0.36, lean: 0.22, drop: 12 }), K(0.50, [56, 32], [86, 28], { yaw: 0.5, lean: -0.09, lift: -4 }), K(0.72, [56, 34], [85, 30], { yaw: 0.48, lean: -0.07, lift: -3 })],
+  },
+  wind_wall: {
+    dur: 0.82, release: 0.34, open: true, focus: 'none',
+    keys: [K(0.20, [60, 46], [42, 58], { yaw: -0.42, lean: 0.05, drop: 5 }), K(0.42, [12, 44], [88, 44], { yaw: 0.42, lift: -3 }), K(0.60, [24, 34], [84, 54], { yaw: 0.16, lift: -3 }), K(0.76, [26, 48], [78, 50], { yaw: 0.08, lift: -1 })],
+  },
+  storm_rod: {
+    dur: 0.74, release: 0.36, open: false, focus: 'r',
+    keys: [K(0.30, [40, 54], [80, 12], { yaw: -0.12, lean: -0.10, lift: -5 }), K(0.38, [40, 53], [80, 11], { yaw: -0.12, lean: -0.11, lift: -5 }), K(0.49, [30, 60], [88, 72], { yaw: 0.5, lean: 0.20, drop: 6 }), K(0.68, [30, 60], [87, 71], { yaw: 0.48, lean: 0.18, drop: 5 })],
+  },
+  light_decoy: {
+    dur: 0.80, release: 0.38, open: true, focus: 'mid',
+    keys: [K(0.28, [44, 48], [58, 48], { yaw: 0, lean: 0.06, drop: 3 }), K(0.36, [44, 47], [58, 47], { yaw: 0, lean: 0.06, drop: 3 }), K(0.48, [62, 42], [90, 42], { yaw: 0.52, lean: 0.10, drive: 3 }), K(0.68, [62, 43], [89, 43], { yaw: 0.5, lean: 0.09, drive: 3 })],
+  },
+  soul_bind: {
+    dur: 0.86, release: 0.38, open: true, focus: 'mid',
+    keys: [K(0.26, [18, 40], [86, 40], { yaw: 0, lean: -0.07, lift: -3 }), K(0.45, [45, 50], [59, 50], { yaw: 0.08, lean: 0.13, drop: 4 }), K(0.68, [45, 51], [59, 51], { yaw: 0.08, lean: 0.12, drop: 4 })],
+  },
 };
 
 export interface CastPoseState {
