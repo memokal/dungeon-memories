@@ -71,6 +71,8 @@ export interface FloorChestPlan {
 export interface StagePlan {
   stage: number;
   floors: FloorChestPlan[];
+  /** Kamp ateşi yanan kat (0-3); eski planlarda yok */
+  camp?: number;
   /** Hangi katta hangi atölye var */
   workshops: Array<'forge' | 'armory' | null>;
 }
@@ -121,7 +123,7 @@ export function rollStagePlan(stage: number, forced?: DiamondQuestId, effects?: 
     };
   });
   const [first, second] = shuffled(['forge', 'armory'] as const);
-  return { stage, floors, workshops: Math.random() < 0.5 ? [null, first, null, second] : [null, first, second, null] };
+  return { stage, camp: Math.floor(Math.random() * 4), floors, workshops: Math.random() < 0.5 ? [null, first, null, second] : [null, first, second, null] };
 }
 
 interface GridApi {

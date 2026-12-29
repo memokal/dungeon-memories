@@ -8,12 +8,13 @@ import { hexToRgb, lift, toneImageData } from './tone';
 import { defaultVisualWeaponWeight, drawArrowGraphic, drawChestAnimated, drawDeathRemnant, drawHeroDeath, drawHeroModular, drawItemIcon, drawMerchantCraft, drawMonsterCraft, drawMonsterDeath, drawWeaponMasterCraft, HeroVisualGear } from './art';
 
 import { compactFloatText, drawFloatIcon, FloatIcon } from './floatfx';
+import { INGREDIENTS, MEALS } from '../core/cooking';
 import { BASIN_GLOW, drawCoatBasin, drawPoisonOverlay, fxDrawIn, fxOilHit } from './coatfx';
 import { WEAPON_OILS } from '../core/oils';
 import { drawDoorCracks, drawHideGrass, drawLockKey, drawPillarCrack, drawRubble, drawSearchMark, drawStump, fxPillarFall, fxRubbleBurst, PILLAR_FALL_HIT } from './escapefx';
-import { drawBeam, drawBloodSeal, drawCrystal, drawEyeGate, drawFlameGate, drawHutRoof, drawIronGate, drawLamp, drawLever, drawMirror, drawPlate, drawRuneStone, drawTablet, drawWoodDoor, fxBloodPrice, fxGate, fxShardJoin, paintChasm, paintLogWall } from './trialfx';
+import { drawBeam, drawBloodSeal, drawCampfire, drawCrystal, drawEyeGate, drawFlameGate, drawHutRoof, drawIronGate, drawLamp, drawLever, drawMirror, drawPlate, drawRuneStone, drawTablet, drawWoodDoor, fxBloodPrice, fxGate, fxShardJoin, paintChasm, paintLogWall } from './trialfx';
 import {
-  drawCorrosion, drawDrips, drawUpdraft, FilmLayer, fxAwaken, fxCorrode, fxFlashBurst, fxLiftOff, fxLightBounce, fxMapReveal, fxMorph, fxSpray, fxWindSweep, liftOffset,
+  drawCorrosion, drawDrips, drawUpdraft, FilmLayer, fxAwaken, fxCook, fxCorrode, fxFlashBurst, fxLiftOff, fxLightBounce, fxMapReveal, fxMorph, fxSpray, fxWindSweep, liftOffset,
 } from './filmfx';
 import { DIRS, traceBeam } from '../core/trials';
 import { GOLEM_FOOTFALL, GOLEM_STEP_DUR, GolemPose, golemSettle, golemTravel } from './golem';
@@ -1431,6 +1432,14 @@ export class HybridDungeonRenderer {
       } else if (ev.type === 'scroll_morph' && ev.itemVisual) {
         this.addFx(fxMorph(ev.x, ev.y, ev.itemVisual), 0.05);
         this.schedule(0.05, () => sfx.itemMorph());
+      } else if (ev.type === 'cook' && ev.itemVisual && ev.mealId) {
+        this.heroInteractTimer = 0.42;
+        this.addFx(fxCook(ev.x, ev.y, ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.itemVisual, MEALS[ev.mealId].needs.map((n) => INGREDIENTS[n].visual)), 0.02);
+        sfx.cookSizzle();
+      } else if (ev.type === 'camp_douse') {
+        this.schedule(worldAt, () => sfx.campDouse());
+      } else if (ev.type === 'camp_light') {
+        this.schedule(worldAt, () => sfx.campLight());
       } else if (ev.type === 'trial_lever') {
         sfx.leverPull();
       } else if (ev.type === 'trial_rune') {
@@ -2397,12 +2406,8 @@ export class HybridDungeonRenderer {
             : 0;
           this.schedule(healDelay, () => {
             this.heroInteractTimer = 0.26;
-            if (
-              ev.itemVisual === 'food_ration' ||
-              ev.itemVisual === 'food_apple' ||
-              ev.itemVisual === 'food_raw_meat' ||
-              ev.itemVisual === 'food_cooked_meat'
-            ) {
+            const drink = ev.itemVisual === 'food_brew' || ev.itemVisual === 'food_soup';
+            if (ev.itemVisual?.startsWith('food_') && !drink) {
               sfx.foodCrunch();
             } else {
               sfx.potionDrink();
@@ -4945,6 +4950,11 @@ export class HybridDungeonRenderer {
           else this.basinDrain.set(prop.id, age + dt);
         }
         drawCoatBasin(ctx, px, py, ts, prop.oil, level, stir, t);
+      } else if (prop.kind === 'campfire') {
+        const goal = prop.used ? 0 : 1, was = this.trialEase.get(prop.id) ?? goal;
+        const k = was + Math.max(-dt / 0.8, Math.min(dt / 0.6, goal - was));
+        this.trialEase.set(prop.id, k);
+        drawCampfire(ctx, px, py, ts, t, k);
       } else if (prop.kind.startsWith('trial_')) {
         // Kol, levha ve rünler bir hâlden ötekine yumuşak geçer.
         const goal = prop.kind === 'trial_plate' ? (f.trials?.[prop.trial ?? -1]?.open ? 1 : 0) : prop.kind === 'trial_mirror' ? prop.rune ?? 0 : prop.used ? 1 : 0;
@@ -5360,6 +5370,7 @@ export class HybridDungeonRenderer {
     for (const sh of f.moonShafts) {
       if (f.visible[sh.y * f.width + sh.x] === 1) visibleLights.push({ x: sh.x + 0.5, y: sh.y + 0.5 });
     }
+    for (const p of f.roomProps ?? []) if (p.kind === 'campfire' && !p.used && f.visible[p.y * f.width + p.x] === 1) visibleLights.push({ x: p.x + 0.5, y: p.y + 0.5 });
     const drawDirectionalShadow = (wx: number, wy: number, scaleR = 1) => {
       let bestX = wx, bestY = wy - 1, bestD = 999;
       for (const l of visibleLights) {
@@ -6955,6 +6966,11 @@ export class HybridDungeonRenderer {
       drawGlow(bx, by, 1.9 * this.tileCssPx * (0.94 + 0.06 * Math.sin(t * 9)), 'rgba(255, 132, 48, 0.34)');
     }
     for (const p of f.roomProps ?? []) {
+      if (p.kind === 'campfire' && f.visible[p.y * f.width + p.x] === 1) {
+        const k = this.trialEase.get(p.id) ?? (p.used ? 0 : 1), [gx, gy] = tileToCss(p.x + 0.5, p.y + 0.6);
+        if (k > 0.02) drawGlow(gx, gy, this.tileCssPx * (2.7 + 0.12 * Math.sin(t * 5.3 + p.id) + 0.08 * Math.sin(t * 8.1)) * (0.5 + 0.5 * k), `rgba(255, 150, 70, ${(0.26 * k).toFixed(3)})`);
+        continue;
+      }
       if (p.kind !== 'coat_basin' || p.used || !p.oil || f.visible[p.y * f.width + p.x] !== 1) continue;
       const [bx, by] = tileToCss(p.x + 0.5, p.y + 0.45);
       const [col, rad] = BASIN_GLOW[p.oil];
@@ -7787,10 +7803,12 @@ export class HybridDungeonRenderer {
       const near = f.tiles[(ty + 1) * f.width + tx] as Tile;
       return near === Tile.ForgeFloor || near === Tile.ShrineFloor ? near : Tile.Floor;
     };
+    // Koruda yanan kamp ateşinin altı da çimendir.
+    const ground = (tx: number, ty: number): Tile => ([1, -1, f.width, -f.width].some((o) => f.tiles[ty * f.width + tx + o] === Tile.Meadow) ? Tile.Meadow : Tile.Floor);
     const at = (tx: number, ty: number): Tile => {
       if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height) return Tile.Void;
       const tl = f.tiles[ty * f.width + tx] as Tile;
-      return tl === Tile.CoatBasin ? under(tx, ty) : tl === Tile.DoorLocked ? Tile.DoorClosed : tl >= Tile.Barricade ? Tile.Floor : tl;
+      return tl === Tile.CoatBasin ? under(tx, ty) : tl === Tile.DoorLocked ? Tile.DoorClosed : tl === Tile.TrialStone ? ground(tx, ty) : tl >= Tile.Barricade ? Tile.Floor : tl;
     };
     if (tile === Tile.CoatBasin) tile = under(gx, gy);
     // Engeller ve sınav taşları zeminin üstüne ayrıca çizilir.
@@ -7800,6 +7818,7 @@ export class HybridDungeonRenderer {
       return;
     }
     if (tile === Tile.DoorLocked) tile = Tile.DoorClosed;
+    else if (tile === Tile.TrialStone) tile = ground(gx, gy);
     else if (tile >= Tile.Barricade) tile = Tile.Floor;
     const isOpen = (tt: Tile) => tt !== Tile.Void && tt !== Tile.Wall && tt !== Tile.SecretDoor;
 

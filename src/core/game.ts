@@ -36,8 +36,10 @@ import {
 } from './dungeon';
 import { computeFOV, findPath, hasLineOfSight, isWalkableTile, Point } from './fov';
 import { getTileMaterial, isFlammableMaterial, isWaterMaterial } from './materials';
-import { affinityText, DamageKind, getAffinity, getBaseAffinity, getDominationRestriction, isFlying, isUndeadOrSpirit, KIND_RULES, KIND_SPECS } from './bestiary';
+import { affinityText, DamageKind, getAffinity, getDominationRestriction, isFlying, isUndeadOrSpirit, KIND_RULES, KIND_SPECS } from './bestiary';
 import { FLOOR_SCALE, getBiome, getFloorStep } from './biomes';
+import { ingredientOf, IngredientId, MEAL_LAST, MEALS, mealFrom, mealLines, mealOf } from './cooking';
+import { fullAffinity, KIND_LORE, loadLore, Lore, saveLore, SHIFTING } from './lore';
 import { FloorTrial, isInsideVault, PLATE_WEIGHT, rollStagePlan, RUNE_NAMES, StagePlan, traceBeam, TRIAL_GATE, TRIAL_INFO } from './trials';
 import { COAT_ROOMS, getFloorProfile, getRegionInfo, pickWeightedEnemy, rollCoatRooms, ROOM_REGISTRY, rollRunRooms, RunFloorPlan } from './rooms';
 import {
@@ -71,6 +73,7 @@ import {
   LightZone,
   LogEntry,
   MagicElement,
+  MealId,
   PhysDamageType,
   PotionColorId,
   PotionEffectId,
@@ -103,6 +106,12 @@ const RUBBLE_HP = 18;
 const PILLAR_DMG = 12;
 /** Bırakılan ete giden canavarlar */
 const MEAT_EATERS: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['rat', 'crypt_bat', 'cinder_hound', 'cistern_crab', 'cistern_stalker']);
+/** Eti yenen hayvanlar: başka bir şey düşmezse bu ihtimalle et bırakır (geyik her zaman) */
+const MEAT_CHANCE: Partial<Record<EnemyKind, number>> = { rat: 0.10, cistern_crab: 0.25, cinder_hound: 0.15 };
+const SPORE_MUSHROOM_CHANCE = 0.25;
+/** Uzun çimende adım başına ot bulma ihtimali ve kattaki en çok ot */
+const HERB_CHANCE = 0.05, HERBS_PER_FLOOR = 2;
+
 const isMeat = (it: Item): boolean => it.visual === 'food_raw_meat' || it.visual === 'food_cooked_meat';
 
 export const MAX_ENCHANT = 2;
@@ -275,10 +284,13 @@ export function canUpgradeTrinket(item: Item): boolean {
 export class GameEngine {
   state: GameState;
   events: GameEvent[] = [];
+  /** Ölünce de kalan bilgi. Deneme odalarında kopyası kullanılır, saklanmaz. */
+  lore: Lore = loadLore();
 
   constructor(existingState?: GameState | null) {
     if (existingState && existingState.alive) {
       this.state = existingState;
+      this.adoptOldKnowledge();
       if (!this.state.hero.learnedSpells) this.state.hero.learnedSpells = [];
       if (!this.state.scrollTable || !this.state.activeScrollGlyphs) {
         const s = createShuffledScrollSession();
@@ -311,6 +323,121 @@ export class GameEngine {
     }
   }
 
+  private persistLore(): void {
+    if (this.getGameMode() === 'dungeon') saveLore(this.lore);
+  }
+
+  private knownAffinities(): GameState['discoveredAffinities'] {
+    const out: NonNullable<GameState['discoveredAffinities']> = {};
+    for (const [k, v] of Object.entries(this.lore.tried)) out[k as EnemyKind] = { ...v };
+    for (const k of this.lore.known) if (!SHIFTING.has(k)) out[k] = fullAffinity(k);
+    return out;
+  }
+
+  /** Günlük gelmeden önce başlamış oyunda öğrenilenler de sayılır. */
+  private adoptOldKnowledge(): void {
+    if (this.getGameMode() !== 'dungeon') return;
+    const lore = this.lore, disc = this.state.discoveredAffinities ?? {};
+    const before = lore.met.length + lore.known.length;
+    for (const k of Object.keys(KIND_LORE) as EnemyKind[]) {
+      const hits = Object.entries(disc[k] ?? {});
+      if ((hits.length || hasSeenTip(`kind_${k}`)) && !lore.met.includes(k)) lore.met.push(k);
+      if (hits.some(([, v]) => (v ?? 0) > 1) && !lore.known.includes(k)) lore.known.push(k);
+      if (hits.length) lore.tried[k] = { ...lore.tried[k], ...disc[k] };
+    }
+    this.state.discoveredAffinities = this.knownAffinities();
+    if (lore.met.length + lore.known.length !== before) this.persistLore();
+  }
+
+  /** Zaafı bulundu: tür günlüğe geçer, bütün hasar değerleri açılır. */
+  private learnKind(kind: EnemyKind): void {
+    const info = KIND_LORE[kind];
+    if (!info || this.lore.known.includes(kind)) return;
+    this.lore.known.push(kind);
+    if (!this.lore.met.includes(kind)) this.lore.met.push(kind);
+    this.lore.fresh.push(kind);
+    if (!SHIFTING.has(kind)) (this.state.discoveredAffinities ??= {})[kind] = fullAffinity(kind);
+    this.persistLore();
+    this.emit({ type: 'lore', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, enemyKind: kind });
+    this.addLog(`Artık ${info.acc} tanıyorsun. ${info.text}`, 'memory');
+  }
+
+  /** Günlük açıldı: yeni işaretleri kalkar */
+  readLore(): void {
+    if (!this.lore.fresh.length) return;
+    this.lore.fresh = [];
+    this.persistLore();
+  }
+
+  private learnRecipe(id: MealId): void {
+    if (this.lore.recipes.includes(id)) return;
+    this.lore.recipes.push(id);
+    this.persistLore();
+    this.emit({ type: 'lore', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, mealId: id });
+    this.addLog(`Yeni tarif: ${MEALS[id].name} (${mealLines(MEALS[id]).join(' · ')}).`, 'memory');
+  }
+
+  /** Yanındaki ateş: yanan kamp ateşi, lav ya da yerde yanan alev */
+  getHeat(): { x: number; y: number; camp: boolean } | null {
+    const h = this.state.hero, f = this.state.floor;
+    if (!this.state.alive) return null;
+    const by = (p: { x: number; y: number }) => Math.max(Math.abs(p.x - h.x), Math.abs(p.y - h.y)) === 1;
+    const camp = (f.roomProps ?? []).find((p) => p.kind === 'campfire' && !p.used && by(p));
+    if (camp) return { x: camp.x, y: camp.y, camp: true };
+    const flame = f.hazards?.find((z) => z.kind === 'fire' && by(z));
+    if (flame) return { x: flame.x, y: flame.y, camp: false };
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const t = this.getTile(h.x + dx, h.y + dy);
+      if ((dx || dy) && (t === Tile.Lava || t === Tile.LavaSteamed)) return { x: h.x + dx, y: h.y + dy, camp: false };
+    }
+    return null;
+  }
+
+  getIngredients(): Record<IngredientId, number> {
+    const out: Record<IngredientId, number> = { meat: 0, mushroom: 0, herb: 0 };
+    for (const it of this.state.hero.inventory) {
+      const k = ingredientOf(it);
+      if (k) out[k] += it.qty ?? 1;
+    }
+    return out;
+  }
+
+  /** Seçilen malzemelerden birer tane harcar, yemeği çantaya koyar. */
+  cookMeal(parts: IngredientId[]): MealId | null {
+    const h = this.state.hero, heat = this.getHeat(), meal = mealFrom(parts);
+    if (!heat || !meal || h.frozenTurns > 0 || (h.stunTurns ?? 0) > 0) return null;
+    const have = this.getIngredients();
+    if (meal.needs.some((n) => have[n] < 1)) return null;
+    for (const n of meal.needs) this.consumeStackable(h.inventory.findIndex((it) => ingredientOf(it) === n));
+    if (heat.x !== h.x) h.facing = heat.x > h.x ? 1 : -1;
+    this.emit({ type: 'cook', phase: 'hero', x: heat.x, y: heat.y, fromX: h.x, fromY: h.y, mealId: meal.id, itemVisual: meal.visual });
+    this.addLog(`${meal.name} pişirdin.`, 'good');
+    this.learnRecipe(meal.id);
+    this.addToInventoryOrDrop(createFoodItem(this.state.nextEntityId++, meal.id), h.x, h.y);
+    this.endHeroTurn(false);
+    saveGame(this.state);
+    return meal.id;
+  }
+
+  /** Yağmur ve ayaz kamp ateşini söndürür, yanındaki alev yeniden yakar. */
+  private tickCamps(): void {
+    const f = this.state.floor;
+    for (const p of f.roomProps ?? []) {
+      if (p.kind !== 'campfire') continue;
+      const near = (kind: string) => (f.hazards ?? []).some((z) => z.kind === kind && Math.max(Math.abs(z.x - p.x), Math.abs(z.y - p.y)) <= 1);
+      const wet = (f.rains ?? []).some((r) => Math.hypot(r.cx - p.x, r.cy - p.y) <= r.r) || near('frost');
+      if (!p.used && wet) {
+        p.used = true;
+        this.emit({ type: 'camp_douse', phase: 'hero', x: p.x, y: p.y });
+        if (this.isVisible(p.x, p.y)) this.addLog('Kamp ateşi söndü. Bir alev yeniden yakar.', 'info');
+      } else if (p.used && !wet && near('fire')) {
+        p.used = false;
+        this.emit({ type: 'camp_light', phase: 'hero', x: p.x, y: p.y });
+        if (this.isVisible(p.x, p.y)) this.addLog('Kamp ateşi yeniden tutuştu.', 'good');
+      }
+    }
+  }
+
   static boot(): GameEngine {
     const saved = loadGame();
     return new GameEngine(saved);
@@ -318,6 +445,7 @@ export class GameEngine {
 
   createNewRun(difficultyOverride?: GameDifficulty, mode: GameMode = 'dungeon', startDepth = 1, starter?: StarterChoice): GameState {
     clearSave();
+    this.lore = loadLore();
     const difficulty: GameDifficulty = difficultyOverride ?? getSavedDifficulty();
     savePreferredDifficulty(difficulty);
     const { potionTable, potionShapes, activePotionColors } = createShuffledPotionSession(mode !== 'dungeon');
@@ -500,6 +628,7 @@ export class GameEngine {
       activeScrollGlyphs,
       runRooms,
       stagePlan,
+      discoveredAffinities: this.knownAffinities(),
       identifiedScrolls: isSandboxFloor ? [...activeScrollGlyphs] : [],
       sandbox: {
         mode,
@@ -571,6 +700,7 @@ export class GameEngine {
     return {
       rooms, workshop: sp.workshops[step - 1] ?? null,
       chestPlan: sp.floors[step - 1] ?? { chests: [], trials: [] },
+      camp: sp.camp === undefined ? undefined : sp.camp === step - 1,
       fireColor: colorOf('fire'), frostColor: colorOf('frost'), floatColor: colorOf('levitate'), smokeColor: colorOf('smoke'),
     };
   }
@@ -582,6 +712,13 @@ export class GameEngine {
   /** İlk kez görülen canavarın tek cümlelik kuralı; turda en çok bir tane. */
   private introduceNewKinds(): void {
     if (this.getGameMode() !== 'dungeon') return;
+    let met = false;
+    for (const en of this.state.enemies) {
+      if (en.hp <= 0 || en.submerged || !KIND_LORE[en.kind] || this.lore.met.includes(en.kind) || !this.isVisible(en.x, en.y)) continue;
+      this.lore.met.push(en.kind);
+      met = true;
+    }
+    if (met) this.persistLore();
     for (const en of this.state.enemies) {
       const rule = KIND_RULES[en.kind];
       if (!rule || en.hp <= 0 || en.submerged || !this.isVisible(en.x, en.y)) continue;
@@ -600,7 +737,7 @@ export class GameEngine {
     if (hasSeenTip(tipId)) return;
     markTipSeen(tipId);
     const msgs: Record<TipId, string> = {
-      affinity: 'Zaaf ve Direnç: Her canavar türü başka bir hasara dayanıksızdır. İskeleti ez, hayvanı del, balçığı kes, koru söndür.',
+      affinity: 'Zaaf ve Direnç: Her canavar türü başka bir hasara zayıf, bir başkasına dayanıklıdır. Zaafını bulunca günlüğüne yazılır.',
       surprise: 'Sürpriz Saldırı: Seni görmeyen veya uyuyan düşmana ilk vuruşun her zaman kritik vurur.',
       noise: 'Gürültü: Ağır adımlar ve su sıçramaları yakındaki düşmanları uyandırır; çimenler sesini kısar.',
       water_crit: 'Suda Kritik: Su veya buz üstünde dengesini kaybeden hedeflere her vuruş garanti kritik olur.',
@@ -2098,6 +2235,12 @@ export class GameEngine {
     return out;
   }
 
+  /** Süren yemeğin etkisi */
+  private mealBuff() {
+    const m = this.state.hero.meal;
+    return m ? MEALS[m.id]?.buff : undefined;
+  }
+
   getHeroStats(): HeroStatsSummary {
     const h = this.state.hero;
     const eq = this.getEquippedItems();
@@ -2185,6 +2328,10 @@ export class GameEngine {
     }
 
     if (h.lanternBoostTurns > 0) sight += 3;
+    const dish = this.mealBuff();
+    if (dish === 'edge') { bonusMinDmg++; bonusMaxDmg++; }
+    if (dish === 'hide') prot++;
+    if (dish === 'quiet') rawStealth += 2;
 
     const off: SandboxStatOffsets = h.statOffsets ?? {};
     const bloodCurseStacks = h.bloodCurseStacks ?? 0;
@@ -3540,19 +3687,21 @@ export class GameEngine {
       }
       const gained = Math.round(h.hunger - before);
       let healGain = 0;
-      if (item.visual === 'food_apple' && h.hp < h.maxHp) {
+      const meal = mealOf(item);
+      const heal = meal ? meal.heal : item.visual === 'food_apple' ? 2 : item.visual === 'food_herb' ? 3 : 0;
+      if (heal && h.hp < h.maxHp) {
         const prev = h.hp;
-        h.hp = Math.min(h.maxHp, h.hp + 2);
-        healGain = h.hp - prev;
-      } else if (item.visual === 'food_cooked_meat' && h.hp < h.maxHp) {
-        const prev = h.hp;
-        h.hp = Math.min(h.maxHp, h.hp + 8);
+        h.hp = Math.min(h.maxHp, h.hp + heal);
         healGain = h.hp - prev;
       }
+      const mpBefore = h.mp;
+      if (meal?.mana) h.mp = Math.max(h.mp, Math.min(this.getEffectiveMaxMp(), h.mp + meal.mana));
+      if (meal?.cure) { h.bleedTurns = 0; h.acidTurns = 0; }
+      if (meal?.buff) h.meal = { id: meal.id, turns: MEAL_LAST };
       this.consumeStackable(idx);
-      const popLbl = healGain > 0 ? `+${gained} Tokluk · +${healGain} Can` : `+${gained} Tokluk`;
+      const popLbl = [`+${gained} Tokluk`, healGain > 0 ? `+${healGain} Can` : '', h.mp > mpBefore ? `+${h.mp - mpBefore} Mana` : ''].filter(Boolean).join(' · ');
       this.emit({ type: 'heal', phase: 'hero', x: h.x, y: h.y, value: Math.max(gained, 1), itemVisual: item.visual, text: popLbl });
-      this.addLog(`${item.name} yedin (${popLbl}).`, 'good');
+      this.addLog(`${item.name} ${item.visual === 'food_brew' || item.visual === 'food_soup' ? 'içtin' : 'yedin'} (${popLbl}).${meal?.buff ? ` ${mealLines(meal).pop()}.` : ''}`, 'good');
       this.endHeroTurn();
       return true;
     }
@@ -4365,21 +4514,22 @@ export class GameEngine {
   }
 
   recordDiscoveredAffinity(kind: EnemyKind, dmg: DamageKind, mult: number): void {
+    if (this.lore.known.includes(kind) && !SHIFTING.has(kind)) return;
     if (!this.state.discoveredAffinities) this.state.discoveredAffinities = {};
     const entry = this.state.discoveredAffinities[kind] ?? {};
     entry[dmg] = mult;
     this.state.discoveredAffinities[kind] = entry;
+    const tried = (this.lore.tried[kind] ??= {});
+    if (tried[dmg] !== mult) {
+      tried[dmg] = mult;
+      if (mult > 1) this.learnKind(kind);
+      else this.persistLore();
+    }
   }
 
   revealAllAffinitiesForKind(kind: EnemyKind): void {
-    const allKinds: DamageKind[] = ['slash', 'pierce', 'crush', 'fire', 'water', 'earth', 'air', 'light', 'dark', 'poison'];
-    if (!this.state.discoveredAffinities) this.state.discoveredAffinities = {};
-    const entry = this.state.discoveredAffinities[kind] ?? {};
-    const live = this.state.enemies.find((e) => e.kind === kind && e.hp > 0);
-    for (const dk of allKinds) {
-      entry[dk] = live ? getAffinity(live, dk) : getBaseAffinity(kind, dk);
-    }
-    this.state.discoveredAffinities[kind] = entry;
+    (this.state.discoveredAffinities ??= {})[kind] = fullAffinity(kind);
+    this.learnKind(kind);
   }
 
   private recordRecentHeroDmg(dmg: number): void {
@@ -4826,7 +4976,7 @@ export class GameEngine {
 
     // 10. Aşama: 9 Yeni Oda Türü Etkileşimli Nesne Tetiklemesi!
     const propAtTarget = (this.state.floor.roomProps ?? []).find(
-      (p) => !p.used && p.kind !== 'crumble' && p.kind !== 'mirror_panel' && p.kind !== 'coat_basin' && p.kind !== 'trial_plate' && p.x === nx && p.y === ny
+      (p) => (!p.used || p.kind === 'campfire') && p.kind !== 'crumble' && p.kind !== 'mirror_panel' && p.kind !== 'coat_basin' && p.kind !== 'trial_plate' && p.x === nx && p.y === ny
     );
     if (propAtTarget) {
       const interacted = this.interactRoomProp(propAtTarget);
@@ -5008,6 +5158,10 @@ export class GameEngine {
       this.setTile(h.x, h.y, Tile.GrassTrampled);
       const gk = `${h.x},${h.y}`;
       const f = this.state.floor;
+      if ((f.herbs ?? 0) < HERBS_PER_FLOOR && this.getGameMode() === 'dungeon' && Math.random() < HERB_CHANCE) {
+        f.herbs = (f.herbs ?? 0) + 1;
+        this.state.groundItems.push(createFoodItem(this.state.nextEntityId++, 'herb', 1, h.x, h.y));
+      }
       const hiddenTier = f.grassHiddenKeys?.[gk];
       if (hiddenTier) {
         delete f.grassHiddenKeys[gk];
@@ -6640,12 +6794,15 @@ export class GameEngine {
       const seen = this.isVisible(x, y);
       const name = this.getItemDisplayName(it);
       if (hot && it.visual === 'food_raw_meat') {
-        it.visual = 'food_cooked_meat';
-        it.name = 'Pişmiş Geyik Eti';
-        it.desc = 'Ateşte güzelce kızarmış nefis geyik eti. +75 Tokluk ve +8 Can yeniler.';
-        it.power = 75;
-        it.rarity = 'rare';
-        if (seen) this.addLog('Yerdeki Çiğ Geyik Eti ateşte kızarıp Pişmiş Geyik Etine dönüştü!', 'good');
+        this.cookOnGround(it, 'roast', seen);
+      } else if (hot && it.visual === 'food_mushroom') {
+        this.cookOnGround(it, 'ember_mushroom', seen);
+      } else if (hot && it.visual === 'food_herb') {
+        this.destroyGroundItem(it);
+        if (seen) {
+          this.emit({ type: 'item_burn', phase: 'hero', x, y, itemVisual: it.visual });
+          this.addLog('Şifalı ot alevde kavrulup kül oldu.', 'info');
+        }
       } else if (hot && (it.kind === 'scroll' || it.kind === 'spellbook')) {
         if (!lava && Math.random() >= (it.kind === 'scroll' ? PAPER_BURN_CHANCE : BOOK_BURN_CHANCE)) continue;
         this.destroyGroundItem(it);
@@ -6667,6 +6824,14 @@ export class GameEngine {
         this.triggerPotionEffectAt(eff, x, y, it.potionColor, false);
       }
     }
+  }
+
+  private cookOnGround(it: Item, id: MealId, seen: boolean): void {
+    const was = it.name, done = createFoodItem(it.id, id, it.qty ?? 1);
+    it.visual = done.visual; it.name = done.name; it.desc = done.desc; it.power = done.power; it.rarity = done.rarity;
+    if (!seen) return;
+    this.addLog(`Yerdeki ${was} alevde pişti: ${done.name}.`, 'good');
+    this.learnRecipe(id);
   }
 
   /** Rüzgârın ya da suyun taşıyabildiği eşyalar; sandık yerinden oynamaz. */
@@ -7830,6 +7995,11 @@ export class GameEngine {
 
   private interactRoomProp(prop: FloorRoomProp): boolean {
     if (prop.kind.startsWith('trial_')) return this.useTrialProp(prop);
+    if (prop.kind === 'campfire') {
+      if (prop.used) this.addLog('Kamp ateşi sönmüş. Yanına bir alev düşerse yeniden yanar.', 'info');
+      else this.emit({ type: 'cook_open', phase: 'hero', x: prop.x, y: prop.y });
+      return false;
+    }
     const h = this.state.hero;
     const f = this.state.floor;
     const depth = Math.max(1, f.depth);
@@ -9109,6 +9279,10 @@ export class GameEngine {
       return;
     }
     h.kills++;
+    if (KIND_LORE[enemy.kind]) {
+      this.lore.kills[enemy.kind] = (this.lore.kills[enemy.kind] ?? 0) + 1;
+      this.persistLore();
+    }
     this.state.enemies = this.state.enemies.filter((e) => e.id !== enemy.id);
     if ((cause === 'magic' || cause === 'fire') && this.hasPerk('soul_tide')) h.mp = Math.min(this.getEffectiveMaxMp(), h.mp + 4);
     const xp = (enemy.isBoss ? enemy.xpValue : Math.round(enemy.xpValue / FLOOR_SCALE)) * (this.state.floor.awakened ? 2 : 1);
@@ -9131,9 +9305,10 @@ export class GameEngine {
       this.state.groundItems.push(meat);
       droppedItemId = meat.id;
       if (burned) {
-        this.addLog('Orman Geyiği ateşte kızardı — nefis Pişmiş Geyik Eti düştü (+75 Tokluk, +8 Can)!', 'good');
+        this.addLog('Orman Geyiği ateşte kızardı, eti pişmiş düştü.', 'good');
+        this.learnRecipe('roast');
       } else {
-        this.addLog('Orman Geyiği avlandı — Çiğ Geyik Eti düştü (ateşte pişirilebilir).', 'info');
+        this.addLog('Orman Geyiği avlandı, çiğ eti düştü. Ateşte pişirebilirsin.', 'info');
       }
       this.emit({
         type: 'enemy_death',
@@ -9224,6 +9399,10 @@ export class GameEngine {
         this.state.groundItems.push(dropped);
         droppedItemId = dropped.id;
         this.addLog(`${enemy.name} içinden ${this.getItemDisplayName(dropped)} düştü!`, 'memory');
+      } else if (Math.random() < (enemy.kind === 'spore_sac' ? SPORE_MUSHROOM_CHANCE : MEAT_CHANCE[enemy.kind] ?? 0)) {
+        const food = createFoodItem(this.state.nextEntityId++, enemy.kind === 'spore_sac' ? 'mushroom' : burned ? 'roast' : 'raw_meat', 1, enemy.x, enemy.y);
+        this.state.groundItems.push(food);
+        droppedItemId = food.id;
       } else if (Math.random() < 0.55) {
         const gold = randInt(5, 14) * effDepth;
         const goldDrop: Item = {
@@ -9555,6 +9734,10 @@ export class GameEngine {
       h.starveHits = 0;
     }
 
+    if (h.meal && --h.meal.turns <= 0) {
+      this.addLog(`${MEALS[h.meal.id].name} etkisini yitirdi.`, 'info');
+      h.meal = undefined;
+    }
     if (h.invisibleTurns > 0) h.invisibleTurns--;
     if (h.lanternBoostTurns > 0) h.lanternBoostTurns--;
     if ((h.spellReflectTurns ?? 0) > 0) h.spellReflectTurns!--;
@@ -9634,7 +9817,7 @@ export class GameEngine {
         if (!adj && h.hp < h.maxHp) h.hp++;
       }
       const effMaxMp = this.getEffectiveMaxMp();
-      if (this.state.turn % 4 === 0 && h.mp < effMaxMp) h.mp++;
+      if (this.state.turn % (this.mealBuff() === 'mana' ? 2 : 4) === 0 && h.mp < effMaxMp) h.mp++;
     }
     // Ay Tapınağı: huzmenin altında her tur +1 Mana (karşılığı: canEnemySeeHero'da 3 kare uzaktan görülmek)
     if (getBiome(this.state.floor.depth).id === 'moon' && h.mp < this.getEffectiveMaxMp() && this.isInMoonbeam(h.x, h.y)) h.mp++;
@@ -10034,6 +10217,7 @@ export class GameEngine {
     // 5. Yerdeki eşyalar ateşten ve ayazdan etkilenir, sonra ateş ve ayaz bir tur eskir
     this.reactGroundItems();
     this.tickFilms();
+    this.tickCamps();
     const remaining: typeof f.hazards = [];
     for (const hz of f.hazards) {
       hz.fresh = undefined;

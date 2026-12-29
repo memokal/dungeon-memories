@@ -153,6 +153,47 @@ function flame(ctx: Ctx, x: number, base: number, h: number, w: number, sway: nu
   ctx.closePath(); ctx.fill();
 }
 
+/** Taşla çevrili kamp ateşi. k: 1 yanıyor, 0 sönmüş */
+export function drawCampfire(ctx: Ctx, x: number, y: number, ts: number, t: number, k = 1): void {
+  unit(ctx, x, y, ts, () => {
+    ctx.fillStyle = 'rgba(12, 10, 12, 0.55)'; ctx.beginPath(); ctx.ellipse(24, 36, 19, 8.6, 0, 0, TAU); ctx.fill();
+    const stone = (a: number, i: number) => {
+      const sx = 24 + Math.cos(a) * 17, sy = 36 + Math.sin(a) * 7.4, r = 4 + 1.2 * rnd(i, 5);
+      ctx.fillStyle = ['#6d7488', '#5c6377', '#7b8296'][i % 3];
+      ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.78, rnd(i, 2), 0, TAU); ctx.fill(); ctx.stroke();
+      if (k > 0.05) { ctx.fillStyle = `rgba(255, 170, 90, ${(0.30 * k).toFixed(2)})`; ctx.beginPath(); ctx.ellipse(sx + (24 - sx) * 0.10, sy - 1.2, r * 0.6, r * 0.36, 0, 0, TAU); ctx.fill(); }
+    };
+    // Arka taşlar, odun, alev, ön taşlar
+    for (let i = 0; i < 4; i++) stone(Math.PI + (i + 0.5) * Math.PI / 4, i);
+    for (const [x0, y0, x1, y1] of [[13, 39, 33, 30], [35, 39, 15, 30], [24, 41, 24, 29]]) {
+      ctx.strokeStyle = '#0b0d14'; ctx.lineWidth = 7.4; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      ctx.strokeStyle = k > 0.5 ? '#6b3d1e' : '#2e2a2c'; ctx.lineWidth = 4.8; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      ctx.fillStyle = k > 0.05 ? '#d98a45' : '#4a4446'; ctx.beginPath(); ctx.arc(x0, y0, 2, 0, TAU); ctx.fill();
+    }
+    if (k > 0.02) {
+      for (let i = 0; i < 3; i++) {
+        const px = [17, 31, 24][i], w = Math.sin(t * (5.6 + i * 1.3) + i * 2.1), h = ([20, 19, 29][i] + 3 * w) * k;
+        flame(ctx, px, 37, h, [6, 6, 8][i], w * 2.6, '#c8401c');
+        flame(ctx, px, 37, h * 0.70, [4.2, 4.2, 5.8][i], w * 2, '#f08a2c');
+        flame(ctx, px, 37, h * 0.40, [2.4, 2.4, 3.6][i], w * 1.2, '#ffd98a');
+      }
+      for (let i = 0; i < 4; i++) {
+        const u = (t * (0.42 + 0.12 * rnd(i, 4)) + rnd(i, 6)) % 1;
+        ctx.fillStyle = `rgba(255, 186, 96, ${((1 - u) * 0.85 * k).toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(16 + 16 * rnd(i, 1) + Math.sin(t * 2 + i * 2) * 3, 24 - u * 26, 1.2 * (1 - u * 0.5), 0, TAU); ctx.fill();
+      }
+    }
+    for (let i = 0; i < 5; i++) stone((i + 0.5) * Math.PI / 5, i + 4);
+    if (k < 0.98) {
+      // Sönmüş ateşten ince duman
+      ctx.strokeStyle = `rgba(170, 178, 196, ${(0.28 * (1 - k)).toFixed(2)})`; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(24, 30);
+      for (let i = 1; i <= 5; i++) ctx.lineTo(24 + Math.sin(t * 1.3 + i * 0.9) * i * 0.9, 30 - i * 5.4);
+      ctx.stroke();
+    }
+  });
+}
+
 /** Taş yarıktan çıkan, hiç sönmeyen alev. k: 1 yanıyor, 0 söndü */
 export function drawFlameGate(ctx: Ctx, x: number, y: number, ts: number, t: number, k = 1): void {
   unit(ctx, x, y, ts, () => {
@@ -421,7 +462,8 @@ export function drawTrialMarker(ctx: Ctx, f: DungeonFloor, gx: number, gy: numbe
   else if (tl === Tile.Chasm) paintChasm(ctx, x, y, ts, { n: false, s: false, w: false, e: false });
   else {
     const p = (f.roomProps ?? []).find((q) => q.x === gx && q.y === gy);
-    if (p?.kind === 'trial_lever') drawLever(ctx, x, y, ts, p.used ? 1 : 0);
+    if (p?.kind === 'campfire') drawCampfire(ctx, x, y, ts, 0.5, p.used ? 0 : 1);
+    else if (p?.kind === 'trial_lever') drawLever(ctx, x, y, ts, p.used ? 1 : 0);
     else if (p?.kind === 'trial_rune') drawRuneStone(ctx, x, y, ts, p.rune ?? 0, p.used ? 1 : 0);
     else if (p?.kind === 'trial_tablet') drawTablet(ctx, x, y, ts, f.trials?.[p.trial ?? -1]?.order ?? []);
     else if (p?.kind === 'trial_mirror') drawMirror(ctx, x, y, ts, p.rune ?? 0, false);

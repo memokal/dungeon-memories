@@ -1,5 +1,6 @@
 /** Sol üstteki durum şeritleri: üstünde ne yazar, dokununca ne anlatır. */
 import type { GameEngine } from '../core/game';
+import { MEAL_BUFF_TEXT, MEALS } from '../core/cooking';
 import { WEAPON_SKILL_CATALOG } from '../core/weaponSkills';
 
 export interface StatusChip { id: string; cls: string; label: string; title: string; body: string }
@@ -22,6 +23,7 @@ export function getStatusChips(engine: GameEngine): StatusChip[] {
   const free = h.freeSpellTurns ?? 0, lock = h.spellLockTurns ?? 0, elec = h.electricWeaponTurns ?? 0;
   add(free > 0, 'free', 'light', `Bedava büyü ${free}T`, 'Taşma', `Sıradaki büyün mana harcamaz, ${left(free)}<br>Kullanınca 2 tur büyü yapamazsın.`);
   add(lock > 0, 'lock', 'burn', `Büyü yok ${lock}T`, 'Büyü kapalı', `Asan soğuyor, ${left(lock)}<br>O zamana dek büyü yapamazsın.`);
+  if (h.meal) add(1, 'meal', 'buff', `${MEALS[h.meal.id].name} ${h.meal.turns}T`, MEALS[h.meal.id].name, `${MEAL_BUFF_TEXT[MEALS[h.meal.id].buff!]}, ${left(h.meal.turns)}<br>Etkili başka bir yemek yersen onunki yerine geçer.`);
   if (h.golemForm) add(1, 'golem', 'buff', `Golem ${h.golemForm.turnsRemaining}T`, 'Golem Formu', `7 Koruma, en az 8 Güç ve ezen yumruk, ${left(h.golemForm.turnsRemaining)}<br>Can çubuğu taş bedenin canıdır. Biterse kendi canına dönersin.`);
   add(elec > 0, 'elec', 'light', `Elektrikli silah ${elec}T`, 'Elektrikli silah', `Her vuruş 1-5 elektrik hasarı ekler, ${left(elec)}`);
   add(engine.isHeroInLightZone(), 'holy', 'light', 'Kutsal ışık', 'Kutsal ışık', 'Işığın içinde durduğun sürece her vuruş 2-4 aydınlık hasarı ekler. Çıkınca biter.');

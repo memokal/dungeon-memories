@@ -1,16 +1,16 @@
 /** Kitapçık: oyunun kuralları, her satırda bir resim ve bir cümle. Resimler oyunun kendi çizimleridir. */
-import { FAMILIES, KIND_SPECS } from '../core/bestiary';
+import { INGREDIENT_ORDER, INGREDIENTS, MEAL_ORDER, mealLines, MEALS } from '../core/cooking';
 import { getItemMaterialSpec, MATERIAL_TIERS } from '../core/materials';
-import { EnemyKind, ItemQuality, TrialId, VisualStyleId, WeaponOilId } from '../core/types';
+import { EnemyKind, ItemQuality, MealId, TrialId, VisualStyleId, WeaponOilId } from '../core/types';
 import { drawHeroModular, drawHudIcon, drawItemIcon, drawMonsterCraft, HudIconKind } from '../render/art';
 import { drawCoatBasin } from '../render/coatfx';
 import { drawFloatIcon, FloatIcon } from '../render/floatfx';
 import { drawRubble, drawSearchMark } from '../render/escapefx';
-import { drawEyeGate, drawFlameGate, drawIronGate, drawLever, drawMirror, drawPlate, drawRuneStone, drawWoodDoor, paintChasm } from '../render/trialfx';
+import { drawCampfire, drawEyeGate, drawFlameGate, drawIronGate, drawLever, drawMirror, drawPlate, drawRuneStone, drawWoodDoor, paintChasm } from '../render/trialfx';
 
 type Ctx = CanvasRenderingContext2D;
 type Pic = (ctx: Ctx, s: number) => void;
-interface Row { pic: Pic; title: string; text: string; weak?: FloatIcon[]; resist?: FloatIcon[] }
+interface Row { pic: Pic; title: string; text: string }
 interface Page { id: string; title: string; rows: Row[] }
 
 const item = (v: VisualStyleId, q: ItemQuality = 0): Pic => (c, s) => drawItemIcon(c, v, s, q);
@@ -41,12 +41,6 @@ const fog: Pic = (c, s) => {
   for (const [x, y, r, col] of [[0.32, 0.58, 0.20, '#5d6478'], [0.66, 0.60, 0.21, '#5d6478'], [0.48, 0.42, 0.24, '#8d95a9'], [0.50, 0.64, 0.20, '#747b90']] as const) { c.fillStyle = col; c.beginPath(); c.arc(s * x, s * y, s * r, 0, Math.PI * 2); c.fill(); }
 };
 
-const DAMAGE_ICON: Record<string, FloatIcon> = {
-  slash: 'slash', pierce: 'pierce', crush: 'crush', fire: 'flame', water: 'water', earth: 'stone', air: 'wind', electric: 'bolt', light: 'light', dark: 'dark', poison: 'poison',
-};
-const FAMILY_FACE: Record<string, EnemyKind> = {
-  undead: 'skeleton', beast: 'rat', ooze: 'slime', spirit: 'mirror_wraith', construct: 'rune_golem', human: 'duelist', ember: 'ember_beetle', fungus: 'spore_sac', deep: 'cistern_crab',
-};
 const gate: Record<TrialId, Pic> = {
   barricade: (c, s) => drawWoodDoor(c, 0, 0, s), flame: (c, s) => drawFlameGate(c, 0, 0, s, 0.5),
   plate: (c, s) => drawPlate(c, 0, 0, s, 0), lever: (c, s) => drawLever(c, 0, 0, s, 0), runes: (c, s) => drawRuneStone(c, 0, 0, s, 1, 1),
@@ -54,23 +48,14 @@ const gate: Record<TrialId, Pic> = {
   mirror: (c, s) => drawMirror(c, 0, 0, s, 0, true),
 };
 
-/** Zaafına en az bir kez vurulmuş türler */
-export function knownFamilies(disc: Partial<Record<EnemyKind, Partial<Record<string, number>>>> | undefined): Set<string> {
-  const out = new Set<string>();
-  for (const [kind, aff] of Object.entries(disc ?? {})) {
-    const fam = KIND_SPECS[kind as EnemyKind]?.family;
-    if (fam && Object.values(aff ?? {}).some((v) => (v ?? 0) > 1)) out.add(fam);
-  }
-  return out;
-}
-
-/** Tanınmayan tür: yalnız gölgesi görünür */
+/** Pişirilmemiş yemek: yalnız gölgesi görünür */
 const shade = (p: Pic): Pic => (c, s) => {
   p(c, s);
   c.save(); c.globalCompositeOperation = 'source-atop'; c.fillStyle = '#1d2333'; c.fillRect(0, 0, s, s); c.restore();
 };
+const camp: Pic = (c, s) => drawCampfire(c, 0, 0, s, 0.5, 1);
 
-const pages = (known: ReadonlySet<string>): Page[] => [
+const pages = (recipes: readonly MealId[]): Page[] => [
   { id: 'tur', title: 'Tur', rows: [
     { pic: hero, title: 'Sen oynarsın, onlar oynar', text: 'Her adım, vuruş ya da büyü bir turdur. Sen durunca zindan da durur.' },
     { pic: hud('wait'), title: 'Bekle', text: 'Bir turu geçirir. Düşmanın sana gelmesini bekleyip ilk vuran sen ol.' },
@@ -93,11 +78,12 @@ const pages = (known: ReadonlySet<string>): Page[] => [
     { pic: water, title: 'Kaygan zemin', text: 'Suda ve buzda duran düşmana her vuruş kritiktir.' },
     { pic: sign('spike'), title: 'Kırmızı uyarı', text: 'Ağır darbe bir sonraki tur iner. Geri çekil.' },
   ] },
-  { id: 'canavar', title: 'Canavarlar', rows: Object.entries(FAMILIES).map(([id, f]) => (known.has(id) ? {
-    pic: foe(FAMILY_FACE[id]), title: f.name, text: f.hint,
-    weak: Object.entries(f.affinity).filter(([, v]) => v! > 1).map(([k]) => DAMAGE_ICON[k]),
-    resist: Object.entries(f.affinity).filter(([, v]) => v! < 1).map(([k]) => DAMAGE_ICON[k]),
-  } : { pic: shade(foe(FAMILY_FACE[id])), title: f.name, text: 'Zaafına bir kez vurunca burada yazar.' })) },
+  { id: 'canavar', title: 'Canavarlar', rows: [
+    { pic: hud('bestiary'), title: 'Günlük', text: 'Zaafına vurduğun canavarı tanırsın. Bütün huyu günlüğüne yazılır, ölsen de silinmez.' },
+    { pic: sign('star'), title: 'Zayıf', text: 'Zayıf olduğu hasar 1,5 ya da 2 kat iner. Akraba canavarlar çoğu zaman aynı şeye zayıftır.' },
+    { pic: sign('armor'), title: 'Dayanıklı', text: 'Dayanıklı olduğu hasar yarıya düşer. Bazısı da hiç işlemez.' },
+    { pic: foe('skeleton'), title: 'Basılı tut', text: 'Canavara basılı tutunca kartı açılır: canı, hasarı ve o ana dek denediklerin.' },
+  ] },
   { id: 'kacis', title: 'Kaçış', rows: [
     { pic: (c, s) => { c.save(); c.translate(s / 2, s * 0.8); c.scale(s / 20, s / 20); drawSearchMark(c, 0, 0, 1, 0); c.restore(); }, title: 'İzini kaybettir', text: 'Gözden kaybolursan seni son gördükleri yerde ararlar. Birkaç tur görünmezsen vazgeçerler.' },
     { pic: grass, title: 'Saklan', text: 'Uzun çimenlerin arasında bekle. 2 kareden uzaktakiler seni göremez.' },
@@ -141,8 +127,17 @@ const pages = (known: ReadonlySet<string>): Page[] => [
   { id: 'esya', title: 'Yerdeki eşya', rows: [
     { pic: item('scroll_kael'), title: 'Kâğıt yanar', text: 'Ateşteki parşömen ve kitap kül olabilir.' },
     { pic: item('potion_red'), title: 'Şişe çatlar', text: 'Donan iksir kırılabilir, içindeki yere dökülür.' },
-    { pic: item('food_raw_meat'), title: 'Et pişer', text: 'Ateşteki çiğ et pişmiş ete dönüşür.' },
+    { pic: item('food_raw_meat'), title: 'Yiyecek pişer', text: 'Alevdeki çiğ et ve mantar pişer, ot kül olur.' },
     { pic: sign('wind'), title: 'Savrulma', text: 'Hortum, güçlü rüzgâr ve dalga eşyaları sürükler.' },
+  ] },
+  { id: 'yemek', title: 'Yemek', rows: [
+    { pic: item('food_ration'), title: 'Tokluk', text: '30\'un altında can ve mana yenilenmez, 0\'da canın azalır. Çoğu katta bir tayın vardır.' },
+    { pic: camp, title: 'Kamp ateşi', text: 'Her aşamada bir katta yanar, Av Korusu\'nda hep vardır. Alevin ya da lavın yanında da pişirebilirsin.' },
+    ...INGREDIENT_ORDER.map((k) => ({ pic: item(INGREDIENTS[k].visual), title: INGREDIENTS[k].name, text: INGREDIENTS[k].from })),
+    { pic: sign('star'), title: 'Tek etki', text: 'Yemeğin etkisi 100 tur sürer. Yeni yemek eskisinin yerini alır.' },
+    ...MEAL_ORDER.map((id) => (recipes.includes(id)
+      ? { pic: item(MEALS[id].visual), title: MEALS[id].name, text: `${MEALS[id].needs.map((n) => INGREDIENTS[n].name).join(' + ')}. ${mealLines(MEALS[id]).join(', ')}.` }
+      : { pic: shade(item(MEALS[id].visual)), title: 'Bilinmeyen tarif', text: 'Pişirince burada yazar.' })),
   ] },
   { id: 'buyu', title: 'Büyü', rows: [
     { pic: item('tome_fire'), title: 'Kitap', text: 'Yeterli Zekan varsa okursun, büyüyü kalıcı öğrenirsin.' },
@@ -167,14 +162,14 @@ const pages = (known: ReadonlySet<string>): Page[] => [
 ];
 
 /** Kitapçığı kurar: üstte bölümler, altta seçili bölümün satırları */
-export function renderHandbook(tabs: HTMLElement, body: HTMLElement, known: ReadonlySet<string>, active = 'tur'): void {
-  const PAGES = pages(known);
+export function renderHandbook(tabs: HTMLElement, body: HTMLElement, recipes: readonly MealId[], active = 'tur'): void {
+  const PAGES = pages(recipes);
   tabs.innerHTML = '';
   for (const p of PAGES) {
     const b = document.createElement('button');
     b.className = `hb-tab${p.id === active ? ' on' : ''}`;
     b.textContent = p.title;
-    b.addEventListener('click', () => renderHandbook(tabs, body, known, p.id));
+    b.addEventListener('click', () => renderHandbook(tabs, body, recipes, p.id));
     tabs.appendChild(b);
   }
   tabs.querySelector<HTMLElement>('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -192,14 +187,6 @@ export function renderHandbook(tabs: HTMLElement, body: HTMLElement, known: Read
     row.appendChild(paint(56, r.pic));
     const txt = document.createElement('div');
     txt.innerHTML = `<b>${r.title}</b><p>${r.text}</p>`;
-    for (const [list, label] of [[r.weak, 'Zayıf'], [r.resist, 'Dayanıklı']] as const) {
-      if (!list?.length) continue;
-      const line = document.createElement('div');
-      line.className = 'hb-aff';
-      line.innerHTML = `<span>${label}</span>`;
-      for (const i of list) line.appendChild(paint(18, (c, s) => drawFloatIcon(c, i, s / 2, s / 2, s * 0.9)));
-      txt.appendChild(line);
-    }
     row.appendChild(txt);
     body.appendChild(row);
   }

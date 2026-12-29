@@ -1,5 +1,6 @@
 import { isWalkableTile } from './fov';
-import { getQualityMaterial, ROBE_ELEMENTS, ROBE_ELEMENT_STYLES } from './materials';
+import { getQualityMaterial, isWaterMaterial, ROBE_ELEMENTS, ROBE_ELEMENT_STYLES } from './materials';
+import { MEALS } from './cooking';
 import { getEnemyDamageMul, getEnemyScale, KIND_SPECS } from './bestiary';
 import { ENEMY_PACKS, getExitGuard, getBiome, getFloorStep, getFloorTerrain, pickEnemyWithin } from './biomes';
 import {
@@ -31,6 +32,7 @@ import {
   ItemCurseId,
   ItemQuality,
   MagicElement,
+  MealId,
   MerchantOffer,
   OneWayDoor,
   PotionBottleShape,
@@ -655,24 +657,38 @@ function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: numbe
   };
 }
 
+const MEAL_DESC: Record<MealId, string> = {
+  roast: 'Ateşte ağır ağır kızarmış av eti.',
+  ember_mushroom: 'Közde büzüşmüş, isli mantar. Yiyenin adımı hafifler.',
+  brew: 'Kaynar suda demlenmiş acı otlar. Yaraya iyi gelir.',
+  stew: 'Et ve mantar, koyu suyunda uzun uzun pişmiş. Kolunu güçlendirir.',
+  herb_roast: 'Otlara bulanıp kızartılmış et. Derini sertleştirir.',
+  soup: 'Mantarın suyu, otun kokusu. Zihnini açar.',
+  feast: 'Avdan, topraktan, çimenden: zindanda bundan iyisi yok.',
+};
+
 export function createFoodItem(
   id: number,
-  kind: 'ration' | 'apple' | 'raw_meat' | 'cooked_meat',
+  kind: 'ration' | 'apple' | 'raw_meat' | 'cooked_meat' | 'mushroom' | 'herb' | MealId,
   qty = 1,
   x?: number,
   y?: number
 ): Item {
   let item: Item;
-  if (kind === 'cooked_meat') {
+  const meal = MEALS[(kind === 'cooked_meat' ? 'roast' : kind) as MealId];
+  if (meal) {
     item = {
-      id, kind: 'food', visual: 'food_cooked_meat', name: 'Pişmiş Geyik Eti',
-      desc: 'Ateşte güzelce kızarmış nefis geyik eti. +75 Tokluk ve +8 Can yeniler.',
-      power: 75, qty, rarity: 'rare',
+      id, kind: 'food', visual: meal.visual, name: meal.name, desc: MEAL_DESC[meal.id],
+      power: meal.food, qty, rarity: meal.needs.length > 1 ? 'rare' : 'common',
     };
+  } else if (kind === 'mushroom') {
+    item = { id, kind: 'food', visual: 'food_mushroom', name: 'Zindan Mantarı', desc: 'Loşlukta büyümüş, etli bir mantar. Çiğ de yenir ama pişince değerlenir.', power: 10, qty, rarity: 'common' };
+  } else if (kind === 'herb') {
+    item = { id, kind: 'food', visual: 'food_herb', name: 'Şifalı Ot', desc: 'Keskin kokulu taze yapraklar. Çiğnersen yaranı biraz kapatır.', power: 2, qty, rarity: 'common' };
   } else if (kind === 'raw_meat') {
     item = {
-      id, kind: 'food', visual: 'food_raw_meat', name: 'Çiğ Geyik Eti',
-      desc: 'Taze geyik eti. +35 Tokluk verir (ateşte pişirilirse çok daha besleyici olur).',
+      id, kind: 'food', visual: 'food_raw_meat', name: 'Çiğ Et',
+      desc: 'Taze av eti. Çiğ de yenir ama ateşte iki kat doyurur.',
       power: 35, qty, rarity: 'common',
     };
   } else if (kind === 'apple') {
@@ -3294,11 +3310,66 @@ export function generateFloor(
     }
   }
 
+  /** Kamp ateşinin yeri: dört yanı açık, yolu kapatmayan bir kare */
+  const campSpot = (r: RoomRect, grove: boolean): { x: number; y: number } | null => {
+    if (!grove) return stoneSpot(r);
+    const out: Array<{ x: number; y: number }> = [];
+    for (let y = r.y + 1; y < r.y + r.h - 1; y++) {
+      for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
+        if (occupied.has(`${x},${y}`) || (getTile(x, y) !== Tile.Meadow && getTile(x, y) !== Tile.Floor)) continue;
+        let open = true;
+        for (let oy = -1; oy <= 1 && open; oy++) for (let ox = -1; ox <= 1 && open; ox++) {
+          const t = getTile(x + ox, y + oy);
+          if (!isWalkableTile(t) || t === Tile.StairsDown || t === Tile.DoorClosed || isWaterMaterial(t)) open = false;
+        }
+        if (open) out.push({ x, y });
+      }
+    }
+    const sp = out.length ? pick(out) : null;
+    if (sp) occupied.add(`${sp.x},${sp.y}`);
+    return sp;
+  };
+  const cornerSpot = (r: RoomRect): { x: number; y: number } | null => {
+    const spots = [[r.x, r.y], [r.x + r.w - 1, r.y], [r.x, r.y + r.h - 1], [r.x + r.w - 1, r.y + r.h - 1]]
+      .map(([x, y]) => ({ x, y })).filter((p) => !occupied.has(`${p.x},${p.y}`) && getTile(p.x, p.y) === Tile.Floor);
+    const sp = spots.length ? pick(spots) : freeSpotInRoom(r);
+    if (sp) occupied.add(`${sp.x},${sp.y}`);
+    return sp;
+  };
+
   // GUARANTEED FLOOR FOOD (3.6 + 3.8):
-  // Floors without a Feast Grove guarantee 1 ration on Normal; Difficulty shifts food count (+1 Easy / 0 Normal / -1 Hard)!
-  const baseFloorFood = feastRooms.length === 0 ? 1 : 0;
+  // Tayın aşamanın 1. ve 3. katında kesin, ötekilerde yarı yarıya; gerisini av, mantar ve ot tamamlar.
+  const baseFloorFood = feastRooms.length === 0 && (getFloorStep(depth) === 1 || getFloorStep(depth) === 3 || Math.random() < 0.5) ? 1 : 0;
   const diffFoodDelta = difficulty === 'easy' ? 1 : difficulty === 'hard' ? -1 : 0;
-  const floorFoodCount = Math.max(0, baseFloorFood + diffFoodDelta);
+  // Kamp ateşi: aşamada bir kez, bir de her Av Korusu'nda. Kampın erzağı o katın tayınının yerine geçer.
+  const camping = plan.camp ?? Math.random() < 0.25;
+  const campRooms = rooms.filter((r) => r.roomType === 'feast_grove').concat(camping
+    ? [...rooms.filter((r, i) => i > 0 && i !== exitIdx && r.roomType === 'standard')].sort(() => Math.random() - 0.5) : []);
+  let campHasFood = false;
+  for (const r of campRooms) {
+    const grove = r.roomType === 'feast_grove';
+    if (!grove && campHasFood) break;
+    const sp = campSpot(r, grove);
+    if (!sp) continue;
+    setTile(sp.x, sp.y, Tile.TrialStone);
+    trialProps.push({ id: nextId++, kind: 'campfire', x: sp.x, y: sp.y, roomId: r.id });
+    if (grove) continue;
+    const near = [[1, 0], [-1, 0], [0, 1], [1, 1], [-1, 1]].sort(() => Math.random() - 0.5);
+    for (const food of (['raw_meat', 'mushroom', 'herb'] as const).slice().sort(() => Math.random() - 0.5).slice(0, 2)) {
+      const at = near.map(([ox, oy]) => ({ x: sp.x + ox, y: sp.y + oy })).find((p) => !occupied.has(`${p.x},${p.y}`) && isWalkableTile(getTile(p.x, p.y)));
+      if (!at) break;
+      occupied.add(`${at.x},${at.y}`);
+      items.push(createFoodItem(nextId++, food, 1, at.x, at.y));
+      campHasFood = true;
+    }
+  }
+  // Mantar loş köşede biter; ilk iki bölge nemlidir, orada daha sık çıkar.
+  if (Math.random() < (getBiome(depth).index <= 2 ? 0.35 : 0.25)) {
+    const damp = rooms.filter((r, i) => i > 0 && (r.roomType === 'standard' || r.roomType === 'submerged_chamber' || r.roomType === 'overgrown_grove'));
+    const corner = damp.length ? cornerSpot(pick(damp)) : null;
+    if (corner) items.push(createFoodItem(nextId++, 'mushroom', 1, corner.x, corner.y));
+  }
+  const floorFoodCount = Math.max(0, baseFloorFood + diffFoodDelta - (campHasFood ? 1 : 0));
   const foodRooms = rooms.filter((r) => r.roomType !== 'start' && r.roomType !== 'forge' && r.roomType !== 'armory');
   for (let fi = 0; fi < floorFoodCount; fi++) {
     const fRoom = foodRooms.length > 0 ? pick(foodRooms) : rooms[0];

@@ -1547,6 +1547,15 @@ class SoundEngine {
   awakenHorn(): void { this.tone('sawtooth', 87, 92, 1.0, 0.09); this.tone('triangle', 131, 139, 1.0, 0.13, 0.03); this.sweep(200, 420, 0.90, 0.10, 0, 0.9, 'lowpass'); }
   mapReveal(): void { this.sweep(1500, 3200, 0.22, 0.06, 0, 0.8); [523, 659, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.32, 0.055, 0.08 + i * 0.10)); }
   itemMorph(): void { this.tone('sine', 520, 260, 0.26, 0.07); this.tone('sine', 300, 880, 0.30, 0.08, 0.24); this.tone('triangle', 1318, 1318, 0.40, 0.045, 0.46); }
+  cookSizzle(): void {
+    for (const [at, v] of [[0.34, 0.13], [0.46, 0.10], [0.62, 0.07]] as const) this.sweep(5200, 3000, 0.42, v, at, 0.7);
+    for (let i = 0; i < 6; i++) this.sweep(2600 + (i * 731) % 1800, 1500, 0.035, 0.07, 0.40 + i * 0.075, 2.4);
+    this.tone('triangle', 523, 523, 0.26, 0.05, 0.86); this.tone('triangle', 784, 784, 0.34, 0.05, 0.96);
+  }
+  campDouse(): void { this.sweep(4600, 900, 0.70, 0.18, 0, 0.7); this.tone('sine', 150, 60, 0.40, 0.08); }
+  campLight(): void { this.sweep(300, 1500, 0.34, 0.16, 0, 0.7); for (let i = 0; i < 4; i++) this.sweep(2200 + i * 340, 1200, 0.04, 0.07, 0.16 + i * 0.07, 2.2); }
+  /** Günlüğe yeni sayfa: kalem sürtünür, iki yumuşak çan */
+  loreFound(): void { this.sweep(1800, 3400, 0.16, 0.06, 0, 0.9); this.sweep(3000, 1900, 0.14, 0.05, 0.16, 0.9); this.tone('triangle', 587, 587, 0.46, 0.07, 0.24); this.tone('triangle', 880, 880, 0.62, 0.07, 0.38); this.tone('sine', 1760, 1760, 0.40, 0.02, 0.38); }
   private rainNode: { src: AudioBufferSourceNode; gain: GainNode; level: number } | null = null;
   /** Yağmurun sürekli sesi: 0 sessiz, 1 tam içinde. Yumuşak açılır, yumuşak kapanır. */
   rainBed(level: number): void {

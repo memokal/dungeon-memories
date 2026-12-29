@@ -121,6 +121,9 @@ export type TrialRewardId = 'gear' | 'book' | 'trinket' | 'kit';
 /** Elmas sandığın görevi: uyuyan bekçi · iç içe iki sınav · katlara dağılmış üç parça · kan bedeli */
 export type DiamondQuestId = 'guard' | 'chain' | 'shards' | 'price';
 
+/** Kamp ateşinde pişen yemekler */
+export type MealId = 'roast' | 'ember_mushroom' | 'brew' | 'stew' | 'herb_roast' | 'soup' | 'feast';
+
 /** Kaplama odalarında silaha işlenen etki */
 export type WeaponOilId = 'venom' | 'ember' | 'moon' | 'blood';
 
@@ -135,6 +138,7 @@ export type FloorRoomPropKind =
   | 'scales'
   | 'crumble'
   | 'coat_basin'
+  | 'campfire'
   | 'trial_lever'
   | 'trial_plate'
   | 'trial_rune'
@@ -656,6 +660,7 @@ export type VisualStyleId =
   | 'potion_red' | 'potion_green' | 'potion_blue' | 'potion_amber' | 'potion_violet' | 'potion_silver'
   | 'potion_teal' | 'potion_onyx' | 'potion_rose' | 'scroll_mor' | 'scroll_zeth' | 'scroll_ild' | 'scroll_runa'
   | 'food_ration' | 'food_apple' | 'food_raw_meat' | 'food_cooked_meat'
+  | 'food_mushroom' | 'food_herb' | 'food_ember_mushroom' | 'food_brew' | 'food_stew' | 'food_herb_roast' | 'food_soup' | 'food_feast'
   | 'scroll_cyan' | 'scroll_kael' | 'scroll_vorn' | 'scroll_syr' | 'scroll_thul' | 'scroll_oth' | 'scroll_nyx'
   | 'weight_stone' | 'key_shard_1' | 'key_shard_2' | 'whetstone_rough' | 'whetstone_fine' | 'armorkit_rough' | 'armorkit_fine'
   | 'key_gold' | 'key_diamond' | 'key_rusty' | 'gold' | 'chest' | 'chest_gold' | 'chest_diamond' | 'chest_food';
@@ -938,6 +943,8 @@ export interface Hero {
   speedRegenCounter: number;
   // Hunger & Food system (regen stops below 30; escalating starvation at 0!)
   hunger: number;
+  /** Etkisi süren yemek; yenisi eskisinin yerini alır */
+  meal?: { id: MealId; turns: number };
   maxHunger: number;
   starveTick: number;
   starveHits: number;
@@ -1098,6 +1105,11 @@ export interface GameEvent {
     | 'throw'
     | 'potion_shatter'
     | 'item_burn'
+    | 'lore'
+    | 'cook'
+    | 'cook_open'
+    | 'camp_douse'
+    | 'camp_light'
     | 'item_freeze'
     | 'item_fling'
     | 'gate_open'
@@ -1203,6 +1215,8 @@ export interface GameEvent {
   weaponVisual?: VisualStyleId;
   weaponGrip?: '1h' | '2h';
   killed?: boolean;
+  /** Yeni öğrenilen tarif ya da pişen yemek */
+  mealId?: MealId;
   isGold?: boolean;
   chestTier?: ChestTier;
   itemVisual?: VisualStyleId;
@@ -1288,7 +1302,9 @@ export interface DungeonFloor {
   rooms: RoomPlacementMeta[]; // Room metadata for room-entry mechanics & inspection
   hazards: TileHazard[];   // Active fire / frost / heal / mana tiles on the floor
   fireWaves: FireWave[];   // Expanding circular fire waves from shattered Fire Potions
-  films?: TileFilm[]; // Yağ, asit, duman, buhar
+  films?: TileFilm[];
+  /** Bu katta çimenden çıkan ot sayısı */
+  herbs?: number; // Yağ, asit, duman, buhar
   /** Keşif Parşömeni okundu: sandık, anahtar ve çözümler haritada */
   mapped?: boolean;
   rains?: RainField[];
@@ -1344,7 +1360,7 @@ export interface GameState {
   /** Glyphs the player has already read/identified in this run */
   identifiedScrolls?: ScrollGlyphId[];
   /** Test Arena / Sandbox configuration */
-  /** Bu koşuda denenen canavar × hasar türü sonuçları (Canavar Bilgi Kartı için) */
+  /** Bilinen canavar × hasar türü değerleri: günlükten gelir, denedikçe dolar */
   discoveredAffinities?: Partial<Record<EnemyKind, Partial<Record<string, number>>>>;
   sandbox?: SandboxState;
   /** Bu oyunda çıkabilecek özel odalar (oyun başında seçilir) */

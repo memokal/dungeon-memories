@@ -456,6 +456,35 @@ export function fxMorph(x: number, y: number, visual: VisualStyleId): SceneFx {
   };
 }
 
+/** Pişirme: malzemeler ateşe uçar, cızırtıyla buhar kalkar, hazır yemek kahramana döner. */
+export function fxCook(x: number, y: number, hx: number, hy: number, visual: VisualStyleId, parts: VisualStyleId[]): SceneFx {
+  const icon = (v: VisualStyleId) => { const cv = document.createElement('canvas'); cv.width = cv.height = 96; drawItemIcon(cv.getContext('2d')!, v, 96); return cv; };
+  const raw = parts.map(icon), done = icon(visual);
+  return {
+    age: 0, dur: 1.75, layer: 'top',
+    draw: (ctx, css, ts, p, age) => {
+      const [fx, fy] = css(x + 0.5, y + 0.30), [px, py] = css(hx + 0.5, hy + 0.25);
+      const put = (cv: HTMLCanvasElement, cx: number, cy: number, s: number, a: number) => { ctx.globalAlpha = a; ctx.drawImage(cv, cx - s / 2, cy - s / 2, s, s); };
+      raw.forEach((cv, i) => {
+        const u = c01((age - i * 0.09) / 0.34);
+        if (u <= 0 || age > 0.62 + i * 0.09) return;
+        const gone = c01((age - 0.40 - i * 0.09) / 0.20);
+        put(cv, px + (fx - px) * u + (i - (raw.length - 1) / 2) * ts * 0.20 * u, py + (fy - py) * u - Math.sin(u * Math.PI) * ts * 0.42, ts * 0.42 * (1 - 0.35 * gone), Math.min(1, u * 4) * (1 - gone));
+      });
+      for (let i = 0; i < 9; i++) {
+        const u = c01((age - 0.42 - i * 0.055) / 0.62);
+        if (u <= 0 || u >= 1) continue;
+        ctx.globalAlpha = Math.sin(u * Math.PI) * 0.34;
+        const r = ts * (0.10 + 0.17 * u);
+        oval(ctx, fx + (rnd(i, 3) - 0.5) * ts * 0.62, fy - ts * 0.10 - u * ts * 0.85, r, r * 0.82, '#e9edf4');
+      }
+      const k = eo((age - 0.78) / 0.24), back = sm((age - 1.16) / 0.42);
+      if (k > 0) put(done, fx + (px - fx) * back, fy - ts * 0.52 + (py - fy + ts * 0.40) * back - Math.sin(back * Math.PI) * ts * 0.18, ts * 0.72 * k * (1 - 0.45 * back), Math.min(1, k * 1.4) * (1 - sm((p - 0.88) / 0.12)));
+      ctx.globalAlpha = 1;
+    },
+  };
+}
+
 /** Köprünün yükselişi: karanlık çekilir, taş eşik oturur, toz iner */
 export function fxBridge(x: number, y: number, dx: number, dy: number): SceneFx {
   return {

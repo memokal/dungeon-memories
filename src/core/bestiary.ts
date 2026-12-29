@@ -152,25 +152,23 @@ export const KIND_SPECS: Record<EnemyKind, KindSpec> = {
 
 /** İlk karşılaşmada bir kez gösterilen tek cümlelik kural. Her cümle oyundaki davranışın kendisidir. */
 export const KIND_RULES: Partial<Record<EnemyKind, string>> = {
-  rat: 'Kül Sıçanı: dört ısırıktan biri 3 tur kanatır. Delen silah en iyisi.',
+  rat: 'Kül Sıçanı: dört ısırıktan biri 3 tur kanatır.',
   crypt_bat: 'Mezar Yarasası: ısırır, kaçar, geri döner. Döndüğü an vur.',
-  slime: 'Balçık: ezince toparlanır, kesince dağılır.',
-  skeleton: 'İskelet: ezen silahla dağılır. Dibinde ölürse kemikleri sana saplanır.',
-  wraith: 'Gölge Tayfı: vuruşu zırhından geçer. Işık onu dağıtır.',
+  skeleton: 'İskelet: dibinde ölürse kemikleri sana saplanır.',
+  wraith: 'Gölge Tayfı: vuruşu zırhından geçer.',
   crypt_archer: 'Mahzen Okçusu: önce nişan alır, sonraki tur atar. O arada kareni değiştir.',
   grave_priest: 'Mezar Rahibi: saldırmaz, düşen iskeleti iki turda kaldırır. Vurursan ayini bozulur.',
   warden: 'Boşluk Muhafızı: baltasını kaldırdıysa sonraki darbesi iki kat iner. Dibinden çekil.',
   cistern_stalker: 'Sarnıç Avcısı: sudan zıpkın atıp seni çeker. Nişan alınca uzaklaş.',
-  cistern_crab: 'Taşkabuk Yengeç: yarı canında kabuğuna çekilir. Ezen darbe kabuğu açar.',
+  cistern_crab: 'Taşkabuk Yengeç: yarı canında kabuğuna çekilir.',
   drowned_bellman: 'Çan Taşıyıcı: çanı uyuyan bütün canavarları kaldırır. Önce onu sustur.',
   spore_sac: 'Spor Kesesi: ölünce çevresine zehir bulutu bırakır. Uzaktan bitir.',
-  ember_beetle: 'Köz Böceği: ateş ona işlemez, suda söner ve zayıflar.',
   cinder_hound: 'Köz Tazısı: gerilir, sonra durduğun kareye atlar. Çekilirsen sırtı açık kalır.',
   rune_golem: 'Rün Golemi: iki turda bir adım atar. Ondan kaçabilirsin.',
   moon_monk: 'Ay Keşişi: ay ışığında daha sert vurur. Gölgeye çek.',
   moon_moth: 'Ay Güvesi: her dokunuşu 3 mana götürür.',
   mirror_wraith: 'Ayna Tayfı: son yaptığın büyüyü sana geri yollar.',
-  memory_echo: 'Unutulmuş Yankı: son yediği vuruşa direnir. Silahını ya da büyünü değiştir.',
+  memory_echo: 'Unutulmuş Yankı: son yediği vuruşa direnir.',
   duelist: 'Kızıl Düellocu: sen vurmadıkça ya da anahtarını almadıkça saldırmaz.',
 };
 

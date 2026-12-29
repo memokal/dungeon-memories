@@ -600,6 +600,8 @@ export interface RunFloorPlan {
   workshop?: 'forge' | 'armory' | null;
   /** Bu katın sandıkları ve engelleri; verilmezse aşama planı baştan atılır */
   chestPlan?: FloorChestPlan;
+  /** Bu katta kamp ateşi var */
+  camp?: boolean;
   /** Sınavı çözen iksirlerin bu oyundaki renkleri */
   fireColor?: PotionColorId;
   frostColor?: PotionColorId;

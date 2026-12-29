@@ -1470,9 +1470,63 @@
   .hb-row > canvas { width: 56px; height: 56px; flex-shrink: 0; background: #0c0f17; border: 1px solid #2f374c; border-radius: 4px; }
   .hb-row b { font-family: Georgia, "Times New Roman", serif; font-size: 14px; color: var(--parchment); }
   .hb-row p { font-size: 13px; line-height: 1.4; color: #c3cde2; margin-top: 4px; }
-  .hb-aff { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 11px; color: var(--muted); }
-  .hb-aff span { width: 60px; }
-  .hb-aff canvas { width: 18px; height: 18px; }
+  /* Canavar günlüğü */
+  .top-tool { position: relative; }
+  .top-tool.has-new::after { content: ""; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); border: 1.5px solid #0a0b12; }
+  .bs-page { height: 236px; flex-shrink: 0; overflow-y: auto; padding: 12px; background: #0c0f17; border: 1px solid #2f374c; border-radius: 4px; }
+  .bs-page p { font-size: 13px; line-height: 1.4; color: #c3cde2; margin-top: 8px; }
+  .bs-page .bs-empty { margin: 0; color: var(--muted); }
+  .bs-head { display: flex; gap: 12px; align-items: center; }
+  .bs-head canvas { width: 64px; height: 64px; flex-shrink: 0; }
+  .bs-head h3 { font: 700 16px/1.25 Georgia, "Times New Roman", serif; color: var(--parchment); }
+  .bs-head span { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .bs-aff { display: flex; gap: 8px; margin-top: 8px; font-size: 12px; line-height: 20px; }
+  .bs-aff b { width: 64px; flex-shrink: 0; font-weight: 500; color: var(--muted); }
+  .bs-aff div { display: flex; flex-wrap: wrap; gap: 0 12px; }
+  .bs-aff span { display: inline-flex; align-items: center; gap: 4px; color: #c3cde2; }
+  .bs-aff.weak span { color: #ffe299; }
+  .bs-aff canvas { width: 18px; height: 18px; }
+  .bs-list { flex: 1; min-height: 0; height: 40vh; overflow-y: auto; padding-right: 8px; margin-right: -4px; position: relative; }
+  .bs-list h3, .ck-recipes h3 { display: flex; justify-content: space-between; font-size: 12px; font-weight: 500; color: var(--muted); margin: 16px 0 8px; }
+  .bs-list h3:first-child { margin-top: 4px; }
+  .bs-list h3 span, .ck-recipes h3 span { font-weight: 400; font-variant-numeric: tabular-nums; }
+  .bs-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .bs-cell { aspect-ratio: 1; padding: 0; position: relative; display: flex; align-items: center; justify-content: center; border-radius: 4px; border: 1px solid #232a3b; background: #0a0d14; color: #46506a; font: 500 18px/1 Georgia, serif; cursor: pointer; }
+  .bs-cell canvas { width: 88%; height: 88%; }
+  .bs-cell.met { border-color: #3a4560; background: #10141f; }
+  .bs-cell.known { border-color: #8a7043; background: #1c1810; }
+  .bs-cell.on { outline: 2px solid var(--parchment); outline-offset: 1px; }
+  .bs-cell.fresh::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
+  /* Pişirme */
+  .ck-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .ck-in { min-height: 100px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 4px; border: 1px solid #2f374c; background: #0c0f17; color: var(--text); font: 400 12px/1.2 inherit; font-family: inherit; cursor: pointer; }
+  .ck-in canvas { width: 44px; height: 44px; }
+  .ck-in b { font-size: 13px; font-weight: 500; }
+  .ck-in span { font-size: 12px; color: var(--muted); }
+  .ck-in.on { border-color: var(--brass-hi); background: #2a2314; }
+  .ck-in:disabled { opacity: 0.4; cursor: default; }
+  .ck-out { display: flex; align-items: center; gap: 12px; min-height: 108px; margin: 12px 0; padding: 12px; border-radius: 4px; background: #0c0f17; border: 1px solid #2f374c; }
+  .ck-out > canvas { width: 56px; height: 56px; flex-shrink: 0; }
+  .ck-out b { display: block; font: 700 15px/1.25 Georgia, "Times New Roman", serif; color: var(--parchment); margin-bottom: 4px; }
+  .ck-out span { display: block; font-size: 13px; line-height: 1.4; color: #c3cde2; }
+  .ck-out p { font-size: 13px; line-height: 1.4; color: var(--muted); }
+  .ck-recipes > div { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .ck-recipes button { aspect-ratio: 1; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 4px; border: 1px solid #232a3b; background: #0a0d14; cursor: pointer; }
+  .ck-recipes button.sure { border-color: #8a7043; }
+  .ck-recipes button.sure:disabled { opacity: 0.55; }
+  .ck-recipes button:disabled { cursor: default; }
+  .ck-recipes canvas { width: 88%; height: 88%; }
+  /* Tanıma bildirimi: dövüşün üstünde durur, dokunuşu geçirir */
+  #loreToast { position: absolute; top: max(144px, 20%); left: 50%; width: max-content; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 12px; padding: 8px 20px 8px 12px; background: rgba(12, 15, 24, 0.94); z-index: 21; pointer-events: none; opacity: 0; transform: translate(-50%, 8px); transition: opacity 0.32s ease, transform 0.32s ease; }
+  #loreToast.show { opacity: 1; transform: translate(-50%, 0); }
+  #loreToast::before, #loreToast::after { content: ""; position: absolute; left: 0; right: 0; height: 1px; background: var(--brass-hi); transform: scaleX(0); transition: transform 0.6s ease 0.12s; }
+  #loreToast::before { top: 0; }
+  #loreToast::after { bottom: 0; }
+  #loreToast.show::before, #loreToast.show::after { transform: scaleX(1); }
+  #loreToast > canvas { width: 48px; height: 48px; flex-shrink: 0; }
+  #loreToast b { display: block; font: 700 15px/1.3 Georgia, "Times New Roman", serif; color: var(--parchment); }
+  #loreToast span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; line-height: 1.35; color: #c3cde2; }
+  #loreToast span canvas { width: 20px; height: 20px; }
   .log-hist-row.info-row { border-left: 2px solid #8a7043; padding-left: 8px; }
   .log-hist-row .log-tag { color: #ffe299; font-weight: 700; margin-right: 4px; }
   .tt-runes { display: flex; justify-content: center; gap: 16px; padding: 8px 0; }
@@ -1938,6 +1992,9 @@
         <button class="top-tool bevel test-btn" id="btnTestPanel" title="Test Ortamı Paneli (T)">
           <canvas id="icoSandbox" width="48" height="48"></canvas>
         </button>
+        <button class="top-tool bevel" id="btnBestiary" title="Canavar günlüğü (B)">
+          <canvas id="icoBestiary" width="48" height="48"></canvas>
+        </button>
         <button class="top-tool bevel" id="btnMap" title="Harita (M)">
           <canvas id="icoMap" width="48" height="48"></canvas>
         </button>
@@ -1965,6 +2022,7 @@
     <button class="context-pill-btn escape" id="escapeBtn"></button>
     <button class="context-pill-btn forge" id="masterBtn">⚔ Savaşçı Usta</button>
     <div id="tipToast"></div>
+    <div id="loreToast" role="status"></div>
     <div id="beltAssignBanner">Kemerden bir slot seç (Sekme değiştirebilirsin) · İptal için haritaya dokun</div>
     <div id="throwBanner"><span id="throwBannerText">Fırlatılacak kareyi seç</span><button class="throw-cancel-btn" id="btnCancelThrow">İptal</button></div>
     <div id="rangedAimBanner"><span id="rangedAimText">Nişan: Hedef kareye dokun</span><button class="throw-cancel-btn" id="btnCancelAim">İptal</button></div>
@@ -2193,6 +2251,19 @@
     </div>
 
     <!-- KİTAPÇIK -->
+    <div class="overlay" id="bestiaryOverlay">
+      <div class="rpg-sheet">
+        <div class="sheet-head"><div><h2>Canavar günlüğü</h2><div class="hero-stat-line" id="bestiarySub"></div></div></div>
+        <div class="bs-page" id="bestiaryPage"></div>
+        <div class="bs-list" id="bestiaryGrid"></div>
+      </div>
+    </div>
+    <div class="overlay forge-layer" id="cookOverlay">
+      <div class="rpg-sheet">
+        <div class="sheet-head"><div><h2>Ateşte pişir</h2><div class="hero-stat-line">Her malzemeden bir tane, bir tur sürer</div></div></div>
+        <div id="cookBody"></div>
+      </div>
+    </div>
     <div class="overlay" id="handbookOverlay" style="z-index:41;">
       <div class="rpg-sheet">
         <div class="sheet-head"><h2>Kitapçık</h2></div>
@@ -3886,6 +3957,28 @@
       this.tone("sine", 300, 880, 0.3, 0.08, 0.24);
       this.tone("triangle", 1318, 1318, 0.4, 0.045, 0.46);
     }
+    cookSizzle() {
+      for (const [at, v] of [[0.34, 0.13], [0.46, 0.1], [0.62, 0.07]]) this.sweep(5200, 3e3, 0.42, v, at, 0.7);
+      for (let i = 0; i < 6; i++) this.sweep(2600 + i * 731 % 1800, 1500, 0.035, 0.07, 0.4 + i * 0.075, 2.4);
+      this.tone("triangle", 523, 523, 0.26, 0.05, 0.86);
+      this.tone("triangle", 784, 784, 0.34, 0.05, 0.96);
+    }
+    campDouse() {
+      this.sweep(4600, 900, 0.7, 0.18, 0, 0.7);
+      this.tone("sine", 150, 60, 0.4, 0.08);
+    }
+    campLight() {
+      this.sweep(300, 1500, 0.34, 0.16, 0, 0.7);
+      for (let i = 0; i < 4; i++) this.sweep(2200 + i * 340, 1200, 0.04, 0.07, 0.16 + i * 0.07, 2.2);
+    }
+    /** Günlüğe yeni sayfa: kalem sürtünür, iki yumuşak çan */
+    loreFound() {
+      this.sweep(1800, 3400, 0.16, 0.06, 0, 0.9);
+      this.sweep(3e3, 1900, 0.14, 0.05, 0.16, 0.9);
+      this.tone("triangle", 587, 587, 0.46, 0.07, 0.24);
+      this.tone("triangle", 880, 880, 0.62, 0.07, 0.38);
+      this.tone("sine", 1760, 1760, 0.4, 0.02, 0.38);
+    }
     /** Yağmurun sürekli sesi: 0 sessiz, 1 tam içinde. Yumuşak açılır, yumuşak kapanır. */
     rainBed(level) {
       const want = Math.round(level * 10) / 10;
@@ -5351,6 +5444,49 @@
     return !!TILE_MATERIALS[tile2]?.flammable;
   }
 
+  // src/core/cooking.ts
+  var MEAL_LAST = 100;
+  var INGREDIENTS = {
+    meat: { name: "Et", visual: "food_raw_meat", from: "Geyikten her zaman, s\u0131\xE7an, taz\u0131 ve yenge\xE7ten bazen \xE7\u0131kar." },
+    mushroom: { name: "Mantar", visual: "food_mushroom", from: "Lo\u015F k\xF6\u015Felerde biter, Spor Kesesinden de d\xFC\u015Fer." },
+    herb: { name: "\u015Eifal\u0131 ot", visual: "food_herb", from: "Uzun \xE7imenlerin aras\u0131nda y\xFCr\xFCrken bulunur. Yanan \xE7imende kalmaz." }
+  };
+  var INGREDIENT_ORDER = ["meat", "mushroom", "herb"];
+  var MEALS = {
+    roast: { id: "roast", name: "Pi\u015Fmi\u015F Et", visual: "food_cooked_meat", needs: ["meat"], food: 75, heal: 8 },
+    ember_mushroom: { id: "ember_mushroom", name: "K\xF6z Mantar\u0131", visual: "food_ember_mushroom", needs: ["mushroom"], food: 30, heal: 0, buff: "quiet" },
+    brew: { id: "brew", name: "Ot Demlemesi", visual: "food_brew", needs: ["herb"], food: 5, heal: 10, cure: true },
+    stew: { id: "stew", name: "Avc\u0131 Yahnisi", visual: "food_stew", needs: ["meat", "mushroom"], food: 80, heal: 8, buff: "edge" },
+    herb_roast: { id: "herb_roast", name: "Otlu K\u0131zartma", visual: "food_herb_roast", needs: ["meat", "herb"], food: 80, heal: 8, buff: "hide" },
+    soup: { id: "soup", name: "Mantar \xC7orbas\u0131", visual: "food_soup", needs: ["mushroom", "herb"], food: 40, heal: 0, buff: "mana" },
+    feast: { id: "feast", name: "Avc\u0131 Ziyafeti", visual: "food_feast", needs: ["meat", "mushroom", "herb"], food: 100, heal: 25, mana: 10 }
+  };
+  var MEAL_ORDER = ["roast", "ember_mushroom", "brew", "stew", "herb_roast", "soup", "feast"];
+  var MEAL_BUFF_TEXT = {
+    edge: "Vuru\u015Flar\u0131n +1 hasar",
+    hide: "+1 Koruma",
+    mana: "Manan iki kat h\u0131zl\u0131 yenilenir",
+    quiet: "Ad\u0131m\u0131n 2 kare daha az duyulur"
+  };
+  function mealLines(m) {
+    const out = [`+${m.food} Tokluk`];
+    if (m.heal) out.push(`+${m.heal} Can`);
+    if (m.mana) out.push(`+${m.mana} Mana`);
+    if (m.cure) out.push("Kanamay\u0131 ve asidi ge\xE7irir");
+    if (m.buff) out.push(`${MEAL_BUFF_TEXT[m.buff]}, ${MEAL_LAST} tur`);
+    return out;
+  }
+  function ingredientOf(it) {
+    return it.kind === "food" ? INGREDIENT_ORDER.find((k) => INGREDIENTS[k].visual === it.visual) : void 0;
+  }
+  function mealOf(it) {
+    return it.kind === "food" ? MEAL_ORDER.map((id) => MEALS[id]).find((m) => m.visual === it.visual) : void 0;
+  }
+  function mealFrom(parts) {
+    const set = new Set(parts);
+    return MEAL_ORDER.map((id) => MEALS[id]).find((m) => m.needs.length === set.size && m.needs.every((n) => set.has(n)));
+  }
+
   // src/core/bestiary.ts
   var FAMILIES = {
     undead: {
@@ -5446,25 +5582,23 @@
     dummy: { family: null, threat: 0, str: 0, int: 0, agi: 0 }
   };
   var KIND_RULES = {
-    rat: "K\xFCl S\u0131\xE7an\u0131: d\xF6rt \u0131s\u0131r\u0131ktan biri 3 tur kanat\u0131r. Delen silah en iyisi.",
+    rat: "K\xFCl S\u0131\xE7an\u0131: d\xF6rt \u0131s\u0131r\u0131ktan biri 3 tur kanat\u0131r.",
     crypt_bat: "Mezar Yarasas\u0131: \u0131s\u0131r\u0131r, ka\xE7ar, geri d\xF6ner. D\xF6nd\xFC\u011F\xFC an vur.",
-    slime: "Bal\xE7\u0131k: ezince toparlan\u0131r, kesince da\u011F\u0131l\u0131r.",
-    skeleton: "\u0130skelet: ezen silahla da\u011F\u0131l\u0131r. Dibinde \xF6l\xFCrse kemikleri sana saplan\u0131r.",
-    wraith: "G\xF6lge Tayf\u0131: vuru\u015Fu z\u0131rh\u0131ndan ge\xE7er. I\u015F\u0131k onu da\u011F\u0131t\u0131r.",
+    skeleton: "\u0130skelet: dibinde \xF6l\xFCrse kemikleri sana saplan\u0131r.",
+    wraith: "G\xF6lge Tayf\u0131: vuru\u015Fu z\u0131rh\u0131ndan ge\xE7er.",
     crypt_archer: "Mahzen Ok\xE7usu: \xF6nce ni\u015Fan al\u0131r, sonraki tur atar. O arada kareni de\u011Fi\u015Ftir.",
     grave_priest: "Mezar Rahibi: sald\u0131rmaz, d\xFC\u015Fen iskeleti iki turda kald\u0131r\u0131r. Vurursan ayini bozulur.",
     warden: "Bo\u015Fluk Muhaf\u0131z\u0131: baltas\u0131n\u0131 kald\u0131rd\u0131ysa sonraki darbesi iki kat iner. Dibinden \xE7ekil.",
     cistern_stalker: "Sarn\u0131\xE7 Avc\u0131s\u0131: sudan z\u0131pk\u0131n at\u0131p seni \xE7eker. Ni\u015Fan al\u0131nca uzakla\u015F.",
-    cistern_crab: "Ta\u015Fkabuk Yenge\xE7: yar\u0131 can\u0131nda kabu\u011Funa \xE7ekilir. Ezen darbe kabu\u011Fu a\xE7ar.",
+    cistern_crab: "Ta\u015Fkabuk Yenge\xE7: yar\u0131 can\u0131nda kabu\u011Funa \xE7ekilir.",
     drowned_bellman: "\xC7an Ta\u015F\u0131y\u0131c\u0131: \xE7an\u0131 uyuyan b\xFCt\xFCn canavarlar\u0131 kald\u0131r\u0131r. \xD6nce onu sustur.",
     spore_sac: "Spor Kesesi: \xF6l\xFCnce \xE7evresine zehir bulutu b\u0131rak\u0131r. Uzaktan bitir.",
-    ember_beetle: "K\xF6z B\xF6ce\u011Fi: ate\u015F ona i\u015Flemez, suda s\xF6ner ve zay\u0131flar.",
     cinder_hound: "K\xF6z Taz\u0131s\u0131: gerilir, sonra durdu\u011Fun kareye atlar. \xC7ekilirsen s\u0131rt\u0131 a\xE7\u0131k kal\u0131r.",
     rune_golem: "R\xFCn Golemi: iki turda bir ad\u0131m atar. Ondan ka\xE7abilirsin.",
     moon_monk: "Ay Ke\u015Fi\u015Fi: ay \u0131\u015F\u0131\u011F\u0131nda daha sert vurur. G\xF6lgeye \xE7ek.",
     moon_moth: "Ay G\xFCvesi: her dokunu\u015Fu 3 mana g\xF6t\xFCr\xFCr.",
     mirror_wraith: "Ayna Tayf\u0131: son yapt\u0131\u011F\u0131n b\xFCy\xFCy\xFC sana geri yollar.",
-    memory_echo: "Unutulmu\u015F Yank\u0131: son yedi\u011Fi vuru\u015Fa direnir. Silah\u0131n\u0131 ya da b\xFCy\xFCn\xFC de\u011Fi\u015Ftir.",
+    memory_echo: "Unutulmu\u015F Yank\u0131: son yedi\u011Fi vuru\u015Fa direnir.",
     duelist: "K\u0131z\u0131l D\xFCellocu: sen vurmad\u0131k\xE7a ya da anahtar\u0131n\u0131 almad\u0131k\xE7a sald\u0131rmaz."
   };
   function isUndeadOrSpirit(kind) {
@@ -6789,7 +6923,7 @@
       };
     });
     const [first, second] = shuffled(["forge", "armory"]);
-    return { stage, floors, workshops: Math.random() < 0.5 ? [null, first, null, second] : [null, first, second, null] };
+    return { stage, camp: Math.floor(Math.random() * 4), floors, workshops: Math.random() < 0.5 ? [null, first, null, second] : [null, first, second, null] };
   }
   var DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0]];
   function bounceDir(dx, dy, lean) {
@@ -8030,26 +8164,40 @@
       facing
     };
   }
+  var MEAL_DESC = {
+    roast: "Ate\u015Fte a\u011F\u0131r a\u011F\u0131r k\u0131zarm\u0131\u015F av eti.",
+    ember_mushroom: "K\xF6zde b\xFCz\xFC\u015Fm\xFC\u015F, isli mantar. Yiyenin ad\u0131m\u0131 hafifler.",
+    brew: "Kaynar suda demlenmi\u015F ac\u0131 otlar. Yaraya iyi gelir.",
+    stew: "Et ve mantar, koyu suyunda uzun uzun pi\u015Fmi\u015F. Kolunu g\xFC\xE7lendirir.",
+    herb_roast: "Otlara bulan\u0131p k\u0131zart\u0131lm\u0131\u015F et. Derini sertle\u015Ftirir.",
+    soup: "Mantar\u0131n suyu, otun kokusu. Zihnini a\xE7ar.",
+    feast: "Avdan, topraktan, \xE7imenden: zindanda bundan iyisi yok."
+  };
   function createFoodItem(id, kind, qty = 1, x, y) {
     let item2;
-    if (kind === "cooked_meat") {
+    const meal = MEALS[kind === "cooked_meat" ? "roast" : kind];
+    if (meal) {
       item2 = {
         id,
         kind: "food",
-        visual: "food_cooked_meat",
-        name: "Pi\u015Fmi\u015F Geyik Eti",
-        desc: "Ate\u015Fte g\xFCzelce k\u0131zarm\u0131\u015F nefis geyik eti. +75 Tokluk ve +8 Can yeniler.",
-        power: 75,
+        visual: meal.visual,
+        name: meal.name,
+        desc: MEAL_DESC[meal.id],
+        power: meal.food,
         qty,
-        rarity: "rare"
+        rarity: meal.needs.length > 1 ? "rare" : "common"
       };
+    } else if (kind === "mushroom") {
+      item2 = { id, kind: "food", visual: "food_mushroom", name: "Zindan Mantar\u0131", desc: "Lo\u015Flukta b\xFCy\xFCm\xFC\u015F, etli bir mantar. \xC7i\u011F de yenir ama pi\u015Fince de\u011Ferlenir.", power: 10, qty, rarity: "common" };
+    } else if (kind === "herb") {
+      item2 = { id, kind: "food", visual: "food_herb", name: "\u015Eifal\u0131 Ot", desc: "Keskin kokulu taze yapraklar. \xC7i\u011Fnersen yaran\u0131 biraz kapat\u0131r.", power: 2, qty, rarity: "common" };
     } else if (kind === "raw_meat") {
       item2 = {
         id,
         kind: "food",
         visual: "food_raw_meat",
-        name: "\xC7i\u011F Geyik Eti",
-        desc: "Taze geyik eti. +35 Tokluk verir (ate\u015Fte pi\u015Firilirse \xE7ok daha besleyici olur).",
+        name: "\xC7i\u011F Et",
+        desc: "Taze av eti. \xC7i\u011F de yenir ama ate\u015Fte iki kat doyurur.",
         power: 35,
         qty,
         rarity: "common"
@@ -10634,9 +10782,58 @@
         }
       }
     }
-    const baseFloorFood = feastRooms.length === 0 ? 1 : 0;
+    const campSpot = (r, grove) => {
+      if (!grove) return stoneSpot(r);
+      const out = [];
+      for (let y = r.y + 1; y < r.y + r.h - 1; y++) {
+        for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
+          if (occupied.has(`${x},${y}`) || getTile(x, y) !== 35 /* Meadow */ && getTile(x, y) !== 2 /* Floor */) continue;
+          let open = true;
+          for (let oy = -1; oy <= 1 && open; oy++) for (let ox = -1; ox <= 1 && open; ox++) {
+            const t = getTile(x + ox, y + oy);
+            if (!isWalkableTile(t) || t === 7 /* StairsDown */ || t === 4 /* DoorClosed */ || isWaterMaterial(t)) open = false;
+          }
+          if (open) out.push({ x, y });
+        }
+      }
+      const sp = out.length ? pick(out) : null;
+      if (sp) occupied.add(`${sp.x},${sp.y}`);
+      return sp;
+    };
+    const cornerSpot = (r) => {
+      const spots = [[r.x, r.y], [r.x + r.w - 1, r.y], [r.x, r.y + r.h - 1], [r.x + r.w - 1, r.y + r.h - 1]].map(([x, y]) => ({ x, y })).filter((p) => !occupied.has(`${p.x},${p.y}`) && getTile(p.x, p.y) === 2 /* Floor */);
+      const sp = spots.length ? pick(spots) : freeSpotInRoom(r);
+      if (sp) occupied.add(`${sp.x},${sp.y}`);
+      return sp;
+    };
+    const baseFloorFood = feastRooms.length === 0 && (getFloorStep(depth) === 1 || getFloorStep(depth) === 3 || Math.random() < 0.5) ? 1 : 0;
     const diffFoodDelta = difficulty === "easy" ? 1 : difficulty === "hard" ? -1 : 0;
-    const floorFoodCount = Math.max(0, baseFloorFood + diffFoodDelta);
+    const camping = plan.camp ?? Math.random() < 0.25;
+    const campRooms = rooms.filter((r) => r.roomType === "feast_grove").concat(camping ? [...rooms.filter((r, i) => i > 0 && i !== exitIdx && r.roomType === "standard")].sort(() => Math.random() - 0.5) : []);
+    let campHasFood = false;
+    for (const r of campRooms) {
+      const grove = r.roomType === "feast_grove";
+      if (!grove && campHasFood) break;
+      const sp = campSpot(r, grove);
+      if (!sp) continue;
+      setTile(sp.x, sp.y, 42 /* TrialStone */);
+      trialProps.push({ id: nextId++, kind: "campfire", x: sp.x, y: sp.y, roomId: r.id });
+      if (grove) continue;
+      const near = [[1, 0], [-1, 0], [0, 1], [1, 1], [-1, 1]].sort(() => Math.random() - 0.5);
+      for (const food of ["raw_meat", "mushroom", "herb"].slice().sort(() => Math.random() - 0.5).slice(0, 2)) {
+        const at = near.map(([ox, oy]) => ({ x: sp.x + ox, y: sp.y + oy })).find((p) => !occupied.has(`${p.x},${p.y}`) && isWalkableTile(getTile(p.x, p.y)));
+        if (!at) break;
+        occupied.add(`${at.x},${at.y}`);
+        items.push(createFoodItem(nextId++, food, 1, at.x, at.y));
+        campHasFood = true;
+      }
+    }
+    if (Math.random() < (getBiome(depth).index <= 2 ? 0.35 : 0.25)) {
+      const damp = rooms.filter((r, i) => i > 0 && (r.roomType === "standard" || r.roomType === "submerged_chamber" || r.roomType === "overgrown_grove"));
+      const corner = damp.length ? cornerSpot(pick(damp)) : null;
+      if (corner) items.push(createFoodItem(nextId++, "mushroom", 1, corner.x, corner.y));
+    }
+    const floorFoodCount = Math.max(0, baseFloorFood + diffFoodDelta - (campHasFood ? 1 : 0));
     const foodRooms = rooms.filter((r) => r.roomType !== "start" && r.roomType !== "forge" && r.roomType !== "armory");
     for (let fi = 0; fi < floorFoodCount; fi++) {
       const fRoom = foodRooms.length > 0 ? pick(foodRooms) : rooms[0];
@@ -12696,6 +12893,73 @@
     ctx.restore();
   }
 
+  // src/core/lore.ts
+  var LORE_KEY = "dungeon_memories_lore_v1";
+  var DAMAGE_KINDS = ["slash", "pierce", "crush", "fire", "water", "earth", "air", "electric", "light", "dark", "poison"];
+  var empty = () => ({ met: [], known: [], kills: {}, tried: {}, recipes: [], fresh: [] });
+  function loadLore() {
+    try {
+      const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(LORE_KEY);
+      const p = raw ? JSON.parse(raw) : null;
+      if (!p || typeof p !== "object") return empty();
+      const list = (v) => Array.isArray(v) ? v : [];
+      const map = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+      return { met: list(p.met), known: list(p.known), kills: map(p.kills), tried: map(p.tried), recipes: list(p.recipes), fresh: list(p.fresh) };
+    } catch {
+      return empty();
+    }
+  }
+  function saveLore(lore) {
+    try {
+      if (typeof localStorage !== "undefined") localStorage.setItem(LORE_KEY, JSON.stringify(lore));
+    } catch {
+    }
+  }
+  var KIND_LORE = {
+    rat: { name: "K\xFCl S\u0131\xE7an\u0131", acc: "K\xFCl S\u0131\xE7an\u0131n\u0131", text: "K\xFCrk\xFC ince. Delen silah, ate\u015F ve zehir iyi i\u015Fler." },
+    crypt_bat: { name: "Mezar Yarasas\u0131", acc: "Mezar Yarasas\u0131n\u0131", text: "R\xFCzg\xE2r kanad\u0131n\u0131 k\u0131rar. Ezen silah bo\u015Fa savrulur." },
+    slime: { name: "G\xF6lge Bal\xE7\u0131\u011F\u0131", acc: "G\xF6lge Bal\xE7\u0131\u011F\u0131n\u0131", text: "Kesince da\u011F\u0131l\u0131r, ezince toparlan\u0131r. Su ve elektrik de sarsar." },
+    skeleton: { name: "Kalkanl\u0131 \u0130skelet", acc: "Kalkanl\u0131 \u0130skeleti", text: "Ezince da\u011F\u0131l\u0131r. Delen silah kemiklerin aras\u0131ndan ge\xE7er." },
+    crypt_archer: { name: "Mahzen Ok\xE7usu", acc: "Mahzen Ok\xE7usunu", text: "Kemikleri ezilince da\u011F\u0131l\u0131r. Delen silah aralar\u0131ndan ge\xE7er." },
+    wraith: { name: "G\xF6lge Tayf\u0131", acc: "G\xF6lge Tayf\u0131n\u0131", text: "I\u015F\u0131k onu da\u011F\u0131t\u0131r, r\xFCzg\xE2r savurur. Delen ve ezen silah g\xF6lgesinden ge\xE7er." },
+    grave_priest: { name: "Mezar Rahibi", acc: "Mezar Rahibini", text: "Etten kemikten: kesik, \u0131\u015F\u0131k ve zehir i\u015Fler." },
+    warden: { name: "Bo\u015Fluk Muhaf\u0131z\u0131", acc: "Bo\u015Fluk Muhaf\u0131z\u0131n\u0131", text: "Su ve \u0131\u015F\u0131k i\xE7ini s\xF6nd\xFCr\xFCr, ezen darbe g\xF6vdesini \xE7atlat\u0131r." },
+    chain_warden: { name: "Zincirli Gardiyan", acc: "Zincirli Gardiyan\u0131", text: "Ezen darbe ta\u015F\u0131n\u0131 k\u0131rar, elektrik zincirinden ge\xE7er. Kesen ve delen silah s\u0131y\u0131r\u0131r." },
+    cistern_stalker: { name: "Sarn\u0131\xE7 Avc\u0131s\u0131", acc: "Sarn\u0131\xE7 Avc\u0131s\u0131n\u0131", text: "Islak derisi elektri\u011Fi iletir. R\xFCzg\xE2r ve delen silah da iyi i\u015Fler." },
+    drowned_bellman: { name: "\xC7an Ta\u015F\u0131y\u0131c\u0131", acc: "\xC7an Ta\u015F\u0131y\u0131c\u0131y\u0131", text: "Suda \xE7\xFCr\xFCm\xFC\u015F: kesik ve \u0131\u015F\u0131k i\u015Fler, ezen darbe g\xF6m\xFCl\xFCp kal\u0131r." },
+    cistern_crab: { name: "Ta\u015Fkabuk Yenge\xE7", acc: "Ta\u015Fkabuk Yengeci", text: "Ezen darbe kabu\u011Funu k\u0131rar, elektrik i\xE7ine i\u015Fler. Kesen silah kayar." },
+    spore_sac: { name: "Spor Kesesi", acc: "Spor Kesesini", text: "Kuru dokusu tutu\u015Fur, g\xF6vdesi kolay kesilir." },
+    cistern_mother: { name: "Sarn\u0131\xE7 Anas\u0131", acc: "Sarn\u0131\xE7 Anas\u0131n\u0131", text: "Elektrik ve r\xFCzg\xE2r a\u011F\u0131r i\u015Fler, delen silah derisini ge\xE7er." },
+    ember_beetle: { name: "K\xF6z B\xF6ce\u011Fi", acc: "K\xF6z B\xF6ce\u011Fini", text: "Suda s\xF6ner ve zay\u0131flar, ezince kabu\u011Fu \xE7atlar. Ate\u015F ona i\u015Flemez." },
+    cinder_hound: { name: "K\xF6z Taz\u0131s\u0131", acc: "K\xF6z Taz\u0131s\u0131n\u0131", text: "Su k\xF6z\xFCn\xFC s\xF6nd\xFCr\xFCr. Kesen ve delen silah i\u015Fler, ezen az i\u015Fler." },
+    rune_golem: { name: "R\xFCn Golemi", acc: "R\xFCn Golemini", text: "Ezen darbe ta\u015F\u0131n\u0131 k\u0131rar, elektrik r\xFCnlerini yakar." },
+    forge_master: { name: "Ocak Ustas\u0131", acc: "Ocak Ustas\u0131n\u0131", text: "Su onu so\u011Futur, toprak b\xFCy\xFCs\xFC bast\u0131r\u0131r. Ezen darbeye al\u0131\u015F\u0131kt\u0131r." },
+    moon_monk: { name: "Ay Ke\u015Fi\u015Fi", acc: "Ay Ke\u015Fi\u015Fini", text: "Karanl\u0131k ay \u0131\u015F\u0131\u011F\u0131n\u0131 bo\u011Far. Kesen ve delen silah da i\u015Fler." },
+    mirror_wraith: { name: "Ayna Tayf\u0131", acc: "Ayna Tayf\u0131n\u0131", text: "Ezen darbe aynas\u0131n\u0131 k\u0131rar. I\u015F\u0131k ona az i\u015Fler." },
+    moon_moth: { name: "Ay G\xFCvesi", acc: "Ay G\xFCvesini", text: "Kanatlar\u0131 \xE7abuk tutu\u015Fur. Karanl\u0131k ve delen silah da i\u015Fler." },
+    eclipsed_priestess: { name: "Tutulmu\u015F Rahibe", acc: "Tutulmu\u015F Rahibeyi", text: "Ayd\u0131nl\u0131kken karanl\u0131k, tutulmada \u0131\u015F\u0131k i\u015Fler. Kesik her zaman iyidir." },
+    memory_echo: { name: "Unutulmu\u015F Yank\u0131", acc: "Unutulmu\u015F Yank\u0131y\u0131", text: "Silah\u0131n\u0131 ya da b\xFCy\xFCn\xFC de\u011Fi\u015Ftir: her yeni vuru\u015F a\u011F\u0131r iner." },
+    memory_self: { name: "Kendi Hat\u0131ran", acc: "kendi hat\u0131ran\u0131", text: "Senin gibi d\xF6v\xFC\u015F\xFCr. Onu yaln\u0131z \u0131\u015F\u0131k soldurur." },
+    statue: { name: "Ta\u015F Heykel", acc: "Ta\u015F Heykeli", text: "Ezen darbe ta\u015F\u0131n\u0131 k\u0131rar, elektrik i\u015Fler. Kesen ve delen silah s\u0131y\u0131r\u0131r." },
+    duelist: { name: "K\u0131z\u0131l D\xFCellocu", acc: "K\u0131z\u0131l D\xFCellocuyu", text: "Her b\xFCy\xFCye kar\u015F\u0131 savunmas\u0131zd\u0131r. Zehir de i\u015Fler." },
+    duelist_archer: { name: "D\xFCellocu Ni\u015Fanc\u0131s\u0131", acc: "D\xFCellocu Ni\u015Fanc\u0131s\u0131n\u0131", text: "Kesik ve zehir i\u015Fler." },
+    deer: { name: "Orman Geyi\u011Fi", acc: "Orman Geyi\u011Fini", text: "Delen silah, ate\u015F ve zehir iyi i\u015Fler. Ate\u015Fte \xF6l\xFCrse eti pi\u015Fmi\u015F d\xFC\u015Fer." }
+  };
+  var LORE_REGIONS = [
+    { title: "Unutulmu\u015F Mahzen", kinds: ["rat", "crypt_bat", "slime", "skeleton", "crypt_archer", "wraith", "grave_priest", "warden", "chain_warden"] },
+    { title: "Bo\u011Fuk Sarn\u0131\xE7", kinds: ["cistern_stalker", "drowned_bellman", "cistern_crab", "spore_sac", "cistern_mother"] },
+    { title: "K\xF6z Ocaklar\u0131", kinds: ["ember_beetle", "cinder_hound", "rune_golem", "forge_master"] },
+    { title: "Ay Tap\u0131na\u011F\u0131", kinds: ["moon_monk", "mirror_wraith", "moon_moth", "eclipsed_priestess"] },
+    { title: "Hat\u0131ra Saray\u0131", kinds: ["memory_echo", "memory_self"] },
+    { title: "\xD6zel odalar", kinds: ["deer", "duelist", "duelist_archer", "statue"] }
+  ];
+  var SHIFTING = /* @__PURE__ */ new Set(["memory_echo", "eclipsed_priestess"]);
+  function fullAffinity(kind) {
+    const out = {};
+    if (KIND_SPECS[kind]?.family) for (const d of DAMAGE_KINDS) out[d] = getBaseAffinity(kind, d);
+    return out;
+  }
+
   // src/core/weaponSkills.ts
   var WEAPON_SKILL_CATALOG = {
     sword_whirlwind: {
@@ -13630,6 +13894,10 @@
   var RUBBLE_HP = 18;
   var PILLAR_DMG = 12;
   var MEAT_EATERS = /* @__PURE__ */ new Set(["rat", "crypt_bat", "cinder_hound", "cistern_crab", "cistern_stalker"]);
+  var MEAT_CHANCE = { rat: 0.1, cistern_crab: 0.25, cinder_hound: 0.15 };
+  var SPORE_MUSHROOM_CHANCE = 0.25;
+  var HERB_CHANCE = 0.05;
+  var HERBS_PER_FLOOR = 2;
   var isMeat = (it) => it.visual === "food_raw_meat" || it.visual === "food_cooked_meat";
   var MAX_ENCHANT = 2;
   var OIL_LAST = 60;
@@ -13784,6 +14052,8 @@
     constructor(existingState) {
       __publicField(this, "state");
       __publicField(this, "events", []);
+      /** Ölünce de kalan bilgi. Deneme odalarında kopyası kullanılır, saklanmaz. */
+      __publicField(this, "lore", loadLore());
       /** Çizim, aynı turun olaylarını sıraya koyarken bunu okur (kahraman → dünya → büyü sonucu). */
       __publicField(this, "eventStage");
       /** Kahramana gelen dolaylı hasarın çıktığı yer (ör. patlayan iskelet) */
@@ -13791,6 +14061,7 @@
       __publicField(this, "stayingStill", false);
       if (existingState && existingState.alive) {
         this.state = existingState;
+        this.adoptOldKnowledge();
         if (!this.state.hero.learnedSpells) this.state.hero.learnedSpells = [];
         if (!this.state.scrollTable || !this.state.activeScrollGlyphs) {
           const s = createShuffledScrollSession();
@@ -13821,12 +14092,119 @@
         this.state = this.createNewRun();
       }
     }
+    persistLore() {
+      if (this.getGameMode() === "dungeon") saveLore(this.lore);
+    }
+    knownAffinities() {
+      const out = {};
+      for (const [k, v] of Object.entries(this.lore.tried)) out[k] = { ...v };
+      for (const k of this.lore.known) if (!SHIFTING.has(k)) out[k] = fullAffinity(k);
+      return out;
+    }
+    /** Günlük gelmeden önce başlamış oyunda öğrenilenler de sayılır. */
+    adoptOldKnowledge() {
+      if (this.getGameMode() !== "dungeon") return;
+      const lore = this.lore, disc = this.state.discoveredAffinities ?? {};
+      const before = lore.met.length + lore.known.length;
+      for (const k of Object.keys(KIND_LORE)) {
+        const hits = Object.entries(disc[k] ?? {});
+        if ((hits.length || hasSeenTip(`kind_${k}`)) && !lore.met.includes(k)) lore.met.push(k);
+        if (hits.some(([, v]) => (v ?? 0) > 1) && !lore.known.includes(k)) lore.known.push(k);
+        if (hits.length) lore.tried[k] = { ...lore.tried[k], ...disc[k] };
+      }
+      this.state.discoveredAffinities = this.knownAffinities();
+      if (lore.met.length + lore.known.length !== before) this.persistLore();
+    }
+    /** Zaafı bulundu: tür günlüğe geçer, bütün hasar değerleri açılır. */
+    learnKind(kind) {
+      var _a;
+      const info = KIND_LORE[kind];
+      if (!info || this.lore.known.includes(kind)) return;
+      this.lore.known.push(kind);
+      if (!this.lore.met.includes(kind)) this.lore.met.push(kind);
+      this.lore.fresh.push(kind);
+      if (!SHIFTING.has(kind)) ((_a = this.state).discoveredAffinities ?? (_a.discoveredAffinities = {}))[kind] = fullAffinity(kind);
+      this.persistLore();
+      this.emit({ type: "lore", phase: "hero", x: this.state.hero.x, y: this.state.hero.y, enemyKind: kind });
+      this.addLog(`Art\u0131k ${info.acc} tan\u0131yorsun. ${info.text}`, "memory");
+    }
+    /** Günlük açıldı: yeni işaretleri kalkar */
+    readLore() {
+      if (!this.lore.fresh.length) return;
+      this.lore.fresh = [];
+      this.persistLore();
+    }
+    learnRecipe(id) {
+      if (this.lore.recipes.includes(id)) return;
+      this.lore.recipes.push(id);
+      this.persistLore();
+      this.emit({ type: "lore", phase: "hero", x: this.state.hero.x, y: this.state.hero.y, mealId: id });
+      this.addLog(`Yeni tarif: ${MEALS[id].name} (${mealLines(MEALS[id]).join(" \xB7 ")}).`, "memory");
+    }
+    /** Yanındaki ateş: yanan kamp ateşi, lav ya da yerde yanan alev */
+    getHeat() {
+      const h = this.state.hero, f = this.state.floor;
+      if (!this.state.alive) return null;
+      const by = (p) => Math.max(Math.abs(p.x - h.x), Math.abs(p.y - h.y)) === 1;
+      const camp2 = (f.roomProps ?? []).find((p) => p.kind === "campfire" && !p.used && by(p));
+      if (camp2) return { x: camp2.x, y: camp2.y, camp: true };
+      const flame2 = f.hazards?.find((z) => z.kind === "fire" && by(z));
+      if (flame2) return { x: flame2.x, y: flame2.y, camp: false };
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const t = this.getTile(h.x + dx, h.y + dy);
+        if ((dx || dy) && (t === 32 /* Lava */ || t === 33 /* LavaSteamed */)) return { x: h.x + dx, y: h.y + dy, camp: false };
+      }
+      return null;
+    }
+    getIngredients() {
+      const out = { meat: 0, mushroom: 0, herb: 0 };
+      for (const it of this.state.hero.inventory) {
+        const k = ingredientOf(it);
+        if (k) out[k] += it.qty ?? 1;
+      }
+      return out;
+    }
+    /** Seçilen malzemelerden birer tane harcar, yemeği çantaya koyar. */
+    cookMeal(parts) {
+      const h = this.state.hero, heat = this.getHeat(), meal = mealFrom(parts);
+      if (!heat || !meal || h.frozenTurns > 0 || (h.stunTurns ?? 0) > 0) return null;
+      const have = this.getIngredients();
+      if (meal.needs.some((n) => have[n] < 1)) return null;
+      for (const n of meal.needs) this.consumeStackable(h.inventory.findIndex((it) => ingredientOf(it) === n));
+      if (heat.x !== h.x) h.facing = heat.x > h.x ? 1 : -1;
+      this.emit({ type: "cook", phase: "hero", x: heat.x, y: heat.y, fromX: h.x, fromY: h.y, mealId: meal.id, itemVisual: meal.visual });
+      this.addLog(`${meal.name} pi\u015Firdin.`, "good");
+      this.learnRecipe(meal.id);
+      this.addToInventoryOrDrop(createFoodItem(this.state.nextEntityId++, meal.id), h.x, h.y);
+      this.endHeroTurn(false);
+      saveGame(this.state);
+      return meal.id;
+    }
+    /** Yağmur ve ayaz kamp ateşini söndürür, yanındaki alev yeniden yakar. */
+    tickCamps() {
+      const f = this.state.floor;
+      for (const p of f.roomProps ?? []) {
+        if (p.kind !== "campfire") continue;
+        const near = (kind) => (f.hazards ?? []).some((z) => z.kind === kind && Math.max(Math.abs(z.x - p.x), Math.abs(z.y - p.y)) <= 1);
+        const wet = (f.rains ?? []).some((r) => Math.hypot(r.cx - p.x, r.cy - p.y) <= r.r) || near("frost");
+        if (!p.used && wet) {
+          p.used = true;
+          this.emit({ type: "camp_douse", phase: "hero", x: p.x, y: p.y });
+          if (this.isVisible(p.x, p.y)) this.addLog("Kamp ate\u015Fi s\xF6nd\xFC. Bir alev yeniden yakar.", "info");
+        } else if (p.used && !wet && near("fire")) {
+          p.used = false;
+          this.emit({ type: "camp_light", phase: "hero", x: p.x, y: p.y });
+          if (this.isVisible(p.x, p.y)) this.addLog("Kamp ate\u015Fi yeniden tutu\u015Ftu.", "good");
+        }
+      }
+    }
     static boot() {
       const saved = loadGame();
       return new _GameEngine(saved);
     }
     createNewRun(difficultyOverride, mode = "dungeon", startDepth = 1, starter) {
       clearSave();
+      this.lore = loadLore();
       const difficulty = difficultyOverride ?? getSavedDifficulty();
       savePreferredDifficulty(difficulty);
       const { potionTable, potionShapes, activePotionColors } = createShuffledPotionSession(mode !== "dungeon");
@@ -14032,6 +14410,7 @@
         activeScrollGlyphs,
         runRooms,
         stagePlan,
+        discoveredAffinities: this.knownAffinities(),
         identifiedScrolls: isSandboxFloor ? [...activeScrollGlyphs] : [],
         sandbox: {
           mode,
@@ -14097,6 +14476,7 @@
         rooms,
         workshop: sp.workshops[step - 1] ?? null,
         chestPlan: sp.floors[step - 1] ?? { chests: [], trials: [] },
+        camp: sp.camp === void 0 ? void 0 : sp.camp === step - 1,
         fireColor: colorOf("fire"),
         frostColor: colorOf("frost"),
         floatColor: colorOf("levitate"),
@@ -14109,6 +14489,13 @@
     /** İlk kez görülen canavarın tek cümlelik kuralı; turda en çok bir tane. */
     introduceNewKinds() {
       if (this.getGameMode() !== "dungeon") return;
+      let met = false;
+      for (const en of this.state.enemies) {
+        if (en.hp <= 0 || en.submerged || !KIND_LORE[en.kind] || this.lore.met.includes(en.kind) || !this.isVisible(en.x, en.y)) continue;
+        this.lore.met.push(en.kind);
+        met = true;
+      }
+      if (met) this.persistLore();
       for (const en of this.state.enemies) {
         const rule = KIND_RULES[en.kind];
         if (!rule || en.hp <= 0 || en.submerged || !this.isVisible(en.x, en.y)) continue;
@@ -14126,7 +14513,7 @@
       if (hasSeenTip(tipId)) return;
       markTipSeen(tipId);
       const msgs = {
-        affinity: "Zaaf ve Diren\xE7: Her canavar t\xFCr\xFC ba\u015Fka bir hasara dayan\u0131ks\u0131zd\u0131r. \u0130skeleti ez, hayvan\u0131 del, bal\xE7\u0131\u011F\u0131 kes, koru s\xF6nd\xFCr.",
+        affinity: "Zaaf ve Diren\xE7: Her canavar t\xFCr\xFC ba\u015Fka bir hasara zay\u0131f, bir ba\u015Fkas\u0131na dayan\u0131kl\u0131d\u0131r. Zaaf\u0131n\u0131 bulunca g\xFCnl\xFC\u011F\xFCne yaz\u0131l\u0131r.",
         surprise: "S\xFCrpriz Sald\u0131r\u0131: Seni g\xF6rmeyen veya uyuyan d\xFC\u015Fmana ilk vuru\u015Fun her zaman kritik vurur.",
         noise: "G\xFCr\xFClt\xFC: A\u011F\u0131r ad\u0131mlar ve su s\u0131\xE7ramalar\u0131 yak\u0131ndaki d\xFC\u015Fmanlar\u0131 uyand\u0131r\u0131r; \xE7imenler sesini k\u0131sar.",
         water_crit: "Suda Kritik: Su veya buz \xFCst\xFCnde dengesini kaybeden hedeflere her vuru\u015F garanti kritik olur.",
@@ -14255,9 +14642,9 @@
         item2.qty = (item2.qty ?? 1) - 1;
       } else {
         h.inventory.splice(idx, 1);
-        for (const page of h.quickPages) {
-          for (let i = 0; i < page.length; i++) {
-            if (page[i] === item2.id) page[i] = null;
+        for (const page2 of h.quickPages) {
+          for (let i = 0; i < page2.length; i++) {
+            if (page2[i] === item2.id) page2[i] = null;
           }
         }
       }
@@ -14301,8 +14688,8 @@
         h.equipment.weapon = null;
       }
       h.inventory = h.inventory.filter((i) => i.id !== sword.id);
-      for (const page of h.quickPages) {
-        for (let q = 0; q < 4; q++) if (page[q] === sword.id) page[q] = null;
+      for (const page2 of h.quickPages) {
+        for (let q = 0; q < 4; q++) if (page2[q] === sword.id) page2[q] = null;
       }
       wm.questAccepted = true;
       wm.questCompleted = true;
@@ -15603,6 +15990,11 @@
       }
       return out;
     }
+    /** Süren yemeğin etkisi */
+    mealBuff() {
+      const m = this.state.hero.meal;
+      return m ? MEALS[m.id]?.buff : void 0;
+    }
     getHeroStats() {
       const h = this.state.hero;
       const eq = this.getEquippedItems();
@@ -15687,6 +16079,13 @@
         }
       }
       if (h.lanternBoostTurns > 0) sight += 3;
+      const dish = this.mealBuff();
+      if (dish === "edge") {
+        bonusMinDmg++;
+        bonusMaxDmg++;
+      }
+      if (dish === "hide") prot++;
+      if (dish === "quiet") rawStealth += 2;
       const off = h.statOffsets ?? {};
       const bloodCurseStacks = h.bloodCurseStacks ?? 0;
       const w = this.getItemById(h.equipment.weapon);
@@ -16727,21 +17126,21 @@
       saveGame(this.state);
       return next;
     }
-    setQuickPage(page) {
-      this.state.hero.activeQuickPage = page;
+    setQuickPage(page2) {
+      this.state.hero.activeQuickPage = page2;
       saveGame(this.state);
     }
     getActiveQuickSlots() {
       return this.state.hero.quickPages[this.state.hero.activeQuickPage];
     }
     assignQuickSlot(pageIdx, slotIdx, itemId) {
-      const page = this.state.hero.quickPages[pageIdx];
+      const page2 = this.state.hero.quickPages[pageIdx];
       if (itemId !== null) {
         for (let i = 0; i < 4; i++) {
-          if (page[i] === itemId) page[i] = null;
+          if (page2[i] === itemId) page2[i] = null;
         }
       }
-      page[slotIdx] = itemId;
+      page2[slotIdx] = itemId;
       saveGame(this.state);
     }
     isAdjacentToActiveForge() {
@@ -16828,8 +17227,8 @@
       } else {
         const eqSlot = this.getEquippedSlotOf(itemId);
         if (eqSlot) h.equipment[eqSlot] = null;
-        for (const page of h.quickPages) {
-          for (let q = 0; q < 4; q++) if (page[q] === itemId) page[q] = null;
+        for (const page2 of h.quickPages) {
+          for (let q = 0; q < 4; q++) if (page2[q] === itemId) page2[q] = null;
         }
         const [removed] = h.inventory.splice(idx, 1);
         dropped = removed;
@@ -16937,19 +17336,24 @@
         }
         const gained = Math.round(h.hunger - before);
         let healGain = 0;
-        if (item2.visual === "food_apple" && h.hp < h.maxHp) {
+        const meal = mealOf(item2);
+        const heal = meal ? meal.heal : item2.visual === "food_apple" ? 2 : item2.visual === "food_herb" ? 3 : 0;
+        if (heal && h.hp < h.maxHp) {
           const prev = h.hp;
-          h.hp = Math.min(h.maxHp, h.hp + 2);
-          healGain = h.hp - prev;
-        } else if (item2.visual === "food_cooked_meat" && h.hp < h.maxHp) {
-          const prev = h.hp;
-          h.hp = Math.min(h.maxHp, h.hp + 8);
+          h.hp = Math.min(h.maxHp, h.hp + heal);
           healGain = h.hp - prev;
         }
+        const mpBefore = h.mp;
+        if (meal?.mana) h.mp = Math.max(h.mp, Math.min(this.getEffectiveMaxMp(), h.mp + meal.mana));
+        if (meal?.cure) {
+          h.bleedTurns = 0;
+          h.acidTurns = 0;
+        }
+        if (meal?.buff) h.meal = { id: meal.id, turns: MEAL_LAST };
         this.consumeStackable(idx);
-        const popLbl = healGain > 0 ? `+${gained} Tokluk \xB7 +${healGain} Can` : `+${gained} Tokluk`;
+        const popLbl = [`+${gained} Tokluk`, healGain > 0 ? `+${healGain} Can` : "", h.mp > mpBefore ? `+${h.mp - mpBefore} Mana` : ""].filter(Boolean).join(" \xB7 ");
         this.emit({ type: "heal", phase: "hero", x: h.x, y: h.y, value: Math.max(gained, 1), itemVisual: item2.visual, text: popLbl });
-        this.addLog(`${item2.name} yedin (${popLbl}).`, "good");
+        this.addLog(`${item2.name} ${item2.visual === "food_brew" || item2.visual === "food_soup" ? "i\xE7tin" : "yedin"} (${popLbl}).${meal?.buff ? ` ${mealLines(meal).pop()}.` : ""}`, "good");
         this.endHeroTurn();
         return true;
       }
@@ -17030,8 +17434,8 @@
           h.equipment[eqSlot] = null;
           this.recalcDerivedVitals(false);
         }
-        for (const page of h.quickPages) {
-          for (let q = 0; q < 4; q++) if (page[q] === orig.id) page[q] = null;
+        for (const page2 of h.quickPages) {
+          for (let q = 0; q < 4; q++) if (page2[q] === orig.id) page2[q] = null;
         }
         h.inventory.splice(idx, 1);
         thrown = orig;
@@ -17665,20 +18069,23 @@
       }
     }
     recordDiscoveredAffinity(kind, dmg, mult) {
+      var _a;
+      if (this.lore.known.includes(kind) && !SHIFTING.has(kind)) return;
       if (!this.state.discoveredAffinities) this.state.discoveredAffinities = {};
       const entry = this.state.discoveredAffinities[kind] ?? {};
       entry[dmg] = mult;
       this.state.discoveredAffinities[kind] = entry;
+      const tried = (_a = this.lore.tried)[kind] ?? (_a[kind] = {});
+      if (tried[dmg] !== mult) {
+        tried[dmg] = mult;
+        if (mult > 1) this.learnKind(kind);
+        else this.persistLore();
+      }
     }
     revealAllAffinitiesForKind(kind) {
-      const allKinds = ["slash", "pierce", "crush", "fire", "water", "earth", "air", "light", "dark", "poison"];
-      if (!this.state.discoveredAffinities) this.state.discoveredAffinities = {};
-      const entry = this.state.discoveredAffinities[kind] ?? {};
-      const live = this.state.enemies.find((e) => e.kind === kind && e.hp > 0);
-      for (const dk of allKinds) {
-        entry[dk] = live ? getAffinity(live, dk) : getBaseAffinity(kind, dk);
-      }
-      this.state.discoveredAffinities[kind] = entry;
+      var _a;
+      ((_a = this.state).discoveredAffinities ?? (_a.discoveredAffinities = {}))[kind] = fullAffinity(kind);
+      this.learnKind(kind);
     }
     recordRecentHeroDmg(dmg) {
       if (dmg <= 0) return;
@@ -17920,8 +18327,8 @@
       } else {
         const id = item2.id;
         h.inventory.splice(idx, 1);
-        for (const page of h.quickPages) {
-          for (let q = 0; q < 4; q++) if (page[q] === id) page[q] = null;
+        for (const page2 of h.quickPages) {
+          for (let q = 0; q < 4; q++) if (page2[q] === id) page2[q] = null;
         }
       }
     }
@@ -18093,7 +18500,7 @@
         return { acted: true, stopAutoWalk: true };
       }
       const propAtTarget = (this.state.floor.roomProps ?? []).find(
-        (p) => !p.used && p.kind !== "crumble" && p.kind !== "mirror_panel" && p.kind !== "coat_basin" && p.kind !== "trial_plate" && p.x === nx && p.y === ny
+        (p) => (!p.used || p.kind === "campfire") && p.kind !== "crumble" && p.kind !== "mirror_panel" && p.kind !== "coat_basin" && p.kind !== "trial_plate" && p.x === nx && p.y === ny
       );
       if (propAtTarget) {
         const interacted = this.interactRoomProp(propAtTarget);
@@ -18290,6 +18697,10 @@
         this.setTile(h.x, h.y, 19 /* GrassTrampled */);
         const gk = `${h.x},${h.y}`;
         const f = this.state.floor;
+        if ((f.herbs ?? 0) < HERBS_PER_FLOOR && this.getGameMode() === "dungeon" && Math.random() < HERB_CHANCE) {
+          f.herbs = (f.herbs ?? 0) + 1;
+          this.state.groundItems.push(createFoodItem(this.state.nextEntityId++, "herb", 1, h.x, h.y));
+        }
         const hiddenTier = f.grassHiddenKeys?.[gk];
         if (hiddenTier) {
           delete f.grassHiddenKeys[gk];
@@ -19911,12 +20322,15 @@
         const seen = this.isVisible(x, y);
         const name = this.getItemDisplayName(it);
         if (hot && it.visual === "food_raw_meat") {
-          it.visual = "food_cooked_meat";
-          it.name = "Pi\u015Fmi\u015F Geyik Eti";
-          it.desc = "Ate\u015Fte g\xFCzelce k\u0131zarm\u0131\u015F nefis geyik eti. +75 Tokluk ve +8 Can yeniler.";
-          it.power = 75;
-          it.rarity = "rare";
-          if (seen) this.addLog("Yerdeki \xC7i\u011F Geyik Eti ate\u015Fte k\u0131zar\u0131p Pi\u015Fmi\u015F Geyik Etine d\xF6n\xFC\u015Ft\xFC!", "good");
+          this.cookOnGround(it, "roast", seen);
+        } else if (hot && it.visual === "food_mushroom") {
+          this.cookOnGround(it, "ember_mushroom", seen);
+        } else if (hot && it.visual === "food_herb") {
+          this.destroyGroundItem(it);
+          if (seen) {
+            this.emit({ type: "item_burn", phase: "hero", x, y, itemVisual: it.visual });
+            this.addLog("\u015Eifal\u0131 ot alevde kavrulup k\xFCl oldu.", "info");
+          }
         } else if (hot && (it.kind === "scroll" || it.kind === "spellbook")) {
           if (!lava && Math.random() >= (it.kind === "scroll" ? PAPER_BURN_CHANCE : BOOK_BURN_CHANCE)) continue;
           this.destroyGroundItem(it);
@@ -19938,6 +20352,17 @@
           this.triggerPotionEffectAt(eff, x, y, it.potionColor, false);
         }
       }
+    }
+    cookOnGround(it, id, seen) {
+      const was = it.name, done = createFoodItem(it.id, id, it.qty ?? 1);
+      it.visual = done.visual;
+      it.name = done.name;
+      it.desc = done.desc;
+      it.power = done.power;
+      it.rarity = done.rarity;
+      if (!seen) return;
+      this.addLog(`Yerdeki ${was} alevde pi\u015Fti: ${done.name}.`, "good");
+      this.learnRecipe(id);
     }
     /** Rüzgârın ya da suyun taşıyabildiği eşyalar; sandık yerinden oynamaz. */
     looseItemsAt(x, y) {
@@ -21014,6 +21439,11 @@
     }
     interactRoomProp(prop) {
       if (prop.kind.startsWith("trial_")) return this.useTrialProp(prop);
+      if (prop.kind === "campfire") {
+        if (prop.used) this.addLog("Kamp ate\u015Fi s\xF6nm\xFC\u015F. Yan\u0131na bir alev d\xFC\u015Ferse yeniden yanar.", "info");
+        else this.emit({ type: "cook_open", phase: "hero", x: prop.x, y: prop.y });
+        return false;
+      }
       const h = this.state.hero;
       const f = this.state.floor;
       const depth = Math.max(1, f.depth);
@@ -22239,6 +22669,10 @@
         return;
       }
       h.kills++;
+      if (KIND_LORE[enemy.kind]) {
+        this.lore.kills[enemy.kind] = (this.lore.kills[enemy.kind] ?? 0) + 1;
+        this.persistLore();
+      }
       this.state.enemies = this.state.enemies.filter((e) => e.id !== enemy.id);
       if ((cause === "magic" || cause === "fire") && this.hasPerk("soul_tide")) h.mp = Math.min(this.getEffectiveMaxMp(), h.mp + 4);
       const xp = (enemy.isBoss ? enemy.xpValue : Math.round(enemy.xpValue / FLOOR_SCALE)) * (this.state.floor.awakened ? 2 : 1);
@@ -22259,9 +22693,10 @@
         this.state.groundItems.push(meat);
         droppedItemId = meat.id;
         if (burned) {
-          this.addLog("Orman Geyi\u011Fi ate\u015Fte k\u0131zard\u0131 \u2014 nefis Pi\u015Fmi\u015F Geyik Eti d\xFC\u015Ft\xFC (+75 Tokluk, +8 Can)!", "good");
+          this.addLog("Orman Geyi\u011Fi ate\u015Fte k\u0131zard\u0131, eti pi\u015Fmi\u015F d\xFC\u015Ft\xFC.", "good");
+          this.learnRecipe("roast");
         } else {
-          this.addLog("Orman Geyi\u011Fi avland\u0131 \u2014 \xC7i\u011F Geyik Eti d\xFC\u015Ft\xFC (ate\u015Fte pi\u015Firilebilir).", "info");
+          this.addLog("Orman Geyi\u011Fi avland\u0131, \xE7i\u011F eti d\xFC\u015Ft\xFC. Ate\u015Fte pi\u015Firebilirsin.", "info");
         }
         this.emit({
           type: "enemy_death",
@@ -22345,6 +22780,10 @@
           this.state.groundItems.push(dropped);
           droppedItemId = dropped.id;
           this.addLog(`${enemy.name} i\xE7inden ${this.getItemDisplayName(dropped)} d\xFC\u015Ft\xFC!`, "memory");
+        } else if (Math.random() < (enemy.kind === "spore_sac" ? SPORE_MUSHROOM_CHANCE : MEAT_CHANCE[enemy.kind] ?? 0)) {
+          const food = createFoodItem(this.state.nextEntityId++, enemy.kind === "spore_sac" ? "mushroom" : burned ? "roast" : "raw_meat", 1, enemy.x, enemy.y);
+          this.state.groundItems.push(food);
+          droppedItemId = food.id;
         } else if (Math.random() < 0.55) {
           const gold = randInt2(5, 14) * effDepth;
           const goldDrop = {
@@ -22679,6 +23118,10 @@
         h.starveTick = 0;
         h.starveHits = 0;
       }
+      if (h.meal && --h.meal.turns <= 0) {
+        this.addLog(`${MEALS[h.meal.id].name} etkisini yitirdi.`, "info");
+        h.meal = void 0;
+      }
       if (h.invisibleTurns > 0) h.invisibleTurns--;
       if (h.lanternBoostTurns > 0) h.lanternBoostTurns--;
       if ((h.spellReflectTurns ?? 0) > 0) h.spellReflectTurns--;
@@ -22749,7 +23192,7 @@
           if (!adj && h.hp < h.maxHp) h.hp++;
         }
         const effMaxMp = this.getEffectiveMaxMp();
-        if (this.state.turn % 4 === 0 && h.mp < effMaxMp) h.mp++;
+        if (this.state.turn % (this.mealBuff() === "mana" ? 2 : 4) === 0 && h.mp < effMaxMp) h.mp++;
       }
       if (getBiome(this.state.floor.depth).id === "moon" && h.mp < this.getEffectiveMaxMp() && this.isInMoonbeam(h.x, h.y)) h.mp++;
       h.speedRegenCounter++;
@@ -23105,6 +23548,7 @@
       }
       this.reactGroundItems();
       this.tickFilms();
+      this.tickCamps();
       const remaining = [];
       for (const hz of f.hazards) {
         hz.fresh = void 0;
@@ -38064,24 +38508,7 @@
         break;
       }
       case "food_raw_meat": {
-        const boneG = ctx.createLinearGradient(29, 15, 43, 27);
-        boneG.addColorStop(0, "#faf3e4");
-        boneG.addColorStop(1, "#cfc2a8");
-        ctx.fillStyle = boneG;
-        ctx.beginPath();
-        ctx.moveTo(27, 22);
-        ctx.lineTo(38, 13.5);
-        ctx.lineTo(42.5, 18);
-        ctx.lineTo(31, 27);
-        ctx.closePath();
-        ctx.fill();
-        stroke(2.1);
-        ctx.fillStyle = "#f5ecd9";
-        ctx.beginPath();
-        ctx.arc(39.2, 13.4, 3.3, 0, Math.PI * 2);
-        ctx.arc(42.2, 16.8, 3.1, 0, Math.PI * 2);
-        ctx.fill();
-        stroke(1.9);
+        boneEnd(ctx, 29, 24, 40, 14.5);
         ctx.fillStyle = "#f7d7d4";
         ctx.beginPath();
         ctx.moveTo(7, 29);
@@ -38131,6 +38558,327 @@
         ctx.fill();
         break;
       }
+      case "food_mushroom":
+      case "food_ember_mushroom": {
+        const burnt = visual === "food_ember_mushroom";
+        if (burnt) {
+          ctx.strokeStyle = "#0b0d14";
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(5, 43);
+          ctx.lineTo(44, 6);
+          ctx.stroke();
+          ctx.strokeStyle = "#a87a48";
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(5, 43);
+          ctx.lineTo(44, 6);
+          ctx.stroke();
+        }
+        const caps = burnt ? [[15, 33, 0.62, -0.75], [30, 19, 0.74, -0.75]] : [[33, 32, 0.56, 0.18], [20, 23, 1, -0.06]];
+        for (const [mx, my, k, rot] of caps) {
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.rotate(rot);
+          ctx.scale(k, k);
+          ctx.fillStyle = burnt ? "#a98e6a" : "#eadfc6";
+          ctx.beginPath();
+          ctx.moveTo(-5, 0);
+          ctx.quadraticCurveTo(-3.6, 10, -6.6, 18);
+          ctx.quadraticCurveTo(0, 21.5, 6.6, 18);
+          ctx.quadraticCurveTo(3.6, 10, 5, 0);
+          ctx.closePath();
+          ctx.fill();
+          stroke(2.4 / k);
+          ctx.fillStyle = burnt ? "#5c4a3a" : "#c9b795";
+          ctx.beginPath();
+          ctx.ellipse(0, 1.5, 12, 3.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          const mc = ctx.createLinearGradient(0, -16, 0, 4);
+          mc.addColorStop(0, burnt ? "#7b4a26" : "#c98a58");
+          mc.addColorStop(1, burnt ? "#2a1610" : "#7a4224");
+          ctx.fillStyle = mc;
+          ctx.beginPath();
+          ctx.moveTo(-16.5, 1);
+          ctx.bezierCurveTo(-16, -20, 16, -20, 16.5, 1);
+          ctx.quadraticCurveTo(0, 6.5, -16.5, 1);
+          ctx.closePath();
+          ctx.fill();
+          stroke(2.4 / k);
+          if (burnt) {
+            ctx.strokeStyle = "#ff9a45";
+            ctx.lineWidth = 1.7;
+            ctx.beginPath();
+            ctx.moveTo(-14, 0.8);
+            ctx.quadraticCurveTo(0, 5, 14, 0.8);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = "rgba(246, 226, 190, 0.85)";
+            for (const [sx, sy, sr] of [[-8, -5, 2.2], [1, -10, 2.6], [8.5, -4.5, 1.9]]) {
+              ctx.beginPath();
+              ctx.ellipse(sx, sy, sr, sr * 0.75, 0, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+        break;
+      }
+      case "food_herb": {
+        ctx.strokeStyle = "#0b0d14";
+        ctx.lineWidth = 5;
+        const stem = () => {
+          ctx.beginPath();
+          ctx.moveTo(17, 44);
+          ctx.quadraticCurveTo(22, 28, 27, 7);
+          ctx.stroke();
+        };
+        stem();
+        ctx.strokeStyle = "#5f8f4a";
+        ctx.lineWidth = 2.6;
+        stem();
+        const leaf = (lx, ly, rot, len, col) => {
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(rot);
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(len * 0.45, -len * 0.42, len, 0);
+          ctx.quadraticCurveTo(len * 0.45, len * 0.42, 0, 0);
+          ctx.closePath();
+          ctx.fill();
+          stroke(2.1);
+          ctx.strokeStyle = "rgba(226, 246, 196, 0.65)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(2, 0);
+          ctx.lineTo(len * 0.78, 0);
+          ctx.stroke();
+          ctx.restore();
+        };
+        leaf(19, 37, -2.75, 14, "#4f8f45");
+        leaf(20, 34, -0.25, 17, "#5fa653");
+        leaf(22, 26, -2.6, 16, "#5fa653");
+        leaf(23, 22, -0.45, 17, "#79c268");
+        leaf(25, 15, -2.35, 12, "#79c268");
+        leaf(26, 11, -0.95, 12, "#95d880");
+        break;
+      }
+      case "food_brew": {
+        steam(ctx, [[18, 12], [27, 10]]);
+        ctx.strokeStyle = "#0b0d14";
+        ctx.lineWidth = 6.4;
+        ctx.beginPath();
+        ctx.arc(37, 28, 6.4, -1.35, 1.35);
+        ctx.stroke();
+        ctx.strokeStyle = "#b4754a";
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(37, 28, 6.4, -1.35, 1.35);
+        ctx.stroke();
+        const cup = ctx.createLinearGradient(8, 0, 38, 0);
+        cup.addColorStop(0, "#d29a68");
+        cup.addColorStop(0.55, "#a86a40");
+        cup.addColorStop(1, "#6e4024");
+        ctx.fillStyle = cup;
+        ctx.beginPath();
+        ctx.moveTo(8, 18);
+        ctx.lineTo(38, 18);
+        ctx.quadraticCurveTo(37.5, 36, 31, 42);
+        ctx.lineTo(15, 42);
+        ctx.quadraticCurveTo(8.5, 36, 8, 18);
+        ctx.closePath();
+        ctx.fill();
+        stroke(2.5);
+        ctx.strokeStyle = "rgba(70, 36, 18, 0.7)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(10, 30);
+        ctx.quadraticCurveTo(23, 33.5, 36.4, 30);
+        ctx.stroke();
+        ctx.fillStyle = "#86b84a";
+        ctx.beginPath();
+        ctx.ellipse(23, 18, 15, 4.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        stroke(2.3);
+        ctx.fillStyle = "rgba(226, 246, 180, 0.75)";
+        ctx.beginPath();
+        ctx.ellipse(18, 17.2, 5, 1.4, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#3f7a3a";
+        ctx.beginPath();
+        ctx.moveTo(24, 19);
+        ctx.quadraticCurveTo(29, 14.4, 34, 17.4);
+        ctx.quadraticCurveTo(29.5, 20.8, 24, 19);
+        ctx.closePath();
+        ctx.fill();
+        stroke(1.4);
+        break;
+      }
+      case "food_stew":
+      case "food_soup": {
+        const meaty = visual === "food_stew";
+        steam(ctx, meaty ? [[17, 13], [31, 12]] : [[24, 11]]);
+        const bowl = ctx.createLinearGradient(0, 20, 0, 43);
+        bowl.addColorStop(0, meaty ? "#6a7386" : "#b98652");
+        bowl.addColorStop(1, meaty ? "#2c3242" : "#5e3a1e");
+        ctx.fillStyle = bowl;
+        ctx.beginPath();
+        ctx.moveTo(4, 21);
+        ctx.quadraticCurveTo(6, 40, 17, 42.5);
+        ctx.lineTo(31, 42.5);
+        ctx.quadraticCurveTo(42, 40, 44, 21);
+        ctx.closePath();
+        ctx.fill();
+        stroke(2.5);
+        if (!meaty) {
+          ctx.strokeStyle = "rgba(70, 40, 18, 0.6)";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(9, 32);
+          ctx.quadraticCurveTo(24, 38, 39, 32);
+          ctx.stroke();
+        }
+        ctx.fillStyle = meaty ? "#8a4a20" : "#e6d3a2";
+        ctx.beginPath();
+        ctx.ellipse(24, 21, 20, 6.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        stroke(2.4);
+        ctx.fillStyle = meaty ? "rgba(232, 156, 84, 0.45)" : "rgba(255, 250, 226, 0.75)";
+        ctx.beginPath();
+        ctx.ellipse(16, 19, 7, 1.8, -0.08, 0, Math.PI * 2);
+        ctx.fill();
+        if (meaty) {
+          for (const [mx, my, mr] of [[17, 20.5, -0.3], [28, 22, 0.25]]) {
+            ctx.save();
+            ctx.translate(mx, my);
+            ctx.rotate(mr);
+            ctx.fillStyle = "#5a2310";
+            ctx.beginPath();
+            ctx.roundRect(-5.4, -4.6, 10.8, 7.6, 2.4);
+            ctx.fill();
+            stroke(1.8);
+            ctx.fillStyle = "#b8653a";
+            ctx.beginPath();
+            ctx.roundRect(-3.8, -3.6, 7.6, 2.6, 1.3);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+        for (const [mx, my, k] of meaty ? [[36, 18.6, 0.8]] : [[17, 21.5, 1], [30, 19.4, 0.9]]) {
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.scale(k, k);
+          ctx.fillStyle = "#a56c40";
+          ctx.beginPath();
+          ctx.moveTo(-6, 0);
+          ctx.bezierCurveTo(-6, -7, 6, -7, 6, 0);
+          ctx.lineTo(1.8, 0.4);
+          ctx.lineTo(1.8, 4);
+          ctx.lineTo(-1.8, 4);
+          ctx.lineTo(-1.8, 0.4);
+          ctx.closePath();
+          ctx.fill();
+          stroke(1.7);
+          ctx.restore();
+        }
+        if (!meaty) {
+          ctx.fillStyle = "#4f8f45";
+          ctx.beginPath();
+          ctx.moveTo(22, 25);
+          ctx.quadraticCurveTo(27, 21.6, 32, 24.4);
+          ctx.quadraticCurveTo(27, 27.6, 22, 25);
+          ctx.closePath();
+          ctx.fill();
+          stroke(1.3);
+        }
+        break;
+      }
+      case "food_feast": {
+        steam(ctx, [[19, 9], [28, 7]]);
+        ctx.fillStyle = "#6e4322";
+        ctx.beginPath();
+        ctx.ellipse(24, 35.5, 21, 8.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        stroke(2.5);
+        ctx.fillStyle = "#a56f3e";
+        ctx.beginPath();
+        ctx.ellipse(24, 33.5, 17.6, 5.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.save();
+        ctx.translate(5.5, 5);
+        ctx.scale(0.8, 0.8);
+        roastBody(ctx, stroke);
+        ctx.restore();
+        for (const [lx, ly, rot] of [[8, 34, -2.5], [10, 37, 2.8], [38, 31, -0.6]]) {
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(rot);
+          ctx.fillStyle = "#5fa653";
+          ctx.beginPath();
+          ctx.moveTo(-4, 0);
+          ctx.quadraticCurveTo(1, -4.4, 7, 0);
+          ctx.quadraticCurveTo(1, 4.4, -4, 0);
+          ctx.closePath();
+          ctx.fill();
+          stroke(1.6);
+          ctx.restore();
+        }
+        for (const [mx, my, k] of [[31, 37, 1], [38.5, 35.5, 0.75]]) {
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.scale(k, k);
+          ctx.fillStyle = "#e4d6b8";
+          ctx.fillRect(-2, 0, 4, 4.4);
+          ctx.fillStyle = "#b87a4a";
+          ctx.beginPath();
+          ctx.moveTo(-6.4, 0.6);
+          ctx.bezierCurveTo(-6, -8, 6, -8, 6.4, 0.6);
+          ctx.closePath();
+          ctx.fill();
+          stroke(1.8);
+          ctx.restore();
+        }
+        break;
+      }
+      case "food_herb_roast": {
+        steam(ctx, [[18, 11], [27, 9]]);
+        ctx.save();
+        ctx.translate(0, 1);
+        roastBody(ctx, stroke);
+        ctx.restore();
+        for (const [lx, ly, rot, k] of [[13, 25, -0.6, 0.8], [22, 21, 0.5, 0.7], [20, 32, -0.2, 0.9], [29, 28, 0.9, 0.7]]) {
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(rot);
+          ctx.scale(k, k);
+          ctx.fillStyle = "#6fb85c";
+          ctx.beginPath();
+          ctx.moveTo(-5, 0);
+          ctx.quadraticCurveTo(0, -4.6, 6, 0);
+          ctx.quadraticCurveTo(0, 4.6, -5, 0);
+          ctx.closePath();
+          ctx.fill();
+          stroke(1.7);
+          ctx.restore();
+        }
+        ctx.fillStyle = "#5fa653";
+        ctx.beginPath();
+        ctx.moveTo(6, 38);
+        ctx.quadraticCurveTo(14, 33, 23, 41);
+        ctx.quadraticCurveTo(13, 46, 6, 38);
+        ctx.closePath();
+        ctx.fill();
+        stroke(2.1);
+        ctx.strokeStyle = "rgba(226, 246, 196, 0.65)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(9, 38.6);
+        ctx.quadraticCurveTo(15, 38, 20, 40.6);
+        ctx.stroke();
+        break;
+      }
       case "food_cooked_meat": {
         ctx.strokeStyle = "rgba(255, 245, 220, 0.72)";
         ctx.lineWidth = 2;
@@ -38140,16 +38888,7 @@
         ctx.moveTo(27, 10);
         ctx.quadraticCurveTo(25, 6.5, 28, 3);
         ctx.stroke();
-        ctx.fillStyle = "#f5ebd6";
-        ctx.beginPath();
-        ctx.roundRect(30, 22, 12, 6.5, 3);
-        ctx.fill();
-        stroke(2.1);
-        ctx.beginPath();
-        ctx.arc(41.5, 23, 3.2, 0, Math.PI * 2);
-        ctx.arc(41.5, 27.5, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-        stroke(1.8);
+        boneEnd(ctx, 30, 25, 41, 25);
         const cg = ctx.createRadialGradient(18, 22, 3, 22, 26, 18);
         cg.addColorStop(0, "#e08946");
         cg.addColorStop(0.55, "#9e471b");
@@ -39746,6 +40485,53 @@
     }
     ctx.restore();
   }
+  function steam(ctx, at) {
+    ctx.strokeStyle = "rgba(255, 245, 220, 0.72)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (const [x, y] of at) {
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x - 2.4, y - 4, x + 1, y - 7.4);
+    }
+    ctx.stroke();
+  }
+  function boneEnd(ctx, x0, y0, x1, y1) {
+    const a = Math.atan2(y1 - y0, x1 - x0), nx = -Math.sin(a) * 2.7, ny = Math.cos(a) * 2.7;
+    for (const [col, grow] of [["#0a0b12", 2.1], ["#f5ebd6", 0]]) {
+      ctx.strokeStyle = col;
+      ctx.fillStyle = col;
+      ctx.lineWidth = 5 + grow * 2;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      for (const k of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(x1 + nx * k, y1 + ny * k, 3.1 + grow, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  function roastBody(ctx, stroke) {
+    boneEnd(ctx, 30, 25, 41, 25);
+    const g = ctx.createRadialGradient(18, 22, 3, 22, 26, 18);
+    g.addColorStop(0, "#e08946");
+    g.addColorStop(0.55, "#9e471b");
+    g.addColorStop(1, "#521e08");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(6, 26);
+    ctx.bezierCurveTo(6, 13, 19, 10, 30, 15);
+    ctx.bezierCurveTo(37, 20, 36, 34, 26, 39);
+    ctx.bezierCurveTo(15, 42, 6, 36, 6, 26);
+    ctx.closePath();
+    ctx.fill();
+    stroke(2.5);
+    ctx.fillStyle = "rgba(255, 226, 168, 0.55)";
+    ctx.beginPath();
+    ctx.ellipse(15, 19, 4.5, 2, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
   function drawHudIcon(ctx, kind, size) {
     ctx.save();
     ctx.clearRect(0, 0, size, size);
@@ -39861,6 +40647,28 @@
       ctx.lineTo(15.4, 14.4);
       ctx.closePath();
       ctx.fill();
+    } else if (kind === "bestiary") {
+      ctx.fillStyle = "#f0dfb8";
+      ctx.beginPath();
+      ctx.roundRect(8, 5, 18, 22.5, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#6a3b2a";
+      ctx.beginPath();
+      ctx.roundRect(6, 4.5, 18, 22.5, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#43231a";
+      ctx.fillRect(6, 5.4, 3.6, 20.8);
+      ctx.fillStyle = "#f0dfb8";
+      ctx.beginPath();
+      ctx.ellipse(17, 19.6, 3.9, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (const [px, py, r] of [[12.3, 15.4, -0.4], [15.5, 12.6, -0.1], [19.2, 12.8, 0.15], [22, 15.9, 0.45]]) {
+        ctx.beginPath();
+        ctx.ellipse(px, py, 1.45, 2.1, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (kind === "journal") {
       ctx.fillStyle = "#e8d8b5";
       ctx.beginPath();
@@ -42755,6 +43563,43 @@
       }
     };
   }
+  function fxCook(x, y, hx, hy, visual, parts) {
+    const icon = (v) => {
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = 96;
+      drawItemIcon(cv.getContext("2d"), v, 96);
+      return cv;
+    };
+    const raw = parts.map(icon), done = icon(visual);
+    return {
+      age: 0,
+      dur: 1.75,
+      layer: "top",
+      draw: (ctx, css, ts, p, age) => {
+        const [fx, fy] = css(x + 0.5, y + 0.3), [px, py] = css(hx + 0.5, hy + 0.25);
+        const put = (cv, cx, cy, s, a) => {
+          ctx.globalAlpha = a;
+          ctx.drawImage(cv, cx - s / 2, cy - s / 2, s, s);
+        };
+        raw.forEach((cv, i) => {
+          const u = c01((age - i * 0.09) / 0.34);
+          if (u <= 0 || age > 0.62 + i * 0.09) return;
+          const gone = c01((age - 0.4 - i * 0.09) / 0.2);
+          put(cv, px + (fx - px) * u + (i - (raw.length - 1) / 2) * ts * 0.2 * u, py + (fy - py) * u - Math.sin(u * Math.PI) * ts * 0.42, ts * 0.42 * (1 - 0.35 * gone), Math.min(1, u * 4) * (1 - gone));
+        });
+        for (let i = 0; i < 9; i++) {
+          const u = c01((age - 0.42 - i * 0.055) / 0.62);
+          if (u <= 0 || u >= 1) continue;
+          ctx.globalAlpha = Math.sin(u * Math.PI) * 0.34;
+          const r = ts * (0.1 + 0.17 * u);
+          oval(ctx, fx + (rnd(i, 3) - 0.5) * ts * 0.62, fy - ts * 0.1 - u * ts * 0.85, r, r * 0.82, "#e9edf4");
+        }
+        const k = eo((age - 0.78) / 0.24), back = sm((age - 1.16) / 0.42);
+        if (k > 0) put(done, fx + (px - fx) * back, fy - ts * 0.52 + (py - fy + ts * 0.4) * back - Math.sin(back * Math.PI) * ts * 0.18, ts * 0.72 * k * (1 - 0.45 * back), Math.min(1, k * 1.4) * (1 - sm((p - 0.88) / 0.12)));
+        ctx.globalAlpha = 1;
+      }
+    };
+  }
   function fxBridge(x, y, dx, dy) {
     return {
       age: 0,
@@ -42986,6 +43831,71 @@
     ctx.quadraticCurveTo(x + w * 0.7 + sway * 0.4, base - h * 0.6, x + w, base);
     ctx.closePath();
     ctx.fill();
+  }
+  function drawCampfire(ctx, x, y, ts, t, k = 1) {
+    unit2(ctx, x, y, ts, () => {
+      ctx.fillStyle = "rgba(12, 10, 12, 0.55)";
+      ctx.beginPath();
+      ctx.ellipse(24, 36, 19, 8.6, 0, 0, TAU);
+      ctx.fill();
+      const stone = (a, i) => {
+        const sx = 24 + Math.cos(a) * 17, sy = 36 + Math.sin(a) * 7.4, r = 4 + 1.2 * rnd(i, 5);
+        ctx.fillStyle = ["#6d7488", "#5c6377", "#7b8296"][i % 3];
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, r, r * 0.78, rnd(i, 2), 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+        if (k > 0.05) {
+          ctx.fillStyle = `rgba(255, 170, 90, ${(0.3 * k).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.ellipse(sx + (24 - sx) * 0.1, sy - 1.2, r * 0.6, r * 0.36, 0, 0, TAU);
+          ctx.fill();
+        }
+      };
+      for (let i = 0; i < 4; i++) stone(Math.PI + (i + 0.5) * Math.PI / 4, i);
+      for (const [x0, y0, x1, y1] of [[13, 39, 33, 30], [35, 39, 15, 30], [24, 41, 24, 29]]) {
+        ctx.strokeStyle = "#0b0d14";
+        ctx.lineWidth = 7.4;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+        ctx.strokeStyle = k > 0.5 ? "#6b3d1e" : "#2e2a2c";
+        ctx.lineWidth = 4.8;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+        ctx.fillStyle = k > 0.05 ? "#d98a45" : "#4a4446";
+        ctx.beginPath();
+        ctx.arc(x0, y0, 2, 0, TAU);
+        ctx.fill();
+      }
+      if (k > 0.02) {
+        for (let i = 0; i < 3; i++) {
+          const px = [17, 31, 24][i], w = Math.sin(t * (5.6 + i * 1.3) + i * 2.1), h = ([20, 19, 29][i] + 3 * w) * k;
+          flame(ctx, px, 37, h, [6, 6, 8][i], w * 2.6, "#c8401c");
+          flame(ctx, px, 37, h * 0.7, [4.2, 4.2, 5.8][i], w * 2, "#f08a2c");
+          flame(ctx, px, 37, h * 0.4, [2.4, 2.4, 3.6][i], w * 1.2, "#ffd98a");
+        }
+        for (let i = 0; i < 4; i++) {
+          const u = (t * (0.42 + 0.12 * rnd(i, 4)) + rnd(i, 6)) % 1;
+          ctx.fillStyle = `rgba(255, 186, 96, ${((1 - u) * 0.85 * k).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(16 + 16 * rnd(i, 1) + Math.sin(t * 2 + i * 2) * 3, 24 - u * 26, 1.2 * (1 - u * 0.5), 0, TAU);
+          ctx.fill();
+        }
+      }
+      for (let i = 0; i < 5; i++) stone((i + 0.5) * Math.PI / 5, i + 4);
+      if (k < 0.98) {
+        ctx.strokeStyle = `rgba(170, 178, 196, ${(0.28 * (1 - k)).toFixed(2)})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(24, 30);
+        for (let i = 1; i <= 5; i++) ctx.lineTo(24 + Math.sin(t * 1.3 + i * 0.9) * i * 0.9, 30 - i * 5.4);
+        ctx.stroke();
+      }
+    });
   }
   function drawFlameGate(ctx, x, y, ts, t, k = 1) {
     unit2(ctx, x, y, ts, () => {
@@ -43528,7 +44438,8 @@
     else if (tl === 45 /* Chasm */) paintChasm(ctx, x, y, ts, { n: false, s: false, w: false, e: false });
     else {
       const p = (f.roomProps ?? []).find((q) => q.x === gx && q.y === gy);
-      if (p?.kind === "trial_lever") drawLever(ctx, x, y, ts, p.used ? 1 : 0);
+      if (p?.kind === "campfire") drawCampfire(ctx, x, y, ts, 0.5, p.used ? 0 : 1);
+      else if (p?.kind === "trial_lever") drawLever(ctx, x, y, ts, p.used ? 1 : 0);
       else if (p?.kind === "trial_rune") drawRuneStone(ctx, x, y, ts, p.rune ?? 0, p.used ? 1 : 0);
       else if (p?.kind === "trial_tablet") drawTablet(ctx, x, y, ts, f.trials?.[p.trial ?? -1]?.order ?? []);
       else if (p?.kind === "trial_mirror") drawMirror(ctx, x, y, ts, p.rune ?? 0, false);
@@ -44874,6 +45785,14 @@
         } else if (ev.type === "scroll_morph" && ev.itemVisual) {
           this.addFx(fxMorph(ev.x, ev.y, ev.itemVisual), 0.05);
           this.schedule(0.05, () => sfx.itemMorph());
+        } else if (ev.type === "cook" && ev.itemVisual && ev.mealId) {
+          this.heroInteractTimer = 0.42;
+          this.addFx(fxCook(ev.x, ev.y, ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.itemVisual, MEALS[ev.mealId].needs.map((n) => INGREDIENTS[n].visual)), 0.02);
+          sfx.cookSizzle();
+        } else if (ev.type === "camp_douse") {
+          this.schedule(worldAt, () => sfx.campDouse());
+        } else if (ev.type === "camp_light") {
+          this.schedule(worldAt, () => sfx.campLight());
         } else if (ev.type === "trial_lever") {
           sfx.leverPull();
         } else if (ev.type === "trial_rune") {
@@ -45866,7 +46785,8 @@
             const healDelay = !ev.itemVisual && maxHeroImpactDelay > 0 ? maxHeroImpactDelay + (isDarkDrain ? 0.26 : 0) : 0;
             this.schedule(healDelay, () => {
               this.heroInteractTimer = 0.26;
-              if (ev.itemVisual === "food_ration" || ev.itemVisual === "food_apple" || ev.itemVisual === "food_raw_meat" || ev.itemVisual === "food_cooked_meat") {
+              const drink = ev.itemVisual === "food_brew" || ev.itemVisual === "food_soup";
+              if (ev.itemVisual?.startsWith("food_") && !drink) {
                 sfx.foodCrunch();
               } else {
                 sfx.potionDrink();
@@ -48498,6 +49418,11 @@
             else this.basinDrain.set(prop.id, age + dt);
           }
           drawCoatBasin(ctx, px, py, ts, prop.oil, level, stir, t);
+        } else if (prop.kind === "campfire") {
+          const goal = prop.used ? 0 : 1, was = this.trialEase.get(prop.id) ?? goal;
+          const k = was + Math.max(-dt / 0.8, Math.min(dt / 0.6, goal - was));
+          this.trialEase.set(prop.id, k);
+          drawCampfire(ctx, px, py, ts, t, k);
         } else if (prop.kind.startsWith("trial_")) {
           const goal = prop.kind === "trial_plate" ? f.trials?.[prop.trial ?? -1]?.open ? 1 : 0 : prop.kind === "trial_mirror" ? prop.rune ?? 0 : prop.used ? 1 : 0;
           const was = this.trialEase.get(prop.id) ?? goal;
@@ -48906,6 +49831,7 @@
       for (const sh of f.moonShafts) {
         if (f.visible[sh.y * f.width + sh.x] === 1) visibleLights.push({ x: sh.x + 0.5, y: sh.y + 0.5 });
       }
+      for (const p of f.roomProps ?? []) if (p.kind === "campfire" && !p.used && f.visible[p.y * f.width + p.x] === 1) visibleLights.push({ x: p.x + 0.5, y: p.y + 0.5 });
       const drawDirectionalShadow = (wx, wy, scaleR = 1) => {
         let bestX = wx, bestY = wy - 1, bestD = 999;
         for (const l of visibleLights) {
@@ -50618,6 +51544,11 @@
         drawGlow(bx, by, 1.9 * this.tileCssPx * (0.94 + 0.06 * Math.sin(t * 9)), "rgba(255, 132, 48, 0.34)");
       }
       for (const p of f.roomProps ?? []) {
+        if (p.kind === "campfire" && f.visible[p.y * f.width + p.x] === 1) {
+          const k = this.trialEase.get(p.id) ?? (p.used ? 0 : 1), [gx, gy] = tileToCss(p.x + 0.5, p.y + 0.6);
+          if (k > 0.02) drawGlow(gx, gy, this.tileCssPx * (2.7 + 0.12 * Math.sin(t * 5.3 + p.id) + 0.08 * Math.sin(t * 8.1)) * (0.5 + 0.5 * k), `rgba(255, 150, 70, ${(0.26 * k).toFixed(3)})`);
+          continue;
+        }
         if (p.kind !== "coat_basin" || p.used || !p.oil || f.visible[p.y * f.width + p.x] !== 1) continue;
         const [bx, by] = tileToCss(p.x + 0.5, p.y + 0.45);
         const [col, rad] = BASIN_GLOW[p.oil];
@@ -51467,10 +52398,11 @@
         const near = f.tiles[(ty + 1) * f.width + tx];
         return near === 15 /* ForgeFloor */ || near === 37 /* ShrineFloor */ ? near : 2 /* Floor */;
       };
+      const ground = (tx, ty) => [1, -1, f.width, -f.width].some((o) => f.tiles[ty * f.width + tx + o] === 35 /* Meadow */) ? 35 /* Meadow */ : 2 /* Floor */;
       const at = (tx, ty) => {
         if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height) return 0 /* Void */;
         const tl = f.tiles[ty * f.width + tx];
-        return tl === 38 /* CoatBasin */ ? under(tx, ty) : tl === 43 /* DoorLocked */ ? 4 /* DoorClosed */ : tl >= 39 /* Barricade */ ? 2 /* Floor */ : tl;
+        return tl === 38 /* CoatBasin */ ? under(tx, ty) : tl === 43 /* DoorLocked */ ? 4 /* DoorClosed */ : tl === 42 /* TrialStone */ ? ground(tx, ty) : tl >= 39 /* Barricade */ ? 2 /* Floor */ : tl;
       };
       if (tile2 === 38 /* CoatBasin */) tile2 = under(gx, gy);
       if (tile2 === 45 /* Chasm */) {
@@ -51479,6 +52411,7 @@
         return;
       }
       if (tile2 === 43 /* DoorLocked */) tile2 = 4 /* DoorClosed */;
+      else if (tile2 === 42 /* TrialStone */) tile2 = ground(gx, gy);
       else if (tile2 >= 39 /* Barricade */) tile2 = 2 /* Floor */;
       const isOpen = (tt) => tt !== 0 /* Void */ && tt !== 1 /* Wall */ && tt !== 16 /* SecretDoor */;
       if (tile2 === 1 /* Wall */ || tile2 === 16 /* SecretDoor */) {
@@ -52392,6 +53325,215 @@
     }
   };
 
+  // src/ui/bestiary.ts
+  var DAMAGE_ICON = {
+    slash: "slash",
+    pierce: "pierce",
+    crush: "crush",
+    fire: "flame",
+    water: "water",
+    earth: "stone",
+    air: "wind",
+    electric: "bolt",
+    light: "light",
+    dark: "dark",
+    poison: "poison"
+  };
+  var DAMAGE_NAME = {
+    slash: "Kesme",
+    pierce: "Delme",
+    crush: "Ezme",
+    fire: "Ate\u015F",
+    water: "Su",
+    earth: "Toprak",
+    air: "Hava",
+    electric: "Elektrik",
+    light: "I\u015F\u0131k",
+    dark: "Karanl\u0131k",
+    poison: "Zehir"
+  };
+  var ALL = LORE_REGIONS.flatMap((r) => r.kinds);
+  function portrait(kind, px, shade2 = false) {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = px;
+    const c = cv.getContext("2d");
+    c.save();
+    c.scale(px / 100, px / 100);
+    drawMonsterCraft(c, kind, 0.4, { facing: 1 });
+    c.restore();
+    if (shade2) {
+      c.globalCompositeOperation = "source-atop";
+      c.fillStyle = "#222a3e";
+      c.fillRect(0, 0, px, px);
+    }
+    return cv;
+  }
+  function damageIcon(d, px) {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = px;
+    drawFloatIcon(cv.getContext("2d"), DAMAGE_ICON[d], px / 2, px / 2, px * 0.9);
+    return cv;
+  }
+  function weakTo(kind) {
+    if (SHIFTING.has(kind)) return [];
+    const aff = fullAffinity(kind);
+    return DAMAGE_KINDS.filter((d) => (aff[d] ?? 1) > 1).sort((a, b) => (aff[b] ?? 1) - (aff[a] ?? 1));
+  }
+  function loreProgress(lore) {
+    return `${ALL.filter((k) => lore.known.includes(k)).length}/${ALL.length} tan\u0131nd\u0131`;
+  }
+  function page(box, lore, kind, hiddenRegion) {
+    box.innerHTML = "";
+    box.scrollTop = 0;
+    if (!kind) {
+      box.innerHTML = '<p class="bs-empty">Bir canavarla kar\u015F\u0131la\u015F\u0131nca y\xFCz\xFC, zaaf\u0131na vurunca b\xFCt\xFCn huyu buraya yaz\u0131l\u0131r. \xD6lsen de silinmez.</p>';
+      return;
+    }
+    const info = KIND_LORE[kind], met = lore.met.includes(kind), known = lore.known.includes(kind);
+    const head = document.createElement("div");
+    head.className = "bs-head";
+    if (!hiddenRegion) head.appendChild(portrait(kind, 144, !met));
+    const kills = lore.kills[kind] ?? 0;
+    const txt = document.createElement("div");
+    txt.innerHTML = `<h3>${met ? info.name : "Bilinmiyor"}</h3><span>${met ? `${FAMILIES[KIND_SPECS[kind].family].name}${kills ? ` \xB7 ${kills} kez yendin` : ""}` : "Hen\xFCz kar\u015F\u0131la\u015Fmad\u0131n"}</span>`;
+    head.appendChild(txt);
+    box.appendChild(head);
+    if (!met) return;
+    const aff = known && !SHIFTING.has(kind) ? fullAffinity(kind) : lore.tried[kind] ?? {};
+    for (const [label, cls, test] of [["Zay\u0131f", "weak", (v) => v > 1], ["Dayan\u0131kl\u0131", "resist", (v) => v > 0 && v < 1], ["\u0130\u015Flemez", "immune", (v) => v === 0]]) {
+      const list = DAMAGE_KINDS.filter((d) => aff[d] !== void 0 && test(aff[d])).sort((a, b) => (aff[b] ?? 1) - (aff[a] ?? 1));
+      if (!list.length) continue;
+      const row = document.createElement("div");
+      row.className = `bs-aff ${cls}`;
+      row.innerHTML = `<b>${label}</b><div></div>`;
+      for (const d of list) {
+        const chip = document.createElement("span");
+        chip.appendChild(damageIcon(d, 36));
+        chip.append((aff[d] ?? 1) >= 2 ? `${DAMAGE_NAME[d]} \xD72` : DAMAGE_NAME[d]);
+        row.lastElementChild.appendChild(chip);
+      }
+      box.appendChild(row);
+    }
+    const rule = KIND_RULES[kind];
+    const lines = [rule ? rule.slice(rule.indexOf(":") + 2) : "", known ? info.text : "Zaaf\u0131n\u0131 bilmiyorsun. Farkl\u0131 silah ve b\xFCy\xFCler dene."];
+    for (const l of lines) if (l) {
+      const p = document.createElement("p");
+      p.textContent = l[0].toLocaleUpperCase("tr") + l.slice(1);
+      box.appendChild(p);
+    }
+  }
+  function renderBestiary(detail, grid, lore, pick2) {
+    const start = pick2 ?? lore.fresh[lore.fresh.length - 1] ?? lore.known[lore.known.length - 1] ?? lore.met[lore.met.length - 1] ?? null;
+    const fresh = new Set(lore.fresh);
+    grid.innerHTML = "";
+    const show = (kind, hidden, btn) => {
+      page(detail, lore, kind, hidden);
+      grid.querySelector(".on")?.classList.remove("on");
+      btn?.classList.add("on");
+    };
+    show(start, false);
+    for (const r of LORE_REGIONS) {
+      const hidden = !r.kinds.some((k) => lore.met.includes(k));
+      const h = document.createElement("h3");
+      h.textContent = hidden ? "Bilinmeyen yer" : r.title;
+      const n = document.createElement("span");
+      n.textContent = hidden ? "" : `${r.kinds.filter((k) => lore.known.includes(k)).length}/${r.kinds.length}`;
+      h.appendChild(n);
+      const box = document.createElement("div");
+      box.className = "bs-grid";
+      for (const k of r.kinds) {
+        const met = lore.met.includes(k), known = lore.known.includes(k);
+        const b = document.createElement("button");
+        b.className = `bs-cell${known ? " known" : met ? " met" : ""}${fresh.has(k) ? " fresh" : ""}`;
+        b.setAttribute("aria-label", met ? KIND_LORE[k].name : "Bilinmiyor");
+        if (hidden) b.textContent = "?";
+        else b.appendChild(portrait(k, 104, !met));
+        b.addEventListener("click", () => show(k, hidden, b));
+        if (k === start) b.classList.add("on");
+        box.appendChild(b);
+      }
+      grid.append(h, box);
+    }
+    grid.scrollTop = 0;
+    const on = grid.querySelector(".on");
+    if (on) grid.scrollTop = Math.max(0, on.offsetTop - grid.offsetTop - 60);
+  }
+
+  // src/ui/cook.ts
+  function foodIcon(v, px, shade2 = false) {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = px;
+    const c = cv.getContext("2d");
+    drawItemIcon(c, v, px);
+    if (shade2) {
+      c.globalCompositeOperation = "source-atop";
+      c.fillStyle = "#2a3248";
+      c.fillRect(0, 0, px, px);
+    }
+    return cv;
+  }
+  function renderCook(root, engine2, chosen, onCook) {
+    const have = engine2.getIngredients(), known = engine2.lore.recipes;
+    for (const k of [...chosen]) if (!have[k]) chosen.delete(k);
+    root.innerHTML = "";
+    const again = () => renderCook(root, engine2, chosen, onCook);
+    const row = document.createElement("div");
+    row.className = "ck-row";
+    for (const k of INGREDIENT_ORDER) {
+      const b = document.createElement("button");
+      b.className = `ck-in${chosen.has(k) ? " on" : ""}`;
+      b.disabled = !have[k];
+      b.appendChild(foodIcon(INGREDIENTS[k].visual, 96));
+      b.insertAdjacentHTML("beforeend", `<b>${INGREDIENTS[k].name}</b><span>${have[k] ? `${have[k]} tane` : "yok"}</span>`);
+      b.addEventListener("click", () => {
+        if (chosen.has(k)) chosen.delete(k);
+        else chosen.add(k);
+        again();
+      });
+      row.appendChild(b);
+    }
+    root.appendChild(row);
+    const meal = mealFrom([...chosen]);
+    const out = document.createElement("div");
+    out.className = "ck-out";
+    if (!meal) {
+      out.innerHTML = `<p>${INGREDIENT_ORDER.some((k) => have[k]) ? "Bir ya da birka\xE7 malzeme se\xE7." : "Pi\u015Firecek bir \u015Feyin yok. Et, mantar ya da ot bul."}</p>`;
+    } else {
+      const sure = known.includes(meal.id);
+      out.appendChild(foodIcon(meal.visual, 112, !sure));
+      const t = document.createElement("div");
+      t.innerHTML = `<b>${sure ? meal.name : "Yeni bir kar\u0131\u015F\u0131m"}</b>${sure ? mealLines(meal).map((l) => `<span>${l}</span>`).join("") : "<span>Pi\u015Firince tarifi \xF6\u011Frenirsin.</span>"}`;
+      out.appendChild(t);
+    }
+    root.appendChild(out);
+    const go = document.createElement("button");
+    go.className = "menu-btn";
+    go.textContent = "Pi\u015Fir";
+    go.disabled = !meal;
+    go.addEventListener("click", onCook);
+    root.appendChild(go);
+    const list = document.createElement("div");
+    list.className = "ck-recipes";
+    list.innerHTML = `<h3>Tarifler<span>${known.length}/${MEAL_ORDER.length}</span></h3>`;
+    const strip = document.createElement("div");
+    for (const id of MEAL_ORDER) {
+      const m = MEALS[id], sure = known.includes(id);
+      const b = document.createElement("button");
+      b.appendChild(foodIcon(m.visual, 72, !sure));
+      b.disabled = !sure || m.needs.some((n) => !have[n]);
+      b.className = sure ? "sure" : "";
+      b.setAttribute("aria-label", sure ? m.name : "Bilinmeyen tarif");
+      b.addEventListener("click", () => {
+        chosen.clear();
+        for (const n of m.needs) chosen.add(n);
+        again();
+      });
+      strip.appendChild(b);
+    }
+    list.appendChild(strip);
+    root.appendChild(list);
+  }
+
   // src/ui/handbook.ts
   var item = (v, q = 0) => (c, s) => drawItemIcon(c, v, s, q);
   var hud = (k) => (c, s) => {
@@ -52464,30 +53606,6 @@
       c.fill();
     }
   };
-  var DAMAGE_ICON = {
-    slash: "slash",
-    pierce: "pierce",
-    crush: "crush",
-    fire: "flame",
-    water: "water",
-    earth: "stone",
-    air: "wind",
-    electric: "bolt",
-    light: "light",
-    dark: "dark",
-    poison: "poison"
-  };
-  var FAMILY_FACE = {
-    undead: "skeleton",
-    beast: "rat",
-    ooze: "slime",
-    spirit: "mirror_wraith",
-    construct: "rune_golem",
-    human: "duelist",
-    ember: "ember_beetle",
-    fungus: "spore_sac",
-    deep: "cistern_crab"
-  };
   var gate = {
     barricade: (c, s) => drawWoodDoor(c, 0, 0, s),
     flame: (c, s) => drawFlameGate(c, 0, 0, s, 0.5),
@@ -52498,14 +53616,6 @@
     eye: (c, s) => drawEyeGate(c, 0, 0, s, 0, 0, 0, 0.3, 0),
     mirror: (c, s) => drawMirror(c, 0, 0, s, 0, true)
   };
-  function knownFamilies(disc) {
-    const out = /* @__PURE__ */ new Set();
-    for (const [kind, aff] of Object.entries(disc ?? {})) {
-      const fam = KIND_SPECS[kind]?.family;
-      if (fam && Object.values(aff ?? {}).some((v) => (v ?? 0) > 1)) out.add(fam);
-    }
-    return out;
-  }
   var shade = (p) => (c, s) => {
     p(c, s);
     c.save();
@@ -52514,7 +53624,8 @@
     c.fillRect(0, 0, s, s);
     c.restore();
   };
-  var pages = (known) => [
+  var camp = (c, s) => drawCampfire(c, 0, 0, s, 0.5, 1);
+  var pages = (recipes) => [
     { id: "tur", title: "Tur", rows: [
       { pic: hero, title: "Sen oynars\u0131n, onlar oynar", text: "Her ad\u0131m, vuru\u015F ya da b\xFCy\xFC bir turdur. Sen durunca zindan da durur." },
       { pic: hud("wait"), title: "Bekle", text: "Bir turu ge\xE7irir. D\xFC\u015Fman\u0131n sana gelmesini bekleyip ilk vuran sen ol." },
@@ -52537,13 +53648,12 @@
       { pic: water, title: "Kaygan zemin", text: "Suda ve buzda duran d\xFC\u015Fmana her vuru\u015F kritiktir." },
       { pic: sign("spike"), title: "K\u0131rm\u0131z\u0131 uyar\u0131", text: "A\u011F\u0131r darbe bir sonraki tur iner. Geri \xE7ekil." }
     ] },
-    { id: "canavar", title: "Canavarlar", rows: Object.entries(FAMILIES).map(([id, f]) => known.has(id) ? {
-      pic: foe(FAMILY_FACE[id]),
-      title: f.name,
-      text: f.hint,
-      weak: Object.entries(f.affinity).filter(([, v]) => v > 1).map(([k]) => DAMAGE_ICON[k]),
-      resist: Object.entries(f.affinity).filter(([, v]) => v < 1).map(([k]) => DAMAGE_ICON[k])
-    } : { pic: shade(foe(FAMILY_FACE[id])), title: f.name, text: "Zaaf\u0131na bir kez vurunca burada yazar." }) },
+    { id: "canavar", title: "Canavarlar", rows: [
+      { pic: hud("bestiary"), title: "G\xFCnl\xFCk", text: "Zaaf\u0131na vurdu\u011Fun canavar\u0131 tan\u0131rs\u0131n. B\xFCt\xFCn huyu g\xFCnl\xFC\u011F\xFCne yaz\u0131l\u0131r, \xF6lsen de silinmez." },
+      { pic: sign("star"), title: "Zay\u0131f", text: "Zay\u0131f oldu\u011Fu hasar 1,5 ya da 2 kat iner. Akraba canavarlar \xE7o\u011Fu zaman ayn\u0131 \u015Feye zay\u0131ft\u0131r." },
+      { pic: sign("armor"), title: "Dayan\u0131kl\u0131", text: "Dayan\u0131kl\u0131 oldu\u011Fu hasar yar\u0131ya d\xFC\u015Fer. Baz\u0131s\u0131 da hi\xE7 i\u015Flemez." },
+      { pic: foe("skeleton"), title: "Bas\u0131l\u0131 tut", text: "Canavara bas\u0131l\u0131 tutunca kart\u0131 a\xE7\u0131l\u0131r: can\u0131, hasar\u0131 ve o ana dek denediklerin." }
+    ] },
     { id: "kacis", title: "Ka\xE7\u0131\u015F", rows: [
       { pic: (c, s) => {
         c.save();
@@ -52593,8 +53703,15 @@
     { id: "esya", title: "Yerdeki e\u015Fya", rows: [
       { pic: item("scroll_kael"), title: "K\xE2\u011F\u0131t yanar", text: "Ate\u015Fteki par\u015F\xF6men ve kitap k\xFCl olabilir." },
       { pic: item("potion_red"), title: "\u015Ei\u015Fe \xE7atlar", text: "Donan iksir k\u0131r\u0131labilir, i\xE7indeki yere d\xF6k\xFCl\xFCr." },
-      { pic: item("food_raw_meat"), title: "Et pi\u015Fer", text: "Ate\u015Fteki \xE7i\u011F et pi\u015Fmi\u015F ete d\xF6n\xFC\u015F\xFCr." },
+      { pic: item("food_raw_meat"), title: "Yiyecek pi\u015Fer", text: "Alevdeki \xE7i\u011F et ve mantar pi\u015Fer, ot k\xFCl olur." },
       { pic: sign("wind"), title: "Savrulma", text: "Hortum, g\xFC\xE7l\xFC r\xFCzg\xE2r ve dalga e\u015Fyalar\u0131 s\xFCr\xFCkler." }
+    ] },
+    { id: "yemek", title: "Yemek", rows: [
+      { pic: item("food_ration"), title: "Tokluk", text: "30'un alt\u0131nda can ve mana yenilenmez, 0'da can\u0131n azal\u0131r. \xC7o\u011Fu katta bir tay\u0131n vard\u0131r." },
+      { pic: camp, title: "Kamp ate\u015Fi", text: "Her a\u015Famada bir katta yanar, Av Korusu'nda hep vard\u0131r. Alevin ya da lav\u0131n yan\u0131nda da pi\u015Firebilirsin." },
+      ...INGREDIENT_ORDER.map((k) => ({ pic: item(INGREDIENTS[k].visual), title: INGREDIENTS[k].name, text: INGREDIENTS[k].from })),
+      { pic: sign("star"), title: "Tek etki", text: "Yeme\u011Fin etkisi 100 tur s\xFCrer. Yeni yemek eskisinin yerini al\u0131r." },
+      ...MEAL_ORDER.map((id) => recipes.includes(id) ? { pic: item(MEALS[id].visual), title: MEALS[id].name, text: `${MEALS[id].needs.map((n) => INGREDIENTS[n].name).join(" + ")}. ${mealLines(MEALS[id]).join(", ")}.` } : { pic: shade(item(MEALS[id].visual)), title: "Bilinmeyen tarif", text: "Pi\u015Firince burada yazar." })
     ] },
     { id: "buyu", title: "B\xFCy\xFC", rows: [
       { pic: item("tome_fire"), title: "Kitap", text: "Yeterli Zekan varsa okursun, b\xFCy\xFCy\xFC kal\u0131c\u0131 \xF6\u011Frenirsin." },
@@ -52617,14 +53734,14 @@
       ...MATERIAL_TIERS.map((q, i) => ({ pic: item("runeblade", q), title: getItemMaterialSpec(void 0, q).name, text: i === 0 ? "En d\xFC\u015F\xFCk malzeme." : `Bronzdan +${i} hasar.` }))
     ] }
   ];
-  function renderHandbook(tabs, body, known, active = "tur") {
-    const PAGES = pages(known);
+  function renderHandbook(tabs, body, recipes, active = "tur") {
+    const PAGES = pages(recipes);
     tabs.innerHTML = "";
     for (const p of PAGES) {
       const b = document.createElement("button");
       b.className = `hb-tab${p.id === active ? " on" : ""}`;
       b.textContent = p.title;
-      b.addEventListener("click", () => renderHandbook(tabs, body, known, p.id));
+      b.addEventListener("click", () => renderHandbook(tabs, body, recipes, p.id));
       tabs.appendChild(b);
     }
     tabs.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" });
@@ -52642,14 +53759,6 @@
       row.appendChild(paint(56, r.pic));
       const txt = document.createElement("div");
       txt.innerHTML = `<b>${r.title}</b><p>${r.text}</p>`;
-      for (const [list, label] of [[r.weak, "Zay\u0131f"], [r.resist, "Dayan\u0131kl\u0131"]]) {
-        if (!list?.length) continue;
-        const line = document.createElement("div");
-        line.className = "hb-aff";
-        line.innerHTML = `<span>${label}</span>`;
-        for (const i of list) line.appendChild(paint(18, (c, s) => drawFloatIcon(c, i, s / 2, s / 2, s * 0.9)));
-        txt.appendChild(line);
-      }
       row.appendChild(txt);
       body.appendChild(row);
     }
@@ -52673,6 +53782,7 @@
     const free = h.freeSpellTurns ?? 0, lock = h.spellLockTurns ?? 0, elec = h.electricWeaponTurns ?? 0;
     add(free > 0, "free", "light", `Bedava b\xFCy\xFC ${free}T`, "Ta\u015Fma", `S\u0131radaki b\xFCy\xFCn mana harcamaz, ${left(free)}<br>Kullan\u0131nca 2 tur b\xFCy\xFC yapamazs\u0131n.`);
     add(lock > 0, "lock", "burn", `B\xFCy\xFC yok ${lock}T`, "B\xFCy\xFC kapal\u0131", `Asan so\u011Fuyor, ${left(lock)}<br>O zamana dek b\xFCy\xFC yapamazs\u0131n.`);
+    if (h.meal) add(1, "meal", "buff", `${MEALS[h.meal.id].name} ${h.meal.turns}T`, MEALS[h.meal.id].name, `${MEAL_BUFF_TEXT[MEALS[h.meal.id].buff]}, ${left(h.meal.turns)}<br>Etkili ba\u015Fka bir yemek yersen onunki yerine ge\xE7er.`);
     if (h.golemForm) add(1, "golem", "buff", `Golem ${h.golemForm.turnsRemaining}T`, "Golem Formu", `7 Koruma, en az 8 G\xFC\xE7 ve ezen yumruk, ${left(h.golemForm.turnsRemaining)}<br>Can \xE7ubu\u011Fu ta\u015F bedenin can\u0131d\u0131r. Biterse kendi can\u0131na d\xF6nersin.`);
     add(elec > 0, "elec", "light", `Elektrikli silah ${elec}T`, "Elektrikli silah", `Her vuru\u015F 1-5 elektrik hasar\u0131 ekler, ${left(elec)}`);
     add(engine2.isHeroInLightZone(), "holy", "light", "Kutsal \u0131\u015F\u0131k", "Kutsal \u0131\u015F\u0131k", "I\u015F\u0131\u011F\u0131n i\xE7inde durdu\u011Fun s\xFCrece her vuru\u015F 2-4 ayd\u0131nl\u0131k hasar\u0131 ekler. \xC7\u0131k\u0131nca biter.");
@@ -52853,6 +53963,7 @@
     ["icoBagViewBag", "bag", 56],
     ["icoBagViewSpells", "spellbook", 56],
     ["icoSandbox", "sandbox", 48],
+    ["icoBestiary", "bestiary", 48],
     ["icoMap", "map", 48],
     ["icoMenu", "menu", 48]
   ];
@@ -53278,8 +54389,10 @@
       btn.classList.toggle("active", btn.dataset.mode === mode);
     });
   }
+  var bestiaryOverlay = document.getElementById("bestiaryOverlay");
+  var cookOverlay = document.getElementById("cookOverlay");
   function hasOpenModal() {
-    return bagOverlay.classList.contains("show") || slotPickerOverlay.classList.contains("show") || itemPopupOverlay.classList.contains("show") || forgeOverlay.classList.contains("show") || merchantOverlay.classList.contains("show") || masterOverlay.classList.contains("show") || chestOverlay.classList.contains("show") || enemyInfoOverlay.classList.contains("show") || mapOverlay.classList.contains("show") || starterPickerOverlay.classList.contains("show") || devMenuOverlay.classList.contains("show") || victoryOverlay.classList.contains("show") || testOverlay.classList.contains("show") || statsOverlay.classList.contains("show") || statInfoOverlay.classList.contains("show") || journalOverlay.classList.contains("show") || menuOverlay.classList.contains("show") || document.getElementById("handbookOverlay").classList.contains("show") || mainMenuScreen.classList.contains("show") || exitScreen.classList.contains("show");
+    return bagOverlay.classList.contains("show") || slotPickerOverlay.classList.contains("show") || itemPopupOverlay.classList.contains("show") || forgeOverlay.classList.contains("show") || merchantOverlay.classList.contains("show") || masterOverlay.classList.contains("show") || chestOverlay.classList.contains("show") || enemyInfoOverlay.classList.contains("show") || mapOverlay.classList.contains("show") || starterPickerOverlay.classList.contains("show") || devMenuOverlay.classList.contains("show") || victoryOverlay.classList.contains("show") || testOverlay.classList.contains("show") || statsOverlay.classList.contains("show") || statInfoOverlay.classList.contains("show") || journalOverlay.classList.contains("show") || menuOverlay.classList.contains("show") || document.getElementById("handbookOverlay").classList.contains("show") || bestiaryOverlay.classList.contains("show") || cookOverlay.classList.contains("show") || mainMenuScreen.classList.contains("show") || exitScreen.classList.contains("show");
   }
   var pendingInteractTarget = null;
   function cancelWalk() {
@@ -53344,6 +54457,38 @@
       tipHideTimer = null;
     }
   });
+  var loreToast = document.getElementById("loreToast");
+  var loreQueue = [];
+  var loreBusy = false;
+  function showNextLore() {
+    const ev = loreQueue.shift();
+    if (!ev) {
+      loreBusy = false;
+      return;
+    }
+    loreBusy = true;
+    loreToast.innerHTML = "";
+    const txt = document.createElement("div");
+    if (ev.enemyKind) {
+      loreToast.appendChild(portrait(ev.enemyKind, 112));
+      txt.innerHTML = `<b>Art\u0131k ${KIND_LORE[ev.enemyKind].acc} tan\u0131yorsun</b><span></span>`;
+      const weak = weakTo(ev.enemyKind).slice(0, 5);
+      txt.lastElementChild.append(weak.length ? "Zay\u0131f" : "G\xFCnl\xFC\u011F\xFCne yaz\u0131ld\u0131", ...weak.map((d) => damageIcon(d, 40)));
+    } else if (ev.mealId) {
+      const m = MEALS[ev.mealId];
+      loreToast.appendChild(foodIcon(m.visual, 112));
+      txt.innerHTML = `<b>Yeni tarif: ${m.name}</b><span>${mealLines(m).join(" \xB7 ")}</span>`;
+    }
+    loreToast.appendChild(txt);
+    loreToast.classList.remove("show");
+    void loreToast.offsetWidth;
+    loreToast.classList.add("show");
+    sfx.loreFound();
+    window.setTimeout(() => {
+      loreToast.classList.remove("show");
+      window.setTimeout(showNextLore, 420);
+    }, 3600);
+  }
   function flushEventsAndSyncUI() {
     const evs = engine.consumeEvents();
     const hasCombatBeats = evs.some(
@@ -53353,6 +54498,14 @@
       for (const ev of evs) {
         if (ev.type === "tip" && ev.text) showTipToast(ev.text);
         if (ev.type === "trial_tablet" && ev.runes) showTablet(ev.runes);
+        if (ev.type === "cook_open") openCook();
+        if (ev.type === "lore") {
+          loreQueue.push(ev);
+          if (!loreBusy) {
+            loreBusy = true;
+            window.setTimeout(showNextLore, ev.mealId ? 1300 : 700);
+          }
+        }
       }
       if (evs.some((e) => e.type === "levelup")) {
         btnHeroPortrait.classList.remove("levelup-pulse");
@@ -53586,9 +54739,41 @@
       if (move.kind === "lock" ? engine.lockDoor(move.x, move.y) : engine.pushPillar(move.x, move.y)) flushEventsAndSyncUI();
     };
   }
+  var cookChoice = /* @__PURE__ */ new Set();
+  function openCook() {
+    if (!engine.getHeat()) return;
+    cancelWalk();
+    setBeltAssignMode(null);
+    setThrowMode(null);
+    const have = engine.getIngredients();
+    cookChoice.clear();
+    for (const k of Object.keys(have)) if (have[k]) cookChoice.add(k);
+    renderCook(document.getElementById("cookBody"), engine, cookChoice, () => {
+      if (renderer.isAnimatingCombat() || !engine.cookMeal([...cookChoice])) return;
+      cookOverlay.classList.remove("show");
+      flushEventsAndSyncUI();
+    });
+    cookOverlay.classList.add("show");
+  }
+  cookOverlay.addEventListener("click", (e) => {
+    if (e.target === cookOverlay) cookOverlay.classList.remove("show");
+  });
+  function openBestiary() {
+    cancelWalk();
+    document.getElementById("bestiarySub").textContent = loreProgress(engine.lore);
+    bestiaryOverlay.classList.add("show");
+    renderBestiary(document.getElementById("bestiaryPage"), document.getElementById("bestiaryGrid"), engine.lore);
+    engine.readLore();
+    syncHUD();
+  }
+  document.getElementById("btnBestiary").addEventListener("click", openBestiary);
+  bestiaryOverlay.addEventListener("click", (e) => {
+    if (e.target === bestiaryOverlay) bestiaryOverlay.classList.remove("show");
+  });
   function syncHUD() {
     const s = engine.state;
     const h = s.hero;
+    document.getElementById("btnBestiary").classList.toggle("has-new", engine.lore.fresh.length > 0);
     const isSandbox = engine.getGameMode() !== "dungeon";
     btnTestPanel.style.display = isSandbox ? "" : "none";
     btnMenuTestPanel.style.display = isSandbox ? "" : "none";
@@ -53643,19 +54828,23 @@
     const nearActiveForge = engine.isAdjacentToActiveForge();
     const nearActiveArmory = engine.isAdjacentToActiveArmory();
     const nearBasin = nearActiveForge || nearActiveArmory ? void 0 : engine.getAdjacentBasin();
+    const heat = nearActiveForge || nearActiveArmory || nearBasin ? null : engine.getHeat();
+    const canCook = !!heat && !engine.isHunted() && (heat.camp || Object.values(engine.getIngredients()).some((n) => n > 0));
     const nearMerchant = s.alive && engine.isAdjacentToMerchant();
     const nearMaster = s.alive && engine.isAdjacentToWeaponMaster();
-    forgeBtn.classList.toggle("show", (nearActiveForge || nearActiveArmory || !!nearBasin) && !onStairs);
+    forgeBtn.classList.toggle("show", (nearActiveForge || nearActiveArmory || !!nearBasin || canCook && !nearMerchant && !nearMaster) && !onStairs);
     if (nearActiveForge) {
       forgeBtn.textContent = `\u2692 Bileme \xD6rs\xFC (${s.floor.forgeCharges} Hak)`;
     } else if (nearActiveArmory) {
       forgeBtn.textContent = `\u{1F6E1} Sa\u011Flamla\u015Ft\u0131rma Tezg\xE2h\u0131 (${s.floor.armoryCharges} Hak)`;
     } else if (nearBasin?.oil) {
       forgeBtn.textContent = WEAPON_OILS[nearBasin.oil].basin;
+    } else if (canCook) {
+      forgeBtn.textContent = "Ate\u015Fte pi\u015Fir";
     }
     merchantBtn.classList.toggle("show", nearMerchant && !onStairs && !nearActiveForge && !nearActiveArmory && !nearBasin);
     masterBtn.classList.toggle("show", nearMaster && !onStairs && !nearActiveForge && !nearActiveArmory && !nearBasin && !nearMerchant);
-    renderEscapeButton(onStairs || nearActiveForge || nearActiveArmory || !!nearBasin || nearMerchant || nearMaster);
+    renderEscapeButton(onStairs || nearActiveForge || nearActiveArmory || !!nearBasin || canCook || nearMerchant || nearMaster);
     syncModeSwitcherUI();
     if (bagOverlay.classList.contains("show") && !dragState) renderBag();
     if (statsOverlay.classList.contains("show")) renderStatsSheet();
@@ -53879,10 +55068,10 @@
         return;
       }
       if (assignTargetBeltSlot !== null) {
-        const { page, slot } = assignTargetBeltSlot;
-        engine.assignQuickSlot(page, slot, ds.item.id);
+        const { page: page2, slot } = assignTargetBeltSlot;
+        engine.assignQuickSlot(page2, slot, ds.item.id);
         sfx.equipGear();
-        const pName = page === 2 ? "ATMA" : `S${page + 1}`;
+        const pName = page2 === 2 ? "ATMA" : `S${page2 + 1}`;
         engine.addLog(`${engine.getItemDisplayName(ds.item)} \u2192 Kemer ${pName} Slot ${slot + 1} atand\u0131.`, "good");
         assignTargetBeltSlot = null;
         bagAssignHint.classList.remove("show");
@@ -54197,10 +55386,10 @@
     el.appendChild(tag);
     el.addEventListener("click", (ev) => {
       if (assignTargetBeltSlot !== null) {
-        const { page, slot } = assignTargetBeltSlot;
-        engine.assignQuickSlot(page, slot, sp.id);
+        const { page: page2, slot } = assignTargetBeltSlot;
+        engine.assignQuickSlot(page2, slot, sp.id);
         sfx.equipGear();
-        const pName = page === 2 ? "ATMA" : `S${page + 1}`;
+        const pName = page2 === 2 ? "ATMA" : `S${page2 + 1}`;
         engine.addLog(`${sp.name} \u2192 Kemer ${pName} Slot ${slot + 1} atand\u0131.`, "good");
         assignTargetBeltSlot = null;
         bagAssignHint.classList.remove("show");
@@ -54240,10 +55429,10 @@
     el.appendChild(tag);
     el.addEventListener("click", (ev) => {
       if (assignTargetBeltSlot !== null) {
-        const { page, slot } = assignTargetBeltSlot;
-        engine.assignQuickSlot(page, slot, sk.id);
+        const { page: page2, slot } = assignTargetBeltSlot;
+        engine.assignQuickSlot(page2, slot, sk.id);
         sfx.equipGear();
-        const pName = page === 2 ? "ATMA" : `S${page + 1}`;
+        const pName = page2 === 2 ? "ATMA" : `S${page2 + 1}`;
         engine.addLog(`${sk.name} \u2192 Kemer ${pName} Slot ${slot + 1} atand\u0131.`, "good");
         assignTargetBeltSlot = null;
         bagAssignHint.classList.remove("show");
@@ -54603,9 +55792,14 @@
       primaryLabel = "Beslenme";
       primaryVal = `+${item2.power} Tokluk`;
       primaryCls = "def";
-      if (item2.visual === "food_apple") passives.push("+2 Can yeniler");
-      else if (item2.visual === "food_cooked_meat") passives.push("+8 Can yeniler");
-      else if (item2.visual === "food_raw_meat") passives.push("Ate\u015Fte pi\u015Firilirse Pi\u015Fmi\u015F Geyik Etine d\xF6n\xFC\u015F\xFCr (+75 Tokluk, +8 Can)");
+      const meal = mealOf(item2), left = engine.state.hero.meal;
+      if (meal) {
+        passives.push(...mealLines(meal).slice(1));
+        if (meal.buff && left && left.id !== meal.id) passives.push(`${MEALS[left.id].name} etkisinin yerini al\u0131r`);
+        else if (meal.buff && left) passives.push(`S\xFCren etkiyi ${MEAL_LAST} tura tamamlar`);
+      } else if (item2.visual === "food_apple") passives.push("+2 Can");
+      else if (item2.visual === "food_herb") passives.push("+3 Can");
+      if (ingredientOf(item2)) passives.push("Kamp ate\u015Finde ya da bir alevin yan\u0131nda pi\u015Fer");
     } else if (item2.kind === "whetstone") {
       primaryLabel = "Silah G\xFC\xE7lendirme";
       primaryVal = "+1 Hasar";
@@ -56485,11 +57679,11 @@
     merchantList.appendChild(tabs);
     if (merchantTab === "sell") {
       if (sellableItems.length === 0) {
-        const empty = document.createElement("div");
-        empty.className = "ins-desc";
-        empty.style.padding = "12px 4px";
-        empty.textContent = "\xC7antanda sat\u0131labilecek bo\u015Fta e\u015Fya yok (giyili e\u015Fyalar ve g\xF6rev/anahtar e\u015Fyalar\u0131 sat\u0131lamaz).";
-        merchantList.appendChild(empty);
+        const empty2 = document.createElement("div");
+        empty2.className = "ins-desc";
+        empty2.style.padding = "12px 4px";
+        empty2.textContent = "\xC7antanda sat\u0131labilecek bo\u015Fta e\u015Fya yok (giyili e\u015Fyalar ve g\xF6rev/anahtar e\u015Fyalar\u0131 sat\u0131lamaz).";
+        merchantList.appendChild(empty2);
       } else {
         for (const si of sellableItems) {
           const val = engine.getItemSellValue(si);
@@ -56959,7 +58153,7 @@
     const domNote = enemy.dominatedByHero ? " \xB7 DOM\u0130NE DOST" : enemy.summonedServant ? " \xB7 H\u0130ZMETKAR" : domRest ? "" : " \xB7 Domine Edilebilir";
     enemyInfoStats.textContent = `Can ${enemy.hp}/${enemy.maxHp} \xB7 Hasar ${enemy.dmg} \xB7 Koruma ${enemy.prot} \xB7 G\xFC\xE7 ${eStr} / Zeka ${eInt} / \xC7ev ${eAgi}${eliteBit}${domNote}`;
     const rule = KIND_RULES[enemy.kind];
-    enemyInfoHint.textContent = fam ? `${rule ? `${rule.slice(rule.indexOf(":") + 2)} ` : ""}${knownFamilies(engine.state.discoveredAffinities).has(spec.family) ? fam.hint : "Zaaf\u0131n\u0131 bilmiyorsun. Farkl\u0131 hasar t\xFCrleri dene."}${enemy.kind === "memory_echo" && enemy.rememberedHit ? ` (Son hat\u0131rlanan: ${enemy.rememberedHit})` : ""}` : "Hasar testleri i\xE7in hareketsiz e\u011Fitim kuklas\u0131.";
+    enemyInfoHint.textContent = fam ? `${rule ? `${rule[rule.indexOf(":") + 2].toLocaleUpperCase("tr")}${rule.slice(rule.indexOf(":") + 3)} ` : ""}${engine.lore.known.includes(enemy.kind) ? KIND_LORE[enemy.kind]?.text ?? fam.hint : "Zaaf\u0131n\u0131 bilmiyorsun. Farkl\u0131 hasar t\xFCrleri dene."}${enemy.kind === "memory_echo" && enemy.rememberedHit ? ` (Son hat\u0131rlanan: ${enemy.rememberedHit})` : ""}` : "Hasar testleri i\xE7in hareketsiz e\u011Fitim kuklas\u0131.";
     const disc = engine.state.discoveredAffinities?.[enemy.kind] ?? {};
     enemyInfoAffGrid.innerHTML = "";
     for (const [dk, label] of DMG_KIND_LABELS) {
@@ -57139,7 +58333,7 @@
   var handbookOverlay = document.getElementById("handbookOverlay");
   document.getElementById("btnMenuHandbook").addEventListener("click", () => {
     menuOverlay.classList.remove("show");
-    renderHandbook(document.getElementById("handbookTabs"), document.getElementById("handbookBody"), knownFamilies(engine.state.discoveredAffinities));
+    renderHandbook(document.getElementById("handbookTabs"), document.getElementById("handbookBody"), engine.lore.recipes);
     handbookOverlay.classList.add("show");
   });
   handbookOverlay.addEventListener("click", (e) => {
@@ -57638,12 +58832,12 @@
     if (isTransitioning || !engine.state.alive || hasOpenModal() || renderer.isAnimatingCombat()) return;
     cancelWalk();
     if (beltAssignItemId !== null) {
-      const page = engine.state.hero.activeQuickPage;
+      const page2 = engine.state.hero.activeQuickPage;
       const item2 = engine.getItemById(beltAssignItemId);
       const sp = engine.getLearnedSpellById(beltAssignItemId);
-      engine.assignQuickSlot(page, slotIdx, beltAssignItemId);
+      engine.assignQuickSlot(page2, slotIdx, beltAssignItemId);
       sfx.equipGear();
-      const pName = page === 2 ? "ATMA" : `S${page + 1}`;
+      const pName = page2 === 2 ? "ATMA" : `S${page2 + 1}`;
       const lbl = item2 ? engine.getItemDisplayName(item2) : sp ? sp.name : null;
       if (lbl) engine.addLog(`${lbl} \u2192 Kemer ${pName} Slot ${slotIdx + 1} atand\u0131.`, "good");
       setBeltAssignMode(null);
@@ -57807,7 +59001,8 @@
   forgeBtn.addEventListener("click", () => {
     if (engine.isAdjacentToActiveForge()) openFloorForgeModal();
     else if (engine.isAdjacentToActiveArmory()) openFloorArmoryModal();
-    else openBasinModal();
+    else if (engine.getAdjacentBasin()) openBasinModal();
+    else openCook();
   });
   btnRestart.addEventListener("click", () => {
     if (engine.getGameMode() === "dungeon") {
@@ -57867,6 +59062,12 @@
         statInfoOverlay.classList.remove("show");
       } else if (enemyInfoOverlay.classList.contains("show")) {
         enemyInfoOverlay.classList.remove("show");
+      } else if (cookOverlay.classList.contains("show")) {
+        cookOverlay.classList.remove("show");
+      } else if (bestiaryOverlay.classList.contains("show")) {
+        bestiaryOverlay.classList.remove("show");
+      } else if (document.getElementById("handbookOverlay").classList.contains("show")) {
+        document.getElementById("handbookOverlay").classList.remove("show");
       } else if (forgeOverlay.classList.contains("show")) {
         forgeOverlay.classList.remove("show");
       } else if (merchantOverlay.classList.contains("show")) {
@@ -57950,6 +59151,8 @@
       if (engine.pickupTopGroundItem()) flushEventsAndSyncUI();
     } else if (e.key === "i" || e.key === "I") {
       openBag();
+    } else if (e.key === "b" || e.key === "B") {
+      openBestiary();
     } else if (e.key === "m" || e.key === "M") {
       openMapModal();
     } else if (e.key === "p" || e.key === "P") {

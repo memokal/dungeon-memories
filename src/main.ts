@@ -14,7 +14,7 @@ import { WEAPON_SKILL_CATALOG, WEAPON_SKILL_IDS } from './core/weaponSkills';
 import { drawCoatBasin } from './render/coatfx';
 import { hasSavedGame, loadRecords, saveGame } from './core/save';
 import { ALL_ENEMY_KINDS } from './core/testArena';
-import {
+import { GameEvent,
   AdjustableStatKey,
   INFO_MARK,
   Enemy,
@@ -53,7 +53,11 @@ import { GOLEM_STEP_DUR } from './render/golem';
 import { toneHex } from './render/tone';
 import { RUNE_NAMES } from './core/trials';
 import { drawRuneStone, drawTrialMarker } from './render/trialfx';
-import { knownFamilies, renderHandbook } from './ui/handbook';
+import { damageIcon, loreProgress, portrait, renderBestiary, weakTo } from './ui/bestiary';
+import { foodIcon, renderCook } from './ui/cook';
+import { renderHandbook } from './ui/handbook';
+import { ingredientOf, IngredientId, MEAL_LAST, mealLines, mealOf, MEALS } from './core/cooking';
+import { KIND_LORE } from './core/lore';
 import { drawFloatIcon } from './render/floatfx';
 import { getStatusChips } from './ui/statusChips';
 import { equippedLoad, renderStatsHtml } from './ui/statsSheet';
@@ -73,6 +77,7 @@ const staticIcons: Array<[string, HudIconKind, number]> = [
   ['icoBagViewBag', 'bag', 56],
   ['icoBagViewSpells', 'spellbook', 56],
   ['icoSandbox', 'sandbox', 48],
+  ['icoBestiary', 'bestiary', 48],
   ['icoMap', 'map', 48],
   ['icoMenu', 'menu', 48],
 ];
@@ -532,6 +537,9 @@ function syncModeSwitcherUI(): void {
   });
 }
 
+const bestiaryOverlay = document.getElementById('bestiaryOverlay')!;
+const cookOverlay = document.getElementById('cookOverlay')!;
+
 function hasOpenModal(): boolean {
   return (
     bagOverlay.classList.contains('show') ||
@@ -552,6 +560,8 @@ function hasOpenModal(): boolean {
     journalOverlay.classList.contains('show') ||
     menuOverlay.classList.contains('show') ||
     document.getElementById('handbookOverlay')!.classList.contains('show') ||
+    bestiaryOverlay.classList.contains('show') ||
+    cookOverlay.classList.contains('show') ||
     mainMenuScreen.classList.contains('show') ||
     exitScreen.classList.contains('show')
   );
@@ -626,6 +636,37 @@ tipToast.addEventListener('click', () => {
   if (tipHideTimer !== null) { window.clearTimeout(tipHideTimer); tipHideTimer = null; }
 });
 
+/** Tanınan canavar ya da yeni tarif: kısa bir bildirim, sırayla. Dokunuşları geçirir. */
+const loreToast = document.getElementById('loreToast')!;
+const loreQueue: GameEvent[] = [];
+let loreBusy = false;
+function showNextLore(): void {
+  const ev = loreQueue.shift();
+  if (!ev) { loreBusy = false; return; }
+  loreBusy = true;
+  loreToast.innerHTML = '';
+  const txt = document.createElement('div');
+  if (ev.enemyKind) {
+    loreToast.appendChild(portrait(ev.enemyKind, 112));
+    txt.innerHTML = `<b>Artık ${KIND_LORE[ev.enemyKind]!.acc} tanıyorsun</b><span></span>`;
+    const weak = weakTo(ev.enemyKind).slice(0, 5);
+    txt.lastElementChild!.append(weak.length ? 'Zayıf' : 'Günlüğüne yazıldı', ...weak.map((d) => damageIcon(d, 40)));
+  } else if (ev.mealId) {
+    const m = MEALS[ev.mealId];
+    loreToast.appendChild(foodIcon(m.visual, 112));
+    txt.innerHTML = `<b>Yeni tarif: ${m.name}</b><span>${mealLines(m).join(' · ')}</span>`;
+  }
+  loreToast.appendChild(txt);
+  loreToast.classList.remove('show');
+  void loreToast.offsetWidth;
+  loreToast.classList.add('show');
+  sfx.loreFound();
+  window.setTimeout(() => {
+    loreToast.classList.remove('show');
+    window.setTimeout(showNextLore, 420);
+  }, 3600);
+}
+
 function flushEventsAndSyncUI(): void {
   const evs = engine.consumeEvents();
   const hasCombatBeats = evs.some(
@@ -635,6 +676,11 @@ function flushEventsAndSyncUI(): void {
     for (const ev of evs) {
       if (ev.type === 'tip' && ev.text) showTipToast(ev.text);
       if (ev.type === 'trial_tablet' && ev.runes) showTablet(ev.runes);
+      if (ev.type === 'cook_open') openCook();
+      if (ev.type === 'lore') {
+        loreQueue.push(ev);
+        if (!loreBusy) { loreBusy = true; window.setTimeout(showNextLore, ev.mealId ? 1300 : 700); }
+      }
     }
     if (evs.some((e) => e.type === 'levelup')) {
       btnHeroPortrait.classList.remove('levelup-pulse');
@@ -875,9 +921,39 @@ function renderEscapeButton(busy: boolean): void {
   };
 }
 
+const cookChoice = new Set<IngredientId>();
+function openCook(): void {
+  if (!engine.getHeat()) return;
+  cancelWalk();
+  setBeltAssignMode(null);
+  setThrowMode(null);
+  const have = engine.getIngredients();
+  cookChoice.clear();
+  for (const k of Object.keys(have) as IngredientId[]) if (have[k]) cookChoice.add(k);
+  renderCook(document.getElementById('cookBody')!, engine, cookChoice, () => {
+    if (renderer.isAnimatingCombat() || !engine.cookMeal([...cookChoice])) return;
+    cookOverlay.classList.remove('show');
+    flushEventsAndSyncUI();
+  });
+  cookOverlay.classList.add('show');
+}
+cookOverlay.addEventListener('click', (e) => { if (e.target === cookOverlay) cookOverlay.classList.remove('show'); });
+
+function openBestiary(): void {
+  cancelWalk();
+  document.getElementById('bestiarySub')!.textContent = loreProgress(engine.lore);
+  bestiaryOverlay.classList.add('show');
+  renderBestiary(document.getElementById('bestiaryPage')!, document.getElementById('bestiaryGrid')!, engine.lore);
+  engine.readLore();
+  syncHUD();
+}
+document.getElementById('btnBestiary')!.addEventListener('click', openBestiary);
+bestiaryOverlay.addEventListener('click', (e) => { if (e.target === bestiaryOverlay) bestiaryOverlay.classList.remove('show'); });
+
 function syncHUD(): void {
   const s = engine.state;
   const h = s.hero;
+  document.getElementById('btnBestiary')!.classList.toggle('has-new', engine.lore.fresh.length > 0);
 
   const isSandbox = engine.getGameMode() !== 'dungeon';
   btnTestPanel.style.display = isSandbox ? '' : 'none';
@@ -952,19 +1028,23 @@ function syncHUD(): void {
   const nearActiveForge = engine.isAdjacentToActiveForge();
   const nearActiveArmory = engine.isAdjacentToActiveArmory();
   const nearBasin = nearActiveForge || nearActiveArmory ? undefined : engine.getAdjacentBasin();
+  const heat = nearActiveForge || nearActiveArmory || nearBasin ? null : engine.getHeat();
+  const canCook = !!heat && !engine.isHunted() && (heat.camp || Object.values(engine.getIngredients()).some((n) => n > 0));
   const nearMerchant = s.alive && engine.isAdjacentToMerchant();
   const nearMaster = s.alive && engine.isAdjacentToWeaponMaster();
-  forgeBtn.classList.toggle('show', (nearActiveForge || nearActiveArmory || !!nearBasin) && !onStairs);
+  forgeBtn.classList.toggle('show', (nearActiveForge || nearActiveArmory || !!nearBasin || (canCook && !nearMerchant && !nearMaster)) && !onStairs);
   if (nearActiveForge) {
     forgeBtn.textContent = `⚒ Bileme Örsü (${s.floor.forgeCharges} Hak)`;
   } else if (nearActiveArmory) {
     forgeBtn.textContent = `🛡 Sağlamlaştırma Tezgâhı (${s.floor.armoryCharges} Hak)`;
   } else if (nearBasin?.oil) {
     forgeBtn.textContent = WEAPON_OILS[nearBasin.oil].basin;
+  } else if (canCook) {
+    forgeBtn.textContent = 'Ateşte pişir';
   }
   merchantBtn.classList.toggle('show', nearMerchant && !onStairs && !nearActiveForge && !nearActiveArmory && !nearBasin);
   masterBtn.classList.toggle('show', nearMaster && !onStairs && !nearActiveForge && !nearActiveArmory && !nearBasin && !nearMerchant);
-  renderEscapeButton(onStairs || nearActiveForge || nearActiveArmory || !!nearBasin || nearMerchant || nearMaster);
+  renderEscapeButton(onStairs || nearActiveForge || nearActiveArmory || !!nearBasin || canCook || nearMerchant || nearMaster);
 
   syncModeSwitcherUI();
 
@@ -1996,9 +2076,14 @@ function buildStructuredStatBlock(item: Item): HTMLElement | null {
     primaryLabel = 'Beslenme';
     primaryVal = `+${item.power} Tokluk`;
     primaryCls = 'def';
-    if (item.visual === 'food_apple') passives.push('+2 Can yeniler');
-    else if (item.visual === 'food_cooked_meat') passives.push('+8 Can yeniler');
-    else if (item.visual === 'food_raw_meat') passives.push('Ateşte pişirilirse Pişmiş Geyik Etine dönüşür (+75 Tokluk, +8 Can)');
+    const meal = mealOf(item), left = engine.state.hero.meal;
+    if (meal) {
+      passives.push(...mealLines(meal).slice(1));
+      if (meal.buff && left && left.id !== meal.id) passives.push(`${MEALS[left.id].name} etkisinin yerini alır`);
+      else if (meal.buff && left) passives.push(`Süren etkiyi ${MEAL_LAST} tura tamamlar`);
+    } else if (item.visual === 'food_apple') passives.push('+2 Can');
+    else if (item.visual === 'food_herb') passives.push('+3 Can');
+    if (ingredientOf(item)) passives.push('Kamp ateşinde ya da bir alevin yanında pişer');
   } else if (item.kind === 'whetstone') {
     primaryLabel = 'Silah Güçlendirme';
     primaryVal = '+1 Hasar';
@@ -4503,7 +4588,7 @@ function openEnemyInfoModal(enemy: Enemy): void {
   enemyInfoStats.textContent = `Can ${enemy.hp}/${enemy.maxHp} · Hasar ${enemy.dmg} · Koruma ${enemy.prot} · Güç ${eStr} / Zeka ${eInt} / Çev ${eAgi}${eliteBit}${domNote}`;
   const rule = KIND_RULES[enemy.kind];
   enemyInfoHint.textContent = fam
-    ? `${rule ? `${rule.slice(rule.indexOf(':') + 2)} ` : ''}${knownFamilies(engine.state.discoveredAffinities).has(spec!.family!) ? fam.hint : 'Zaafını bilmiyorsun. Farklı hasar türleri dene.'}${enemy.kind === 'memory_echo' && enemy.rememberedHit ? ` (Son hatırlanan: ${enemy.rememberedHit})` : ''}`
+    ? `${rule ? `${rule[rule.indexOf(':') + 2].toLocaleUpperCase('tr')}${rule.slice(rule.indexOf(':') + 3)} ` : ''}${engine.lore.known.includes(enemy.kind) ? KIND_LORE[enemy.kind]?.text ?? fam.hint : 'Zaafını bilmiyorsun. Farklı hasar türleri dene.'}${enemy.kind === 'memory_echo' && enemy.rememberedHit ? ` (Son hatırlanan: ${enemy.rememberedHit})` : ''}`
     : 'Hasar testleri için hareketsiz eğitim kuklası.';
 
   const disc = engine.state.discoveredAffinities?.[enemy.kind] ?? {};
@@ -4685,7 +4770,7 @@ mapCanvas.addEventListener('click', (e) => {
 const handbookOverlay = document.getElementById('handbookOverlay')!;
 document.getElementById('btnMenuHandbook')!.addEventListener('click', () => {
   menuOverlay.classList.remove('show');
-  renderHandbook(document.getElementById('handbookTabs')!, document.getElementById('handbookBody')!, knownFamilies(engine.state.discoveredAffinities));
+  renderHandbook(document.getElementById('handbookTabs')!, document.getElementById('handbookBody')!, engine.lore.recipes);
   handbookOverlay.classList.add('show');
 });
 handbookOverlay.addEventListener('click', (e) => { if (e.target === handbookOverlay) handbookOverlay.classList.remove('show'); });
@@ -5395,7 +5480,8 @@ stairsBtn.addEventListener('click', () => triggerDescendWithFade());
 forgeBtn.addEventListener('click', () => {
   if (engine.isAdjacentToActiveForge()) openFloorForgeModal();
   else if (engine.isAdjacentToActiveArmory()) openFloorArmoryModal();
-  else openBasinModal();
+  else if (engine.getAdjacentBasin()) openBasinModal();
+  else openCook();
 });
 
 btnRestart.addEventListener('click', () => {
@@ -5460,6 +5546,12 @@ window.addEventListener('keydown', (e) => {
       statInfoOverlay.classList.remove('show');
     } else if (enemyInfoOverlay.classList.contains('show')) {
       enemyInfoOverlay.classList.remove('show');
+    } else if (cookOverlay.classList.contains('show')) {
+      cookOverlay.classList.remove('show');
+    } else if (bestiaryOverlay.classList.contains('show')) {
+      bestiaryOverlay.classList.remove('show');
+    } else if (document.getElementById('handbookOverlay')!.classList.contains('show')) {
+      document.getElementById('handbookOverlay')!.classList.remove('show');
     } else if (forgeOverlay.classList.contains('show')) {
       forgeOverlay.classList.remove('show');
     } else if (merchantOverlay.classList.contains('show')) {
@@ -5533,6 +5625,8 @@ window.addEventListener('keydown', (e) => {
     if (engine.pickupTopGroundItem()) flushEventsAndSyncUI();
   } else if (e.key === 'i' || e.key === 'I') {
     openBag();
+  } else if (e.key === 'b' || e.key === 'B') {
+    openBestiary();
   } else if (e.key === 'm' || e.key === 'M') {
     openMapModal();
   } else if (e.key === 'p' || e.key === 'P') {

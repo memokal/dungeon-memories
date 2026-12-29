@@ -6692,16 +6692,7 @@ function drawItemInk48(ctx: CanvasRenderingContext2D, visual: VisualStyleId, siz
       // Protruding ivory joint bone on right (matching cooked venison silhouette!), deep ruby-red raw meat,
       // pale cream fat cap rim, natural marbling veins & fresh glistening highlights!
       // 1. Protruding raw bone handle on upper-right
-      const boneG = ctx.createLinearGradient(29, 15, 43, 27);
-      boneG.addColorStop(0, '#faf3e4'); boneG.addColorStop(1, '#cfc2a8');
-      ctx.fillStyle = boneG;
-      ctx.beginPath();
-      ctx.moveTo(27, 22); ctx.lineTo(38, 13.5); ctx.lineTo(42.5, 18); ctx.lineTo(31, 27);
-      ctx.closePath(); ctx.fill(); stroke(2.1);
-      // Double bone knuckle end
-      ctx.fillStyle = '#f5ecd9';
-      ctx.beginPath(); ctx.arc(39.2, 13.4, 3.3, 0, Math.PI * 2); ctx.arc(42.2, 16.8, 3.1, 0, Math.PI * 2);
-      ctx.fill(); stroke(1.9);
+      boneEnd(ctx, 29, 24, 40, 14.5);
 
       // 2. Outer pale fat rind behind the raw cut
       ctx.fillStyle = '#f7d7d4';
@@ -6745,6 +6736,147 @@ function drawItemInk48(ctx: CanvasRenderingContext2D, visual: VisualStyleId, siz
       ctx.beginPath(); ctx.ellipse(15.5, 21.5, 3.2, 1.5, -0.55, 0, Math.PI * 2); ctx.fill();
       break;
     }
+    case 'food_mushroom':
+    case 'food_ember_mushroom': {
+      const burnt = visual === 'food_ember_mushroom';
+      if (burnt) {
+        // Şişe dizilmiş, közde büzüşmüş
+        ctx.strokeStyle = '#0b0d14'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(5, 43); ctx.lineTo(44, 6); ctx.stroke();
+        ctx.strokeStyle = '#a87a48'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(5, 43); ctx.lineTo(44, 6); ctx.stroke();
+      }
+      const caps: Array<[number, number, number, number]> = burnt ? [[15, 33, 0.62, -0.75], [30, 19, 0.74, -0.75]] : [[33, 32, 0.56, 0.18], [20, 23, 1, -0.06]];
+      for (const [mx, my, k, rot] of caps) {
+        ctx.save(); ctx.translate(mx, my); ctx.rotate(rot); ctx.scale(k, k);
+        ctx.fillStyle = burnt ? '#a98e6a' : '#eadfc6';
+        ctx.beginPath(); ctx.moveTo(-5, 0); ctx.quadraticCurveTo(-3.6, 10, -6.6, 18); ctx.quadraticCurveTo(0, 21.5, 6.6, 18); ctx.quadraticCurveTo(3.6, 10, 5, 0); ctx.closePath(); ctx.fill(); stroke(2.4 / k);
+        ctx.fillStyle = burnt ? '#5c4a3a' : '#c9b795';
+        ctx.beginPath(); ctx.ellipse(0, 1.5, 12, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+        const mc = ctx.createLinearGradient(0, -16, 0, 4);
+        mc.addColorStop(0, burnt ? '#7b4a26' : '#c98a58'); mc.addColorStop(1, burnt ? '#2a1610' : '#7a4224');
+        ctx.fillStyle = mc;
+        ctx.beginPath(); ctx.moveTo(-16.5, 1); ctx.bezierCurveTo(-16, -20, 16, -20, 16.5, 1); ctx.quadraticCurveTo(0, 6.5, -16.5, 1); ctx.closePath(); ctx.fill(); stroke(2.4 / k);
+        if (burnt) {
+          ctx.strokeStyle = '#ff9a45'; ctx.lineWidth = 1.7;
+          ctx.beginPath(); ctx.moveTo(-14, 0.8); ctx.quadraticCurveTo(0, 5, 14, 0.8); ctx.stroke();
+        } else {
+          ctx.fillStyle = 'rgba(246, 226, 190, 0.85)';
+          for (const [sx, sy, sr] of [[-8, -5, 2.2], [1, -10, 2.6], [8.5, -4.5, 1.9]] as const) { ctx.beginPath(); ctx.ellipse(sx, sy, sr, sr * 0.75, 0, 0, Math.PI * 2); ctx.fill(); }
+        }
+        ctx.restore();
+      }
+      break;
+    }
+    case 'food_herb': {
+      ctx.strokeStyle = '#0b0d14'; ctx.lineWidth = 5;
+      const stem = () => { ctx.beginPath(); ctx.moveTo(17, 44); ctx.quadraticCurveTo(22, 28, 27, 7); ctx.stroke(); };
+      stem(); ctx.strokeStyle = '#5f8f4a'; ctx.lineWidth = 2.6; stem();
+      const leaf = (lx: number, ly: number, rot: number, len: number, col: string) => {
+        ctx.save(); ctx.translate(lx, ly); ctx.rotate(rot);
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(len * 0.45, -len * 0.42, len, 0); ctx.quadraticCurveTo(len * 0.45, len * 0.42, 0, 0); ctx.closePath(); ctx.fill(); stroke(2.1);
+        ctx.strokeStyle = 'rgba(226, 246, 196, 0.65)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(len * 0.78, 0); ctx.stroke();
+        ctx.restore();
+      };
+      leaf(19, 37, -2.75, 14, '#4f8f45'); leaf(20, 34, -0.25, 17, '#5fa653');
+      leaf(22, 26, -2.60, 16, '#5fa653'); leaf(23, 22, -0.45, 17, '#79c268');
+      leaf(25, 15, -2.35, 12, '#79c268'); leaf(26, 11, -0.95, 12, '#95d880');
+      break;
+    }
+    case 'food_brew': {
+      steam(ctx, [[18, 12], [27, 10]]);
+      // Toprak bardak
+      ctx.strokeStyle = '#0b0d14'; ctx.lineWidth = 6.4;
+      ctx.beginPath(); ctx.arc(37, 28, 6.4, -1.35, 1.35); ctx.stroke();
+      ctx.strokeStyle = '#b4754a'; ctx.lineWidth = 2.8;
+      ctx.beginPath(); ctx.arc(37, 28, 6.4, -1.35, 1.35); ctx.stroke();
+      const cup = ctx.createLinearGradient(8, 0, 38, 0);
+      cup.addColorStop(0, '#d29a68'); cup.addColorStop(0.55, '#a86a40'); cup.addColorStop(1, '#6e4024');
+      ctx.fillStyle = cup;
+      ctx.beginPath(); ctx.moveTo(8, 18); ctx.lineTo(38, 18); ctx.quadraticCurveTo(37.5, 36, 31, 42); ctx.lineTo(15, 42); ctx.quadraticCurveTo(8.5, 36, 8, 18); ctx.closePath(); ctx.fill(); stroke(2.5);
+      ctx.strokeStyle = 'rgba(70, 36, 18, 0.7)'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(10, 30); ctx.quadraticCurveTo(23, 33.5, 36.4, 30); ctx.stroke();
+      ctx.fillStyle = '#86b84a';
+      ctx.beginPath(); ctx.ellipse(23, 18, 15, 4.6, 0, 0, Math.PI * 2); ctx.fill(); stroke(2.3);
+      ctx.fillStyle = 'rgba(226, 246, 180, 0.75)';
+      ctx.beginPath(); ctx.ellipse(18, 17.2, 5, 1.4, -0.1, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3f7a3a';
+      ctx.beginPath(); ctx.moveTo(24, 19); ctx.quadraticCurveTo(29, 14.4, 34, 17.4); ctx.quadraticCurveTo(29.5, 20.8, 24, 19); ctx.closePath(); ctx.fill(); stroke(1.4);
+      break;
+    }
+    case 'food_stew':
+    case 'food_soup': {
+      const meaty = visual === 'food_stew';
+      steam(ctx, meaty ? [[17, 13], [31, 12]] : [[24, 11]]);
+      const bowl = ctx.createLinearGradient(0, 20, 0, 43);
+      bowl.addColorStop(0, meaty ? '#6a7386' : '#b98652'); bowl.addColorStop(1, meaty ? '#2c3242' : '#5e3a1e');
+      ctx.fillStyle = bowl;
+      ctx.beginPath(); ctx.moveTo(4, 21); ctx.quadraticCurveTo(6, 40, 17, 42.5); ctx.lineTo(31, 42.5); ctx.quadraticCurveTo(42, 40, 44, 21); ctx.closePath(); ctx.fill(); stroke(2.5);
+      if (!meaty) {
+        ctx.strokeStyle = 'rgba(70, 40, 18, 0.6)'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(9, 32); ctx.quadraticCurveTo(24, 38, 39, 32); ctx.stroke();
+      }
+      ctx.fillStyle = meaty ? '#8a4a20' : '#e6d3a2';
+      ctx.beginPath(); ctx.ellipse(24, 21, 20, 6.8, 0, 0, Math.PI * 2); ctx.fill(); stroke(2.4);
+      ctx.fillStyle = meaty ? 'rgba(232, 156, 84, 0.45)' : 'rgba(255, 250, 226, 0.75)';
+      ctx.beginPath(); ctx.ellipse(16, 19, 7, 1.8, -0.08, 0, Math.PI * 2); ctx.fill();
+      if (meaty) {
+        for (const [mx, my, mr] of [[17, 20.5, -0.3], [28, 22, 0.25]] as const) {
+          ctx.save(); ctx.translate(mx, my); ctx.rotate(mr);
+          ctx.fillStyle = '#5a2310'; ctx.beginPath(); ctx.roundRect(-5.4, -4.6, 10.8, 7.6, 2.4); ctx.fill(); stroke(1.8);
+          ctx.fillStyle = '#b8653a'; ctx.beginPath(); ctx.roundRect(-3.8, -3.6, 7.6, 2.6, 1.3); ctx.fill();
+          ctx.restore();
+        }
+      }
+      for (const [mx, my, k] of (meaty ? [[36, 18.6, 0.8]] : [[17, 21.5, 1], [30, 19.4, 0.9]]) as Array<[number, number, number]>) {
+        ctx.save(); ctx.translate(mx, my); ctx.scale(k, k);
+        ctx.fillStyle = '#a56c40';
+        ctx.beginPath(); ctx.moveTo(-6, 0); ctx.bezierCurveTo(-6, -7, 6, -7, 6, 0); ctx.lineTo(1.8, 0.4); ctx.lineTo(1.8, 4); ctx.lineTo(-1.8, 4); ctx.lineTo(-1.8, 0.4); ctx.closePath(); ctx.fill(); stroke(1.7);
+        ctx.restore();
+      }
+      if (!meaty) {
+        ctx.fillStyle = '#4f8f45';
+        ctx.beginPath(); ctx.moveTo(22, 25); ctx.quadraticCurveTo(27, 21.6, 32, 24.4); ctx.quadraticCurveTo(27, 27.6, 22, 25); ctx.closePath(); ctx.fill(); stroke(1.3);
+      }
+      break;
+    }
+    case 'food_feast': {
+      steam(ctx, [[19, 9], [28, 7]]);
+      // Tahta tabak
+      ctx.fillStyle = '#6e4322';
+      ctx.beginPath(); ctx.ellipse(24, 35.5, 21, 8.4, 0, 0, Math.PI * 2); ctx.fill(); stroke(2.5);
+      ctx.fillStyle = '#a56f3e';
+      ctx.beginPath(); ctx.ellipse(24, 33.5, 17.6, 5.8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.translate(5.5, 5); ctx.scale(0.80, 0.80); roastBody(ctx, stroke); ctx.restore();
+      for (const [lx, ly, rot] of [[8, 34, -2.5], [10, 37, 2.8], [38, 31, -0.6]] as const) {
+        ctx.save(); ctx.translate(lx, ly); ctx.rotate(rot);
+        ctx.fillStyle = '#5fa653'; ctx.beginPath(); ctx.moveTo(-4, 0); ctx.quadraticCurveTo(1, -4.4, 7, 0); ctx.quadraticCurveTo(1, 4.4, -4, 0); ctx.closePath(); ctx.fill(); stroke(1.6);
+        ctx.restore();
+      }
+      for (const [mx, my, k] of [[31, 37, 1], [38.5, 35.5, 0.75]] as const) {
+        ctx.save(); ctx.translate(mx, my); ctx.scale(k, k);
+        ctx.fillStyle = '#e4d6b8'; ctx.fillRect(-2, 0, 4, 4.4); 
+        ctx.fillStyle = '#b87a4a'; ctx.beginPath(); ctx.moveTo(-6.4, 0.6); ctx.bezierCurveTo(-6, -8, 6, -8, 6.4, 0.6); ctx.closePath(); ctx.fill(); stroke(1.8);
+        ctx.restore();
+      }
+      break;
+    }
+    case 'food_herb_roast': {
+      steam(ctx, [[18, 11], [27, 9]]);
+      ctx.save(); ctx.translate(0, 1); roastBody(ctx, stroke); ctx.restore();
+      for (const [lx, ly, rot, k] of [[13, 25, -0.6, 0.8], [22, 21, 0.5, 0.7], [20, 32, -0.2, 0.9], [29, 28, 0.9, 0.7]] as const) {
+        ctx.save(); ctx.translate(lx, ly); ctx.rotate(rot); ctx.scale(k, k);
+        ctx.fillStyle = '#6fb85c'; ctx.beginPath(); ctx.moveTo(-5, 0); ctx.quadraticCurveTo(0, -4.6, 6, 0); ctx.quadraticCurveTo(0, 4.6, -5, 0); ctx.closePath(); ctx.fill(); stroke(1.7);
+        ctx.restore();
+      }
+      ctx.fillStyle = '#5fa653';
+      ctx.beginPath(); ctx.moveTo(6, 38); ctx.quadraticCurveTo(14, 33, 23, 41); ctx.quadraticCurveTo(13, 46, 6, 38); ctx.closePath(); ctx.fill(); stroke(2.1);
+      ctx.strokeStyle = 'rgba(226, 246, 196, 0.65)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(9, 38.6); ctx.quadraticCurveTo(15, 38, 20, 40.6); ctx.stroke();
+      break;
+    }
     case 'food_cooked_meat': {
       // Rich Golden-Seared Roasted Venison Steak with charred grill marks, bone handle & rising warm steam!
       // Rising appetizing steam wisps
@@ -6754,9 +6886,7 @@ function drawItemInk48(ctx: CanvasRenderingContext2D, visual: VisualStyleId, siz
       ctx.moveTo(27, 10); ctx.quadraticCurveTo(25, 6.5, 28, 3);
       ctx.stroke();
       // Protruding bone end on right
-      ctx.fillStyle = '#f5ebd6';
-      ctx.beginPath(); ctx.roundRect(30, 22, 12, 6.5, 3); ctx.fill(); stroke(2.1);
-      ctx.beginPath(); ctx.arc(41.5, 23, 3.2, 0, Math.PI * 2); ctx.arc(41.5, 27.5, 3.2, 0, Math.PI * 2); ctx.fill(); stroke(1.8);
+      boneEnd(ctx, 30, 25, 41, 25);
       // Juicy roasted steak body
       const cg = ctx.createRadialGradient(18, 22, 3, 22, 26, 18);
       cg.addColorStop(0, '#e08946'); cg.addColorStop(0.55, '#9e471b'); cg.addColorStop(1, '#521e08');
@@ -7815,7 +7945,36 @@ export function drawChestAnimated(
   ctx.restore();
 }
 
-export type HudIconKind = 'wait' | 'search' | 'bag' | 'spellbook' | 'journal' | 'map' | 'menu' | 'stairs' | 'speed' | 'sandbox';
+export type HudIconKind = 'wait' | 'search' | 'bag' | 'spellbook' | 'journal' | 'bestiary' | 'map' | 'menu' | 'stairs' | 'speed' | 'sandbox';
+
+/** Yemeğin üstünde tüten buhar */
+function steam(ctx: CanvasRenderingContext2D, at: ReadonlyArray<readonly [number, number]>): void {
+  ctx.strokeStyle = 'rgba(255, 245, 220, 0.72)'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (const [x, y] of at) { ctx.moveTo(x, y); ctx.quadraticCurveTo(x - 2.4, y - 4, x + 1, y - 7.4); }
+  ctx.stroke();
+}
+
+/** Etten çıkan kemik: tek parça, tek kenar çizgisi */
+function boneEnd(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void {
+  const a = Math.atan2(y1 - y0, x1 - x0), nx = -Math.sin(a) * 2.7, ny = Math.cos(a) * 2.7;
+  for (const [col, grow] of [['#0a0b12', 2.1], ['#f5ebd6', 0]] as const) {
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 5 + grow * 2;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    for (const k of [-1, 1]) { ctx.beginPath(); ctx.arc(x1 + nx * k, y1 + ny * k, 3.1 + grow, 0, Math.PI * 2); ctx.fill(); }
+  }
+}
+
+/** Kemikli kızarmış et */
+function roastBody(ctx: CanvasRenderingContext2D, stroke: (w: number) => void): void {
+  boneEnd(ctx, 30, 25, 41, 25);
+  const g = ctx.createRadialGradient(18, 22, 3, 22, 26, 18);
+  g.addColorStop(0, '#e08946'); g.addColorStop(0.55, '#9e471b'); g.addColorStop(1, '#521e08');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.moveTo(6, 26); ctx.bezierCurveTo(6, 13, 19, 10, 30, 15); ctx.bezierCurveTo(37, 20, 36, 34, 26, 39); ctx.bezierCurveTo(15, 42, 6, 36, 6, 26); ctx.closePath(); ctx.fill(); stroke(2.5);
+  ctx.fillStyle = 'rgba(255, 226, 168, 0.55)';
+  ctx.beginPath(); ctx.ellipse(15, 19, 4.5, 2, -0.4, 0, Math.PI * 2); ctx.fill();
+}
 
 /**
  * Handcrafted RPG HUD icons (zero system emojis!) matching Dungeon Memories art style.
@@ -7892,6 +8051,19 @@ export function drawHudIcon(ctx: CanvasRenderingContext2D, kind: HudIconKind, si
     ctx.lineTo(18.6, 17.2); ctx.lineTo(17, 21); ctx.lineTo(15.4, 17.2);
     ctx.lineTo(11.6, 15.8); ctx.lineTo(15.4, 14.4); ctx.closePath();
     ctx.fill();
+  } else if (kind === 'bestiary') {
+    // Pençe izli deri kapaklı defter
+    ctx.fillStyle = '#f0dfb8';
+    ctx.beginPath(); ctx.roundRect(8, 5, 18, 22.5, 2.5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#6a3b2a';
+    ctx.beginPath(); ctx.roundRect(6, 4.5, 18, 22.5, 2.5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#43231a';
+    ctx.fillRect(6, 5.4, 3.6, 20.8);
+    ctx.fillStyle = '#f0dfb8';
+    ctx.beginPath(); ctx.ellipse(17, 19.6, 3.9, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+    for (const [px, py, r] of [[12.3, 15.4, -0.4], [15.5, 12.6, -0.1], [19.2, 12.8, 0.15], [22, 15.9, 0.45]] as const) {
+      ctx.beginPath(); ctx.ellipse(px, py, 1.45, 2.1, r, 0, Math.PI * 2); ctx.fill();
+    }
   } else if (kind === 'journal') {
     // Original Dungeon Memories Rolled Parchment / Paper Note Icon (distinct from SPD's red book!)
     ctx.fillStyle = '#e8d8b5';

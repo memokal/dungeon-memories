@@ -1470,9 +1470,63 @@
   .hb-row > canvas { width: 56px; height: 56px; flex-shrink: 0; background: #0c0f17; border: 1px solid #2f374c; border-radius: 4px; }
   .hb-row b { font-family: Georgia, "Times New Roman", serif; font-size: 14px; color: var(--parchment); }
   .hb-row p { font-size: 13px; line-height: 1.4; color: #c3cde2; margin-top: 4px; }
-  .hb-aff { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 11px; color: var(--muted); }
-  .hb-aff span { width: 60px; }
-  .hb-aff canvas { width: 18px; height: 18px; }
+  /* Canavar günlüğü */
+  .top-tool { position: relative; }
+  .top-tool.has-new::after { content: ""; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); border: 1.5px solid #0a0b12; }
+  .bs-page { height: 236px; flex-shrink: 0; overflow-y: auto; padding: 12px; background: #0c0f17; border: 1px solid #2f374c; border-radius: 4px; }
+  .bs-page p { font-size: 13px; line-height: 1.4; color: #c3cde2; margin-top: 8px; }
+  .bs-page .bs-empty { margin: 0; color: var(--muted); }
+  .bs-head { display: flex; gap: 12px; align-items: center; }
+  .bs-head canvas { width: 64px; height: 64px; flex-shrink: 0; }
+  .bs-head h3 { font: 700 16px/1.25 Georgia, "Times New Roman", serif; color: var(--parchment); }
+  .bs-head span { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .bs-aff { display: flex; gap: 8px; margin-top: 8px; font-size: 12px; line-height: 20px; }
+  .bs-aff b { width: 64px; flex-shrink: 0; font-weight: 500; color: var(--muted); }
+  .bs-aff div { display: flex; flex-wrap: wrap; gap: 0 12px; }
+  .bs-aff span { display: inline-flex; align-items: center; gap: 4px; color: #c3cde2; }
+  .bs-aff.weak span { color: #ffe299; }
+  .bs-aff canvas { width: 18px; height: 18px; }
+  .bs-list { flex: 1; min-height: 0; height: 40vh; overflow-y: auto; padding-right: 8px; margin-right: -4px; position: relative; }
+  .bs-list h3, .ck-recipes h3 { display: flex; justify-content: space-between; font-size: 12px; font-weight: 500; color: var(--muted); margin: 16px 0 8px; }
+  .bs-list h3:first-child { margin-top: 4px; }
+  .bs-list h3 span, .ck-recipes h3 span { font-weight: 400; font-variant-numeric: tabular-nums; }
+  .bs-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .bs-cell { aspect-ratio: 1; padding: 0; position: relative; display: flex; align-items: center; justify-content: center; border-radius: 4px; border: 1px solid #232a3b; background: #0a0d14; color: #46506a; font: 500 18px/1 Georgia, serif; cursor: pointer; }
+  .bs-cell canvas { width: 88%; height: 88%; }
+  .bs-cell.met { border-color: #3a4560; background: #10141f; }
+  .bs-cell.known { border-color: #8a7043; background: #1c1810; }
+  .bs-cell.on { outline: 2px solid var(--parchment); outline-offset: 1px; }
+  .bs-cell.fresh::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
+  /* Pişirme */
+  .ck-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .ck-in { min-height: 100px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 4px; border: 1px solid #2f374c; background: #0c0f17; color: var(--text); font: 400 12px/1.2 inherit; font-family: inherit; cursor: pointer; }
+  .ck-in canvas { width: 44px; height: 44px; }
+  .ck-in b { font-size: 13px; font-weight: 500; }
+  .ck-in span { font-size: 12px; color: var(--muted); }
+  .ck-in.on { border-color: var(--brass-hi); background: #2a2314; }
+  .ck-in:disabled { opacity: 0.4; cursor: default; }
+  .ck-out { display: flex; align-items: center; gap: 12px; min-height: 108px; margin: 12px 0; padding: 12px; border-radius: 4px; background: #0c0f17; border: 1px solid #2f374c; }
+  .ck-out > canvas { width: 56px; height: 56px; flex-shrink: 0; }
+  .ck-out b { display: block; font: 700 15px/1.25 Georgia, "Times New Roman", serif; color: var(--parchment); margin-bottom: 4px; }
+  .ck-out span { display: block; font-size: 13px; line-height: 1.4; color: #c3cde2; }
+  .ck-out p { font-size: 13px; line-height: 1.4; color: var(--muted); }
+  .ck-recipes > div { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .ck-recipes button { aspect-ratio: 1; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 4px; border: 1px solid #232a3b; background: #0a0d14; cursor: pointer; }
+  .ck-recipes button.sure { border-color: #8a7043; }
+  .ck-recipes button.sure:disabled { opacity: 0.55; }
+  .ck-recipes button:disabled { cursor: default; }
+  .ck-recipes canvas { width: 88%; height: 88%; }
+  /* Tanıma bildirimi: dövüşün üstünde durur, dokunuşu geçirir */
+  #loreToast { position: absolute; top: max(144px, 20%); left: 50%; width: max-content; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 12px; padding: 8px 20px 8px 12px; background: rgba(12, 15, 24, 0.94); z-index: 21; pointer-events: none; opacity: 0; transform: translate(-50%, 8px); transition: opacity 0.32s ease, transform 0.32s ease; }
+  #loreToast.show { opacity: 1; transform: translate(-50%, 0); }
+  #loreToast::before, #loreToast::after { content: ""; position: absolute; left: 0; right: 0; height: 1px; background: var(--brass-hi); transform: scaleX(0); transition: transform 0.6s ease 0.12s; }
+  #loreToast::before { top: 0; }
+  #loreToast::after { bottom: 0; }
+  #loreToast.show::before, #loreToast.show::after { transform: scaleX(1); }
+  #loreToast > canvas { width: 48px; height: 48px; flex-shrink: 0; }
+  #loreToast b { display: block; font: 700 15px/1.3 Georgia, "Times New Roman", serif; color: var(--parchment); }
+  #loreToast span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; line-height: 1.35; color: #c3cde2; }
+  #loreToast span canvas { width: 20px; height: 20px; }
   .log-hist-row.info-row { border-left: 2px solid #8a7043; padding-left: 8px; }
   .log-hist-row .log-tag { color: #ffe299; font-weight: 700; margin-right: 4px; }
   .tt-runes { display: flex; justify-content: center; gap: 16px; padding: 8px 0; }
@@ -1938,6 +1992,9 @@
         <button class="top-tool bevel test-btn" id="btnTestPanel" title="Test Ortamı Paneli (T)">
           <canvas id="icoSandbox" width="48" height="48"></canvas>
         </button>
+        <button class="top-tool bevel" id="btnBestiary" title="Canavar günlüğü (B)">
+          <canvas id="icoBestiary" width="48" height="48"></canvas>
+        </button>
         <button class="top-tool bevel" id="btnMap" title="Harita (M)">
           <canvas id="icoMap" width="48" height="48"></canvas>
         </button>
@@ -1965,6 +2022,7 @@
     <button class="context-pill-btn escape" id="escapeBtn"></button>
     <button class="context-pill-btn forge" id="masterBtn">⚔ Savaşçı Usta</button>
     <div id="tipToast"></div>
+    <div id="loreToast" role="status"></div>
     <div id="beltAssignBanner">Kemerden bir slot seç (Sekme değiştirebilirsin) · İptal için haritaya dokun</div>
     <div id="throwBanner"><span id="throwBannerText">Fırlatılacak kareyi seç</span><button class="throw-cancel-btn" id="btnCancelThrow">İptal</button></div>
     <div id="rangedAimBanner"><span id="rangedAimText">Nişan: Hedef kareye dokun</span><button class="throw-cancel-btn" id="btnCancelAim">İptal</button></div>
@@ -2193,6 +2251,19 @@
     </div>
 
     <!-- KİTAPÇIK -->
+    <div class="overlay" id="bestiaryOverlay">
+      <div class="rpg-sheet">
+        <div class="sheet-head"><div><h2>Canavar günlüğü</h2><div class="hero-stat-line" id="bestiarySub"></div></div></div>
+        <div class="bs-page" id="bestiaryPage"></div>
+        <div class="bs-list" id="bestiaryGrid"></div>
+      </div>
+    </div>
+    <div class="overlay forge-layer" id="cookOverlay">
+      <div class="rpg-sheet">
+        <div class="sheet-head"><div><h2>Ateşte pişir</h2><div class="hero-stat-line">Her malzemeden bir tane, bir tur sürer</div></div></div>
+        <div id="cookBody"></div>
+      </div>
+    </div>
     <div class="overlay" id="handbookOverlay" style="z-index:41;">
       <div class="rpg-sheet">
         <div class="sheet-head"><h2>Kitapçık</h2></div>
