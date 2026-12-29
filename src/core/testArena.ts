@@ -23,6 +23,7 @@ import { decorateRoomTiles, RoomRect } from './rooms';
 import {
   Enemy,
   EnemyKind,
+  RareId,
   Item,
   ItemQuality,
   MagicElement,
@@ -32,6 +33,7 @@ import {
   ScrollGlyphId,
   Tile,
 } from './types';
+import { RARES } from './rares';
 
 export interface TestMonsterCellSpec {
   kind: EnemyKind;
@@ -55,7 +57,7 @@ export const TEST_MONSTER_CELLS: TestMonsterCellSpec[] = [
   { kind: 'duelist_archer', label: 'Nişancı',        x: 42, y: 22, w: 4, h: 4, doorX: 43, doorY: 21 },
 ];
 
-export const ALL_ENEMY_KINDS: Array<{ kind: EnemyKind; name: string }> = [
+export const ALL_ENEMY_KINDS: Array<{ kind: EnemyKind; name: string; rare?: RareId }> = [
   { kind: 'dummy', name: 'Eğitim Kuklası' },
   { kind: 'rat', name: 'Kül Sıçanı' },
   { kind: 'slime', name: 'Gölge Balçığı' },
@@ -79,6 +81,10 @@ export const ALL_ENEMY_KINDS: Array<{ kind: EnemyKind; name: string }> = [
   { kind: 'clan_adept', name: 'Meclis Büyücüsü' },
   { kind: 'clan_shade', name: 'Gece Eli Fedaisi' },
   { kind: 'rune_golem', name: 'Rün Golemi' },
+  { kind: 'bellows_man', name: 'Körükçü' },
+  { kind: 'lode_anvil', name: 'Mıknatıslı Örs' },
+  { kind: 'silver_weaver', name: 'Gümüş Örücü' },
+  { kind: 'marble_maiden', name: 'Mermer Bakire' },
   { kind: 'moon_monk', name: 'Ay Keşişi' },
   { kind: 'mirror_wraith', name: 'Ayna Tayfı' },
   { kind: 'moon_moth', name: 'Ay Güvesi' },
@@ -88,6 +94,7 @@ export const ALL_ENEMY_KINDS: Array<{ kind: EnemyKind; name: string }> = [
   { kind: 'forge_master', name: 'Ocak Ustası (Patron)' },
   { kind: 'eclipsed_priestess', name: 'Tutulmuş Rahibe (Patron)' },
   { kind: 'memory_self', name: 'Kendi Hatıran (Patron)' },
+  ...(Object.keys(RARES) as RareId[]).map((rare) => ({ kind: RARES[rare].kind, name: `${RARES[rare].name}, ${RARES[rare].title}`, rare })),
 ];
 
 /**

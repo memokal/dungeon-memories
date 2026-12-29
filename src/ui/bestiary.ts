@@ -1,9 +1,11 @@
 /** Canavar günlüğü: üstte seçili canavarın sayfası, altta bölgelere göre portreler. */
 import { DamageKind, habitText, KIND_RULES, KIND_SPECS, FAMILIES } from '../core/bestiary';
 import { DAMAGE_KINDS, fullAffinity, KIND_LORE, Lore, LORE_REGIONS, SHIFTING } from '../core/lore';
-import { EnemyKind } from '../core/types';
+import { RARES } from '../core/rares';
+import { EnemyKind, RareId } from '../core/types';
 import { drawMonsterCraft } from '../render/art';
 import { drawFloatIcon, FloatIcon } from '../render/floatfx';
+import { makeLateView } from '../render/lateMonsters';
 
 export const DAMAGE_ICON: Record<DamageKind, FloatIcon> = {
   slash: 'slash', pierce: 'pierce', crush: 'crush', fire: 'flame', water: 'water', earth: 'stone', air: 'wind', electric: 'bolt', light: 'light', dark: 'dark', poison: 'poison',
@@ -14,13 +16,14 @@ const DAMAGE_NAME: Record<DamageKind, string> = {
 const ALL = LORE_REGIONS.flatMap((r) => r.kinds);
 
 /** Portre; shade: yalnız gölgesi */
-export function portrait(kind: EnemyKind, px: number, shade = false): HTMLCanvasElement {
+export function portrait(kind: EnemyKind, px: number, shade = false, rare?: RareId): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = cv.height = px;
   const c = cv.getContext('2d')!;
   c.save();
   c.scale(px / 100, px / 100);
-  drawMonsterCraft(c, kind, 0.4, { facing: 1 });
+  if (rare === 'dipsiz') { c.translate(50, 90); c.scale(1.2, 1.2); c.translate(-50, -90); }
+  drawMonsterCraft(c, kind, 0.4, { facing: 1, rare, belly: rare === 'dipsiz' ? ['ring_atk', 'helm'] : undefined, late: { ...makeLateView(), bald: rare === 'kel_riza' } });
   c.restore();
   if (shade) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = '#222a3e'; c.fillRect(0, 0, px, px); }
   return cv;
@@ -80,6 +83,20 @@ function page(box: HTMLElement, lore: Lore, kind: EnemyKind | null, hiddenRegion
   for (const l of lines) if (l) { const p = document.createElement('p'); p.textContent = l[0].toLocaleUpperCase('tr') + l.slice(1); box.appendChild(p); }
 }
 
+function rarePage(box: HTMLElement, lore: Lore, id: RareId): void {
+  const r = RARES[id], met = lore.rares[id] !== undefined, kills = lore.rares[id] ?? 0;
+  box.innerHTML = '';
+  box.scrollTop = 0;
+  const head = document.createElement('div'), txt = document.createElement('div');
+  head.className = 'bs-head';
+  txt.innerHTML = `<h3>${met ? `${r.name}, ${r.title}` : 'Adı var, yüzü yok'}</h3><span>${met ? `${KIND_LORE[r.kind]!.name}${kills ? ` · ${kills} kez yendin` : ''}` : 'Henüz karşılaşmadın'}</span>`;
+  head.append(portrait(r.kind, 144, !met, id), txt);
+  box.appendChild(head);
+  const p = document.createElement('p');
+  p.textContent = met ? r.rule : 'Bu bölgede adı olan biri dolaşıyor. Bir koşuda en çok bir kez çıkar.';
+  box.appendChild(p);
+}
+
 export function renderBestiary(detail: HTMLElement, grid: HTMLElement, lore: Lore, pick?: EnemyKind): void {
   const start = pick ?? lore.fresh[lore.fresh.length - 1] ?? lore.known[lore.known.length - 1] ?? lore.met[lore.met.length - 1] ?? null;
   const fresh = new Set(lore.fresh);
@@ -107,6 +124,14 @@ export function renderBestiary(detail: HTMLElement, grid: HTMLElement, lore: Lor
       if (hidden) b.textContent = '?'; else b.appendChild(portrait(k, 104, !met));
       b.addEventListener('click', () => show(k, hidden, b));
       if (k === start) b.classList.add('on');
+      box.appendChild(b);
+    }
+    if (r.rare && !hidden) {
+      const id = r.rare, met = lore.rares[id] !== undefined, b = document.createElement('button');
+      b.className = `bs-cell${lore.rares[id] ? ' known' : met ? ' met' : ''}`;
+      b.setAttribute('aria-label', met ? RARES[id].name : 'Bilinmiyor');
+      b.appendChild(portrait(RARES[id].kind, 104, !met, id));
+      b.addEventListener('click', () => { rarePage(detail, lore, id); grid.querySelector('.on')?.classList.remove('on'); b.classList.add('on'); });
       box.appendChild(b);
     }
     grid.append(h, box);

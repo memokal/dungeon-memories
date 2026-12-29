@@ -247,11 +247,15 @@ export type EnemyKind =
   | 'clan_shade'
   | 'cinder_hound'
   | 'rune_golem'
+  | 'bellows_man'
+  | 'lode_anvil'
   | 'forge_master'
   // Region 4: Ay Tapınağı (Kat 16–20)
   | 'moon_monk'
   | 'moon_moth'
   | 'mirror_wraith'
+  | 'silver_weaver'
+  | 'marble_maiden'
   | 'eclipsed_priestess'
   // Region 5: Hatıra Sarayı (Kat 21–25)
   | 'memory_echo'
@@ -263,7 +267,9 @@ export type EnemyKind =
 /** Olay günlüğündeki bilgi satırlarının başı */
 export const INFO_MARK = 'Bilgi › ';
 
-export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack' | 'search' | 'lock_door' | 'pillar' | 'hide' | 'bait' | 'wet' | 'oil' | 'smoke' | 'float' | 'pit' | 'limp' | 'mood' | 'pack' | 'dread';
+/** Adı olan nadir düşmanlar */
+export type RareId = 'harun' | 'dipsiz' | 'kel_riza' | 'suskun' | 'dun';
+export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack' | 'search' | 'lock_door' | 'pillar' | 'hide' | 'bait' | 'wet' | 'oil' | 'smoke' | 'float' | 'pit' | 'limp' | 'mood' | 'pack' | 'dread' | 'web' | 'gaze' | 'magnet' | 'gust';
 export type TrialTipId = `trial_${TrialId}`;
 
 export interface MerchantOffer {
@@ -428,6 +434,29 @@ export interface Enemy {
   bellCooldown?: number;
   /** Unutulmuş Yankı: son yediği hasar türü (ona direnir) */
   rememberedHit?: PhysDamageType | MagicElement;
+  rare?: RareId;
+  /** Oyuncu onu gördü, adı duyuruldu */
+  rareSeen?: boolean;
+  /** Harun kalktı ya da Dün geri döndü: ikinci kez yapamaz */
+  rareSpent?: boolean;
+  /** Harun'un kafatası kaç tur daha yuvarlanır */
+  skullTurns?: number;
+  /** Dipsiz'in karnındakiler */
+  swallowed?: Item[];
+  /** Dün'ün son turları */
+  past?: Array<{ x: number; y: number; hp: number }>;
+  /** Türün kendi hamlesine kalan tur (körük, mıknatıs, ağ) */
+  skillCd?: number;
+  /** Körüğü patladı: artık üfleyemez */
+  torn?: boolean;
+  /** Mıknatıslı Örs kızdı: çekmez, gövdesi yumuşak */
+  hotTurns?: number;
+  /** Mermer Bakire kaç turdur bakış altında (0 = canlı) */
+  stoneTurns?: number;
+  /** Vuruşunun kıymığı gözünü kırptırdı: bu tur bakış onu tutmaz */
+  blinked?: boolean;
+  /** Ağa takılı: pinTurns boyunca kıpırdayamaz */
+  webbed?: boolean;
   /** Taşkabuk Yengeç: kabuğa çekildiği kalan tur (hareketsiz, +4 koruma; ezme kabuğu açar) */
   shellTurns?: number;
   shellUsed?: boolean;
@@ -1047,6 +1076,8 @@ export interface Hero {
   confusedTurns?: number;
   stunTurns?: number;
   rootTurns?: number;
+  /** Ayağı ağda (rootTurns boyunca) */
+  webbed?: boolean;
   iceStreak: number;
   invisibleTurns: number;
   lanternBoostTurns: number;
@@ -1271,6 +1302,22 @@ export interface GameEvent {
     | 'limp_hitch'
     | 'pack_stalk'
     | 'fire_dread'
+    | 'rare_seen'
+    | 'harun_skull'
+    | 'harun_rise'
+    | 'dipsiz_gulp'
+    | 'hush_cast'
+    | 'dun_rewind'
+    | 'bellows_gust'
+    | 'bellows_burst'
+    | 'magnet_pull'
+    | 'magnet_dead'
+    | 'magnet_catch'
+    | 'maiden_freeze'
+    | 'web_shot'
+    | 'web_catch'
+    | 'web_cut'
+    | 'web_burn'
     | 'enemy_hurt'
     | 'bell_ring'
     | 'vent_burst'
@@ -1338,6 +1385,7 @@ export interface GameEvent {
   surface?: 'stone' | 'water' | 'grass';
   value?: number;
   clan?: ClanId;
+  rare?: RareId;
   mood?: 'fear' | 'rage';
   proper?: boolean;
   /** Boşluğa düştü ama ölmedi */
@@ -1387,6 +1435,8 @@ export interface GameEvent {
   text?: string;
   /** world: tur sonunda olanlar (yanma, düşman sırası) · cast: yoğunlaşması biten büyünün sonucu. Boşsa kahramanın hamlesi. */
   stage?: 'world' | 'cast';
+  /** Eşyayı ne uçurdu: Kel Rıza'nın soluğu ya da Dipsiz'in yarılan karnı */
+  flung?: 'gust' | 'belly';
 }
 
 export type FloorLayoutId =
@@ -1474,6 +1524,8 @@ export interface DungeonFloor {
   hazards: TileHazard[];   // Active fire / frost / heal / mana tiles on the floor
   fireWaves: FireWave[];   // Expanding circular fire waves from shattered Fire Potions
   films?: TileFilm[];
+  /** Gümüş Örücü'nün gerdiği ağlar */
+  webs?: Array<{ x: number; y: number }>;
   /** Bu katta çimenden çıkan ot sayısı */
   herbs?: number; // Yağ, asit, duman, buhar
   /** Keşif Parşömeni okundu: sandık, anahtar ve çözümler haritada */
@@ -1537,6 +1589,8 @@ export interface GameState {
   identifiedScrolls?: ScrollGlyphId[];
   /** Test Arena / Sandbox configuration */
   /** Bilinen canavar × hasar türü değerleri: günlükten gelir, denedikçe dolar */
+  /** Bu koşuda çıkmış adlı düşmanlar */
+  rares?: RareId[];
   discoveredAffinities?: Partial<Record<EnemyKind, Partial<Record<string, number>>>>;
   sandbox?: SandboxState;
   /** Boşluktan düşüp alt katta bekleyenler: canavar ve eşya, düştükleri kareyle */

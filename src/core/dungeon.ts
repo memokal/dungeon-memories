@@ -602,6 +602,54 @@ function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: numbe
       visionRange: 5, sleepNoticeDist: 2, hearingRange: 4, lookDx, lookDy, facing,
     };
   }
+  if (kind === 'bellows_man') {
+    // Körükçü: şişirir, savurur. Körüğü delinirse elinde yalnız demir çubuk kalır.
+    const hp = Math.round(19 * scale);
+    return {
+      id, kind, name: 'Körükçü', x, y, hp, maxHp: hp,
+      dmg: Math.round(6 * scale), dmgType: 'crush', prot: 0, xpValue: 20,
+      state: Math.random() < 0.4 ? 'sleeping' : 'wandering',
+      lastSeenX: x, lastSeenY: y, echoX: null, echoY: null,
+      charging: false, hitFlash: 0, sawHeroLastTurn: false,
+      visionRange: 6, sleepNoticeDist: 2, hearingRange: 4, lookDx, lookDy, facing,
+    };
+  }
+  if (kind === 'lode_anvil') {
+    // Mıknatıslı Örs: iki turda bir adım atar ama metali kendine çeker.
+    const hp = Math.round(22 * scale);
+    return {
+      id, kind, name: 'Mıknatıslı Örs', x, y, hp, maxHp: hp,
+      dmg: Math.round(8 * scale), dmgType: 'crush', prot: 1, xpValue: 25,
+      state: Math.random() < 0.5 ? 'sleeping' : 'wandering',
+      lastSeenX: x, lastSeenY: y, echoX: null, echoY: null,
+      charging: false, hitFlash: 0, sawHeroLastTurn: false, moveCounter: 0,
+      visionRange: 6, sleepNoticeDist: 2, hearingRange: 4, lookDx, lookDy, facing,
+    };
+  }
+  if (kind === 'silver_weaver') {
+    // Gümüş Örücü: ağa takılmayana pek yaklaşmaz, takılana koşar.
+    const hp = Math.round(16 * scale);
+    return {
+      id, kind, name: 'Gümüş Örücü', x, y, hp, maxHp: hp,
+      dmg: Math.round(6 * scale), dmgType: 'pierce', prot: 0, xpValue: 27,
+      state: Math.random() < 0.5 ? 'sleeping' : 'wandering',
+      lastSeenX: x, lastSeenY: y, echoX: null, echoY: null,
+      charging: false, hitFlash: 0, sawHeroLastTurn: false,
+      visionRange: 6, sleepNoticeDist: 2, hearingRange: 7, lookDx, lookDy, facing,
+    };
+  }
+  if (kind === 'marble_maiden') {
+    // Mermer Bakire: bakılınca taş, bakılmayınca iki kare birden.
+    const hp = Math.round(20 * scale);
+    return {
+      id, kind, name: 'Mermer Bakire', x, y, hp, maxHp: hp,
+      dmg: Math.round(7 * scale), dmgType: 'slash', prot: 1, xpValue: 30,
+      state: Math.random() < 0.6 ? 'sleeping' : 'wandering',
+      lastSeenX: x, lastSeenY: y, echoX: null, echoY: null,
+      charging: false, hitFlash: 0, sawHeroLastTurn: false, stoneTurns: 1,
+      visionRange: 6, sleepNoticeDist: 2, hearingRange: 6, lookDx, lookDy, facing,
+    };
+  }
   if (kind === 'forge_master') {
     const hp = Math.round(165 + Math.max(0, depth - 15) * 18);
     return {
@@ -1914,6 +1962,10 @@ export const ENEMY_DROP_MULTIPLIER: Record<EnemyKind, number> = {
   cistern_mother: 1.0,
   ember_beetle: 0.90,
   rune_golem: 1.45,
+  bellows_man: 1.20,
+  lode_anvil: 1.40,
+  silver_weaver: 1.15,
+  marble_maiden: 1.35,
   forge_master: 1.0,
   moon_monk: 1.30,
   mirror_wraith: 1.35,
@@ -4279,9 +4331,25 @@ export function generateFloor(
     }
   }
 
+  // Gümüş Örücü yuvasını önceden örer: önce dar geçitler, sonra çevresi
+  const webs: Array<{ x: number; y: number }> = [];
+  const quiet = rooms.filter((r) => trials.some((q) => (q.id === 'twin' || q.id === 'memory') && q.room === r.id));
+  for (const en of enemies) {
+    if (en.kind !== 'silver_weaver') continue;
+    const near: Array<{ x: number; y: number; s: number }> = [];
+    for (let y = en.y - 4; y <= en.y + 4; y++) for (let x = en.x - 4; x <= en.x + 4; x++) {
+      const d = Math.hypot(x - en.x, y - en.y);
+      if (d < 1 || d > 4.3 || getTile(x, y) !== Tile.Floor || Math.hypot(x - spawnX, y - spawnY) < 4 || roomProps.some((p) => p.x === x && p.y === y) || emberVents.some((v) => v.x === x && v.y === y)
+        || quiet.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || enemies.some((o) => o.x === x && o.y === y)) continue;
+      const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([ox, oy]) => !isWalkableTile(getTile(x + ox, y + oy))).length;
+      near.push({ x, y, s: walls * 1.6 + Math.random() * 2.5 });
+    }
+    near.sort((a, b) => b.s - a.s).slice(0, randInt(3, 5)).forEach(({ x, y }) => { if (!webs.some((w) => w.x === x && w.y === y)) webs.push({ x, y }); });
+  }
+
   return {
     floor: {
-      depth, width, height, tiles, explored, visible,
+      depth, width, height, tiles, explored, visible, webs,
       torches, moonShafts, stairsX, stairsY, spawnX, spawnY,
       forgeCharges: forgeCount * WORKSHOP_USES,
       forgeQuality,

@@ -50,6 +50,8 @@ import {
   setSessionPotionShapes,
   SlotPlaceholderKind,
 } from './render/art';
+import { lateStill } from './render/lateMonsters';
+import { RARES } from './core/rares';
 import { HybridDungeonRenderer } from './render/renderer';
 import { GOLEM_STEP_DUR } from './render/golem';
 import { toneHex } from './render/tone';
@@ -630,6 +632,9 @@ function showTipToast(msg: string): void {
   tipToast.innerHTML = colonIdx > 0
     ? `<strong>${msg.slice(0, colonIdx + 1)}</strong>${msg.slice(colonIdx + 1)}`
     : msg;
+  // Patron çubuğu dar ekranda panelin altına iner; bilgi kartı onu örtmesin
+  const boss = engine.state.enemies.some((q) => q.isBoss && q.hp > 0 && engine.isVisible(q.x, q.y));
+  tipToast.style.top = renderer.topInset && boss ? `${renderer.topInset + 52}px` : '';
   tipToast.classList.add('show');
   if (tipHideTimer !== null) window.clearTimeout(tipHideTimer);
   tipHideTimer = window.setTimeout(() => {
@@ -673,7 +678,17 @@ function showNextLore(): void {
   }, 3600);
 }
 
+/** Ortadaki patron çubuğu yan panellere değiyorsa onların altına iner. */
+const hudLeft = document.querySelector<HTMLElement>('.hud-top-left'), hudRight = document.querySelector<HTMLElement>('.hud-top-right-wrap');
+function placeTopBar(): void {
+  const l = hudLeft?.getBoundingClientRect(), r = hudRight?.getBoundingClientRect(), box = document.getElementById('gameCanvas')?.getBoundingClientRect();
+  if (!l?.width || !r?.width || !box?.width) return;
+  const half = Math.min(280, box.width - 44) / 2 + 12, mid = box.left + box.width / 2;
+  renderer.topInset = l.right > mid - half || r.left < mid + half ? Math.max(0, Math.round(Math.max(l.bottom, r.bottom) - box.top) - 4) : 0;
+}
+
 function flushEventsAndSyncUI(): void {
+  placeTopBar();
   const evs = engine.consumeEvents();
   const hasCombatBeats = evs.some(
     (e) => e.type === 'hero_attack' || e.type === 'enemy_attack' || e.type === 'enemy_spell'
@@ -3389,6 +3404,9 @@ function renderDungeonMap(): void {
       mapCtx.translate(ex - sz / 2, ey - sz * 0.55);
       mapCtx.scale(sz / 100, sz / 100);
       drawMonsterCraft(mapCtx, en.kind, simTime, {
+        late: lateStill(en),
+        rare: en.rare,
+        belly: en.swallowed?.map((it) => it.visual),
         facing: en.facing,
         sleeping: en.state === 'sleeping',
         eliteMod: en.eliteMod,
@@ -3570,7 +3588,7 @@ function renderTestPanel(): void {
       b.className = 'ibtn';
       b.textContent = m.name;
       b.addEventListener('click', () => {
-        if (engine.spawnTestEnemyNearHero(m.kind)) {
+        if (engine.spawnTestEnemyNearHero(m.kind, m.rare)) {
           renderer.snapToState(engine.state);
           sfx.pickup(false);
           syncHUD();
@@ -4675,6 +4693,9 @@ function openEnemyInfoModal(enemy: Enemy): void {
   eCtx.save();
   eCtx.scale(96 / 100, 96 / 100);
   drawMonsterCraft(eCtx, enemy.kind, 0, {
+    late: lateStill(enemy),
+    rare: enemy.rare,
+    belly: enemy.swallowed?.map((it) => it.visual),
     facing: 1,
     eliteMod: enemy.eliteMod,
     bossPhase: enemy.bossPhase,
@@ -4686,7 +4707,7 @@ function openEnemyInfoModal(enemy: Enemy): void {
 
   const spec = KIND_SPECS[enemy.kind];
   const fam = spec?.family ? FAMILIES[spec.family] : null;
-  enemyInfoName.textContent = enemy.name;
+  enemyInfoName.textContent = enemy.rare ? `${RARES[enemy.rare].name}, ${RARES[enemy.rare].title}` : enemy.name;
   enemyInfoFamily.textContent = fam ? `Tür: ${fam.name}` : 'Tür: Kukla';
   const eliteBit = enemy.eliteMod ? ` · ${ELITE_LABELS[enemy.eliteMod] ?? enemy.eliteMod}` : '';
   const eStr = enemy.str ?? spec?.str ?? 1;
@@ -4695,7 +4716,7 @@ function openEnemyInfoModal(enemy: Enemy): void {
   const domRest = getDominationRestriction(enemy);
   const domNote = enemy.dominatedByHero ? ' · DOMİNE DOST' : enemy.summonedServant ? ' · HİZMETKAR' : domRest ? '' : ' · Domine Edilebilir';
   enemyInfoStats.textContent = `Can ${enemy.hp}/${enemy.maxHp} · Hasar ${enemy.dmg} · Koruma ${enemy.prot} · Güç ${eStr} / Zeka ${eInt} / Çev ${eAgi}${eliteBit}${domNote}`;
-  const rule = KIND_RULES[enemy.kind];
+  const rule = enemy.rare ? `${enemy.name}: ${RARES[enemy.rare].rule}` : KIND_RULES[enemy.kind];
   enemyInfoHint.textContent = fam
     ? `${rule ? `${rule[rule.indexOf(':') + 2].toLocaleUpperCase('tr')}${rule.slice(rule.indexOf(':') + 3)} ` : ''}${engine.lore.known.includes(enemy.kind) ? KIND_LORE[enemy.kind]?.text ?? fam.hint : 'Zaafını bilmiyorsun. Farklı hasar türleri dene.'}${enemy.kind === 'memory_echo' && enemy.rememberedHit ? ` (Son hatırlanan: ${enemy.rememberedHit})` : ''}`
     : 'Hasar testleri için hareketsiz eğitim kuklası.';
@@ -5757,7 +5778,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-window.addEventListener('resize', () => renderer.resize());
+window.addEventListener('resize', () => { renderer.resize(); placeTopBar(); });
 
 syncHUD();
 let simTime = 0;

@@ -87,9 +87,10 @@ class SoundEngine {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const on = this.enabled ? 1 : 0;
-    if (this.sfxGain) this.sfxGain.gain.setTargetAtTime(on * this.sfxVol, now, 0.04);
-    if (this.ambienceGain) this.ambienceGain.gain.setTargetAtTime(on * this.ambienceVol * 0.42, now, 0.12);
-    if (this.musicMasterGain) this.musicMasterGain.gain.setTargetAtTime(on * this.musicVol * 0.36, now, 0.15);
+    const low = 1 - 0.62 * this.hushLevel;
+    if (this.sfxGain) this.sfxGain.gain.setTargetAtTime(on * this.sfxVol * low, now, 0.04);
+    if (this.ambienceGain) this.ambienceGain.gain.setTargetAtTime(on * this.ambienceVol * 0.42 * low, now, 0.12);
+    if (this.musicMasterGain) this.musicMasterGain.gain.setTargetAtTime(on * this.musicVol * 0.36 * low, now, 0.15);
   }
 
   setCombatTension(tense: boolean): void {
@@ -2010,6 +2011,117 @@ class SoundEngine {
     this.hiss(320, 1500, 0.34, 0.16, 0.8, 0.03);
   }
 
+  private hushLevel = 0;
+  /** Suskun Derviş'in yanında dünya kısılır (0-1) */
+  hush(k: number): void {
+    if (Math.abs(k - this.hushLevel) < 0.04 && (k > 0 || this.hushLevel === 0)) return;
+    this.hushLevel = k;
+    this.applyBusGains();
+  }
+  /** Adı olan düşman görününce: her birinin dört notalık ezgisi */
+  rareMotif(id: string): void {
+    const tune: Record<string, number[]> = { harun: [220, 262, 247, 165], dipsiz: [131, 196, 185, 123], kel_riza: [294, 277, 294, 440], suskun: [330, 247, 220, 0], dun: [392, 330, 294, 392] };
+    (tune[id] ?? tune.harun).forEach((f, i) => {
+      if (!f) return;
+      this.tone('triangle', f, f * 0.996, i === 3 ? 0.9 : 0.34, 0.11, i * 0.17);
+      this.tone('sine', f / 2, f / 2, i === 3 ? 1.0 : 0.36, 0.10, i * 0.17);
+    });
+    this.tone('sine', 62, 41, 0.9, 0.16);
+  }
+  /** Kemikler dökülür, kafatası takır tukur yuvarlanır */
+  skullRoll(): void {
+    for (let i = 0; i < 6; i++) this.tone('triangle', 900 - i * 70, 420 - i * 30, 0.05, 0.08, i * 0.035);
+    for (let i = 0; i < 7; i++) this.tone('square', 480 + (i % 3) * 90, 240, 0.028, 0.05 * (1 - i * 0.09), 0.24 + i * 0.085);
+  }
+  harunRise(): void {
+    for (let i = 0; i < 9; i++) this.tone('triangle', 360 + i * 62, 520 + i * 74, 0.045, 0.07, i * 0.045);
+    this.tone('sawtooth', 82, 165, 0.5, 0.08, 0.3);
+    this.sweep(300, 900, 0.4, 0.07, 0.3, 0.8);
+  }
+  gulp(): void {
+    this.tone('sine', 420, 96, 0.17, 0.22);
+    this.tone('sine', 130, 250, 0.10, 0.12, 0.17);
+    this.sweep(700, 220, 0.16, 0.08, 0, 1);
+    [0.34, 0.52].forEach((d) => this.sweep(420, 260, 0.08, 0.06, d, 1.4));
+  }
+  /** Söz boğazda kalır */
+  hushedWord(): void {
+    this.tone('triangle', 330, 196, 0.14, 0.06);
+    this.sweep(1100, 260, 0.26, 0.06, 0.04, 0.8);
+  }
+  /** Ses de zaman da geri sarar */
+  rewind(): void {
+    this.sweep(300, 3400, 0.62, 0.14, 0, 1.2);
+    [523, 440, 349, 294, 392, 587].forEach((f, i) => this.tone('sine', f * 0.8, f * 1.12, 0.12, 0.06, i * 0.085));
+    this.tone('triangle', 1180, 1180, 0.03, 0.09, 0.56);
+    this.tone('triangle', 880, 880, 0.03, 0.09, 0.70);
+  }
+  /** Körük dolar, örs vınlar, ipek yumak olur */
+  lateCharge(kind: string): void {
+    if (kind === 'bellows_man') {
+      this.sweep(180, 620, 0.62, 0.15, 0, 0.8);
+      for (let i = 0; i < 4; i++) this.tone('triangle', 150 + i * 26, 172 + i * 28, 0.08, 0.04, 0.05 + i * 0.13);
+    } else if (kind === 'lode_anvil') {
+      this.tone('sawtooth', 58, 74, 0.7, 0.07);
+      this.tone('triangle', 116, 149, 0.7, 0.09, 0.02);
+      for (let i = 0; i < 7; i++) this.tone('square', 2300 + (i % 3) * 210, 2050, 0.018, 0.02, 0.1 + i * 0.075);
+    } else {
+      for (let i = 0; i < 6; i++) this.sweep(2200 + i * 260, 2900 + i * 260, 0.06, 0.05, i * 0.06, 2);
+      this.tone('sine', 880, 1320, 0.34, 0.03, 0.05);
+    }
+  }
+  bellowsGust(): void {
+    this.tone('sine', 110, 44, 0.3, 0.2);
+    this.sweep(900, 260, 0.5, 0.24, 0, 0.6);
+    this.sweep(2100, 700, 0.34, 0.09, 0.05, 0.9);
+  }
+  /** Deri yırtılır, hava bir anda boşalır */
+  bellowsBurst(): void {
+    this.tone('sine', 190, 38, 0.24, 0.26);
+    this.sweep(2600, 700, 0.1, 0.2, 0, 0.8);
+    this.sweep(1500, 200, 0.7, 0.13, 0.08, 0.8);
+    for (let i = 0; i < 4; i++) this.tone('triangle', 420 - i * 50, 260 - i * 30, 0.05, 0.05, 0.16 + i * 0.09);
+  }
+  magnetPull(n: number): void {
+    this.tone('sawtooth', 72, 168, 0.42, 0.08);
+    this.tone('sine', 144, 336, 0.42, 0.1);
+    for (let i = 0; i < 3 + n * 2; i++) this.tone('triangle', 1700 + (i % 4) * 240, 1500 + (i % 4) * 200, 0.05, 0.045, 0.06 + i * 0.05);
+  }
+  /** Kızgın demir cızırdar, çiviler taşa dökülür */
+  magnetDead(): void {
+    this.tone('triangle', 149, 52, 0.5, 0.1);
+    this.sweep(3600, 1500, 0.6, 0.11, 0, 0.7);
+    for (let i = 0; i < 7; i++) this.tone('square', 2800 - i * 90, 2300, 0.02, 0.028, 0.22 + i * 0.05);
+  }
+  magnetCatch(): void {
+    this.tone('triangle', 1560, 1480, 0.4, 0.12);
+    this.tone('triangle', 2340, 2230, 0.24, 0.05, 0.01);
+    this.tone('sine', 130, 70, 0.14, 0.14);
+  }
+  /** Taş taşa sürtünür ve bir anda durur */
+  marbleFreeze(): void {
+    this.sweep(520, 340, 0.24, 0.16, 0, 1.1);
+    this.sweep(1300, 800, 0.16, 0.05, 0.02, 1.4);
+    this.tone('sine', 120, 58, 0.12, 0.17, 0.22);
+    this.tone('triangle', 620, 410, 0.05, 0.07, 0.22);
+  }
+  silkShot(): void {
+    this.sweep(3600, 1500, 0.16, 0.12, 0, 1.6);
+    this.tone('sine', 1500, 640, 0.14, 0.04);
+  }
+  webCatch(): void {
+    this.sweep(900, 420, 0.14, 0.12, 0, 0.9);
+    [392, 440, 523].forEach((f, i) => this.tone('triangle', f, f * 0.94, 0.22, 0.045, 0.03 + i * 0.05));
+  }
+  webCut(): void {
+    this.sweep(2400, 5200, 0.09, 0.13, 0, 1.4);
+    [988, 740, 554].forEach((f, i) => this.tone('triangle', f, f * 0.7, 0.09, 0.05, 0.05 + i * 0.03));
+  }
+  webBurn(): void {
+    this.sweep(700, 2600, 0.4, 0.16, 0, 0.7);
+    for (let i = 0; i < 6; i++) this.sweep(3800, 2200, 0.03, 0.07, 0.06 + i * 0.055, 1.4);
+  }
+
   private biomeMonsterVoice(kind: string, act: 'attack' | 'alert' | 'hurt' | 'die'): boolean {
     switch (kind) {
       case 'crypt_bat':
@@ -2059,6 +2171,30 @@ class SoundEngine {
         else if (act === 'alert') { this.blip('sine', 330, 311, 0.28, 0.06); this.blip('sine', 330, 311, 0.28, 0.03, 0.16); }
         else if (act === 'hurt') { this.blip('triangle', 1400, 1100, 0.08, 0.06); this.blip('triangle', 1400, 1100, 0.08, 0.025, 0.12); }
         else [1865, 1480, 2349, 1244, 1975].forEach((f, i) => this.blip('triangle', f, f * 0.9, 0.16, 0.045, i * 0.045));
+        return true;
+      case 'bellows_man':
+        if (act === 'attack') { this.hiss(420, 900, 0.12, 0.1, 1); this.blip('triangle', 260, 120, 0.09, 0.13, 0.05); }
+        else if (act === 'alert') { this.blip('sawtooth', 132, 176, 0.14, 0.07); this.blip('sawtooth', 176, 118, 0.2, 0.07, 0.15); this.hiss(300, 700, 0.3, 0.06, 0.8, 0.1); }
+        else if (act === 'hurt') { this.blip('sawtooth', 210, 128, 0.12, 0.08); this.hiss(700, 300, 0.12, 0.06, 0.8, 0.04); }
+        else { this.blip('sawtooth', 190, 62, 0.4, 0.08); this.hiss(1200, 160, 0.7, 0.13, 0.7, 0.1); }
+        return true;
+      case 'lode_anvil':
+        if (act === 'attack') { this.blip('sine', 104, 40, 0.24, 0.22); this.blip('triangle', 1480, 1390, 0.34, 0.09, 0.03); this.blip('triangle', 2210, 2100, 0.2, 0.04, 0.03); }
+        else if (act === 'alert') { this.blip('triangle', 98, 100, 0.34, 0.12); this.blip('triangle', 740, 760, 0.28, 0.05, 0.1); }
+        else if (act === 'hurt') { this.blip('triangle', 1320, 1240, 0.18, 0.09); this.blip('square', 330, 180, 0.04, 0.06); }
+        else { [0, 0.13, 0.24].forEach((d, i) => { this.blip('triangle', 1180 - i * 260, 980 - i * 240, 0.26, 0.09, d); this.blip('sine', 110 - i * 14, 38, 0.18, 0.18, d); }); for (let i = 0; i < 6; i++) this.blip('square', 2600 + i * 170, 2100, 0.02, 0.022, 0.32 + i * 0.045); }
+        return true;
+      case 'silver_weaver':
+        if (act === 'attack') { this.hiss(2600, 1300, 0.08, 0.1, 1.6); this.blip('square', 720, 380, 0.05, 0.06, 0.05); }
+        else if (act === 'alert') { for (let i = 0; i < 5; i++) this.blip('square', 1500 + (i % 2) * 260, 1200, 0.018, 0.035, i * 0.045); }
+        else if (act === 'hurt') { this.hiss(3200, 1700, 0.12, 0.08, 2); }
+        else { this.hiss(3400, 700, 0.42, 0.1, 1.6); for (let i = 0; i < 6; i++) this.blip('square', 1500 - i * 150, 900 - i * 90, 0.018, 0.035, 0.12 + i * 0.06); }
+        return true;
+      case 'marble_maiden':
+        if (act === 'attack') { this.hiss(1500, 600, 0.1, 0.12, 1); this.blip('triangle', 760, 330, 0.09, 0.1, 0.04); }
+        else if (act === 'alert') { this.blip('sine', 622, 587, 0.5, 0.05); this.blip('sine', 933, 880, 0.5, 0.025, 0.06); }
+        else if (act === 'hurt') { this.blip('triangle', 980, 540, 0.05, 0.11); this.hiss(2400, 1100, 0.1, 0.08, 1, 0.02); }
+        else { [0, 0.16, 0.27, 0.36, 0.43].forEach((d, i) => { this.blip('triangle', 860 - i * 130, 300 - i * 38, 0.08, 0.11, d); this.hiss(1700 - i * 230, 420, 0.13, 0.1, 0.9, d + 0.02); }); this.blip('sine', 622, 370, 0.7, 0.035); }
         return true;
       // 36. Bespoke 4-voice sound sets for all 10 legacy biome monsters & bosses!
       case 'rune_golem':
@@ -2332,7 +2468,7 @@ class SoundEngine {
 
   /** Sesin kalınlığı bedenin büyüklüğünden gelir */
   private voicePitch(kind: string): number {
-    return ({ rat: 880, crypt_bat: 1320, cinder_hound: 300, ember_beetle: 620, cistern_stalker: 340, clan_guard: 190, clan_adept: 260, clan_shade: 250, moon_monk: 230, duelist: 220, duelist_archer: 280, deer: 520 } as Record<string, number>)[kind] ?? 320;
+    return ({ rat: 880, crypt_bat: 1320, cinder_hound: 300, ember_beetle: 620, cistern_stalker: 340, clan_guard: 190, clan_adept: 260, clan_shade: 250, moon_monk: 230, bellows_man: 170, silver_weaver: 760, duelist: 220, duelist_archer: 280, deer: 520 } as Record<string, number>)[kind] ?? 320;
   }
   /** Arkadaşı ölünce: korkan inler, öfkelenen böğürüp yere basar */
   monsterMood(kind: string, rage: boolean): void {

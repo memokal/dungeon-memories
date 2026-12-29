@@ -10,6 +10,7 @@ import { drawClanEmblem, drawPlinth } from '../render/clanfx';
 import { drawRubble, drawSearchMark } from '../render/escapefx';
 import { drawCampfire, drawEyeGate, drawFlameGate, drawIronGate, drawLever, drawMirror, drawPlate, drawRuneStone, drawSarcophagus, drawWoodDoor, paintChasm } from '../render/trialfx';
 import { drawMoodSigns, LOW_HEAD, makeMoodView, MoodPart, poseMood } from '../render/moodfx';
+import { drawWeb } from '../render/lateMonsters';
 import { drawLidRune, drawMemoryAltar, drawSmelter, drawTwinPlate, drawValve } from '../render/biomefx';
 
 type Ctx = CanvasRenderingContext2D;
@@ -103,6 +104,10 @@ const pages = (recipes: readonly MealId[]): Page[] => [
     { pic: feel('cinder_hound', 'rage'), title: 'Öfke', text: 'Kimi de öfkelenir: hızlanır, sert vurur ama kendini korumaz. Kısa sürer.' },
     { pic: feel('cinder_hound', 'stalk'), title: 'Sürü', text: 'Sıçan, tazı ve sancak erleri çevreni sarınca birlikte atılır. Sırtını duvara ver ya da birini erken yakala.' },
     { pic: camp, title: 'Ateş korkusu', text: 'Hayvanlar ateşe yaklaşmaz, tutuşan suya koşar. Uzun beklersen alışırlar. Güve ise ateşe uçar.' },
+    { pic: (c, s) => drawWeb(c, 0, 0, s, 3.7, 1, 0.5), title: 'Ağ', text: 'Takılan iki tur yürüyemez, canavar da olsa. Kesen silah yolu açar, ateş bağlı bütün ağı yakar.' },
+    { pic: foe('lode_anvil'), title: 'Mıknatıs', text: 'Üstündeki metal ne kadar ağırsa seni o kadar çeker. Oklarını da kapar. Ateşte gücü söner.' },
+    { pic: foe('marble_maiden', true), title: 'Bakış', text: 'Mermer Bakire yalnız ona sırtını dönünce kıpırdar. Taşken ezen silah kırar.' },
+    { pic: figure((c) => drawMonsterCraft(c, 'skeleton', 0.4, { facing: 1, rare: 'harun' })), title: 'Adı olanlar', text: 'Her bölgede adı duyulmuş biri dolaşır. Canı türdeşleri kadar, huyu bambaşka. Üstünde iyi bir eşya taşır.' },
   ] },
   { id: 'kacis', title: 'Kaçış', rows: [
     { pic: (c, s) => { c.save(); c.translate(s / 2, s * 0.8); c.scale(s / 20, s / 20); drawSearchMark(c, 0, 0, 1, 0); c.restore(); }, title: 'İzini kaybettir', text: 'Gözden kaybolursan seni son gördükleri yerde ararlar. Birkaç tur görünmezsen vazgeçerler.' },

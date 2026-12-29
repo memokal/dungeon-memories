@@ -2,12 +2,14 @@ import { getItemMaterialSpec, ROBE_ELEMENT_STYLES } from '../core/materials';
 import { drawBiomeBoss, drawBiomeBossDeath, drawBiomeBossRemnant, isBiomeBoss } from './biomeBosses';
 import { clanOfKind, drawClanDeath, drawClanFigure, drawClanRemnant } from './clanfx';
 import { drawBiomeMonster, drawBiomeMonsterDeath, drawBiomeRemnant, isBiomeMonster } from './biomeMonsters';
+import { drawBelly, drawRareMark } from './rarefx';
+import { drawLateDeath, drawLateMonster, drawLateRemnant, isLateMonster, LateView, makeLateView } from './lateMonsters';
 import { drawLegacyNormalDeath, drawLegacyNormalMonster, drawLegacyNormalRemnant, isLegacyNormalMonster } from './legacyMonsters';
 import { computeCastPose, computeSkillPose, SkillAnimId } from './skillpose';
 import { drawOilAura } from './coatfx';
 import { drawGolem, GolemPose } from './golem';
 import { drawOverflowAura, drawSkillGlyph } from './skillfx';
-import { ChestTier, EliteMod, EnemyKind, ItemQuality, MagicElement, PotionBottleShape, PotionColorId, PotionEffectId, ScrollEffectId, SpellBookTier, VisualStyleId, WeaponOilId } from '../core/types';
+import { ChestTier, EliteMod, EnemyKind, RareId, ItemQuality, MagicElement, PotionBottleShape, PotionColorId, PotionEffectId, ScrollEffectId, SpellBookTier, VisualStyleId, WeaponOilId } from '../core/types';
 
 let sessionPotionShapes: Partial<Record<PotionColorId, PotionBottleShape>> = {};
 
@@ -127,7 +129,7 @@ function drawWithSilhouetteTint(
   destCtx.drawImage(flashBuf, -20, -20);
 }
 
-function drawWithSilhouetteFlash(
+export function drawWithSilhouetteFlash(
   destCtx: CanvasRenderingContext2D,
   drawFn: (c: CanvasRenderingContext2D) => void,
   alpha = 0.50
@@ -3274,6 +3276,11 @@ export function drawMonsterCraft(
     leader?: boolean;
     /** Unutulmuş Yankı'nın hatırladığı hasar türü */
     remembered?: string;
+    /** Körük, mıknatıs, ağ ve taş hâlleri */
+    late?: LateView;
+    rare?: RareId;
+    /** Dipsiz'in karnındakiler */
+    belly?: VisualStyleId[];
     /** Kendi Hatıran (son patron) için oyuncunun gerçek ekipmanı */
     heroGear?: HeroVisualGear;
   }
@@ -3386,7 +3393,7 @@ export function drawMonsterCraft(
   }
 
   // Crimson charge telegraph aura for Void Warden!
-  if (opts?.charging && !opts?.echo && kind !== 'cinder_hound' && !clanOfKind(kind)) {
+  if (opts?.charging && !opts?.echo && kind !== 'cinder_hound' && !isLateMonster(kind) && !clanOfKind(kind)) {
     const pulse = 0.5 + 0.5 * Math.sin(t * 14);
     const cg = ctx.createRadialGradient(50, 52, 8, 50, 52, 48);
     cg.addColorStop(0, `rgba(255, 42, 90, ${(0.35 + pulse * 0.25).toFixed(2)})`);
@@ -4627,6 +4634,10 @@ export function drawMonsterCraft(
       wp, coil: mCoil, atk: opts?.echo ? 0 : mAtk, cast: castP, sleeping: !!opts?.sleeping && !opts?.echo, poised: !!opts?.charging && !opts?.echo,
       guard: !!opts?.shell && !opts?.echo && !stunned, lead: !!opts?.leader, envoy: false,
     });
+  } else if (isLateMonster(kind)) {
+    drawLateMonster(ctx, kind, t, {
+      wp, coil: mCoil, atk: opts?.echo ? 0 : mAtk, cast: castP, sleeping: !!opts?.sleeping && !opts?.echo, poised: false, soaked: false, shell: false, ink: INK,
+    }, opts?.late ?? makeLateView());
   } else if (isBiomeMonster(kind)) {
     drawBiomeMonster(ctx, kind, t, {
       wp, coil: mCoil, atk: opts?.echo ? 0 : mAtk, cast: castP,
@@ -4875,6 +4886,11 @@ export function drawMonsterCraft(
     }
 
     ctx.restore();
+  }
+
+  if (opts?.rare && !opts?.echo) {
+    if (opts.belly?.length) drawBelly(ctx, opts.belly, t, drawItemIcon);
+    drawRareMark(ctx, opts.rare, t, wp);
   }
 
   // 6.4 Grounded Physical Elite Gear Markers (NO glowing halos — steel plates, runner scarf, or iron shackles!)
@@ -8267,7 +8283,7 @@ export function drawMonsterDeath(
   ctx: CanvasRenderingContext2D,
   kind: EnemyKind,
   progress: number,
-  opts?: { facing?: 1 | -1; burned?: boolean; remembered?: string; heroGear?: HeroVisualGear }
+  opts?: { facing?: 1 | -1; burned?: boolean; remembered?: string; heroGear?: HeroVisualGear; rare?: RareId }
 ): void {
   const p = Math.max(0, Math.min(1, progress));
   const facing = opts?.facing ?? 1;
@@ -8277,6 +8293,7 @@ export function drawMonsterDeath(
     const drawBase = (targetCtx: CanvasRenderingContext2D) =>
       drawMonsterCraft(targetCtx, kind, tFrozen, {
         facing,
+        rare: opts?.rare,
         remembered: opts?.remembered,
         awakened: kind === 'statue' || kind === 'duelist' || kind === 'duelist_archer',
       });
@@ -8592,6 +8609,11 @@ export function drawMonsterDeath(
     ctx.restore();
   } else if (clanOfKind(kind)) {
     drawClanDeath(ctx, kind, p, facing, () => bodyDraw(ctx));
+  } else if (isLateMonster(kind)) {
+    const fall = (c: CanvasRenderingContext2D) => drawLateDeath(c, kind, p, facing, opts?.rare === 'kel_riza');
+    if (burned) drawWithSilhouetteTint(ctx, fall, '18, 13, 10', Math.min(0.78, 0.28 + p * 0.65));
+    else if (p < 0.12) drawWithSilhouetteFlash(ctx, fall, 0.50 * (1 - p / 0.12));
+    else fall(ctx);
   } else if (isBiomeMonster(kind)) {
     drawBiomeMonsterDeath(ctx, kind, p, facing, () => bodyDraw(ctx));
   } else if (isLegacyNormalMonster(kind)) {
@@ -8638,6 +8660,8 @@ export function drawDeathRemnant(
 
   if (clanOfKind(kind)) {
     drawClanRemnant(ctx, kind, burned);
+  } else if (isLateMonster(kind)) {
+    drawLateRemnant(ctx, kind, burned);
   } else if (isBiomeMonster(kind)) {
     drawBiomeRemnant(ctx, kind, burned);
   } else if (isLegacyNormalMonster(kind)) {

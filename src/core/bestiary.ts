@@ -141,11 +141,15 @@ export const KIND_SPECS: Record<EnemyKind, KindSpec> = {
   clan_shade: { family: 'human', threat: 2.0, str: 4, int: 4, agi: 10, affinity: { slash: 1, light: 1.5 } },
   cinder_hound: { family: 'ember', threat: 1.9, str: 6, int: 2, agi: 6, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5 }, temper: 'rage', pack: true },
   rune_golem: { family: 'construct', threat: 3, str: 11, int: 7, agi: 2 },
+  bellows_man: { family: 'human', threat: 2.1, str: 7, int: 4, agi: 3, affinity: { slash: 1.5, pierce: 1.5, fire: 0.5 }, temper: 'fear' },
+  lode_anvil: { family: 'construct', threat: 2.6, str: 12, int: 1, agi: 1, affinity: { crush: 1.5, fire: 1, water: 1.5, earth: 1 } },
   forge_master: { family: 'ember', threat: 14, str: 16, int: 11, agi: 5, affinity: { crush: 0.5 } },
   // --- Ay Tapınağı ---
   moon_monk: { family: 'human', threat: 2.4, str: 7, int: 9, agi: 7, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5, light: 0.5, dark: 2 }, temper: 'rage' },
   mirror_wraith: { family: 'spirit', threat: 2.2, str: 5, int: 9, agi: 7, affinity: { crush: 2, pierce: 1, slash: 1, light: 0.5, dark: 1.5, earth: 1.5, air: 1 } },
   moon_moth: { family: 'beast', threat: 1.5, str: 3, int: 3, agi: 7, affinity: { fire: 2, crush: 0.5, light: 0.5, dark: 1.5 }, flying: true },
+  silver_weaver: { family: 'beast', threat: 2.1, str: 4, int: 4, agi: 8, affinity: { crush: 1.5, pierce: 1, fire: 2, light: 0.5 } },
+  marble_maiden: { family: 'construct', threat: 2.4, str: 9, int: 5, agi: 6, affinity: { crush: 1.5, slash: 1, pierce: 0.5, light: 1, dark: 1 } },
   eclipsed_priestess: { family: 'human', threat: 16, str: 10, int: 15, agi: 9 },
   // --- Hatıra Sarayı ---
   memory_echo: { family: 'spirit', threat: 2, str: 8, int: 10, agi: 7, affinity: { pierce: 1, crush: 1, light: 1, air: 1, earth: 1, dark: 1 } },
@@ -177,6 +181,10 @@ export const KIND_RULES: Partial<Record<EnemyKind, string>> = {
   clan_shade: 'Gece Eli Fedaisi: 2 kareden uzakta görünmez. Suda ve kutsal ışıkta gizlenemez.',
   cinder_hound: 'Köz Tazısı: gerilir, sonra durduğun kareye atlar. Çekilirsen sırtı açık kalır.',
   rune_golem: 'Rün Golemi: iki turda bir adım atar. Ondan kaçabilirsin.',
+  bellows_man: 'Körükçü: körüğünü şişirir, sonraki tur seni alevle geri savurur. Şişkinken delersen körük patlar.',
+  lode_anvil: 'Mıknatıslı Örs: üstündeki metal ne kadar ağırsa seni o kadar çeker, oklarını da kapar. Ateşte mıknatısı ölür.',
+  silver_weaver: 'Gümüş Örücü: ağa takılana koşup ısırır. Kesen silah ağı yırtar, ateş hepsini yakar.',
+  marble_maiden: 'Mermer Bakire: ona dönükken kıpırdayamaz. Sırtını dönersen iki kare birden gelir.',
   moon_monk: 'Ay Keşişi: ay ışığında daha sert vurur. Gölgeye çek.',
   moon_moth: 'Ay Güvesi: her dokunuşu 3 mana götürür.',
   mirror_wraith: 'Ayna Tayfı: son yaptığın büyüyü sana geri yollar.',
@@ -227,6 +235,11 @@ export function getAffinity(enemy: Enemy, dmg: DamageKind): number {
     const own: DamageKind = enemy.bossPhase === 2 ? 'dark' : 'light';
     return dmg === own ? 0.5 : 1.5;
   }
+  if (enemy.skullTurns) return Math.max(1, getBaseAffinity(enemy.kind, dmg)); // yuvarlanan kafatasını her şey kırar
+  // Mermer Bakire taş kesilince, Mıknatıslı Örs kızınca gövdesi değişir.
+  const phys = dmg === 'slash' || dmg === 'pierce' || dmg === 'crush';
+  if (phys && enemy.kind === 'marble_maiden' && (enemy.stoneTurns ?? 0) > 0) return dmg === 'crush' ? 2 : PHYS_RESIST;
+  if (phys && enemy.kind === 'lode_anvil' && (enemy.hotTurns ?? 0) > 0) return dmg === 'crush' ? 2 : 1;
   const raw = getBaseAffinity(enemy.kind, dmg);
   const base = raw === 0.5 && (dmg === 'slash' || dmg === 'pierce' || dmg === 'crush') ? PHYS_RESIST : raw;
   return enemy.isBoss ? softenForBoss(base) : base;
@@ -238,6 +251,11 @@ export function isFlying(kind: EnemyKind): boolean {
 
 /** Canı bu oranın altına inen yürüyen canavar topallar */
 const LIMP_AT = 0.4;
+/** Örs bu kadar tur kızgın kalır */
+export const HOT_TURNS = 8;
+/** Mıknatısın çekmesi için gereken en az metal yükü ve her fazladan karenin yükü */
+export const MAGNET_STEPS = [3, 8, 14];
+
 const LIMP_FAMILIES: ReadonlySet<FamilyId> = new Set<FamilyId>(['beast', 'human', 'undead', 'deep', 'ember']);
 
 export function isLimping(e: Enemy, hp = e.hp): boolean {

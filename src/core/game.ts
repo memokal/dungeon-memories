@@ -42,11 +42,12 @@ import {
 } from './dungeon';
 import { computeFOV, findPath, hasLineOfSight, isWalkableTile, Point } from './fov';
 import { getTileMaterial, isFlammableMaterial, isWaterMaterial } from './materials';
-import { affinityText, DamageKind, dreadsFire, FIRE_NERVE, getAffinity, getDominationRestriction, isFlying, isLimping, isUndeadOrSpirit, KIND_RULES, KIND_SPECS } from './bestiary';
+import { affinityText, DamageKind, dreadsFire, FIRE_NERVE, getAffinity, getDominationRestriction, isFlying, isLimping, isUndeadOrSpirit, KIND_RULES, KIND_SPECS, HOT_TURNS, MAGNET_STEPS } from './bestiary';
 import { ENEMY_PACKS, FLOOR_SCALE, getBiome, getFloorStep } from './biomes';
 import { CLANS, FREE_CASTS, HOLD_RANGE, HOLD_TURNS, rollClanPair, SEAL_TURNS, VEIL_EVERY } from './clans';
 import { ingredientOf, IngredientId, MEAL_LAST, MEALS, mealFrom, mealLines, mealOf } from './cooking';
 import { fullAffinity, KIND_LORE, loadLore, Lore, saveLore, SHIFTING } from './lore';
+import { HUSH_RADIUS, RARE_CHANCE, RARE_OF_BIOME, RARES, SKULL_BACK, SKULL_TURNS } from './rares';
 import { BIOME_TRIALS, FloorTrial, isInsideVault, mirrorOf, mirrorSide, plateNeed, rollStagePlan, RUNE_NAMES, StagePlan, stepTwin, traceBeam, TRIAL_GATE, TRIAL_INFO, trialHint } from './trials';
 import { COAT_ROOMS, getFloorProfile, getRegionInfo, pickWeightedEnemy, rollCoatRooms, ROOM_REGISTRY, rollRunRooms, RunFloorPlan } from './rooms';
 import {
@@ -64,6 +65,7 @@ import {
   Enemy,
   FloorBlock,
   EnemyKind,
+  RareId,
   EquipSlotKey,
   FilmKind,
   FloorRoomProp,
@@ -192,6 +194,11 @@ export function getStatWeaponBonus(visual: VisualStyleId | null | undefined, str
 export function isMeltableArmor(item: Item): boolean {
   return (item.kind === 'body' || item.kind === 'head' || item.kind === 'boots') && !!item.material && (item.prot ?? 0) > 0
     && METAL_ARMOR_CATALOG.some((m) => m.visual === item.visual);
+}
+/** Mıknatısın tuttuğu yük: metal zırh ve metal silah. Yay, asa, deri ve kumaş çekilmez. */
+function metalWeight(it: Item): number {
+  if (it.kind === 'weapon') return /^(bow|bone_bow|longbow|staff)/.test(it.visual) ? 0 : it.weight ?? 0;
+  return METAL_ARMOR_CATALOG.some((m) => m.visual === it.visual) ? it.weight ?? 0 : 0;
 }
 export const MAX_MELTED_POWER = 20;
 export const MELT_POWER_PER_PROT = 4;
@@ -752,11 +759,22 @@ export class GameEngine {
   /** İlk kez görülen canavarın tek cümlelik kuralı; turda en çok bir tane. */
   private introduceNewKinds(): void {
     if (this.getGameMode() !== 'dungeon') return;
-    let met = false;
+    let met = false, named = false;
     for (const en of this.state.enemies) {
       if (en.hp <= 0 || en.submerged || !KIND_LORE[en.kind] || this.lore.met.includes(en.kind) || !this.isVisible(en.x, en.y)) continue;
       this.lore.met.push(en.kind);
       met = true;
+    }
+    for (const en of this.state.enemies) {
+      if (!en.rare || en.rareSeen || en.hp <= 0 || en.submerged || !this.isVisible(en.x, en.y)) continue;
+      const who = RARES[en.rare];
+      en.rareSeen = true;
+      this.lore.rares[en.rare] ??= 0;
+      met = true;
+      this.emit({ type: 'rare_seen', phase: 'hero', x: en.x, y: en.y, actorId: en.id, rare: en.rare });
+      this.emit({ type: 'tip', phase: 'hero', x: en.x, y: en.y, text: `${who.name}, ${who.title}: ${who.rule}` });
+      this.addLog(`${who.name}, ${who.title}: ${who.rule}`, 'memory');
+      named = true;
     }
     if (met) this.persistLore();
     for (const en of this.state.enemies) {
@@ -764,6 +782,7 @@ export class GameEngine {
       en.fallen = undefined;
       this.addLog(`Yukarıdan düşen ${en.name} burada. ${en.hp < en.maxHp * 0.4 ? 'Zor ayakta duruyor.' : 'Yaralı ama ayakta.'}`, 'warn');
     }
+    if (named) return;
     const f = this.state.floor, h = this.state.hero;
     if (!hasSeenTip('pit')) {
       for (let y = h.y - 4; y <= h.y + 4; y++) for (let x = h.x - 4; x <= h.x + 4; x++) {
@@ -772,7 +791,7 @@ export class GameEngine {
     }
     for (const en of this.state.enemies) {
       const rule = KIND_RULES[en.kind];
-      if (!rule || en.hp <= 0 || en.submerged || !this.isVisible(en.x, en.y)) continue;
+      if (!rule || en.rare || en.hp <= 0 || en.submerged || !this.isVisible(en.x, en.y)) continue;
       const key = `kind_${en.kind}` as const;
       if (hasSeenTip(key)) continue;
       markTipSeen(key);
@@ -809,6 +828,10 @@ export class GameEngine {
       limp: 'Topallıyor: Ağır yaralı canavar yürürken duraksar. Ondan kaçmak da onu yakalamak da kolaylaşır.',
       mood: 'Arkadaşı Öldü: Kimi canavar korkup kaçar, kimi öfkelenir. Öfkeli olan sert vurur ama kendini korumaz.',
       pack: 'Sürü: Birlikte avlananlar çevreni sarınca atılır. Sırtını duvara ver ya da biri yalnızken saldır.',
+      web: 'Ağ: Takılan iki tur yürüyemez, kesen silahla bir tur. Ateş bütün ağı yakar, canavarlar da takılır.',
+      gaze: 'Mermer Bakire: Yüzün ona dönükken taş kesilir. Dönüp gidersen peşinden gelir.',
+      magnet: 'Mıknatıs: Üstündeki metal zırh ve silah ne kadar ağırsa o kadar çekilirsin.',
+      gust: 'Körük: Yükün ağırsa daha az savrulursun. Sırtın duvara ya da boşluğa dönük durma.',
       dread: 'Ateş Korkusu: Hayvanlar ateşe yaklaşmaz. Alevin yanında soluklanabilirsin ama bir süre sonra alışırlar.',
     };
     this.emit({ type: 'tip', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, tipId, text: msgs[tipId] });
@@ -2930,7 +2953,7 @@ export class GameEngine {
     return true;
   }
 
-  spawnTestEnemyNearHero(kind: EnemyKind): boolean {
+  spawnTestEnemyNearHero(kind: EnemyKind, rare?: RareId): boolean {
     if (!this.state.alive) return false;
     const h = this.state.hero;
     const rings = [2, 1, 3, 4];
@@ -2946,8 +2969,9 @@ export class GameEngine {
           const g = this.getItemAt(nx, ny);
           if (g && g.kind === 'chest') continue;
           const depth = Math.max(1, this.state.floor.depth);
-          const e = createEnemyForDepth(kind, depth, this.state.nextEntityId++, nx, ny);
+          let e = createEnemyForDepth(kind, depth, this.state.nextEntityId++, nx, ny);
           this.state.enemies.push(e);
+          if (rare) e = this.makeRare(rare, e);
           this.refreshVisionAndEchoes();
           this.addLog(`Canavar doğuruldu: ${e.name} (${nx}, ${ny}).`, 'warn');
           saveGame(this.state);
@@ -3355,12 +3379,17 @@ export class GameEngine {
   computeHeroPath(gx: number, gy: number): Point[] {
     const h = this.state.hero;
     const shut = (this.state.floor.oneWayDoors ?? []).filter((d) => d.tried && !d.unlocked && (h.x - d.x) * d.openDx + (h.y - d.y) * d.openDy <= 0);
-    return findPath(this.state.floor, h.x, h.y, gx, gy, (x, y) => {
+    const route = (skirt: boolean) => findPath(this.state.floor, h.x, h.y, gx, gy, (x, y) => {
       if (shut.some((d) => d.x === x && d.y === y)) return true;
       if (!this.isVisible(x, y)) return false;
-      const enemy = this.getEnemyAt(x, y);
-      return !!enemy && !(x === gx && y === gy);
+      const goal = x === gx && y === gy;
+      return !goal && (!!this.getEnemyAt(x, y) || (skirt && this.webAt(x, y)));
     }, false, false, this.isFloating());
+    // Gördüğü ağın çevresinden dolanır; yol çok uzarsa içinden geçer
+    const direct = route(false);
+    if (!direct.some((p) => this.webAt(p.x, p.y))) return direct;
+    const round = route(true);
+    return round.length && round.length <= direct.length + 6 ? round : direct;
   }
 
   /**
@@ -3971,6 +4000,8 @@ export class GameEngine {
       }
     }
 
+    const lode = metalWeight(orig) > 0 ? this.lodeFor(impactX, impactY, hitEnemy) : undefined;
+    if (lode) { hitEnemy = lode; impactX = lode.x; impactY = lode.y; }
     if (impactX !== h.x) h.facing = impactX > h.x ? 1 : -1;
 
     // Extract 1 thrown unit from inventory (unequip if worn!)
@@ -5656,6 +5687,7 @@ export class GameEngine {
       }
     }
 
+    if (st.isRanged) actualTarget = this.lodeFor(actualTarget.x, actualTarget.y, actualTarget) ?? actualTarget;
     if (actualTarget.x !== h.x) h.facing = actualTarget.x > h.x ? 1 : -1;
     this.heroAttack(actualTarget, st.isRanged);
     this.endHeroTurn(true);
@@ -5793,6 +5825,14 @@ export class GameEngine {
         return { acted: true, stopAutoWalk: true };
       }
       return { acted: false, stopAutoWalk: true };
+    }
+
+    if (this.webAt(nx, ny) && !this.isFloating() && this.getHeroStats().dmgType === 'slash' && this.getItemById(h.equipment.weapon)) {
+      this.dropWeb(nx, ny);
+      this.emit({ type: 'web_cut', phase: 'hero', x: nx, y: ny, fromX: h.x, fromY: h.y });
+      this.addLog('Ağı kesip yolu açtın.', 'good');
+      this.endHeroTurn();
+      return { acted: true, stopAutoWalk: true };
     }
 
     const tile = this.getTile(nx, ny);
@@ -6067,6 +6107,8 @@ export class GameEngine {
         stopAutoWalk = true;
       }
     }
+
+    if (this.webAt(h.x, h.y)) { this.webHero(1); stopAutoWalk = true; }
 
     // Çöken Zemin: sağlam çatlak taşa basınca çökme sayacı başlar (ağır yükte 1 tur, normalde 2 tur)!
     const crumbleHere = (this.state.floor.roomProps ?? []).find((p) => p.kind === 'crumble' && p.x === h.x && p.y === h.y);
@@ -7686,11 +7728,12 @@ export class GameEngine {
     return best;
   }
 
-  private flingItem(it: Item, x: number, y: number, by: 'air' | 'water'): void {
+  /** from: eşyayı üstünden uçuran ya da karnından saçan adlı düşman */
+  private flingItem(it: Item, x: number, y: number, by: 'air' | 'water', from?: { id: number; how: 'gust' | 'belly' }): void {
     const fromX = it.x!, fromY = it.y!;
     if (fromX === x && fromY === y) return;
     it.x = x; it.y = y;
-    this.emit({ type: 'item_fling', phase: 'hero', x, y, fromX, fromY, droppedItemId: it.id, itemVisual: it.visual, element: by });
+    this.emit({ type: 'item_fling', phase: 'hero', x, y, fromX, fromY, droppedItemId: it.id, itemVisual: it.visual, itemQuality: it.quality, element: by, ...(from ? { actorId: from.id, flung: from.how } : {}) });
   }
 
   /** Hortum: alanındaki eşyaları kapıp çevreye rastgele savurur; şişeler çarpınca kırılabilir. */
@@ -8105,6 +8148,11 @@ export class GameEngine {
     pushDir?: { dx: number; dy: number }
   ): { cast: boolean; hitEnemyId: number | null; startedCasting?: boolean } {
     const h = this.state.hero;
+    if (this.hushed(h.x, h.y) && !h.casting) {
+      this.emit({ type: 'hush_cast', phase: 'hero', x: h.x, y: h.y });
+      this.addLog('Suskun Derviş sözünü aldı: ondan iki kare uzaklaşmadan büyü yapamazsın.', 'warn');
+      return { cast: false, hitEnemyId: null };
+    }
     if ((h.spellLockTurns ?? 0) > 0) {
       this.addLog(`Asan boşaldı: ${h.spellLockTurns} tur daha büyü yapamazsın.`, 'warn');
       return { cast: false, hitEnemyId: null };
@@ -9804,6 +9852,7 @@ export class GameEngine {
       h.y = at.y;
       gen.floor.holes = [{ x: at.x, y: at.y }];
     }
+    h.timeHistory = [];
     this.settleFallen();
     for (const ally of carryAllies) {
       let placed = false;
@@ -9827,6 +9876,7 @@ export class GameEngine {
     }
 
     this.placeClans();
+    this.placeRare();
 
     // 7.7 Kat 25 Final Boss "Kendi Hatıran": mirrors the hero's weapon style & level!
     if (nextDepth === 25) {
@@ -9917,6 +9967,9 @@ export class GameEngine {
       enemy.rememberedHit = dmg;
       if (dmg === 'slash' || dmg === 'pierce' || dmg === 'crush') enemy.dmgType = dmg;
     }
+    if (enemy.kind === 'marble_maiden') enemy.blinked = true;
+    if (enemy.kind === 'lode_anvil' && dmg === 'fire') this.heatAnvil(enemy);
+    if (enemy.kind === 'bellows_man' && enemy.charging && dmg === 'pierce') this.burstBellows(enemy);
     if (enemy.kind === 'cistern_crab' && !enemy.shellUsed && enemy.hp <= enemy.maxHp * 0.5) {
       enemy.shellUsed = true;
       enemy.shellTurns = 2;
@@ -10432,6 +10485,8 @@ export class GameEngine {
     cause: 'physical' | 'fire' | 'magic' | 'bleed' | 'trap' | 'wall' = 'physical'
   ): void {
     const h = this.state.hero;
+    if (enemy.rare === 'harun' && this.harunFalls(enemy)) return;
+    this.spillBelly(enemy);
     if (this.isHeroAlly(enemy)) {
       const freed = enemy.sealedMana ?? 0;
       this.state.enemies = this.state.enemies.filter((e) => e.id !== enemy.id);
@@ -10444,6 +10499,7 @@ export class GameEngine {
       return;
     }
     h.kills++;
+    if (enemy.rare) this.lore.rares[enemy.rare] = (this.lore.rares[enemy.rare] ?? 0) + 1;
     if (KIND_LORE[enemy.kind]) {
       this.lore.kills[enemy.kind] = (this.lore.kills[enemy.kind] ?? 0) + 1;
       this.persistLore();
@@ -10498,7 +10554,7 @@ export class GameEngine {
       return;
     }
 
-    if (enemy.kind === 'skeleton') {
+    if (enemy.kind === 'skeleton' && !enemy.skullTurns) {
       if (!this.state.floor.fallenSkeletons) this.state.floor.fallenSkeletons = [];
       this.state.floor.fallenSkeletons.push({ x: enemy.x, y: enemy.y });
       if (this.state.floor.fallenSkeletons.length > 8) this.state.floor.fallenSkeletons.shift();
@@ -10985,7 +11041,7 @@ export class GameEngine {
     }
     if ((h.rootTurns ?? 0) > 0) {
       h.rootTurns!--;
-      if (h.rootTurns === 0) this.addLog('Ayağın kurtuldu!', 'good');
+      if (h.rootTurns === 0) { h.webbed = undefined; this.addLog('Ayağın kurtuldu!', 'good'); }
     }
 
     if (h.bleedTurns > 0) {
@@ -11129,6 +11185,7 @@ export class GameEngine {
     }
 
     this.igniteOil();
+    this.burnWebs();
 
     // 3. Hero hazard & elemental status resolution
     const floating = this.isFloating();
@@ -11490,7 +11547,7 @@ export class GameEngine {
    * Monsters that hear the sound wake up IMMEDIATELY, enter hunting mode, and rush to attack the source!
    */
   emitNoise(nx: number, ny: number, noiseRadius: number): void {
-    if (noiseRadius <= 0) return;
+    if (noiseRadius <= 0 || this.hushed(nx, ny)) return;
     const h = this.state.hero;
     // Kapıdan ya da molozdan gelen ses, onu çıkaranın yanına götürür.
     if (!isWalkableTile(this.getTile(nx, ny)) && Math.hypot(nx - h.x, ny - h.y) < 2) { nx = h.x; ny = h.y; }
@@ -11668,6 +11725,9 @@ export class GameEngine {
           continue;
         }
       }
+
+      if (enemy.rare === 'dun' && this.dunTurn(enemy)) continue;
+      if (enemy.skullTurns && !enemy.frozenTurns) { this.skullTurn(enemy); continue; }
 
       if (enemy.fireNerve && !enemy.cowed && this.heatAt(enemy.x, enemy.y) === 0) enemy.fireNerve--;
       enemy.cowed = enemy.stalking = undefined;
@@ -11881,7 +11941,12 @@ export class GameEngine {
         enemy.sawHeroLastTurn = false;
       }
 
+      if (enemy.rare === 'dipsiz' && this.gulpTurn(enemy, distCheb)) continue;
+      if (enemy.kind === 'marble_maiden' && this.maidenTurn(enemy, distCheb)) continue;
       if (this.windRepel(enemy) || this.woundedRetreat(enemy, seesHero)) continue;
+      if (enemy.kind === 'bellows_man' && this.bellowsTurn(enemy, seesHero, distCheb)) continue;
+      if (enemy.kind === 'lode_anvil' && this.anvilTurn(enemy, seesHero, distCheb)) continue;
+      if (enemy.kind === 'silver_weaver' && this.weaverTurn(enemy, seesHero, distCheb)) continue;
 
       // 7.7 Region 2–5 Monster & Boss Special Behaviors!
       // Patronun haber verdiği büyü: görüş kesildiyse (sütun arkası) boşa gider.
@@ -12444,7 +12509,7 @@ export class GameEngine {
       }
     }
     for (const enemy of this.state.enemies) {
-      if ((enemy.pinTurns ?? 0) > 0) enemy.pinTurns!--;
+      if ((enemy.pinTurns ?? 0) > 0 && --enemy.pinTurns! <= 0) enemy.webbed = undefined;
       if ((enemy.sunderTurns ?? 0) > 0 && --enemy.sunderTurns! <= 0) {
         enemy.prot += enemy.sunderAmt ?? 0;
         enemy.sunderAmt = 0;
@@ -12600,6 +12665,477 @@ export class GameEngine {
     if (!best) return false;
     const path = findPath(this.state.floor, enemy.x, enemy.y, best.x, best.y, (x, y) => Math.max(Math.abs(x - h.x), Math.abs(y - h.y)) <= 1 || (!!this.getEnemyAt(x, y) && (x !== enemy.x || y !== enemy.y)), true);
     return path.length > 0 && path.length <= (reach > 1 ? 7 : 5) && this.tryMoveEnemy(enemy, path[0].x, path[0].y);
+  }
+
+  // =========================================================================
+  // ADI OLAN NADİR DÜŞMANLAR (rares.ts)
+  // =========================================================================
+  /** Kata bir adlı düşman koyar: varsa seçkinin yerine geçer, sayıyı artırmaz. */
+  private placeRare(): void {
+    const f = this.state.floor, id = RARE_OF_BIOME[getBiome(f.depth).id], step = getFloorStep(f.depth);
+    if (!id || step > 4 || f.depth < 3 || (this.state.rares ?? []).includes(id) || Math.random() >= RARE_CHANCE[step - 1]) return;
+    const open = this.state.enemies.filter((e) => !e.isBoss && !e.passiveUntilHit && !e.clan && !e.carriesKey && !e.isMithrilCarrier && !e.isShrineLeader && !this.isHeroAlly(e) && !e.fallen
+      && e.kind !== 'deer' && e.kind !== 'dummy' && e.kind !== 'statue' && (!e.guaranteedDrop || !!e.eliteMod));
+    const old = open.find((e) => e.eliteMod) ?? open.find((e) => e.kind === RARES[id].kind) ?? open[Math.floor(Math.random() * open.length)];
+    if (old) this.makeRare(id, old);
+  }
+
+  /** Bir canavarı adlı düşmana çevirir. */
+  makeRare(id: RareId, old: Enemy): Enemy {
+    const depth = this.state.floor.depth, en = createEnemyForDepth(RARES[id].kind, depth, this.state.nextEntityId++, old.x, old.y);
+    en.rare = id;
+    en.name = RARES[id].name;
+    en.state = old.state;
+    en.allyGroup = old.allyGroup;
+    en.xpValue = Math.round(en.xpValue * 2);
+    const prize = rollQualityEquipmentDrop(depth, this.state.nextEntityId++);
+    if (id === 'dipsiz') en.swallowed = [prize];
+    else en.guaranteedDrop = prize;
+    this.state.enemies = this.state.enemies.map((e) => (e.id === old.id ? en : e));
+    (this.state.rares ??= []).push(id);
+    return en;
+  }
+
+  /** Harun ilk kez düşünce: gövde dağılır, kafatası yuvarlanıp kaçar. */
+  private harunFalls(en: Enemy): boolean {
+    if (en.rareSpent || this.isHeroAlly(en) || this.getTile(en.x, en.y) === Tile.Chasm) return false;
+    const x = en.x, y = en.y;
+    en.rareSpent = true;
+    en.skullTurns = SKULL_TURNS + 1;
+    en.hp = 1;
+    en.prot = 0;
+    en.state = 'hunting';
+    en.charging = false;
+    en.burnTurns = en.bleedTurns = en.poisonTurns = en.stunTurns = en.frozenTurns = en.pinTurns = en.blindTurns = 0;
+    en.webbed = en.mood = undefined;
+    for (let i = 0; i < 2; i++) this.stepAway(en); // hemen peşine düşen son anda yetişir
+    this.emit({ type: 'harun_skull', phase: 'hero', x, y, targetX: en.x, targetY: en.y, actorId: en.id, facing: en.facing ?? 1 });
+    this.addLog('Harun dağıldı ama kafatası yuvarlanıp kaçıyor! Toplanmadan ez.', 'warn');
+    return true;
+  }
+
+  private skullTurn(en: Enemy): void {
+    en.sawHeroLastTurn = false;
+    // Bir tur yuvarlanır, bir tur sendeler: koşan yetişebilsin
+    if (--en.skullTurns! > 0) { if (en.skullTurns! % 2) this.stepAway(en); return; }
+    en.skullTurns = undefined;
+    en.hp = Math.max(1, Math.round(en.maxHp * SKULL_BACK));
+    en.lastSeenX = this.state.hero.x;
+    en.lastSeenY = this.state.hero.y;
+    this.emit({ type: 'harun_rise', phase: 'enemy', x: en.x, y: en.y, actorId: en.id });
+    this.addLog('Harun\'un kemikleri yeniden toplandı! Bu, son canı.', 'danger');
+  }
+
+  /** Dipsiz: önce yerdeki eşya, sonra sen. Yutunca bir tur çiğner. */
+  private gulpTurn(en: Enemy, d: number): boolean {
+    if (en.skillCd) {
+      en.skillCd--;
+      en.sawHeroLastTurn = false;
+      return true;
+    }
+    const food = (it: Item) => it.kind !== 'chest' && it.kind !== 'key' && it.x !== undefined && it.y !== undefined;
+    const here = this.state.groundItems.find((it) => food(it) && it.x === en.x && it.y === en.y);
+    if (here) {
+      this.state.groundItems = this.state.groundItems.filter((it) => it.id !== here.id);
+      (en.swallowed ??= []).push(here);
+      en.skillCd = 1;
+      en.sawHeroLastTurn = false;
+      if (this.isVisible(en.x, en.y)) {
+        this.emit({ type: 'dipsiz_gulp', phase: 'enemy', x: en.x, y: en.y, actorId: en.id, itemVisual: here.visual, itemQuality: here.quality });
+        this.addLog(`Dipsiz ${this.getItemDisplayName(here)} yuttu ve çiğniyor.`, 'warn');
+      }
+      return true;
+    }
+    const gap = (it: Item) => Math.max(Math.abs(it.x! - en.x), Math.abs(it.y! - en.y)), reach = d <= 1 ? 2 : 7;
+    const bait = this.state.groundItems.filter((it) => food(it) && gap(it) <= reach && !this.getEnemyAt(it.x!, it.y!) && (it.x !== this.state.hero.x || it.y !== this.state.hero.y) && hasLineOfSight(this.state.floor, en.x, en.y, it.x!, it.y!))
+      .sort((a, b) => gap(a) - gap(b))[0];
+    if (!bait) return false;
+    const x = en.x, y = en.y;
+    this.moveEnemyOneStepToward(en, bait.x!, bait.y!);
+    return en.x !== x || en.y !== y;
+  }
+
+  private spillBelly(en: Enemy): void {
+    const load = en.swallowed ?? [];
+    if (!load.length) return;
+    en.swallowed = undefined;
+    const spots = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 0]].map(([ox, oy]) => this.firmSpot(en.x + ox, en.y + oy))
+      .filter((p, i, all) => (i === 8 || ((p.x !== this.state.hero.x || p.y !== this.state.hero.y) && isWalkableTile(this.getTile(p.x, p.y)) && this.getTile(p.x, p.y) !== Tile.DoorClosed)) && all.findIndex((q) => q.x === p.x && q.y === p.y) === i);
+    load.forEach((it, i) => {
+      it.x = en.x;
+      it.y = en.y;
+      this.state.groundItems.push(it);
+      const p = spots[i % spots.length];
+      this.flingItem(it, p.x, p.y, 'air', { id: en.id, how: 'belly' });
+    });
+    this.addLog(`Dipsiz'in karnından ${load.length} eşya saçıldı.`, 'good');
+  }
+
+  /** Kel Rıza'nın soluğu miğferi, yoksa zırhı söker; lanetli eşya yerinden oynamaz. */
+  private blowOffGear(en: Enemy, dx: number, dy: number): void {
+    const h = this.state.hero;
+    for (const slot of ['head', 'body'] as const) {
+      const id = h.equipment[slot], it = id === null ? null : this.getItemById(id);
+      if (!it || it.cursed) continue;
+      h.equipment[slot] = null;
+      h.inventory = h.inventory.filter((q) => q.id !== it.id);
+      it.x = h.x;
+      it.y = h.y;
+      this.state.groundItems.push(it);
+      let x = h.x, y = h.y;
+      for (let i = 0; i < 3 && this.canPassStep(x, y, x + dx, y + dy) && this.getTile(x + dx, y + dy) !== Tile.DoorClosed; i++) { x += dx; y += dy; }
+      const spot = this.firmSpot(x, y);
+      this.flingItem(it, spot.x, spot.y, 'air', { id: en.id, how: 'gust' });
+      this.recalcDerivedVitals(false);
+      this.addLog(`Kel Rıza'nın soluğu ${this.getItemDisplayName(it)} eşyanı üstünden uçurdu!`, 'danger');
+      return;
+    }
+  }
+
+  /** Suskun Derviş'in çevresi: söz de ses de yok. */
+  hushed(x: number, y: number): boolean {
+    return this.state.enemies.some((e) => e.rare === 'suskun' && e.hp > 0 && !this.isHeroAlly(e) && Math.max(Math.abs(e.x - x), Math.abs(e.y - y)) <= HUSH_RADIUS);
+  }
+
+  /** Dün: son üç turunu tutar; canı azalınca kendini ve kahramanı o ana döndürür. */
+  private dunTurn(en: Enemy): boolean {
+    const h = this.state.hero, past = (en.past ??= []), then = past[past.length - 1], mine = h.timeHistory?.[h.timeHistory.length - 1];
+    if (!en.rareSpent && en.hp <= en.maxHp * 0.35 && past.length >= 3 && then && mine && this.isVisible(en.x, en.y) && !this.isHeroAlly(en)) {
+      en.rareSpent = true;
+      const fromX = en.x, fromY = en.y, hx = h.x, hy = h.y;
+      en.hp = then.hp;
+      const free = (x: number, y: number) => isWalkableTile(this.getTile(x, y)) && !this.state.enemies.some((o) => o.id !== en.id && o.hp > 0 && o.x === x && o.y === y);
+      if (free(mine.x, mine.y) && !h.falling && (mine.x !== then.x || mine.y !== then.y)) { h.x = mine.x; h.y = mine.y; }
+      if (free(then.x, then.y) && (then.x !== h.x || then.y !== h.y)) { en.x = then.x; en.y = then.y; }
+      else if (en.x === h.x && en.y === h.y) { h.x = hx; h.y = hy; }
+      h.hp = Math.max(1, Math.min(h.maxHp, mine.hp));
+      h.mp = Math.min(this.getEffectiveMaxMp(), mine.mp);
+      h.rootTurns = 0;
+      h.webbed = undefined;
+      en.burnTurns = en.bleedTurns = en.poisonTurns = 0;
+      past.length = 0;
+      this.refreshVisionAndEchoes();
+      this.emit({ type: 'dun_rewind', phase: 'enemy', x: en.x, y: en.y, fromX, fromY, actorId: en.id, areaTiles: [{ x: hx, y: hy }, { x: h.x, y: h.y }] });
+      this.addLog('Dün geri döndü: ikiniz de üç tur öncesine sarıldınız.', 'memory');
+      return true;
+    }
+    past.unshift({ x: en.x, y: en.y, hp: en.hp });
+    if (past.length > 3) past.length = 3;
+    return false;
+  }
+
+  // =========================================================================
+  // KÖRÜKÇÜ · MIKNATISLI ÖRS · GÜMÜŞ ÖRÜCÜ · MERMER BAKİRE
+  // Hepsinde true: turunu harcadı.
+  // =========================================================================
+  private faceHero(en: Enemy): void {
+    if (this.state.hero.x !== en.x) en.facing = this.state.hero.x > en.x ? 1 : -1;
+  }
+
+  /** Kahramanı bir yöne birkaç kare sürükler: duvara çarpar, boşluğa düşer, canavara gelince durur. Kaç kare gittiğini söyler. */
+  private flingHero(by: Enemy, way: () => [number, number] | null, steps: number, slam: boolean): number {
+    const h = this.state.hero, fromX = h.x, fromY = h.y;
+    let into: 'wall' | 'pit' | undefined, n = 0, dx = 0, dy = 0;
+    while (n < steps && !into) {
+      const go = way();
+      if (!go) break;
+      [dx, dy] = go;
+      const x = h.x + dx, y = h.y + dy;
+      if (this.getEnemyAt(x, y) || this.getItemAt(x, y)?.kind === 'chest') break;
+      if (this.getTile(x, y) === Tile.Chasm && !this.isFloating()) into = 'pit';
+      else if (!this.canPassStep(h.x, h.y, x, y) || this.getTile(x, y) === Tile.DoorClosed) { if (slam) into = 'wall'; break; }
+      h.x = x;
+      h.y = y;
+      n++;
+      if (this.getTile(x, y) === Tile.Grass) this.setTile(x, y, Tile.GrassTrampled);
+      if (this.webAt(x, y)) break;
+    }
+    if (!n && !into) return 0;
+    if (n) h.rootTurns = 0;
+    this.emit({
+      type: 'hero_shoved', phase: 'enemy', x: into === 'wall' ? h.x + dx : h.x, y: into === 'wall' ? h.y + dy : h.y, fromX, fromY,
+      targetX: h.x, targetY: h.y, actorId: by.id, enemyKind: by.kind, into, value: n,
+    });
+    if (n) this.refreshVisionAndEchoes();
+    if (into !== 'pit' && this.webAt(h.x, h.y)) this.webHero(0);
+    if (into === 'wall') {
+      this.addLog(`Sırtın duvara çarptı (-${SLAM_DMG} Can).`, 'danger');
+      this.applyRawHpLoss(SLAM_DMG, 'Çarpma', false);
+    }
+    return n;
+  }
+
+  /** İki nokta arasındaki sekiz yönden en yakını */
+  private wayTo(ax: number, ay: number, bx: number, by: number): [number, number] {
+    const a = Math.round(Math.atan2(by - ay, bx - ax) / (Math.PI / 4)) * (Math.PI / 4);
+    return [Math.round(Math.cos(a)), Math.round(Math.sin(a))];
+  }
+
+  /** Körükçü: bir tur şişirir, sonraki tur önündeki dört kareye alevli soluk. Yükü ağır olan az savrulur. */
+  private bellowsTurn(en: Enemy, sees: boolean, d: number): boolean {
+    const h = this.state.hero;
+    if (en.skillCd) en.skillCd--;
+    if (en.charging) {
+      en.charging = false;
+      en.skillCd = 3;
+      this.faceHero(en);
+      const hit = sees && d <= 4 && h.invisibleTurns <= 0 && this.hasClearShotTilePath(en.x, en.y, h.x, h.y);
+      const goal = hit ? { x: h.x, y: h.y } : { x: en.x + (en.facing ?? 1) * 3, y: en.y };
+      const [dx, dy] = this.wayTo(en.x, en.y, goal.x, goal.y), tiles: Point[] = [];
+      for (let i = 1; i <= 4; i++) {
+        const x = en.x + dx * i, y = en.y + dy * i;
+        if (!this.canPassStep(x - dx, y - dy, x, y)) break;
+        tiles.push({ x, y });
+      }
+      this.emit({ type: 'bellows_gust', phase: 'enemy', x: goal.x, y: goal.y, fromX: en.x, fromY: en.y, actorId: en.id, areaTiles: tiles });
+      if (!hit) { this.addLog('Körükçü boşa üfledi.', 'good'); }
+      else {
+        this.applyMagicDamageToHero(en.dmg, 'fire', 'Körükçünün soluğu', en);
+        if (this.state.alive) {
+          const [px, py] = this.wayTo(en.x, en.y, h.x, h.y), load = this.getHeroStats().weight;
+          const n = h.golemForm || this.hasPerk('steady') ? 0 : this.flingHero(en, () => [px, py], load >= 16 ? 1 : load >= 8 ? 2 : 3, true);
+          this.addLog(n ? `Körükçü seni ${n} kare savurdu.` : 'Körükçünün soluğu seni yerinden oynatamadı.', n ? 'warn' : 'good');
+          if (en.rare === 'kel_riza' && !h.golemForm) this.blowOffGear(en, px, py);
+        }
+      }
+      // Soluğun önündeki canavarlar da geriye kayar
+      for (const o of [...this.state.enemies]) if (o.id !== en.id && o.hp > 0 && !o.isBoss && tiles.some((p) => p.x === o.x && p.y === o.y)) this.shove(o, dx, dy, 1);
+      for (const p of tiles.slice(0, 2)) if (!isWaterMaterial(this.getTile(p.x, p.y))) this.addOrRefreshHazard(p.x, p.y, 'fire', 2, { fresh: true });
+      return true;
+    }
+    if (en.torn || !sees || h.invisibleTurns > 0 || en.skillCd || d > 3 || !this.hasClearShotTilePath(en.x, en.y, h.x, h.y)) return false;
+    en.charging = true;
+    this.faceHero(en);
+    this.emit({ type: 'telegraph', phase: 'enemy', x: en.x, y: en.y, actorId: en.id, enemyKind: en.kind, text: '!' });
+    this.addLog('Körükçü körüğünü şişiriyor. Del ya da arkana dikkat et!', 'warn');
+    this.emitTipOnce('gust');
+    return true;
+  }
+
+  private burstBellows(en: Enemy): void {
+    en.charging = false;
+    en.torn = true;
+    this.applyControl(en, 'stun', 2);
+    this.emit({ type: 'bellows_burst', phase: 'hero', x: en.x, y: en.y, actorId: en.id, enemyKind: en.kind });
+    this.addLog('Körük patladı! Körükçü kendi alevinde sersemledi.', 'good');
+    this.addOrRefreshHazard(en.x, en.y, 'fire', 3);
+  }
+
+  /** Kuşanılan metal zırhın ve silahın toplam yükü */
+  private metalLoad(): number {
+    return this.getEquippedItems().reduce((s, it) => s + metalWeight(it), 0);
+  }
+
+  private heatAnvil(en: Enemy): void {
+    const cold = !(en.hotTurns ?? 0);
+    en.hotTurns = HOT_TURNS;
+    en.charging = false;
+    if (!cold || !this.isVisible(en.x, en.y)) return;
+    this.emit({ type: 'magnet_dead', phase: 'enemy', x: en.x, y: en.y, actorId: en.id, enemyKind: en.kind });
+    this.addLog('Örs kızdı: mıknatısı öldü, gövdesi yumuşadı.', 'good');
+  }
+
+  /** Mıknatıslı Örs: vınlar, sonraki tur üstündeki metale göre çeker. Yürüyüşü ağırdır. */
+  private anvilTurn(en: Enemy, sees: boolean, d: number): boolean {
+    const h = this.state.hero;
+    if ((en.burnTurns ?? 0) > 0 || this.heatAt(en.x, en.y) === 2) this.heatAnvil(en);
+    else if (en.hotTurns && --en.hotTurns <= 0 && this.isVisible(en.x, en.y)) this.addLog('Örs soğudu, yeniden vınlıyor.', 'warn');
+    if (en.skillCd) en.skillCd--;
+    const load = this.metalLoad(), n = MAGNET_STEPS.filter((w) => load >= w).length;
+    const reach = !en.hotTurns && sees && h.invisibleTurns <= 0 && d >= 2 && d <= 4 && this.hasClearShotTilePath(en.x, en.y, h.x, h.y);
+    if (en.charging) {
+      en.charging = false;
+      en.skillCd = 3;
+      if (!reach || !n) return true;
+      if (h.golemForm || this.hasPerk('steady')) {
+        this.addLog('Örs seni çekmeye çalıştı ama yerinden oynatamadı.', 'good');
+        return true;
+      }
+      this.emit({ type: 'magnet_pull', phase: 'enemy', x: h.x, y: h.y, fromX: en.x, fromY: en.y, actorId: en.id, value: n });
+      const went = this.flingHero(en, () => (this.heroDist(en) > 1 ? this.wayTo(h.x, h.y, en.x, en.y) : null), n, false);
+      this.addLog(went ? `Örs, üstündeki metalden tutup seni ${went} kare çekti.` : 'Örs seni çekti ama önün kapalıydı.', went ? 'danger' : 'good');
+      return true;
+    }
+    if (reach && n && !en.skillCd) {
+      en.charging = true;
+      this.faceHero(en);
+      this.emit({ type: 'telegraph', phase: 'enemy', x: en.x, y: en.y, actorId: en.id, enemyKind: en.kind, text: '!' });
+      this.addLog('Örs vınlamaya başladı, üstündeki metal titriyor.', 'warn');
+      this.emitTipOnce('magnet');
+      return true;
+    }
+    en.moveCounter = (en.moveCounter ?? 0) + 1;
+    return d > 1 && en.moveCounter % 2 === 1;
+  }
+
+  /** Atılan metal, hedefin üç kare yakınındaki örse döner. */
+  private lodeFor(x: number, y: number, aimed?: Enemy): Enemy | undefined {
+    const h = this.state.hero, gap = (e: Enemy) => Math.max(Math.abs(e.x - x), Math.abs(e.y - y));
+    if (aimed?.kind === 'lode_anvil') return undefined;
+    const lode = this.state.enemies
+      .filter((e) => e.kind === 'lode_anvil' && e.hp > 0 && !e.hotTurns && !this.isHeroAlly(e) && gap(e) <= 3 && hasLineOfSight(this.state.floor, x, y, e.x, e.y) && hasLineOfSight(this.state.floor, h.x, h.y, e.x, e.y))
+      .sort((a, b) => gap(a) - gap(b))[0];
+    if (!lode) return undefined;
+    this.emit({ type: 'magnet_catch', phase: 'hero', x: lode.x, y: lode.y, fromX: h.x, fromY: h.y, targetX: x, targetY: y, actorId: lode.id });
+    this.addLog('Metal havada yön değiştirip örse yapıştı!', 'warn');
+    return lode;
+  }
+
+  /** Kahramanın yüzü ona dönük mü? Resimde hangi yana bakıyorsa o yan; tam üstü ve altı da görülür. */
+  private gazedAt(en: Enemy): boolean {
+    const side = Math.sign(en.x - this.state.hero.x);
+    return this.isVisible(en.x, en.y) && (side === 0 || side === (this.state.hero.facing ?? 1));
+  }
+
+  /** Mermer Bakire: bakılırken taş. Bakış dönünce ya da vuruşun kıymığı göz kırptırınca iki kare gelir ya da vurur. */
+  private maidenTurn(en: Enemy, d: number): boolean {
+    const h = this.state.hero, seen = this.gazedAt(en), blinked = !!en.blinked;
+    en.blinked = undefined;
+    if (seen && !blinked) {
+      const first = !(en.stoneTurns ?? 0);
+      en.stoneTurns = (en.stoneTurns ?? 0) + 1;
+      if (first && en.state === 'hunting') {
+        this.emit({ type: 'maiden_freeze', phase: 'enemy', x: en.x, y: en.y, actorId: en.id });
+        this.emitTipOnce('gaze');
+      }
+      return true;
+    }
+    if (en.state !== 'hunting') { en.stoneTurns = 1; return true; } // avı yokken heykeldir
+    en.stoneTurns = 0;
+    if (h.invisibleTurns > 0) return false;
+    if (d <= 1) {
+      this.faceHero(en);
+      this.applyPhysicalDamageToHero(Math.round(en.dmg * (seen ? 1 : 1.3)), en.dmgType, seen ? en.name : `${en.name} (Arkandan)`, false, en);
+      return true;
+    }
+    if (en.x === en.lastSeenX && en.y === en.lastSeenY) return false;
+    for (let i = 0; i < 2 && en.hp > 0 && this.heroDist(en) > 1; i++) this.moveEnemyOneStepToward(en, en.lastSeenX, en.lastSeenY);
+    return true;
+  }
+
+  webAt(x: number, y: number): boolean {
+    return (this.state.floor.webs ?? []).some((w) => w.x === x && w.y === y);
+  }
+
+  private dropWeb(x: number, y: number): void {
+    this.state.floor.webs = (this.state.floor.webs ?? []).filter((w) => w.x !== x || w.y !== y);
+  }
+
+  /** Ağ suya, kapıya, merdivene ve aleve tutunmaz. */
+  private webHolds(x: number, y: number): boolean {
+    const t = this.getTile(x, y);
+    return isWalkableTile(t) && t !== Tile.DoorClosed && t !== Tile.StairsDown && t !== Tile.Lava && !isWaterMaterial(t) && this.getHazardAt(x, y)?.kind !== 'fire';
+  }
+
+  private spinWeb(x: number, y: number): boolean {
+    const f = this.state.floor;
+    if (!this.webHolds(x, y) || this.webAt(x, y)) return false;
+    (f.webs ??= []).push({ x, y });
+    if (f.webs.length > 16) f.webs.shift();
+    return true;
+  }
+
+  /** Ağa takıldın. own: kendi adımınla (o tur da sayılır) */
+  private webHero(own: 0 | 1): void {
+    const h = this.state.hero;
+    this.dropWeb(h.x, h.y);
+    if (this.isFloating() || h.golemForm) return;
+    const sharp = this.getHeroStats().dmgType === 'slash' && !!this.getItemById(h.equipment.weapon);
+    h.rootTurns = Math.max(h.rootTurns ?? 0, (sharp ? 1 : 2) + own);
+    h.webbed = true;
+    this.emit({ type: 'web_catch', phase: own ? 'hero' : 'enemy', target: 'hero', x: h.x, y: h.y });
+    this.addLog(sharp ? 'Ağa takıldın! Kesip bir turda çıkarsın.' : 'Ağa takıldın! İki tur yürüyemezsin.', 'danger');
+    this.emitTipOnce('web');
+    // Ağın titremesini örücüler duyar
+    for (const o of this.state.enemies) {
+      if (o.kind !== 'silver_weaver' || o.hp <= 0 || this.isHeroAlly(o) || Math.hypot(o.x - h.x, o.y - h.y) > 10) continue;
+      o.state = 'hunting';
+      o.moveCounter = 3; // üç tur boyunca avın üstüne gider
+      o.lastSeenX = h.x;
+      o.lastSeenY = h.y;
+    }
+  }
+
+  private snagEnemy(en: Enemy): void {
+    if (en.kind === 'silver_weaver' || !this.webAt(en.x, en.y)) return;
+    this.dropWeb(en.x, en.y);
+    if (en.isBoss || (en.str ?? KIND_SPECS[en.kind].str) >= 9) return; // iri olan yırtıp geçer
+    en.pinTurns = Math.max(en.pinTurns ?? 0, 3);
+    en.webbed = true;
+    en.sawHeroLastTurn = false;
+    if (!this.isVisible(en.x, en.y)) return;
+    this.emit({ type: 'web_catch', phase: 'enemy', target: 'enemy', x: en.x, y: en.y, actorId: en.id, enemyKind: en.kind });
+    this.addLog(`${en.name} ağa takıldı!`, 'good');
+  }
+
+  /** Ağın ucuna değen alev birbirine bağlı bütün ağı yakar. */
+  private burnWebs(): void {
+    const f = this.state.floor;
+    if (!f.webs?.length) return;
+    const lit: Point[] = [], hot = (p: Point) => this.heatAt(p.x, p.y) === 2 || f.hazards.some((z) => z.kind === 'fire' && Math.abs(z.x - p.x) + Math.abs(z.y - p.y) === 1);
+    let edge: Point[] = f.webs.filter(hot);
+    while (edge.length) {
+      lit.push(...edge);
+      f.webs = f.webs.filter((w) => !edge.includes(w));
+      edge = f.webs.filter((w) => edge.some((p) => Math.max(Math.abs(p.x - w.x), Math.abs(p.y - w.y)) === 1));
+    }
+    if (!lit.length) return;
+    for (const p of lit) this.addOrRefreshHazard(p.x, p.y, 'fire', 1);
+    if (lit.some((p) => this.isVisible(p.x, p.y))) {
+      this.emit({ type: 'web_burn', phase: 'enemy', x: lit[0].x, y: lit[0].y, areaTiles: lit });
+      this.addLog('Ağ bir anda alev aldı!', 'good');
+    }
+  }
+
+  /** Gümüş Örücü: durduğun kareye ağ atar, takılırsan koşup ısırır. Dibine girene ağ bırakıp sıçrar. */
+  private weaverTurn(en: Enemy, sees: boolean, d: number): boolean {
+    const h = this.state.hero, hidden = h.invisibleTurns > 0, stuck = (h.rootTurns ?? 0) > 0 || (en.moveCounter ?? 0) > 0;
+    if (en.moveCounter) en.moveCounter--;
+    if (en.skillCd) en.skillCd--;
+    if (en.clanCd) en.clanCd--;
+    if (en.charging && en.aimTargetX !== undefined && en.aimTargetY !== undefined) {
+      const x = en.aimTargetX, y = en.aimTargetY;
+      en.charging = false;
+      en.aimTargetX = en.aimTargetY = undefined;
+      en.skillCd = 3;
+      if (!this.hasClearShotTilePath(en.x, en.y, x, y)) return true;
+      const spun = this.webAt(x, y) || this.spinWeb(x, y);
+      const side = [[1, 0], [-1, 0], [0, 1], [0, -1]].sort(() => Math.random() - 0.5).map(([ox, oy]) => ({ x: x + ox, y: y + oy }))
+        .find((p) => !this.getEnemyAt(p.x, p.y) && (p.x !== h.x || p.y !== h.y) && this.canPassStep(x, y, p.x, p.y) && this.spinWeb(p.x, p.y));
+      this.emit({ type: 'web_shot', phase: 'enemy', x, y, fromX: en.x, fromY: en.y, actorId: en.id, areaTiles: side ? [{ x, y }, side] : [{ x, y }] });
+      const foe = this.getEnemyAt(x, y);
+      if (spun && h.x === x && h.y === y && !hidden) this.webHero(0);
+      else if (spun && foe) this.snagEnemy(foe);
+      return true;
+    }
+    en.charging = false;
+    if (!sees || hidden || (!stuck && (!this.webHolds(h.x, h.y) || this.isFloating() || h.golemForm))) return false; // ağ işe yaramıyorsa düpedüz saldırır
+    this.faceHero(en);
+    if (stuck) {
+      // Av takıldı: iki adım birden, sonra ısırık
+      for (let i = 0; i < 2 && this.heroDist(en) > 1; i++) this.moveEnemyOneStepToward(en, h.x, h.y);
+      const held = (h.rootTurns ?? 0) > 0;
+      if (d <= 1) this.applyPhysicalDamageToHero(Math.round(en.dmg * (held ? 1.5 : 1)), en.dmgType, held ? `${en.name} (Ağda)` : en.name, false, en);
+      return true;
+    }
+    if (d <= 1 && !en.clanCd && (en.pinTurns ?? 0) <= 0) {
+      const x = en.x, y = en.y;
+      if (this.stepAway(en)) {
+        en.clanCd = 4;
+        if (this.heroDist(en) < 3) this.stepAway(en);
+        this.spinWeb(x, y);
+        return true;
+      }
+    }
+    if (d >= 2 && d <= 4 && !en.skillCd && this.hasClearShotTilePath(en.x, en.y, h.x, h.y)) {
+      en.charging = true;
+      en.aimTargetX = h.x;
+      en.aimTargetY = h.y;
+      this.emit({ type: 'telegraph', phase: 'enemy', x: en.x, y: en.y, actorId: en.id, enemyKind: en.kind, text: '!' });
+      this.addLog('Gümüş Örücü ağını hazırladı. Kareni değiştir!', 'warn');
+      return true;
+    }
+    return d === 2 || d === 3; // takılmanı bekler
   }
 
   private heroDist(p: Point): number {
@@ -12886,6 +13422,7 @@ export class GameEngine {
     if (!isWalkableTile(tile) && !(tile === Tile.Chasm && isFlying(enemy.kind))) return false;
     if (this.getEnemyAt(nx, ny)) return false;
     // Avlanmayan canavar kendi isteğiyle ateşe girmez (kor türü hariç).
+    if (enemy.state !== 'hunting' && enemy.kind !== 'silver_weaver' && this.webAt(nx, ny)) return false;
     if (enemy.state !== 'hunting' && this.getHazardAt(nx, ny)?.kind === 'fire' && getAffinity(enemy, 'fire') > 0) return false;
     if (dreadsFire(enemy.kind) && !this.isHeroAlly(enemy)) {
       const to = this.heatAt(nx, ny);
@@ -12951,6 +13488,7 @@ export class GameEngine {
       }
     }
 
+    this.snagEnemy(enemy);
     if (!flies) this.crackTile(nx, ny, (enemy.str ?? 0) >= 9 ? 1 : 2);
 
     // Enemies stepping onto traps trigger them too (great tactical synergy with kiting & knockback!)

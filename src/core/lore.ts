@@ -1,6 +1,6 @@
 /** Ölünce de kalan bilgi: tanınan canavarlar ve pişirilen yemekler. */
 import { getBaseAffinity, DamageKind, KIND_SPECS } from './bestiary';
-import { EnemyKind, MealId } from './types';
+import { EnemyKind, RareId, MealId } from './types';
 
 const LORE_KEY = 'dungeon_memories_lore_v1';
 
@@ -17,9 +17,11 @@ export interface Lore {
   recipes: MealId[];
   /** Günlükte henüz bakılmamış yeni türler */
   fresh: EnemyKind[];
+  /** Görülen adlı düşmanlar ve kaç kez yenildikleri */
+  rares: Partial<Record<RareId, number>>;
 }
 
-const empty = (): Lore => ({ met: [], known: [], kills: {}, tried: {}, recipes: [], fresh: [] });
+const empty = (): Lore => ({ met: [], known: [], kills: {}, tried: {}, recipes: [], fresh: [], rares: {} });
 
 export function loadLore(): Lore {
   try {
@@ -28,7 +30,7 @@ export function loadLore(): Lore {
     if (!p || typeof p !== 'object') return empty();
     const list = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
     const map = <T,>(v: unknown): T => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as T;
-    return { met: list(p.met), known: list(p.known), kills: map(p.kills), tried: map(p.tried), recipes: list(p.recipes), fresh: list(p.fresh) };
+    return { met: list(p.met), known: list(p.known), kills: map(p.kills), tried: map(p.tried), recipes: list(p.recipes), fresh: list(p.fresh), rares: map(p.rares) };
   } catch {
     return empty();
   }
@@ -69,10 +71,14 @@ export const KIND_LORE: Partial<Record<EnemyKind, KindLore>> = {
   clan_shade: { name: 'Gece Eli Fedaisi', acc: 'Gece Eli Fedaisini', text: 'Işık onu yakar ve gizliliğini bozar. Zehir de işler.' },
   cinder_hound: { name: 'Köz Tazısı', acc: 'Köz Tazısını', text: 'Su közünü söndürür. Kesen ve delen silah işler, ezen az işler.' },
   rune_golem: { name: 'Rün Golemi', acc: 'Rün Golemini', text: 'Ezen darbe taşını kırar, elektrik rünlerini yakar.' },
+  bellows_man: { name: 'Körükçü', acc: 'Körükçüyü', text: 'Etten kemikten: kesen ve delen silah işler, zehir de. Deri önlüğü ateşi az geçirir.' },
+  lode_anvil: { name: 'Mıknatıslı Örs', acc: 'Mıknatıslı Örsü', text: 'Dökme demir: ezen darbe çatlatır, su ve elektrik işler. Kızınca kesen ve delen silah da geçer.' },
   forge_master: { name: 'Ocak Ustası', acc: 'Ocak Ustasını', text: 'Su onu soğutur, toprak büyüsü bastırır. Ezen darbeye alışıktır.' },
   moon_monk: { name: 'Ay Keşişi', acc: 'Ay Keşişini', text: 'Karanlık ay ışığını boğar. Kesen ve delen silah da işler.' },
   mirror_wraith: { name: 'Ayna Tayfı', acc: 'Ayna Tayfını', text: 'Ezen darbe aynasını kırar. Işık ona az işler.' },
   moon_moth: { name: 'Ay Güvesi', acc: 'Ay Güvesini', text: 'Kanatları çabuk tutuşur. Karanlık ve delen silah da işler.' },
+  silver_weaver: { name: 'Gümüş Örücü', acc: 'Gümüş Örücüyü', text: 'Tüyleri ve ağı çabuk tutuşur, ezen darbe karnını yarar. Zehir de işler.' },
+  marble_maiden: { name: 'Mermer Bakire', acc: 'Mermer Bakireyi', text: 'Taşken onu yalnız ezen silah kırar. Kıpırdarken yakalarsan kesen silah da işler.' },
   eclipsed_priestess: { name: 'Tutulmuş Rahibe', acc: 'Tutulmuş Rahibeyi', text: 'Aydınlıkken karanlık, tutulmada ışık işler. Kesik her zaman iyidir.' },
   memory_echo: { name: 'Unutulmuş Yankı', acc: 'Unutulmuş Yankıyı', text: 'Silahını ya da büyünü değiştir: her yeni vuruş ağır iner.' },
   memory_self: { name: 'Kendi Hatıran', acc: 'kendi hatıranı', text: 'Senin gibi dövüşür. Onu yalnız ışık soldurur.' },
@@ -83,12 +89,12 @@ export const KIND_LORE: Partial<Record<EnemyKind, KindLore>> = {
 };
 
 /** Günlüğün bölümleri: zindanın bölgeleri, sonra özel odalar */
-export const LORE_REGIONS: Array<{ title: string; kinds: EnemyKind[] }> = [
-  { title: 'Unutulmuş Mahzen', kinds: ['rat', 'crypt_bat', 'slime', 'skeleton', 'crypt_archer', 'wraith', 'grave_priest', 'warden', 'chain_warden'] },
-  { title: 'Boğuk Sarnıç', kinds: ['cistern_stalker', 'drowned_bellman', 'cistern_crab', 'spore_sac', 'cistern_mother'] },
-  { title: 'Köz Ocakları', kinds: ['ember_beetle', 'cinder_hound', 'rune_golem', 'forge_master'] },
-  { title: 'Ay Tapınağı', kinds: ['moon_monk', 'mirror_wraith', 'moon_moth', 'eclipsed_priestess'] },
-  { title: 'Hatıra Sarayı', kinds: ['memory_echo', 'memory_self'] },
+export const LORE_REGIONS: Array<{ title: string; kinds: EnemyKind[]; rare?: RareId }> = [
+  { title: 'Unutulmuş Mahzen', kinds: ['rat', 'crypt_bat', 'slime', 'skeleton', 'crypt_archer', 'wraith', 'grave_priest', 'warden', 'chain_warden'], rare: 'harun' },
+  { title: 'Boğuk Sarnıç', kinds: ['cistern_stalker', 'drowned_bellman', 'cistern_crab', 'spore_sac', 'cistern_mother'], rare: 'dipsiz' },
+  { title: 'Köz Ocakları', kinds: ['ember_beetle', 'cinder_hound', 'bellows_man', 'lode_anvil', 'rune_golem', 'forge_master'], rare: 'kel_riza' },
+  { title: 'Ay Tapınağı', kinds: ['moon_monk', 'mirror_wraith', 'moon_moth', 'silver_weaver', 'marble_maiden', 'eclipsed_priestess'], rare: 'suskun' },
+  { title: 'Hatıra Sarayı', kinds: ['memory_echo', 'memory_self'], rare: 'dun' },
   { title: 'Klanlar', kinds: ['clan_guard', 'clan_adept', 'clan_shade'] },
   { title: 'Özel odalar', kinds: ['deer', 'duelist', 'duelist_archer', 'statue'] },
 ];

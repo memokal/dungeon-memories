@@ -1,11 +1,12 @@
 import { sfx } from '../audio/sfx';
 import { computeWeaponGrip } from '../core/dungeon';
 import { hasLineOfSight, isWalkableTile, Point } from '../core/fov';
-import { ChestTier, Enemy, EnemyKind, FloatingText, GameEvent, GameState, HeroCastingState, Item, ItemQuality, MagicElement, PotionEffectId, Tile, VisualStyleId } from '../core/types';
+import { ChestTier, Enemy, EnemyKind,
+  RareId, FloatingText, GameEvent, GameState, HeroCastingState, Item, ItemQuality, MagicElement, PotionEffectId, Tile, VisualStyleId } from '../core/types';
 import { getBiome, getFloorStone, StoneTone } from '../core/biomes';
 import { isWaterMaterial } from '../core/materials';
 import { hexToRgb, lift, toneImageData } from './tone';
-import { defaultVisualWeaponWeight, drawArrowGraphic, drawChestAnimated, drawDeathRemnant, drawHeroDeath, drawHeroModular, drawItemIcon, drawMerchantCraft, drawMonsterCraft, drawMonsterDeath, drawSpellIcon, drawWeaponMasterCraft, HeroVisualGear } from './art';
+import { drawWithSilhouetteFlash, defaultVisualWeaponWeight, drawArrowGraphic, drawChestAnimated, drawDeathRemnant, drawHeroDeath, drawHeroModular, drawItemIcon, drawMerchantCraft, drawMonsterCraft, drawMonsterDeath, drawSpellIcon, drawWeaponMasterCraft, HeroVisualGear } from './art';
 
 import { compactFloatText, drawFloatIcon, FloatIcon } from './floatfx';
 import { INGREDIENTS, MEALS } from '../core/cooking';
@@ -25,6 +26,9 @@ import { CAST_RISE, drawDeepSwell, drawGateSign, drawLidLever, drawLidRune, draw
 import { HOLD_TURNS } from '../core/clans';
 import { isLimping } from '../core/bestiary';
 import { drawMoodSigns, easeMood, fxStomp, LOW_HEAD, makeMoodView, MoodView, poseMood, ROAR_STOMP, startBeat } from './moodfx';
+import { HUSH_RADIUS } from '../core/rares';
+import { drawHarunSkull, drawHush, fxBones, fxGulp, fxHushed, fxRewind } from './rarefx';
+import { makeLateView, drawWeb, drawWebWrap, easeLate, fxBellowsBurst, fxGust, fxMagnetCatch, fxMagnetDead, fxMagnetPull, fxMarbleDust, fxWebBurn, fxWebCut, fxWebShot, isLateMonster, lateStill, LateView, WebLayer } from './lateMonsters';
 import { drawHoleLight, fxFloorCollapse, fxFloorCrack, fxItemPlunge } from './pitfx';
 import { DIRS, traceBeam } from '../core/trials';
 import { GOLEM_FOOTFALL, GOLEM_STEP_DUR, GolemPose, golemSettle, golemTravel } from './golem';
@@ -171,6 +175,8 @@ interface ProjectileVfx {
   quality?: ItemQuality;
   isBolt?: boolean;
   tintColor?: string;
+  /** Mıknatısa kapılan metal bu noktaya doğru gider, sonra kıvrılır */
+  bend?: { x: number; y: number };
 }
 
 interface TileScanVfx {
@@ -215,6 +221,7 @@ interface ItemPopVfx {
 }
 
 interface ThrownItemVfx {
+  bend?: { x: number; y: number };
   /** Yay çizmeden, düz uçar */
   flat?: boolean;
   /** Yol boyunca kaç yarım tur döner */
@@ -301,6 +308,8 @@ interface LungeAnim {
   rawDy?: number;
 }
 
+const VISUAL_SLOT_HEAD: ReadonlySet<VisualStyleId> = new Set<VisualStyleId>(['helm_chain', 'helm_scale', 'helm', 'helm_bastion', 'hood', 'wizard', 'head_robe', 'crown', 'head_day']);
+
 interface DyingEnemyGhost {
   id: number;
   kind: EnemyKind;
@@ -314,6 +323,10 @@ interface DyingEnemyGhost {
   recoilY: number;
   burned: boolean;
   remembered?: string;
+  rare?: RareId;
+  /** Harun'un ezilen kafatası: gövde yok, kemikler saçılır */
+  skull?: boolean;
+  roll?: number;
   deathBurstPlayed: boolean;
   /** Karşılıkla ölen, ölmeden önce hamlesini yapar */
   lunge?: { at: number; dx: number; dy: number };
@@ -334,6 +347,14 @@ interface DeathRemnant {
 interface EnemyVisualState {
   searchEase?: number;
   mood: MoodView;
+  late: LateView;
+  /** Harun'un kafatası kaç radyan döndü */
+  roll?: number;
+  /** Ölürken de adlı düşman gibi görünsün */
+  rare?: RareId;
+  skull?: boolean;
+  /** Gövde dağılana kadar kafatası görünmez */
+  skullWait?: number;
   /** Unutulmuş Yankı ölürken de son rengini korusun */
   remembered?: string;
   x: number;
@@ -524,6 +545,12 @@ export class HybridDungeonRenderer {
   private golemFall = -1;
   private sceneFx: SceneFx[] = [];
   private films = new FilmLayer();
+  private webs = new WebLayer();
+  private websFresh = true;
+  /** Suskun Derviş'in yanında dünyanın sesi kısılır */
+  private hushK = 0;
+  /** Kahramanın bacağına dolanan ağ */
+  private heroWeb = { k: 0, wait: 0 };
   /** Boşluğa düşen kahraman */
   private heroFall: { age: number; dur: number } | null = null;
   /** Ayna odasının ışığı: çizilen uzunluk ve son yol */
@@ -569,7 +596,9 @@ export class HybridDungeonRenderer {
   private deathRemnants: DeathRemnant[] = [];
   private hiddenDrops = new Map<number, { delay: number; fadeAge: number }>();
   /** Rüzgârın ya da suyun taşıdığı eşyalar: varana dek kendi karelerinde görünmez */
-  private itemFlights = new Map<number, ItemFlight & { visual: VisualStyleId; quality: ItemQuality }>();
+  private itemFlights = new Map<number, ItemFlight & { visual: VisualStyleId; quality: ItemQuality; unseen?: boolean }>();
+  /** Kel Rıza'nın uçuracağı parça, soluk varana kadar üstte kalır */
+  private gearHold: { slot: 'head' | 'body'; visual: VisualStyleId; quality?: ItemQuality; left: number } | null = null;
   private heroDeathAnim: HeroDeathAnim | null = null;
   private scheduledBeats: ScheduledBeat[] = [];
 
@@ -688,6 +717,7 @@ export class HybridDungeonRenderer {
     this.deathRemnants = [];
     this.hiddenDrops.clear();
     this.itemFlights.clear();
+    this.gearHold = null;
     this.plateDip.clear();
     this.heroDeathAnim = null;
     this.hitstopTimer = 0;
@@ -722,6 +752,9 @@ export class HybridDungeonRenderer {
     this.golemFall = -1;
     this.sceneFx = [];
     this.films.reset();
+    this.webs.reset();
+    this.websFresh = true;
+    this.heroWeb = { k: 0, wait: 0 };
     this.heroFall = null;
     this.beams.clear();
     this.basinDrain.clear();
@@ -764,6 +797,7 @@ export class HybridDungeonRenderer {
     if (isLimping(e)) mood.k.limp = 1;
     return {
       mood,
+      late: { ...lateStill(e), web: e.webbed ? 1 : 0 },
       x: e.x, y: e.y,
       shownHp: e.hp,
       shownBurn: e.burnTurns ?? 0,
@@ -991,6 +1025,9 @@ export class HybridDungeonRenderer {
     return [s.ux * k, s.uy * k];
   }
 
+  /** Dar ekranda üst panel ortayı kaplar: patron çubuğu ve duyurular onun altına iner */
+  topInset = 0;
+
   private pushBossBanner(text: string, color = '#ff859d', duration = 1.65): void {
     // Keep at most 2 banners stacked cleanly in top-center so they never cover the hero!
     if (this.bossBanners.length >= 2) this.bossBanners.shift();
@@ -1012,11 +1049,14 @@ export class HybridDungeonRenderer {
       case 'spore_sac': return 'water';
       case 'rune_golem':
       case 'cistern_crab':
+      case 'marble_maiden':
       case 'statue': return 'stone';
       case 'warden':
+      case 'lode_anvil':
       case 'forge_master':
       case 'chain_warden': return 'metal';
       case 'mirror_wraith':
+      case 'silver_weaver':
       case 'moon_moth':
       case 'memory_echo':
       case 'memory_self':
@@ -1038,7 +1078,11 @@ export class HybridDungeonRenderer {
       case 'eclipsed_priestess':
       case 'chain_warden': return 1.05;
       case 'rune_golem':
+      case 'bellows_man':
+      case 'lode_anvil':
+      case 'silver_weaver':
       case 'moon_moth': return 0.82;
+      case 'marble_maiden': return 1.0;
       case 'cistern_crab':
       case 'cinder_hound':
       case 'memory_echo': return 0.74;
@@ -1136,6 +1180,7 @@ export class HybridDungeonRenderer {
     const mainSkill = mainEv?.type === 'weapon_guard' && mainEv.spellId === 'spear_brace' ? 'brace' : mainEv ? SKILL_EVENTS[mainEv.type] : undefined;
     const hasHeroCombat = (!castResult && !!mainEv) || events.some((e) => e.type === 'hero_attack' || e.type === 'hero_spell' || e.type === 'spark' || e.type === 'throw');
     const hasThrow = events.some((e) => e.type === 'throw');
+    const lodeEv = events.find((e) => e.type === 'magnet_catch'), lodeBend = lodeEv ? { x: (lodeEv.targetX ?? lodeEv.x) + 0.5, y: (lodeEv.targetY ?? lodeEv.y) + 0.48 } : undefined;
     const shatterBaseDelay = hasThrow ? 0.16 : 0;
 
     // Düşman hamleleri sırayla gelir: kimin vurduğu tek tek okunur.
@@ -1267,6 +1312,7 @@ export class HybridDungeonRenderer {
         : mainSpell === 'shock_imbue' ? 0.42 : maxHeroImpactDelay + 0.10;
     const enemyPhaseDelay = castResult ? 0.04 : hasHeroCombat ? Math.max(0.24, maxHeroImpactDelay + 0.08, heroBusy) : 0;
     const enemyAt = (ev: GameEvent): number => enemyPhaseDelay + (slotByActor.get(ev.actorId ?? -1) ?? 0);
+    for (const en of state.enemies) { const v = isLateMonster(en.kind) ? this.enemyVis.get(en.id) : undefined; if (v) v.late.wait = Math.max(v.late.wait, enemyPhaseDelay + (slotByActor.get(en.id) ?? 0)); }
     /** Dünya sırasındaki etkiler (yanma, zehir, kanama) kahramanın darbesinden sonra gelir */
     const worldAt = hasHeroCombat ? enemyPhaseDelay - 0.02 : castResult ? 0.10 : 0.12;
     const counterAt = new Map<number, number>();
@@ -1364,6 +1410,7 @@ export class HybridDungeonRenderer {
           visual: ev.itemVisual,
           quality: ev.itemQuality,
           potionEffect: ev.potionEffect,
+          bend: lodeBend,
           age: 0,
           duration: 0.16,
         });
@@ -1630,11 +1677,12 @@ export class HybridDungeonRenderer {
         this.addFx(fxDust(x0 + 0.5, y0 + 0.9, x0 - ev.x, y0 - ev.y, 4, 0.7));
       } else if (ev.type === 'hero_shoved') {
         const x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y, at = enemyAt(ev) + 0.22, wall = ev.into === 'wall';
-        const x1 = wall ? x0 : ev.x, y1 = wall ? y0 : ev.y;
+        const x1 = ev.targetX ?? (wall ? x0 : ev.x), y1 = ev.targetY ?? (wall ? y0 : ev.y), far = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)), over = far ? 1.2 : 0.62;
         // Duvara çarpan gövde kareden taşıp geri döner
-        this.heroPath = { delay: at, age: 0, dur: wall ? 0.24 : 0.20, x0, y0, mx: wall ? x0 + (ev.x - x0) * 0.62 : (x0 + x1) / 2, my: wall ? y0 + (ev.y - y0) * 0.62 : (y0 + y1) / 2, x1, y1, facing: state.hero.facing ?? 1, ghosts: false };
+        this.heroPath = { delay: at, age: 0, dur: (wall ? 0.24 : 0.20) + 0.06 * Math.max(0, far - 1), x0, y0, mx: wall ? x1 + (ev.x - x1) * over : (x0 + x1) / 2, my: wall ? y1 + (ev.y - y1) * over : (y0 + y1) / 2, x1, y1, facing: state.hero.facing ?? 1, ghosts: far > 1 };
         this.schedule(at, () => { sfx.skid(); this.addFx(fxDust(x0 + 0.5, y0 + 0.9, x0 - ev.x, y0 - ev.y, 5, 0.9)); });
-        if (wall) this.schedule(at + 0.10, () => { sfx.rubbleHit(); this.triggerShake(ev.x - x0, ev.y - y0, 2.2, 0.18); });
+        if (far > 1) this.addFx(fxDust(x1 + 0.5, y1 + 0.9, x0 - x1, y0 - y1, 5, 0.9), at + 0.14);
+        if (wall) this.schedule(at + 0.10 + 0.06 * Math.max(0, far - 1), () => { sfx.rubbleHit(); this.triggerShake(ev.x - x0, ev.y - y0, 2.2, 0.18); });
       } else if (ev.type === 'scroll_flash') {
         this.addFx(fxFlashBurst(ev.x, ev.y), 0.10);
         for (const en of state.enemies) { const v = this.enemyVis.get(en.id); if (v && (en.blindTurns ?? 0) > 0) v.holdStatusTimer = Math.max(v.holdStatusTimer, 0.22); }
@@ -1679,8 +1727,13 @@ export class HybridDungeonRenderer {
       } else if (ev.type === 'item_fling' && ev.droppedItemId !== undefined && ev.itemVisual) {
         const water = ev.element === 'water';
         const x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y;
-        const at = ev.stage === 'world' ? worldAt : mainEv ? mainImpact : 0.05;
+        const at = ev.flung === 'gust' ? enemyAt(ev) + 0.16 : ev.flung === 'belly' ? heroHitAt(ev) + 0.10 : ev.stage === 'world' ? worldAt : mainEv ? mainImpact : 0.05;
+        if (ev.flung === 'gust') {
+          const slot = VISUAL_SLOT_HEAD.has(ev.itemVisual) ? 'head' : 'body';
+          this.gearHold = { slot, visual: ev.itemVisual, quality: ev.itemQuality, left: at };
+        }
         this.itemFlights.set(ev.droppedItemId, {
+          unseen: !!ev.flung,
           x0, y0, x1: ev.x, y1: ev.y, delay: at + (this.itemFlights.size % 4) * 0.05, age: 0,
           dur: water ? 0.42 : 0.34 + 0.07 * Math.hypot(ev.x - x0, ev.y - y0), slide: water,
           turns: water ? 0 : (ev.x >= x0 ? 1 : -1) * (1 + (ev.droppedItemId % 2)), visual: ev.itemVisual, quality: ev.itemQuality ?? -1,
@@ -2179,6 +2232,7 @@ export class HybridDungeonRenderer {
               kind: 'arrow',
               quality: q,
               isBolt,
+              bend: lodeBend,
             });
           });
         } else if (isSpearStrike) {
@@ -2381,7 +2435,7 @@ export class HybridDungeonRenderer {
         const pal = elemColors[elem] ?? elemColors.dark;
         const windupDur = 0.20;
         // Meclis büyücüsü mermi atmaz: işaretlediği kare patlar
-        const blast = events.some((q) => q.type === 'clan_blast' && q.actorId === ev.actorId), projDur = blast ? 0.04 : 0.15;
+        const blast = events.some((q) => (q.type === 'clan_blast' || q.type === 'bellows_gust') && q.actorId === ev.actorId), projDur = blast ? 0.04 : 0.15;
         this.schedule(enemyAt(ev), () => {
           sfx.enemyCastWindup(elem === 'fire' ? 'fire' : 'dark');
           if (ev.actorId !== undefined) {
@@ -2448,6 +2502,10 @@ export class HybridDungeonRenderer {
           cistern_crab:   { dur: 0.42, imp: 0.23 },
           cinder_hound:   { dur: 0.36, imp: 0.18 },
           moon_moth:      { dur: 0.36, imp: 0.19 },
+          bellows_man:    { dur: 0.38, imp: 0.19 },
+          lode_anvil:     { dur: 0.50, imp: 0.27 },
+          silver_weaver:  { dur: 0.32, imp: 0.15 },
+          marble_maiden:  { dur: 0.34, imp: 0.16 },
           memory_echo:    { dur: 0.38, imp: 0.20 },
           cistern_stalker:    { dur: 0.34, imp: 0.18 },
           drowned_bellman:    { dur: 0.44, imp: 0.24 },
@@ -2483,7 +2541,7 @@ export class HybridDungeonRenderer {
               sfx.monsterAttack(ek ?? 'rat');
             });
             // Delay enemy slash/claw arc until attack reaches hero; anchor on the ATTACKER's side of the hero!
-            const isClawKind = ek === 'wraith' || ek === 'moon_moth' || ek === 'rat' || ek === 'crypt_bat' || ek === 'cinder_hound' || ek === 'mirror_wraith';
+            const isClawKind = ek === 'wraith' || ek === 'moon_moth' || ek === 'rat' || ek === 'crypt_bat' || ek === 'cinder_hound' || ek === 'mirror_wraith' || ek === 'marble_maiden';
             const dLen = Math.max(0.001, Math.hypot(dx, dy));
             const hitX = tx + 0.5 - (dx / dLen) * 0.24;
             const hitY = ty + 0.5 - (dy / dLen) * 0.24;
@@ -2715,7 +2773,8 @@ export class HybridDungeonRenderer {
             this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.6, 'metal', 10, '#ffe588', 0, -1);
             return;
           }
-          if (ev.type === 'telegraph') sfx.telegraphWarn();
+          if (ev.type === 'telegraph' && ev.enemyKind && isLateMonster(ev.enemyKind)) sfx.lateCharge(ev.enemyKind);
+          else if (ev.type === 'telegraph') sfx.telegraphWarn();
           else if (ev.type === 'cloak') sfx.searchPing();
           this.pushFloat({
             x: ev.x + 0.5, y: ev.y - 0.1,
@@ -3489,6 +3548,7 @@ export class HybridDungeonRenderer {
         const fx = ev.fromX ?? state.hero.x;
         const fy = ev.fromY ?? state.hero.y;
         const burned = ev.deathCause === 'fire';
+        if (prevVis?.skull) this.addFx(fxBones(gx, gy, false), impactTime);
         this.dyingGhosts.push({
           id: ev.actorId ?? -1,
           kind: ev.enemyKind,
@@ -3502,6 +3562,9 @@ export class HybridDungeonRenderer {
           recoilY: Math.sign(gy - fy) * 0.18 * fling,
           burned,
           remembered: prevVis?.remembered,
+          rare: prevVis?.rare,
+          skull: prevVis?.skull,
+          roll: prevVis?.roll,
           pit: pitEv ? { x: pitEv.x, y: pitEv.y } : undefined,
           deathBurstPlayed: false,
           lunge: countered ? { at: enemyAt(countered), dx: Math.sign(state.hero.x - gx) * 0.42, dy: Math.sign(state.hero.y - gy) * 0.42 } : undefined,
@@ -3578,6 +3641,85 @@ export class HybridDungeonRenderer {
           if (v) startBeat(v.mood, rage ? 'roar' : 'flinch', dir);
           if (rage) { this.addFx(fxStomp(ev.x, ev.y), ROAR_STOMP); this.schedule(ROAR_STOMP, () => this.triggerShake(0, 1, 1.6, 0.12)); }
         });
+      } else if (ev.type === 'rare_seen' && ev.rare) {
+        this.schedule(mainImpact + 0.1, () => sfx.rareMotif(ev.rare!));
+      } else if (ev.type === 'harun_skull') {
+        const at = heroHitAt(ev), v = this.enemyVis.get(ev.actorId ?? -1);
+        this.addFx(fxBones(ev.x, ev.y, false), at);
+        this.dyingGhosts.push({ id: ev.actorId ?? -1, kind: 'skeleton', rare: 'harun', x: ev.x, y: ev.y, facing: ev.facing ?? 1, age: 0, impactTime: at, duration: at + 0.62, recoilX: 0, recoilY: 0, burned: false, deathBurstPlayed: true });
+        if (v) { v.x = ev.x; v.y = ev.y; v.roll = 0; v.skullWait = at + 0.10; v.holdPosTimer = Math.max(v.holdPosTimer, at + 0.12); }
+        this.schedule(at, () => sfx.skullRoll());
+      } else if (ev.type === 'harun_rise') {
+        const v = this.enemyVis.get(ev.actorId ?? -1);
+        this.addFx(fxBones(ev.x, ev.y, true), enemyPhaseDelay);
+        if (v) v.rise = -enemyPhaseDelay - 0.2;
+        this.schedule(enemyPhaseDelay, () => sfx.harunRise());
+      } else if (ev.type === 'dipsiz_gulp' && ev.itemVisual) {
+        const v = this.enemyVis.get(ev.actorId ?? -1);
+        this.addFx(fxGulp(ev.x, ev.y, ev.itemVisual, ev.itemQuality, (c, vis, s, q) => drawItemIcon(c, vis, s, q)), enemyPhaseDelay + 0.1);
+        this.schedule(enemyPhaseDelay + 0.32, () => { sfx.gulp(); if (v) { v.squashX = 1.28; v.squashY = 0.76; } });
+      } else if (ev.type === 'hush_cast') {
+        this.addFx(fxHushed(ev.x, ev.y));
+        sfx.hushedWord();
+      } else if (ev.type === 'dun_rewind' && ev.areaTiles) {
+        const at = enemyPhaseDelay + lastSlot, v = this.enemyVis.get(ev.actorId ?? -1), [a, b] = ev.areaTiles;
+        if (v) v.holdPosTimer = Math.max(v.holdPosTimer, at + 0.2);
+        this.addFx(fxRewind([[ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.x, ev.y], [a.x, a.y, b.x, b.y]]), at);
+        if (a.x !== b.x || a.y !== b.y) this.heroPath = { delay: at + 0.2, age: 0, dur: 0.42, x0: a.x, y0: a.y, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, x1: b.x, y1: b.y, facing: state.hero.facing ?? 1, ghosts: true };
+        this.schedule(at, () => sfx.rewind());
+      } else if (ev.type === 'bellows_gust') {
+        const at = enemyAt(ev), fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y, end = ev.areaTiles?.[ev.areaTiles.length - 1] ?? { x: ev.x, y: ev.y }, v = this.enemyVis.get(ev.actorId ?? -1), n = Math.max(Math.abs(end.x - fx), Math.abs(end.y - fy));
+        if (v) { v.late.wait = at; this.schedule(at, () => { v.late.act = 1; }); }
+        this.addFx(fxGust(fx, fy, Math.sign(end.x - fx), Math.sign(end.y - fy), n), at + 0.04);
+        this.schedule(at, () => { sfx.bellowsGust(); this.triggerShake(end.x - fx, end.y - fy, 1.6, 0.2); });
+        this.holdHazards(state, (ev.areaTiles ?? []).slice(0, 2), at + 0.14);
+      } else if (ev.type === 'bellows_burst') {
+        const at = heroHitAt(ev), v = this.enemyVis.get(ev.actorId ?? -1);
+        if (v) v.late.wait = at;
+        this.addFx(fxBellowsBurst(ev.x, ev.y), at);
+        this.schedule(at, () => { sfx.bellowsBurst(); this.triggerShake(0, 1, 2.2, 0.16); });
+        this.holdHazards(state, [{ x: ev.x, y: ev.y }], at + 0.06);
+      } else if (ev.type === 'magnet_pull') {
+        const at = enemyAt(ev), v = this.enemyVis.get(ev.actorId ?? -1);
+        if (v) { v.late.wait = at; this.schedule(at, () => { v.late.act = 1; }); }
+        this.addFx(fxMagnetPull(ev.x, ev.y, ev.fromX ?? ev.x, ev.fromY ?? ev.y), at);
+        this.schedule(at, () => sfx.magnetPull(ev.value ?? 1));
+      } else if (ev.type === 'magnet_dead') {
+        const at = ev.actorId !== undefined && impactDelayByActor.has(ev.actorId) ? heroHitAt(ev) : enemyAt(ev), v = this.enemyVis.get(ev.actorId ?? -1);
+        if (v) v.late.wait = at;
+        this.addFx(fxMagnetDead(ev.x, ev.y), at + 0.1);
+        this.schedule(at + 0.05, () => sfx.magnetDead());
+      } else if (ev.type === 'magnet_catch') {
+        const at = heroHitAt(ev);
+        this.addFx(fxMagnetCatch(ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.targetX ?? ev.x, ev.targetY ?? ev.y, ev.x, ev.y), Math.max(0, at - 0.2));
+        this.schedule(at, () => sfx.magnetCatch());
+      } else if (ev.type === 'maiden_freeze') {
+        const at = enemyPhaseDelay;
+        this.addFx(fxMarbleDust(ev.x, ev.y), at + 0.12);
+        this.schedule(at, () => sfx.marbleFreeze());
+      } else if (ev.type === 'web_shot') {
+        const at = enemyAt(ev), fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y, fly = 0.12 + 0.03 * Math.hypot(ev.x - fx, ev.y - fy), v = this.enemyVis.get(ev.actorId ?? -1);
+        if (v) { v.late.wait = at; this.schedule(at, () => { v.late.act = 1; }); }
+        this.addFx(fxWebShot(fx, fy, ev.x, ev.y, fly), at + 0.1);
+        this.webs.hold(ev.areaTiles ?? [{ x: ev.x, y: ev.y }], at + 0.1 + fly);
+        this.schedule(at + 0.08, () => sfx.silkShot());
+      } else if (ev.type === 'web_catch') {
+        const shot = events.find((q) => q.type === 'web_shot' && q.x === ev.x && q.y === ev.y), shove = events.find((q) => q.type === 'hero_shoved');
+        const at = shot ? enemyAt(shot) + 0.1 + 0.12 + 0.03 * Math.hypot(ev.x - (shot.fromX ?? ev.x), ev.y - (shot.fromY ?? ev.y)) : ev.phase === 'hero' ? 0.12 : ev.target === 'hero' && shove ? enemyAt(shove) + 0.42 : enemyPhaseDelay + 0.14;
+        this.webs.linger([{ x: ev.x, y: ev.y }], at);
+        if (ev.target === 'hero') this.heroWeb.wait = at;
+        else { const v = this.enemyVis.get(ev.actorId ?? -1); if (v) v.late.wait = Math.max(v.late.wait, at); }
+        this.schedule(at, () => sfx.webCatch());
+      } else if (ev.type === 'web_cut') {
+        this.heroInteractTimer = 0.24;
+        this.webs.linger([{ x: ev.x, y: ev.y }], 0.1, true);
+        this.addFx(fxWebCut(ev.x, ev.y), 0.1);
+        this.schedule(0.08, () => sfx.webCut());
+      } else if (ev.type === 'web_burn' && ev.areaTiles?.length) {
+        this.webs.linger(ev.areaTiles, worldAt, true);
+        this.addFx(fxWebBurn(ev.areaTiles), worldAt);
+        this.holdHazards(state, ev.areaTiles, worldAt + 0.1);
+        this.schedule(worldAt, () => sfx.webBurn());
       } else if (ev.type === 'limp_hitch') {
         this.schedule(enemyPhaseDelay + 0.02, () => {
           const v = this.enemyVis.get(ev.actorId ?? -1);
@@ -3688,6 +3830,16 @@ export class HybridDungeonRenderer {
   }
 
   /** Karo değişmeden önceki zemini saklar; örtü efekt vardığında çekilir. */
+  /** Yeni alev, onu getiren hareket varınca belirir. */
+  private holdHazards(state: GameState, tiles: Array<{ x: number; y: number }>, delay: number): void {
+    for (const q of tiles) {
+      const key = `${q.x},${q.y},fire`;
+      if (this.prevHazardMap.has(key) || !state.floor.hazards.some((z) => z.kind === 'fire' && z.x === q.x && z.y === q.y)) continue;
+      this.prevHazardMap.set(key, { x: q.x, y: q.y, kind: 'fire' });
+      this.hazardFadeIn.set(key, -delay / 0.22);
+    }
+  }
+
   private coverTiles(kind: 'lava' | 'water' | 'door', state: GameState, all: Array<{ x: number; y: number }>, cx: number, cy: number, delay: number): void {
     const f = state.floor, shown = this.shownTiles;
     if (!shown || shown.length !== f.tiles.length) return;
@@ -3816,16 +3968,17 @@ export class HybridDungeonRenderer {
     const bt = findItem(eq.boots);
     const thr = this.heroSkill?.id === 'throw' && this.heroSkill.age < THROW_RELEASE ? state.groundItems.find((i) => i.id === this.thrownWeaponId) : undefined;
     const wp = thr ?? findItem(eq.weapon);
+    const on = this.gearHold, hatOn = on?.slot === 'head' ? on : hd, bodyOn = on?.slot === 'body' ? on : bd;
     return {
-      head: hd?.visual ?? null,
-      body: bd?.visual ?? null,
+      head: hatOn?.visual ?? null,
+      body: bodyOn?.visual ?? null,
       boots: bt?.visual ?? null,
       weapon: wp?.visual ?? null,
       weaponGrip: wp ? computeWeaponGrip(wp.visual, wp.weight ?? 6, wp.ranged) : undefined,
       weaponWeight: wp?.weight,
-      headQuality: hd?.quality,
+      headQuality: hatOn?.quality,
       headElement: hd?.bonusElement,
-      bodyQuality: bd?.quality,
+      bodyQuality: bodyOn?.quality,
       bodyElement: bd?.bonusElement,
       bootsQuality: bt?.quality,
       bootsElement: bt?.bonusElement,
@@ -4248,6 +4401,7 @@ export class HybridDungeonRenderer {
   }
 
   private paint(state: GameState, t: number, rawDt: number): void {
+    if (this.gearHold && (this.gearHold.left -= rawDt) <= 0) this.gearHold = null;
     if (!this.initialized) this.snapToState(state);
 
     // Hitstop (2.5): brief 30–75ms freeze-frame on solid impacts while keeping directional shake alive!
@@ -4380,6 +4534,10 @@ export class HybridDungeonRenderer {
           if (f0.visible[e.y * f0.width + e.x] === 1) sfx.limpDrag();
         }
         easeMood(cur.mood, { limp: limps && live, fear: e.mood === 'fear' && live, rage: e.mood === 'rage' && live, stalk: !!e.stalking && live, cower: !!e.cowed && e.mood !== 'fear' && live }, dt);
+        easeLate(cur.late, { charge: !!e.charging, torn: !!e.torn, hot: (e.hotTurns ?? 0) > 0, stone: (e.stoneTurns ?? 0) > 0, web: !!e.webbed && (e.pinTurns ?? 0) > 0 }, dt);
+        cur.late.bald = e.rare === 'kel_riza';
+        cur.rare = e.rare;
+        cur.skull = !!e.skullTurns;
         if (cur.react && (cur.react.age += dt) >= cur.react.dur) cur.react = null;
         if (cur.rise < 9) {
           cur.rise += dt;
@@ -4702,6 +4860,18 @@ export class HybridDungeonRenderer {
     this.drawFloorEffects(ctx, state, tileToCss, t, dt);
     this.films.step(f, dt);
     this.films.drawFloor(ctx, f, tileToCss, this.tileCssPx, t);
+    this.webs.step(f, dt, this.websFresh);
+    this.websFresh = false;
+    for (const e of state.enemies) if (e.rare === 'suskun') {
+      const v = this.enemyVis.get(e.id), key = -e.id - 0.35, on = e.hp > 0 && f.visible[e.y * f.width + e.x] === 1 && !e.dominatedByHero, k = Math.max(0, Math.min(1, (this.trialEase.get(key) ?? 0) + (on ? dt / 0.5 : -dt / 0.4)));
+      this.trialEase.set(key, k);
+      const near = Math.max(Math.abs(e.x - state.hero.x), Math.abs(e.y - state.hero.y)) <= HUSH_RADIUS && on;
+      this.hushK = Math.max(0, Math.min(1, this.hushK + (near ? dt / 0.3 : -dt / 0.5)));
+      if (v && k > 0) { const [hx, hy] = tileToCss(v.x + 0.5, v.y + 0.5); drawHush(ctx, hx, hy, this.tileCssPx, t, k, this.hushK); }
+    }
+    if (this.hushK > 0 && !state.enemies.some((e) => e.rare === 'suskun' && e.hp > 0)) this.hushK = Math.max(0, this.hushK - dt / 0.5);
+    sfx.hush(this.hushK);
+    this.webs.draw(ctx, tileToCss, this.tileCssPx, t, (x, y) => f.visible[y * f.width + x] === 1);
     sfx.rainBed(state.alive ? this.films.rainNear(this.heroVisX, this.heroVisY) : 0);
 
     // Track newly-added & just-removed hazards for smooth Fade-In & Fade-Out (zero sudden pop/vanish!)
@@ -5657,8 +5827,10 @@ export class HybridDungeonRenderer {
       if (!hitDone) {
         const lg = dg.lunge ? Math.sin(Math.max(0, Math.min(1, (dg.age - dg.lunge.at) / 0.32)) * Math.PI) : 0;
         drawEntityAt(dg.x + (dg.lunge?.dx ?? 0) * lg, dg.y + (dg.lunge?.dy ?? 0) * lg, (c) =>
-          drawMonsterCraft(c, dg.kind, t, {
+          dg.skull ? drawHarunSkull(c, t, dg.roll ?? 0, 0) : drawMonsterCraft(c, dg.kind, t, {
             facing: dg.facing,
+            rare: dg.rare,
+            late: { ...makeLateView(), bald: dg.rare === 'kel_riza' },
             awakened: dg.kind === 'statue' || dg.kind === 'duelist' || dg.kind === 'duelist_archer',
           })
         );
@@ -5667,7 +5839,8 @@ export class HybridDungeonRenderer {
         drawEntityAt(dg.x + (dg.pit.x - dg.x) * go, dg.y + (dg.pit.y - dg.y) * go, (c) => {
           c.translate(50, 60 + u * u * 34); c.rotate((dg.facing * 1.5) * u); c.scale(1 - 0.82 * u * u, 1 - 0.82 * u * u); c.translate(-50, -60);
           c.globalAlpha *= 1 - u * u;
-          drawMonsterCraft(c, dg.kind, t, { facing: dg.facing, wobble: 0.5 });
+          if (dg.skull) drawHarunSkull(c, t, u * 6, 0);
+          else drawMonsterCraft(c, dg.kind, t, { facing: dg.facing, wobble: 0.5, rare: dg.rare });
         });
       } else {
         if (!dg.deathBurstPlayed) {
@@ -5685,12 +5858,14 @@ export class HybridDungeonRenderer {
         const out = Math.min(1, (dg.age - dg.impactTime) / 0.20);
         const rx = dg.recoilX * (far ? 1 - (1 - out) * (1 - out) : 1 - recFade * 0.55);
         const ry = dg.recoilY * (far ? 1 - (1 - out) * (1 - out) : 1 - recFade * 0.55);
-        drawEntityAt(dg.x + rx, dg.y + ry, (c) =>
+        drawEntityAt(dg.x + rx, dg.y + ry, (c) => {
+          if (dg.skull) { c.globalAlpha *= 1 - Math.min(1, dp / 0.25); c.translate(50, 90); c.scale(1 + dp * 1.2, Math.max(0.05, 1 - dp * 3.4)); c.translate(-50, -90); drawHarunSkull(c, t, dg.roll ?? 0, 0); return; }
+          if (dg.rare === 'dipsiz') { c.translate(50, 90); c.scale(1.2, 1.2); c.translate(-50, -90); }
           drawMonsterDeath(c, dg.kind, dp, {
-            facing: dg.facing, burned: dg.burned, remembered: dg.remembered,
+            facing: dg.facing, burned: dg.burned, remembered: dg.remembered, rare: dg.rare,
             heroGear: dg.kind === 'memory_self' ? this.getHeroVisualGear(state) : undefined,
-          })
-        );
+          });
+        });
       }
     }
 
@@ -6041,7 +6216,8 @@ export class HybridDungeonRenderer {
       }
       const wpLift = (v.prison > 0 ? (-0.22 + Math.sin(t * 4.2 + e.id) * 0.05) * v.prison : 0)
         - vortexLift * (0.24 + 0.05 * Math.sin(t * 5.4 + e.id));
-      if (v.rise < 0) continue; // hizmetkar henüz gölgeden çıkmadı
+      if ((v.skullWait ?? 0) > 0) { v.skullWait! -= rawDt; continue; }
+      if (v.rise < 0 && e.rare !== 'harun') continue; // hizmetkar henüz gölgeden çıkmadı
       const statusLive = v.holdStatusTimer <= 0;
       const drawRecX = (e.kind === 'dummy' ? 0 : v.recoilX) + stackOffX;
       const airK = this.films.lift(e.id, (e.floatTurns ?? 0) > 0, dt);
@@ -6076,6 +6252,14 @@ export class HybridDungeonRenderer {
       }
       drawDirectionalShadow(v.x + drawRecX, v.y + (e.kind === 'dummy' ? 0 : v.recoilY), e.kind === 'chain_warden' ? 1.42 : e.kind === 'warden' ? 1.25 : e.kind === 'cistern_crab' ? 1.2 : e.kind === 'rat' ? 0.78 : e.kind === 'crypt_bat' || e.kind === 'moon_moth' ? 0.62 : 1);
       drawEntityAt(v.x + drawRecX + angerShakeX, v.y + drawRecY, (c) => {
+        if (e.skullTurns || (e.rare === 'harun' && v.rise < 0)) {
+          // Gövde dağılana kadar iskelet, sonra yuvarlanan kafatası
+          v.roll = (v.roll ?? 0) + (e.x + e.y * 0.3 - v.x - v.y * 0.3) * dt * 34;
+          const go = Math.min(1, Math.hypot(e.x - v.x, e.y - v.y));
+          if (v.flash > 0) drawWithSilhouetteFlash(c, (q) => drawHarunSkull(q, t, v.roll!, 0), 0.5); else drawHarunSkull(c, t, v.roll, Math.abs(Math.sin(t * 13)) * 9 * go);
+          return;
+        }
+        if (e.rare === 'dipsiz') { const chew = e.skillCd ? Math.sin(t * 11) * 0.05 : 0; c.translate(50, 90); c.scale(1.2 + chew, 1.2 - chew); c.translate(-50, -90); }
         if (v.rise < 9) {
           // Gölgeden yükselme: ayak çizgisinin altı görünmez
           const up = 1 - Math.pow(1 - Math.min(1, v.rise / 0.42), 2);
@@ -6114,9 +6298,13 @@ export class HybridDungeonRenderer {
           shell: (e.shellTurns ?? 0) > 0 || !!e.guardUp,
           leader: !!e.clanRole || (!!e.clan && !!e.dominatedByHero),
           remembered: e.rememberedHit,
+          late: v.late,
+          rare: e.rare,
+          belly: e.swallowed?.map((it) => it.visual),
           heroGear: e.kind === 'memory_self' ? this.getHeroVisualGear(state) : undefined,
         });
       });
+      if (v.late.web > 0) drawWebWrap(ctx, ...tileToCss(v.x + drawRecX, v.y + drawRecY), this.tileCssPx, v.late.web, t);
 
       const [ex, ey] = tileToCss(v.x + drawRecX + angerShakeX, v.y + drawRecY);
       drawEntityStatusOverlay(ex, ey, v.shownBurn, v.shownChill, v.shownFrozen, v.freezeRise);
@@ -6555,7 +6743,10 @@ export class HybridDungeonRenderer {
       if ((state.hero.stunTurns ?? 0) > 0) {
         drawStunOrbitStars(hex + this.tileCssPx / 2, hey - 2);
       }
-      if ((state.hero.rootTurns ?? 0) > 0) {
+      const hw = this.heroWeb, inWeb = !!state.hero.webbed && (state.hero.rootTurns ?? 0) > 0;
+      if (hw.wait > 0) hw.wait -= dt; else hw.k = Math.max(0, Math.min(1, hw.k + (inWeb ? dt / 0.18 : -dt / 0.24)));
+      if (hw.k > 0) drawWebWrap(ctx, hex, hey, this.tileCssPx, hw.k, t);
+      if ((state.hero.rootTurns ?? 0) > 0 && !inWeb) {
         // Thorny dark-emerald vines coiling tightly around the hero's boots!
         const ts = this.tileCssPx;
         ctx.save();
@@ -6623,6 +6814,24 @@ export class HybridDungeonRenderer {
         const [cx, cy] = tileToCss(e.aimTargetX + 0.5, e.aimTargetY + 0.5);
         drawAimSeal(ctx, cx, cy, this.tileCssPx, t, e.magicElement ?? 'fire', k, e.clanRole === 'leader');
       } else if (e.kind === 'clan_adept') this.trialEase.delete(-e.id - 0.5);
+      // Örücü: ağın ineceği karede ipler belirir. Örs: metalden örse demir tozu akar.
+      if (e.kind === 'silver_weaver') {
+        const key = -e.id - 0.75, on = e.charging && e.aimTargetX !== undefined && e.aimTargetY !== undefined, k = Math.max(0, Math.min(1, (this.trialEase.get(key) ?? 0) + (on ? dt / 0.34 : -dt / 0.12)));
+        this.trialEase.set(key, k);
+        if (on && k > 0) {
+          const [wx, wy] = tileToCss(e.aimTargetX!, e.aimTargetY!), s = this.tileCssPx, pulse = 0.5 + 0.5 * Math.sin(t * 9);
+          ctx.save();
+          ctx.globalAlpha = k * (0.5 + 0.2 * pulse); drawWeb(ctx, wx, wy, s, e.aimTargetX! * 7.3 + e.aimTargetY! * 3.1, 0.55 + 0.1 * pulse, t);
+          ctx.globalAlpha = k * (0.65 + 0.3 * pulse); ctx.strokeStyle = '#ff8fa3'; ctx.lineWidth = Math.max(1.6, s * 0.045); ctx.lineCap = 'round';
+          const g = s * (0.05 + 0.05 * pulse), q = s * 0.2;
+          for (const [cx, cy, ox, oy] of [[g, g, 1, 1], [s - g, g, -1, 1], [g, s - g, 1, -1], [s - g, s - g, -1, -1]]) { ctx.beginPath(); ctx.moveTo(wx + cx + ox * q, wy + cy); ctx.lineTo(wx + cx, wy + cy); ctx.lineTo(wx + cx, wy + cy + oy * q); ctx.stroke(); }
+          ctx.restore();
+        }
+      }
+      if (e.kind === 'lode_anvil') {
+        const k = this.enemyVis.get(e.id)?.late.charge ?? 0;
+        if (k > 0) fxMagnetPull(this.heroVisX, this.heroVisY, e.x, e.y).draw(ctx, tileToCss, this.tileCssPx, 0.24 * k, 0, t * 0.6);
+      }
       // Köz Tazısı: atılacağı kare — üç pençe izi yanar; o kareden çekilen kurtulur
       if (e.kind === 'cinder_hound' && e.aimTargetX !== undefined && e.aimTargetY !== undefined) {
         const [cx, cy] = tileToCss(e.aimTargetX + 0.5, e.aimTargetY + 0.5);
@@ -7212,9 +7421,10 @@ export class HybridDungeonRenderer {
       const p = pr.age / pr.duration;
       const [x1, y1] = tileToCss(pr.x1, pr.y1);
       const [x2, y2] = tileToCss(pr.x2, pr.y2);
-      const cx = x1 + (x2 - x1) * p;
-      const cy = y1 + (y2 - y1) * p;
-      const ang = Math.atan2(y2 - y1, x2 - x1);
+      const [bx, by] = pr.bend ? tileToCss(pr.bend.x, pr.bend.y) : [(x1 + x2) / 2, (y1 + y2) / 2], v = 1 - p;
+      const cx = v * v * x1 + 2 * v * p * bx + p * p * x2;
+      const cy = v * v * y1 + 2 * v * p * by + p * p * y2;
+      const ang = Math.atan2(v * (by - y1) + p * (y2 - by), v * (bx - x1) + p * (x2 - bx));
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(ang);
@@ -7266,6 +7476,7 @@ export class HybridDungeonRenderer {
     // Arcing Spinning Thrown Items (Potions / Weapons / Gear flying through the air!)
     for (const [id, fl] of this.itemFlights) {
       if (fl.delay > 0) fl.delay -= dt; else fl.age += dt;
+      if (fl.unseen && fl.delay > 0) continue;
       if (fl.age >= fl.dur) {
         this.itemFlights.delete(id);
         if (!fl.slide) this.addFx(fxDust(fl.x1 + 0.5, fl.y1 + 0.72, 0, 0, 4, 0.7));
@@ -7292,8 +7503,9 @@ export class HybridDungeonRenderer {
       const [x1, y1] = tileToCss(ti.x1, ti.y1);
       const [x2, y2] = tileToCss(ti.x2, ti.y2);
       const arcLift = ti.flat ? 0 : Math.sin(p * Math.PI) * 20;
-      const cx = x1 + (x2 - x1) * p;
-      const cy = y1 + (y2 - y1) * p - arcLift;
+      const [bx, by] = ti.bend ? tileToCss(ti.bend.x, ti.bend.y) : [(x1 + x2) / 2, (y1 + y2) / 2], v = 1 - p;
+      const cx = v * v * x1 + 2 * v * p * bx + p * p * x2;
+      const cy = v * v * y1 + 2 * v * p * by + p * p * y2 - arcLift;
       const sz = this.tileCssPx * 0.92;
       ctx.save();
       ctx.translate(cx, cy);
@@ -7871,7 +8083,7 @@ export class HybridDungeonRenderer {
       const ratio = Math.max(0, Math.min(1, shownHp / visibleBoss.maxHp));
       const bw = Math.min(280, this.cssW - 44);
       const bx = (this.cssW - bw) / 2;
-      const by = 14;
+      const by = 14 + this.topInset;
       const phase = visibleBoss.bossPhase ?? 1;
       ctx.save();
       ctx.fillStyle = 'rgba(10, 12, 20, 0.86)';
@@ -7904,7 +8116,7 @@ export class HybridDungeonRenderer {
 
     // Dedicated Top-Center Boss Announcement Banners (never overlap hero or combat damage numbers!)
     if (this.bossBanners.length > 0) {
-      const baseY = visibleBoss ? 56 : 24;
+      const baseY = (visibleBoss ? 56 : 24) + this.topInset;
       ctx.save();
       ctx.textAlign = 'center';
       ctx.font = '800 12px Georgia, "Times New Roman", serif';
