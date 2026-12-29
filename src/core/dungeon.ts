@@ -13,7 +13,7 @@ import {
   COAT_ROOMS,
 } from './rooms';
 import { WEAPON_OIL_IDS, WEAPON_OILS } from './oils';
-import { carveTrialVault, FloorChestPlan, FloorTrial, PLATE_WEIGHT, rollStagePlan, RUNE_NAMES, TRIAL_GATE } from './trials';
+import { bounceDir, carveTrialVault, DIRS, FloorChestPlan, FloorTrial, PLATE_WEIGHT, rollStagePlan, RUNE_NAMES, TRIAL_GATE, TRIAL_POTION } from './trials';
 import {
   ChestTier,
   DungeonFloor,
@@ -107,8 +107,11 @@ export function applyUnidentifiedAndCurse(item: Item, curseChance = 0.20, forced
   return item;
 }
 
-export const SCROLL_GLYPHS: ScrollGlyphId[] = ['kael', 'vorn', 'syr', 'thul', 'oth', 'nyx'];
-export const ACTIVE_SCROLL_EFFECTS: ScrollEffectId[] = ['identify', 'upgrade_trinket', 'invisibility', 'teleport', 'blood_curse', 'remove_curse'];
+export const SCROLL_GLYPHS: ScrollGlyphId[] = ['kael', 'vorn', 'syr', 'thul', 'oth', 'nyx', 'mor', 'zeth', 'ild', 'runa'];
+/** Her oyunda bulunan parşömenler; kalan yerleri RUN_SCROLLS'tan beşi doldurur. */
+const CORE_SCROLLS: ScrollEffectId[] = ['identify', 'teleport', 'remove_curse'];
+const RUN_SCROLLS: ScrollEffectId[] = ['upgrade_trinket', 'invisibility', 'blood_curse', 'discovery', 'transmute', 'awakening', 'flash'];
+const RUN_SCROLL_COUNT = 5;
 
 export const SCROLL_GLYPH_LABELS: Record<ScrollGlyphId, string> = {
   kael: 'KAEL Parşömeni',
@@ -117,6 +120,10 @@ export const SCROLL_GLYPH_LABELS: Record<ScrollGlyphId, string> = {
   thul: 'THUL Parşömeni',
   oth:  'OTH Parşömeni',
   nyx:  'NYX Parşömeni',
+  mor:  'MOR Parşömeni',
+  zeth: 'ZETH Parşömeni',
+  ild:  'ILD Parşömeni',
+  runa: 'RUNA Parşömeni',
 };
 
 export const SCROLL_DROP_WEIGHTS: Record<ScrollEffectId, number> = {
@@ -126,6 +133,10 @@ export const SCROLL_DROP_WEIGHTS: Record<ScrollEffectId, number> = {
   invisibility:    14, // Görünmezlik
   teleport:        14, // Işınlanma
   blood_curse:     10, // Kan Mührü (Lanetli)
+  discovery:       14,
+  transmute:       14,
+  awakening:       10,
+  flash:           14,
 };
 
 export function pickWeightedScrollGlyph(
@@ -154,9 +165,13 @@ export const SCROLL_EFFECT_INFO: Record<ScrollEffectId, { name: string; good: bo
   teleport:        { name: 'Işınlanma Parşömeni',        good: true,  desc: 'Seni bulunduğun kattaki rastgele güvenli bir noktaya anında ışınlar.' },
   blood_curse:     { name: 'Kan Mührü Parşömeni',        good: false, desc: 'Kendini lanetlersin: 10 Maks. Canın kalıcı olarak mühürlenir; karşılığında +%10 Kritik Şansı ve +%10 Kritik Hasarı kazanırsın. Lanet Kaldırma ile silinebilir.' },
   remove_curse:    { name: 'Lanet Kaldırma Parşömeni',   good: true,  desc: 'Seçtiğin lanetli bir eşyayı normal eşyaya çevirir veya üzerindeki Kan Mührü lanetini kaldırır.' },
+  discovery:       { name: 'Keşif Parşömeni',            good: true,  desc: 'Bu katın bütün haritası açılır: odalar, sandıklar, gizli kapılar, sınavlar ve çözümleri.' },
+  transmute:       { name: 'Dönüştürme Parşömeni',       good: true,  desc: 'Seçtiğin eşyayı aynı kalitede başka bir eşyaya çevirir. Silah başka sınıftan silaha, kitap başka elementten kitaba döner.' },
+  awakening:       { name: 'Uyanış Parşömeni',           good: false, desc: 'Bu kattaki bütün canavarlar uyanıp sana koşar. Kattan ayrılana kadar kazandığın tecrübe iki katına çıkar.' },
+  flash:           { name: 'Işık Patlaması Parşömeni',   good: true,  desc: 'Seni gören bütün düşmanlar 3 tur kör olur ve izini kaybeder. Ölümsüz ve hayaletlerde 5 tur sürer.' },
 };
 
-export function createShuffledScrollSession(): {
+export function createShuffledScrollSession(all = false): {
   scrollTable: Partial<Record<ScrollGlyphId, ScrollEffectId>>;
   activeScrollGlyphs: ScrollGlyphId[];
 } {
@@ -165,9 +180,11 @@ export function createShuffledScrollSession(): {
     const j = Math.floor(Math.random() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
-  const activeScrollGlyphs = shuffled.slice(0, ACTIVE_SCROLL_EFFECTS.length);
+  const extra = [...RUN_SCROLLS].sort(() => Math.random() - 0.5).slice(0, all ? RUN_SCROLLS.length : RUN_SCROLL_COUNT);
+  const effects = [...CORE_SCROLLS, ...extra];
+  const activeScrollGlyphs = shuffled.slice(0, effects.length);
   const scrollTable: Partial<Record<ScrollGlyphId, ScrollEffectId>> = {};
-  ACTIVE_SCROLL_EFFECTS.forEach((eff, idx) => {
+  effects.forEach((eff, idx) => {
     scrollTable[activeScrollGlyphs[idx]] = eff;
   });
   return { scrollTable, activeScrollGlyphs };
@@ -190,11 +207,22 @@ export function createScrollItem(id: number, glyph: ScrollGlyphId, qty = 1, x?: 
   return it;
 }
 
-export const POTION_COLORS: PotionColorId[] = ['red', 'green', 'blue', 'amber', 'violet', 'silver'];
+export const POTION_COLORS: PotionColorId[] = ['red', 'green', 'blue', 'amber', 'violet', 'silver', 'teal', 'onyx', 'rose'];
 export const POTION_SHAPES: PotionBottleShape[] = ['round', 'diamond', 'teardrop', 'square', 'tall', 'gourd'];
 
-/** Active potion types in this build (easy to extend by adding new PotionEffectIds here!) */
-export const ACTIVE_POTION_EFFECTS: PotionEffectId[] = ['heal', 'mana', 'fire', 'frost'];
+/** Her oyunda bulunan iksirler; yanlarına RUN_POTIONS'tan üçü katılır. */
+export const CORE_POTIONS: PotionEffectId[] = ['heal', 'mana', 'fire', 'frost'];
+export const RUN_POTIONS: PotionEffectId[] = ['levitate', 'smoke', 'rain', 'oil', 'acid'];
+const RUN_POTION_COUNT = 3;
+/** Düşme ağırlıkları, etkin renk sırasıyla: can, mana, ateş, buz, sonra bu oyunun üç iksiri */
+const POTION_WEIGHTS = [28, 18, 14, 14];
+
+export function pickPotionColor(active: PotionColorId[]): PotionColorId {
+  const w = active.map((_, i) => POTION_WEIGHTS[i] ?? 11);
+  let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < active.length; i++) if ((r -= w[i]) <= 0) return active[i];
+  return active[0];
+}
 
 export const POTION_COLOR_LABELS: Record<PotionColorId, string> = {
   red: 'Kızıl İksir',
@@ -203,6 +231,9 @@ export const POTION_COLOR_LABELS: Record<PotionColorId, string> = {
   amber: 'Kehribar İksir',
   violet: 'Mor İksir',
   silver: 'Gümüş İksir',
+  teal: 'Turkuaz İksir',
+  onyx: 'Kara İksir',
+  rose: 'Gül İksir',
 };
 
 export const POTION_EFFECT_INFO: Record<PotionEffectId, { name: string; good: boolean; desc: string }> = {
@@ -210,9 +241,14 @@ export const POTION_EFFECT_INFO: Record<PotionEffectId, { name: string; good: bo
   mana: { name: 'Mana İksiri', good: true, desc: '+10 Mana yeniler.' },
   fire: { name: 'Ateş İksiri', good: false, desc: 'Atıldığı karede ve 2 karelik dairesel alanda yavaşça yayılan alev çıkarır; çimenleri tutuşturur.' },
   frost: { name: 'Buz İksiri', good: false, desc: 'Atıldığı karenin etrafında buz fırtınası oluşturur; 2 tur çıkan olmazsa 5–8 tur dondurur.' },
+  levitate: { name: 'Süzülme İksiri', good: true, desc: 'İçince 12 tur yerden yükselirsin: uçurumu, tuzağı, suyu, yağı ve lavı aşarsın. Düşmana atarsan 3 tur havada çaresiz kalır.' },
+  smoke: { name: 'Duman İksiri', good: false, desc: 'Geniş bir duman perdesi yayar. İçinden ötesi görünmez; kovalayan izini kaybeder.' },
+  rain: { name: 'Yağmur İksiri', good: false, desc: '8 tur yağmur yağdırır: ateşi söndürür, lavı soğutur, herkesi ıslatır. Islak olan tutuşmaz ama çabuk donar ve elektrikten çok yanar.' },
+  oil: { name: 'Yağ İksiri', good: false, desc: 'Yere kaygan yağ döker. Basan kayar ya da düşer; bir kıvılcım bütün yağı tutuşturur.' },
+  acid: { name: 'Asit İksiri', good: false, desc: 'Çevreye asit sıçratır: korumayı 3 düşürür. Demir parmaklığı da eritir.' },
 };
 
-export function createShuffledPotionSession(): {
+export function createShuffledPotionSession(all = false): {
   potionTable: Partial<Record<PotionColorId, PotionEffectId>>;
   potionShapes: Partial<Record<PotionColorId, PotionBottleShape>>;
   activePotionColors: PotionColorId[];
@@ -227,13 +263,15 @@ export function createShuffledPotionSession(): {
     const j = Math.floor(Math.random() * (i + 1));
     [shuffledShapes[i], shuffledShapes[j]] = [shuffledShapes[j], shuffledShapes[i]];
   }
-  const activePotionColors = shuffledColors.slice(0, ACTIVE_POTION_EFFECTS.length);
+  const extra = [...RUN_POTIONS].sort(() => Math.random() - 0.5).slice(0, all ? RUN_POTIONS.length : RUN_POTION_COUNT);
+  const effects = [...CORE_POTIONS, ...extra];
+  const activePotionColors = shuffledColors.slice(0, effects.length);
   const potionTable: Partial<Record<PotionColorId, PotionEffectId>> = {};
   const potionShapes: Partial<Record<PotionColorId, PotionBottleShape>> = {};
   POTION_COLORS.forEach((col, idx) => {
     potionShapes[col] = shuffledShapes[idx % shuffledShapes.length];
   });
-  ACTIVE_POTION_EFFECTS.forEach((eff, idx) => {
+  effects.forEach((eff, idx) => {
     potionTable[activePotionColors[idx]] = eff;
   });
   return { potionTable, potionShapes, activePotionColors };
@@ -1815,7 +1853,7 @@ function buildFloorMerchant(
 ): FloorMerchant {
   const foodKind = depth >= 5 ? 'cooked_meat' : 'ration';
   const foodItem = createFoodItem(allocId(), foodKind, 1);
-  const potColor = activePotionColors.length > 0 ? pick(activePotionColors) : 'red';
+  const potColor = activePotionColors.length > 0 ? pickPotionColor(activePotionColors) : 'red';
   const potItem = createPotionItem(allocId(), potColor, 1);
   const scrollGlyph = activeScrollGlyphs.length > 0 ? pick(activeScrollGlyphs) : 'kael';
   const scrollItem = createScrollItem(allocId(), scrollGlyph, 1);
@@ -1904,7 +1942,7 @@ export function rollMonsterDrop(
       return createScrollItem(id, pickWeightedScrollGlyph(activeScrollGlyphs, scrollTable), 1);
     }
     if (cr < 0.76 && activePotionColors.length > 0) {
-      return createPotionItem(id, pick(activePotionColors), 1);
+      return createPotionItem(id, pickPotionColor(activePotionColors), 1);
     }
     const isRation = Math.random() < 0.58;
     return isRation
@@ -2831,6 +2869,71 @@ export function generateFloor(
       t.progress = 0;
       return true;
     }
+    if (t.id === 'eye') return !!plan.smokeColor;
+    if (t.id === 'chasm') {
+      if (!plan.floatColor) return false;
+      // Uçurum: eşik ile odanın ilk sırası boşluk
+      const v = t.vault;
+      if (t.dy) for (let x = v.x; x < v.x + v.w; x++) setTile(x, t.y + t.dy, Tile.Chasm);
+      else for (let y = v.y; y < v.y + v.h; y++) setTile(t.x + t.dx, y, Tile.Chasm);
+      return true;
+    }
+    if (t.id === 'mirror') return !!host && placeMirrors(t, host, front, add);
+    return true;
+  };
+  /** Işık yolu: lamba, bir ya da iki ayna, kapının kristali. Taşların sekiz yanı açık kalır, yolun üstü boş durur. */
+  const placeMirrors = (
+    t: FloorTrial, host: RoomRect, front: { x: number; y: number },
+    add: (kind: FloorRoomProp['kind'], at: { x: number; y: number }, rune?: number) => void
+  ): boolean => {
+    type P = { x: number; y: number };
+    const clear = (x: number, y: number) => inRoom(host, x, y) && getTile(x, y) === Tile.Floor && (!occupied.has(`${x},${y}`) || (x === front.x && y === front.y));
+    const roomy = (p: P) => {
+      if (!clear(p.x, p.y) || (p.x === front.x && p.y === front.y)) return false;
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        const q = getTile(p.x + ox, p.y + oy);
+        if (!isWalkableTile(q) || q === Tile.StairsDown || q === Tile.DoorClosed) return false;
+      }
+      return true;
+    };
+    const at = (p: P, d: [number, number], n: number): P => ({ x: p.x + d[0] * n, y: p.y + d[1] * n });
+    const leg = (p: P, d: [number, number], n: number) => Array.from({ length: n }, (_, i) => at(p, d, i + 1));
+    const apart = (a: P, b: P) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) >= 2;
+    const back = (d: [number, number]): [number, number] => [-d[0] || 0, -d[1] || 0];
+    const lean = (into: [number, number], out: [number, number]) => { const b = bounceDir(into[0], into[1], 0); return b[0] === out[0] && b[1] === out[1] ? 0 : 1; };
+    const plans: Array<{ lamp: P; aim: [number, number]; mirrors: Array<P & { lean: number }>; path: P[]; score: number }> = [];
+    const out: [number, number] = [-t.dx || 0, -t.dy || 0];
+    for (let k = 2; k <= 7; k++) {
+      const m1 = at(t, out, k), p1 = leg(t, out, k);
+      if (!p1.every((p) => clear(p.x, p.y))) break;
+      if (!roomy(m1)) continue;
+      for (const side of [1, -1]) {
+        const s: [number, number] = [out[1] * side || 0, out[0] * side || 0];
+        for (let m = 2; m <= 6; m++) {
+          const m2 = at(m1, s, m), p2 = leg(m1, s, m);
+          if (!p2.every((p) => clear(p.x, p.y))) break;
+          if (!roomy(m2)) continue;
+          const l1 = lean(back(s), back(out));
+          plans.push({ lamp: m2, aim: back(s), mirrors: [{ ...m1, lean: l1 }], path: [...p1, ...p2], score: Math.random() });
+          for (const q of [out, back(out)]) for (let n = 2; n <= 5; n++) {
+            const lamp = at(m2, q, n), p3 = leg(m2, q, n);
+            if (!p3.every((p) => clear(p.x, p.y))) break;
+            if (!roomy(lamp) || !apart(lamp, m1) || !apart(lamp, front)) continue;
+            plans.push({ lamp, aim: back(q), mirrors: [{ ...m1, lean: l1 }, { ...m2, lean: lean(back(q), back(s)) }], path: [...p1, ...p2, ...p3], score: 2 + Math.random() });
+          }
+        }
+      }
+    }
+    const best = plans.sort((a, b) => b.score - a.score)[0];
+    if (!best) return false;
+    for (const p of best.path) occupied.add(`${p.x},${p.y}`);
+    add('trial_lamp', best.lamp, DIRS.findIndex((d) => d[0] === best.aim[0] && d[1] === best.aim[1]));
+    // En az bir ayna yanlış durur.
+    const wrong = Math.floor(Math.random() * best.mirrors.length);
+    best.mirrors.forEach((m, i) => {
+      add('trial_mirror', m, i === wrong || Math.random() < 0.5 ? 1 - m.lean : m.lean);
+      trialGoals.push({ x: m.x, y: m.y + 1 });
+    });
     return true;
   };
   trials.forEach((t, ti) => {
@@ -2839,9 +2942,13 @@ export function generateFloor(
     occupied.add(`${front.x},${front.y}`);
     trialGoals.push(front);
     if (placeTrialProps(t, ti)) return;
-    // Oda dar geldi: yer istemeyen bir engele çevir.
-    t.id = 'flame';
-    setTile(t.x, t.y, TRIAL_GATE[t.id]);
+    // Oda dar geldi: yer istemeyen, katta olmayan bir engele çevir.
+    for (const id of [...(['flame', 'eye', 'chasm'] as const)].sort(() => Math.random() - 0.5).concat('flame')) {
+      if (id !== 'flame' && trials.some((q) => q.id === id)) continue;
+      t.id = id;
+      setTile(t.x, t.y, TRIAL_GATE[id]);
+      if (placeTrialProps(t, ti)) break;
+    }
   });
 
   const freeSpotInRoom = (r: RoomRect): { x: number; y: number } | null => {
@@ -2891,7 +2998,7 @@ export function generateFloor(
       if (prize.tier === 'normal') chest.trialReward = prize.reward ?? 'gear';
       items.push(chest);
       if (!shardPlaced && chestPlan.shard && getFloorStep(depth) === 1) {
-        items.push(createKeyShard(nextId++, mid.x - 1, mid.y));
+        items.push(createKeyShard(nextId++, getTile(mid.x - 1, mid.y) === Tile.Chasm ? mid.x + 1 : mid.x - 1, mid.y));
         shardPlaced = true;
       }
     }
@@ -2915,7 +3022,7 @@ export function generateFloor(
       if (sp) items.push(Object.assign(createStarterItem({ id: 'axe' }, nextId++), { x: sp.x, y: sp.y, inStump: true }));
     }
     if (getTile(mid.x, v.y - 1) === Tile.Wall && !t.hut) torches.push({ x: mid.x, y: v.y - 1 });
-    if (t.id === 'lever' || t.id === 'runes') return;
+    if (t.id !== 'plate' && !TRIAL_POTION[t.id]) return;
     const away = rooms.filter((r) => !inRoom(r, t.x - t.dx, t.y - t.dy) && r.roomType !== 'duelist_hall' && r.roomType !== 'feast_grove');
     for (const r of [...away.sort(() => Math.random() - 0.5), startRoom]) {
       const sp = freeSpotInRoom(r);
@@ -2925,7 +3032,7 @@ export function generateFloor(
             id: nextId++, kind: 'stone', visual: 'weight_stone', name: 'Ağırlık Taşı', x: sp.x, y: sp.y,
             desc: `Kulplu bir taş. Bir levhayı basılı tutacak kadar ağır (${PLATE_WEIGHT + 2} yük).`, power: 0, weight: PLATE_WEIGHT + 2, rarity: 'common',
           }
-        : createPotionItem(nextId++, (t.id === 'barricade' ? plan.fireColor : plan.frostColor) ?? activePotionColors[0], 1, sp.x, sp.y);
+        : createPotionItem(nextId++, { barricade: plan.fireColor, flame: plan.frostColor, chasm: plan.floatColor, eye: plan.smokeColor }[t.id as string] ?? activePotionColors[0], 1, sp.x, sp.y);
       clue.trialClue = true;
       items.push(clue);
       trialGoals.push(sp);
@@ -3550,7 +3657,7 @@ export function generateFloor(
           if (nx <= 0 || ny <= 0 || nx >= width - 1 || ny >= height - 1) continue;
           const nIdx = ny * width + nx;
           const nt = tiles[nIdx] as Tile;
-          if (nt === Tile.Void || inVault(nx, ny)) continue;
+          if (nt === Tile.Void || inVault(nx, ny) || trials.some((q) => q.x === nx && q.y === ny)) continue;
           let stepCost = 0;
           if (!isWalkableTile(nt)) {
             if (nt === Tile.Pillar) stepCost = 1;
@@ -3594,7 +3701,7 @@ export function generateFloor(
     for (let y = v.y - 1; y <= v.y + v.h; y++) {
       for (let x = v.x - 1; x <= v.x + v.w; x++) {
         const inside = x >= v.x && x < v.x + v.w && y >= v.y && y < v.y + v.h;
-        if (inside) setTile(x, y, t.hut ? Tile.HutFloor : Tile.Floor);
+        if (inside) setTile(x, y, t.hut ? Tile.HutFloor : t.id === 'chasm' && (t.dy ? y === t.y + t.dy : x === t.x + t.dx) ? Tile.Chasm : Tile.Floor);
         else if (isWalkableTile(getTile(x, y))) setTile(x, y, Tile.Wall);
       }
     }

@@ -419,7 +419,7 @@ function makeChargeBadge(charged: boolean): HTMLElement {
 
 type BagTab = 'all' | 'gear' | 'use' | 'special';
 type BagViewMode = 'bag' | 'spells';
-type BagTargetMode = null | { kind: 'identify' | 'upgrade_trinket' | 'remove_curse'; scrollId: number; label: string; mustConsume?: boolean };
+type BagTargetMode = null | { kind: 'identify' | 'upgrade_trinket' | 'remove_curse' | 'transmute'; scrollId: number; label: string; mustConsume?: boolean };
 let activeBagTab: BagTab = 'all';
 let bagViewMode: BagViewMode = 'bag';
 let bagTargetMode: BagTargetMode = null;
@@ -648,6 +648,7 @@ function flushEventsAndSyncUI(): void {
   if (!hasCombatBeats || engine.state.alive) {
     syncHUD();
   }
+  if (engine.state.hero.falling && !isTransitioning) fallToNextFloor();
 }
 
 function drawModularPortraitOn(ctx: CanvasRenderingContext2D): void {
@@ -1345,10 +1346,11 @@ function isValidBagTarget(item: Item | undefined, mode: BagTargetMode): boolean 
     if (isEquippableCurseable(item) && !engine.isItemIdentified(item)) return true;
     return false;
   }
+  if (mode.kind === 'transmute') return engine.canTransmute(item);
   return canUpgradeTrinket(item);
 }
 
-function enterBagTargetMode(kind: 'identify' | 'upgrade_trinket' | 'remove_curse', scrollId: number, label: string, mustConsume = false): void {
+function enterBagTargetMode(kind: NonNullable<BagTargetMode>['kind'], scrollId: number, label: string, mustConsume = false): void {
   closeItemPopup();
   closeSlotPicker();
   assignTargetBeltSlot = null;
@@ -1384,6 +1386,8 @@ function applyBagTargetToItem(item: Item): void {
     ? engine.identifyItemWithScroll(item.id, mode.scrollId)
     : mode.kind === 'remove_curse'
       ? engine.removeCurseWithScroll(item.id, mode.scrollId)
+    : mode.kind === 'transmute'
+      ? engine.transmuteWithScroll(item.id, mode.scrollId)
       : engine.upgradeTrinketWithScroll(item.id, mode.scrollId);
   bagTargetMode = null;
   bagAssignHint.classList.remove('show');
@@ -2423,6 +2427,11 @@ function handleReadScroll(scrollId: number, closeModals = false): void {
     enterBagTargetMode('remove_curse', res.scrollId, 'Lanet Kaldırma', !!res.wasUnidentified);
     return;
   }
+  if (res.needsModal === 'transmute' && res.scrollId !== undefined) {
+    syncHUD();
+    enterBagTargetMode('transmute', res.scrollId, 'Dönüştürme', !!res.wasUnidentified);
+    return;
+  }
   if (res.acted) {
     if (closeModals) {
       closeItemPopup();
@@ -3245,6 +3254,10 @@ function renderDungeonMap(): void {
     mapCtx.beginPath(); mapCtx.arc(cx, cy, itemSz * 0.46, 0, Math.PI * 2); mapCtx.fill();
     mapCtx.save();
     mapCtx.translate(cx - itemSz / 2, cy - itemSz / 2);
+    if (f.mapped && arr.some((it) => it.trialClue)) {
+      mapCtx.strokeStyle = '#e8cd8c'; mapCtx.lineWidth = 1.6;
+      mapCtx.beginPath(); mapCtx.arc(itemSz / 2, itemSz / 2, itemSz * 0.56, 0, Math.PI * 2); mapCtx.stroke();
+    }
     drawItemIcon(
       mapCtx, top.visual, itemSz, top.quality ?? -1,
       engine.getIdentifiedPotionEffect(top), top.bonusElement,
@@ -3772,6 +3785,30 @@ function triggerDescendWithFade(): void {
       }, 280);
     }, isNewBiome ? 1750 : 220);
   }, 560);
+}
+
+/** Süzülme boşluğun üstünde bitti: kahraman düşer, alt katta yere çarpar. */
+function fallToNextFloor(): void {
+  isTransitioning = true;
+  cancelWalk();
+  setBeltAssignMode(null);
+  const nextD = engine.state.floor.depth + 1;
+  floorFadeArt.classList.remove('show');
+  floorFadeTitle.textContent = `KAT ${nextD}`;
+  floorFadeSub.textContent = getRegionInfo(nextD).name;
+  window.setTimeout(() => { sfx.fallAway(); renderer.startFall(); }, 180);
+  window.setTimeout(() => floorFade.classList.add('active'), 640);
+  window.setTimeout(() => {
+    engine.finishFall();
+    renderer.snapToState(engine.state);
+    renderer.startStairsArrival();
+    renderer.landHard(engine.state);
+    flushEventsAndSyncUI();
+    window.setTimeout(() => {
+      floorFade.classList.remove('active');
+      window.setTimeout(() => { isTransitioning = false; }, 280);
+    }, 220);
+  }, 940);
 }
 
 function openFloorForgeModal(): void {

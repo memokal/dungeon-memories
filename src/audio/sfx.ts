@@ -2,6 +2,8 @@
  * Offline procedural Web Audio API sound effects for Dungeon Memories.
  * Zero external audio files needed — works offline in desktop browsers & Android WebView.
  */
+import type { TrialId } from '../core/types';
+
 const SOUND_STORAGE_KEY = 'dungeon_memories_sound_v1';
 const AUDIO_MIX_KEY = 'dungeon_memories_audio_mix_v1';
 
@@ -1487,14 +1489,21 @@ class SoundEngine {
     for (let i = 0; i < 6; i++) this.sweep(2400 + (i * 977) % 2200, 1400, 0.03, 0.10, 0.05 + i * 0.09 + (i % 2) * 0.03, 2.5);
     this.sweep(1400, 380, 0.45, 0.06, 0.45, 0.8);
   }
-  gateOpen(id: 'barricade' | 'flame' | 'plate' | 'lever' | 'runes'): void {
+  gateOpen(id: TrialId): void {
     if (id === 'barricade') {
       this.paperBurn();
       for (const [at, f] of [[0.48, 170], [0.60, 130], [0.74, 105]] as const) { this.tone('triangle', f, f * 0.55, 0.12, 0.16, at); this.sweep(700, 200, 0.10, 0.12, at, 0.9, 'lowpass'); }
     } else if (id === 'flame') {
       this.sweep(5200, 900, 0.70, 0.16, 0, 0.7);
       this.sweep(420, 90, 0.40, 0.10, 0, 0.8, 'lowpass');
+    } else if (id === 'chasm') {
+      this.sweep(150, 380, 0.75, 0.24, 0, 1.1, 'lowpass'); this.sweep(1300, 700, 0.60, 0.05, 0.05, 1.6);
+      this.tone('sine', 78, 40, 0.30, 0.32, 0.68); this.sweep(900, 260, 0.22, 0.10, 0.70, 0.8);
+    } else if (id === 'eye') {
+      this.tone('sine', 210, 120, 0.22, 0.10); this.sweep(420, 260, 0.16, 0.10, 0, 1.6, 'lowpass');
+      this.sweep(240, 460, 0.42, 0.18, 0.20, 1.2, 'lowpass'); this.tone('sine', 84, 46, 0.18, 0.20, 0.60);
     } else {
+      if (id === 'mirror') { this.tone('sine', 1318, 1318, 0.7, 0.07); this.tone('sine', 1976, 1976, 0.5, 0.04, 0.05); }
       for (let i = 0; i < 5; i++) { this.tone('square', 190 + i * 14, 120, 0.05, 0.035, i * 0.09); this.sweep(1900, 700, 0.05, 0.07, i * 0.09, 2.2); }
       this.tone('sine', 88, 46, 0.20, 0.24, 0.48);
     }
@@ -1516,6 +1525,50 @@ class SoundEngine {
     this.sweep(1500, 500, 0.18, 0.10, 0, 1.6);
     this.tone('sine', 110, 40, 0.24, 0.30, 0.20);
     this.sweep(2600, 900, 0.10, 0.10, 0.20, 2.5);
+  }
+  mirrorTurn(): void { this.sweep(520, 340, 0.20, 0.12, 0, 1.6, 'lowpass'); this.tone('triangle', 300, 190, 0.07, 0.08, 0.17); this.tone('sine', 1568, 1500, 0.22, 0.035, 0.19); }
+  oilSplat(): void {
+    this.sweep(620, 170, 0.22, 0.24, 0, 0.9, 'lowpass');
+    for (let i = 0; i < 4; i++) this.tone('sine', 190 - i * 18, 90, 0.09, 0.09, 0.08 + i * 0.07);
+  }
+  acidSizzle(long: boolean): void {
+    this.sweep(3800, 2200, long ? 1.1 : 0.55, 0.12, 0, 0.8);
+    for (let i = 0; i < (long ? 9 : 5); i++) this.tone('sine', 420 + ((i * 197) % 300), 760 + ((i * 131) % 260), 0.06, 0.05, 0.05 + i * 0.09);
+    if (long) { this.tone('triangle', 260, 96, 0.30, 0.14, 0.75); this.sweep(1400, 500, 0.16, 0.10, 0.80, 2); }
+  }
+  smokePuff(): void { this.sweep(900, 220, 0.55, 0.20, 0, 0.6, 'lowpass'); this.sweep(2200, 800, 0.40, 0.05, 0.06, 0.7); }
+  rainStart(): void { this.tone('sine', 74, 38, 0.70, 0.20, 0.02); this.sweep(260, 90, 0.80, 0.16, 0.04, 0.7, 'lowpass'); this.sweep(1600, 4200, 0.50, 0.05, 0.10, 0.6); }
+  waterSpray(): void { this.sweep(700, 2600, 0.26, 0.13, 0, 0.8); this.sweep(3000, 1500, 0.34, 0.08, 0.20, 0.7); for (let i = 0; i < 4; i++) this.tone('sine', 900 + i * 170, 520, 0.05, 0.04, 0.26 + i * 0.05); }
+  levitate(): void { this.sweep(260, 1100, 0.50, 0.09, 0, 1.1); for (const [f, at] of [[392, 0], [494, 0.09], [659, 0.18]] as const) this.tone('sine', f, f * 1.02, 0.42, 0.05, at); }
+  lightBounce(): void { this.tone('sine', 2093, 2093, 0.34, 0.07); this.tone('triangle', 3136, 3100, 0.20, 0.035, 0.03); this.sweep(3000, 5200, 0.12, 0.06, 0, 2); }
+  fallAway(): void { this.sweep(1200, 160, 0.70, 0.16, 0, 0.8); this.tone('sine', 330, 70, 0.70, 0.08); }
+  landHard(): void { this.tone('sine', 104, 36, 0.30, 0.40); this.sweep(700, 120, 0.24, 0.26, 0, 0.8, 'lowpass'); for (let i = 0; i < 3; i++) this.sweep(1500 - i * 240, 700, 0.05, 0.06, 0.12 + i * 0.07, 1.8); }
+  flashScroll(): void { this.sweep(1200, 6400, 0.10, 0.16, 0, 0.7); this.tone('sine', 1760, 1700, 0.70, 0.07, 0.02); this.sweep(5200, 1800, 0.50, 0.06, 0.08, 0.7); }
+  awakenHorn(): void { this.tone('sawtooth', 87, 92, 1.0, 0.09); this.tone('triangle', 131, 139, 1.0, 0.13, 0.03); this.sweep(200, 420, 0.90, 0.10, 0, 0.9, 'lowpass'); }
+  mapReveal(): void { this.sweep(1500, 3200, 0.22, 0.06, 0, 0.8); [523, 659, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.32, 0.055, 0.08 + i * 0.10)); }
+  itemMorph(): void { this.tone('sine', 520, 260, 0.26, 0.07); this.tone('sine', 300, 880, 0.30, 0.08, 0.24); this.tone('triangle', 1318, 1318, 0.40, 0.045, 0.46); }
+  private rainNode: { src: AudioBufferSourceNode; gain: GainNode; level: number } | null = null;
+  /** Yağmurun sürekli sesi: 0 sessiz, 1 tam içinde. Yumuşak açılır, yumuşak kapanır. */
+  rainBed(level: number): void {
+    const want = Math.round(level * 10) / 10;
+    if (!this.rainNode && want <= 0) return;
+    const ctx = this.getCtx();
+    if (!ctx) return;
+    if (!this.rainNode) {
+      const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), gain = ctx.createGain();
+      src.buffer = this.noiseBuffer(ctx, 2); src.loop = true;
+      hp.type = 'highpass'; hp.frequency.value = 900; lp.type = 'lowpass'; lp.frequency.value = 5200;
+      gain.gain.value = 0;
+      src.connect(hp).connect(lp).connect(gain).connect(this.sfxOut(ctx));
+      src.start();
+      this.rainNode = { src, gain, level: 0 };
+    }
+    const n = this.rainNode;
+    if (n.level === want) return;
+    n.level = want;
+    n.gain.gain.cancelScheduledValues(ctx.currentTime);
+    n.gain.gain.setTargetAtTime(want * 0.075, ctx.currentTime, 0.35);
+    if (want <= 0) { n.src.stop(ctx.currentTime + 2); this.rainNode = null; }
   }
   leverPull(): void {
     this.sweep(900, 420, 0.14, 0.09, 0, 2);

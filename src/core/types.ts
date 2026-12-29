@@ -43,9 +43,11 @@ export enum Tile {
   Barricade = 39, // Sınav odası: kütük barikat (ateş yakar, balta parçalar)
   FlameGate = 40, // Sınav odası: sönmez alev (buz ya da su söndürür)
   IronGate = 41, // Sınav odası: demir kapı (levha, kol ya da rünlerle kalkar)
-  TrialStone = 42,
+  TrialStone = 42, // Sınav nesnesi: kol, rün taşı, kitabe, ayna (üstünden geçilmez)
   DoorLocked = 43,
-  Rubble = 44, // Sınav nesnesi: kol, rün taşı, kitabe (üstünden geçilmez)
+  Rubble = 44,
+  Chasm = 45, // Uçurum: yalnız süzülen geçer
+  EyeGate = 46, // Sınav odası: gözlü taş kapı (göz görmezken açılır)
 }
 
 export type GameDifficulty = 'easy' | 'normal' | 'hard';
@@ -112,7 +114,7 @@ export type RoomTypeId =
   | 'trial_vault';
 
 /** Sınav odasının girişini kapatan engel */
-export type TrialId = 'barricade' | 'flame' | 'plate' | 'lever' | 'runes';
+export type TrialId = 'barricade' | 'flame' | 'plate' | 'lever' | 'runes' | 'chasm' | 'eye' | 'mirror';
 /** Sınav sandığının türü */
 export type TrialRewardId = 'gear' | 'book' | 'trinket' | 'kit';
 
@@ -136,7 +138,9 @@ export type FloorRoomPropKind =
   | 'trial_lever'
   | 'trial_plate'
   | 'trial_rune'
-  | 'trial_tablet';
+  | 'trial_tablet'
+  | 'trial_lamp'
+  | 'trial_mirror';
 
 export interface FloorRoomProp {
   id: number;
@@ -150,7 +154,7 @@ export interface FloorRoomProp {
   crumbleTimer?: number;
   element?: MagicElement;
   oil?: WeaponOilId;
-  /** Sınav nesnesi: kattaki kaçıncı sınava ait, hangi rün */
+  /** Sınav nesnesi: kattaki kaçıncı sınava ait, hangi rün (lambada yön, aynada eğim) */
   trial?: number;
   rune?: number;
 }
@@ -206,7 +210,7 @@ export type EnemyKind =
 /** Olay günlüğündeki bilgi satırlarının başı */
 export const INFO_MARK = 'Bilgi › ';
 
-export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack' | 'search' | 'lock_door' | 'pillar' | 'hide' | 'bait';
+export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack' | 'search' | 'lock_door' | 'pillar' | 'hide' | 'bait' | 'wet' | 'oil' | 'smoke' | 'float';
 export type TrialTipId = `trial_${TrialId}`;
 
 export interface MerchantOffer {
@@ -394,6 +398,10 @@ export interface Enemy {
   confusedTurns?: number;
   /** Körlük: rastgele gezinir ve etrafındaki herkese (diğer canavarlar dahil) saldırır */
   blindTurns?: number;
+  /** Süzülme İksiri çarptı: yerden kalktı, çaresiz */
+  floatTurns?: number;
+  /** Asit zırhını eritti */
+  corroded?: boolean;
   /** Yavaşlama: 1 turda atacağı adımı 2 turda atar (Hortum dış halkası) */
   slowedTurns?: number;
   slowParity?: number;
@@ -442,13 +450,13 @@ export type ItemMaterialId =
   | 'blood_gold'    // Özel Artifakt: Kan Altını
   | 'sun_brass';    // Özel Artifakt: Güneş Pirinci
 
-export type PotionColorId = 'red' | 'green' | 'blue' | 'amber' | 'violet' | 'silver';
-export type PotionEffectId = 'heal' | 'mana' | 'fire' | 'frost';
+export type PotionColorId = 'red' | 'green' | 'blue' | 'amber' | 'violet' | 'silver' | 'teal' | 'onyx' | 'rose';
+export type PotionEffectId = 'heal' | 'mana' | 'fire' | 'frost' | 'levitate' | 'smoke' | 'rain' | 'oil' | 'acid';
 export type PotionBottleShape = 'round' | 'diamond' | 'teardrop' | 'square' | 'tall' | 'gourd';
 
 export type SpellBookTier = 1 | 2 | 3;
-export type ScrollGlyphId = 'kael' | 'vorn' | 'syr' | 'thul' | 'oth' | 'nyx';
-export type ScrollEffectId = 'identify' | 'upgrade_trinket' | 'invisibility' | 'teleport' | 'blood_curse' | 'remove_curse';
+export type ScrollGlyphId = 'kael' | 'vorn' | 'syr' | 'thul' | 'oth' | 'nyx' | 'mor' | 'zeth' | 'ild' | 'runa';
+export type ScrollEffectId = 'identify' | 'upgrade_trinket' | 'invisibility' | 'teleport' | 'blood_curse' | 'remove_curse' | 'discovery' | 'transmute' | 'awakening' | 'flash';
 
 export type WeaponCurseId = 'disorient' | 'dull' | 'blink' | 'volatile' | 'loud_steps';
 export type GearCurseId = 'brittle' | 'stagger' | 'vines' | 'phase' | 'hemorrhage';
@@ -567,6 +575,23 @@ export interface TileHazard {
   litIds?: number[];
 }
 
+/** Zemini örten ince tabaka. Ateş ve ayazdan ayrı durur: aynı karede yağ ile alev buluşabilir. */
+export type FilmKind = 'oil' | 'acid' | 'smoke' | 'steam';
+export interface TileFilm {
+  x: number;
+  y: number;
+  kind: FilmKind;
+  turns: number;
+}
+
+/** Yağmur İksiri'nin yağdırdığı alan */
+export interface RainField {
+  cx: number;
+  cy: number;
+  r: number;
+  turns: number;
+}
+
 export interface FireWave {
   cx: number;
   cy: number;
@@ -629,6 +654,7 @@ export type VisualStyleId =
   | 'art_whistle' | 'art_bell' | 'art_brazier' | 'art_mirror'
   | 'art_anvil_heart' | 'art_lens' | 'art_hourglass' | 'art_lockpick'
   | 'potion_red' | 'potion_green' | 'potion_blue' | 'potion_amber' | 'potion_violet' | 'potion_silver'
+  | 'potion_teal' | 'potion_onyx' | 'potion_rose' | 'scroll_mor' | 'scroll_zeth' | 'scroll_ild' | 'scroll_runa'
   | 'food_ration' | 'food_apple' | 'food_raw_meat' | 'food_cooked_meat'
   | 'scroll_cyan' | 'scroll_kael' | 'scroll_vorn' | 'scroll_syr' | 'scroll_thul' | 'scroll_oth' | 'scroll_nyx'
   | 'weight_stone' | 'key_shard_1' | 'key_shard_2' | 'whetstone_rough' | 'whetstone_fine' | 'armorkit_rough' | 'armorkit_fine'
@@ -952,6 +978,14 @@ export interface Hero {
   bloodPrice?: number;
   /** Duyurulmuş özellik eşikleri */
   milestonesSeen?: MilestoneId[];
+  /** Islak: elektrik daha çok çarpar, alev tutmaz */
+  wetTurns?: number;
+  /** Süzülüyor: tuzağa, suya, uçuruma basmaz */
+  floatTurns?: number;
+  /** Asit zırhı yedi: koruma düşük */
+  acidTurns?: number;
+  /** Uçuruma düştü: alt kata iniş bekliyor */
+  falling?: boolean;
   /** Çimenlerin arasında kıpırdamadan duruyor */
   hidden?: boolean;
   /** Bir kez itilmiş, devrilmek üzere olan sütun ("x,y") */
@@ -1076,6 +1110,19 @@ export interface GameEvent {
     | 'rubble_clear'
     | 'bait_eat'
     | 'hide'
+    | 'film_burst'
+    | 'rain_start'
+    | 'water_spray'
+    | 'wind_clear'
+    | 'levitate'
+    | 'corrode'
+    | 'light_bounce'
+    | 'chasm_fall'
+    | 'mirror_turn'
+    | 'scroll_flash'
+    | 'scroll_awaken'
+    | 'scroll_map'
+    | 'scroll_morph'
     | 'trial_lever'
     | 'trial_rune'
     | 'trial_tablet'
@@ -1139,6 +1186,7 @@ export interface GameEvent {
   dmgType?: PhysDamageType;
   element?: MagicElement;
   potionEffect?: PotionEffectId;
+  film?: FilmKind;
   ranged?: boolean;
   speedStep?: boolean;
   loudStep?: boolean;
@@ -1240,6 +1288,12 @@ export interface DungeonFloor {
   rooms: RoomPlacementMeta[]; // Room metadata for room-entry mechanics & inspection
   hazards: TileHazard[];   // Active fire / frost / heal / mana tiles on the floor
   fireWaves: FireWave[];   // Expanding circular fire waves from shattered Fire Potions
+  films?: TileFilm[]; // Yağ, asit, duman, buhar
+  /** Keşif Parşömeni okundu: sandık, anahtar ve çözümler haritada */
+  mapped?: boolean;
+  rains?: RainField[];
+  /** Uyanış Parşömeni okundu: bu katta kazanılan tecrübe iki kat */
+  awakened?: boolean;
   /** Kilitlenen kapılar ve devrilen sütunların molozu */
   blocks?: FloorBlock[];
   doorHp: Record<string, number>; // Remaining HP of frozen doors ("x,y" -> hp)

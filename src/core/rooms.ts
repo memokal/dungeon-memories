@@ -603,6 +603,8 @@ export interface RunFloorPlan {
   /** Sınavı çözen iksirlerin bu oyundaki renkleri */
   fireColor?: PotionColorId;
   frostColor?: PotionColorId;
+  floatColor?: PotionColorId;
+  smokeColor?: PotionColorId;
 }
 
 export function assignControlledRoomMechanics(

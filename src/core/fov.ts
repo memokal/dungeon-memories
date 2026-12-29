@@ -10,8 +10,16 @@ export function isOpaque(tile: Tile): boolean {
     tile === Tile.DoorLocked ||
     tile === Tile.SecretDoor ||
     tile === Tile.Pillar ||
+    tile === Tile.EyeGate ||
     tile === Tile.Grass
   );
+}
+
+/** Duman ve buhar uzun çimen gibi davranır: içine bakılır, ötesi görünmez. */
+function cloudTiles(floor: DungeonFloor): Set<number> | null {
+  let out: Set<number> | null = null;
+  for (const z of floor.films ?? []) if (z.kind === 'smoke' || z.kind === 'steam') (out ??= new Set()).add(z.y * floor.width + z.x);
+  return out;
 }
 
 /**
@@ -26,13 +34,14 @@ export function hasLineOfSight(floor: DungeonFloor, x0: number, y0: number, x1: 
   const sx = x0 < x1 ? 1 : -1;
   const sy = y0 < y1 ? 1 : -1;
   let err = dx - dy;
+  const cloud = cloudTiles(floor);
   while (x !== x1 || y !== y1) {
     const e2 = err * 2;
     if (e2 > -dy) { err -= dy; x += sx; }
     if (e2 < dx) { err += dx; y += sy; }
     if (x === x1 && y === y1) return true;
     if (x < 0 || y < 0 || x >= floor.width || y >= floor.height) return false;
-    if (isOpaque(floor.tiles[y * floor.width + x] as Tile)) return false;
+    if (isOpaque(floor.tiles[y * floor.width + x] as Tile) || cloud?.has(y * floor.width + x)) return false;
   }
   return true;
 }
@@ -53,6 +62,8 @@ export function isWalkableTile(tile: Tile): boolean {
     tile !== Tile.FlameGate &&
     tile !== Tile.IronGate &&
     tile !== Tile.TrialStone &&
+    tile !== Tile.Chasm &&
+    tile !== Tile.EyeGate &&
     tile !== Tile.ArmorRack &&
     tile !== Tile.ArmorRackEmpty &&
     tile !== Tile.ArmoryCrate &&
@@ -75,6 +86,7 @@ export function computeFOV(floor: DungeonFloor, ox: number, oy: number, radius =
 
   setVis(ox, oy);
 
+  const cloud = cloudTiles(floor);
   const rays = 220;
   for (let i = 0; i < rays; i++) {
     const ang = (i / rays) * Math.PI * 2;
@@ -94,7 +106,7 @@ export function computeFOV(floor: DungeonFloor, ox: number, oy: number, radius =
       if (distSq > radius * radius + 1) break;
 
       setVis(ix, iy);
-      if ((ix !== ox || iy !== oy) && isOpaque(tiles[iy * width + ix] as Tile)) break;
+      if ((ix !== ox || iy !== oy) && (isOpaque(tiles[iy * width + ix] as Tile) || cloud?.has(iy * width + ix))) break;
     }
   }
 }
@@ -116,14 +128,16 @@ export function findPath(
   isBlocked?: (x: number, y: number) => boolean,
   ignoreExplored = false,
   /** Kilitli kapı ve molozdan da geçir: canavar kıra kıra gelir */
-  throughBlocks = false
+  throughBlocks = false,
+  /** Süzülürken uçurumun üstünden */
+  overChasm = false
 ): Point[] {
   const { width, height, tiles, explored } = floor;
   if (gx < 0 || gy < 0 || gx >= width || gy >= height) return [];
   if (sx === gx && sy === gy) return [];
 
   const goalTile = tiles[gy * width + gx] as Tile;
-  if (!isWalkableTile(goalTile)) return [];
+  if (!isWalkableTile(goalTile) && !(overChasm && goalTile === Tile.Chasm)) return [];
 
   const size = width * height;
   const gScore = new Float32Array(size);
@@ -178,7 +192,7 @@ export function findPath(
 
       const nTile = tiles[nIdx] as Tile;
       const bar = nTile === Tile.DoorLocked || nTile === Tile.Rubble;
-      if (!isWalkableTile(nTile) && !(throughBlocks && bar && (dx === 0 || dy === 0))) continue;
+      if (!isWalkableTile(nTile) && !(throughBlocks && bar && (dx === 0 || dy === 0)) && !(overChasm && nTile === Tile.Chasm)) continue;
       // Don't path through unexplored void unless it's the direct goal or AI pathfinding
       if (!ignoreExplored && nIdx !== goalIdx && !explored[nIdx]) continue;
       if (nIdx !== goalIdx && isBlocked && isBlocked(nx, ny)) continue;

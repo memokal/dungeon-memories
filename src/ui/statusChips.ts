@@ -34,6 +34,10 @@ export function getStatusChips(engine: GameEngine): StatusChip[] {
   add(h.lanternBoostTurns > 0, 'lamp', 'light', `Fener ${h.lanternBoostTurns}T`, 'Parlak fener', `3 kare daha uzağı görürsün, ${left(h.lanternBoostTurns)}`);
   add((h.spellReflectTurns ?? 0) > 0, 'mirror', 'light', `Ay Aynası ${h.spellReflectTurns}T`, 'Ay Aynası', `Sana atılan ilk büyü sahibine döner, ${left(h.spellReflectTurns ?? 0)}`);
   add((h.anvilHeartTurns ?? 0) > 0, 'anvil', 'buff', `Örs Kalbi ${h.anvilHeartTurns}T`, 'Örs Kalbi', `+6 Koruma, vuruşların ezer, ${left(h.anvilHeartTurns ?? 0)}<br>Bu sürede yürüyemezsin.`);
+  const air = (h.floatTurns ?? 0) - 1, wet = h.wetTurns ?? 0, acid = h.acidTurns ?? 0;
+  add(air > 0, 'float', air <= 3 ? 'burn' : 'light', `Süzülüyor ${air}T`, 'Süzülüyorsun', `Ayakların yere değmiyor, ${left(air)}<br>Uçurumu, tuzağı, suyu, yağı ve lavı aşarsın. Uçurumun üstünde biterse alt kata düşersin.`);
+  add(wet > 0, 'wet', 'chill', 'Islak', 'Islaksın', 'Tutuşmazsın. Ama ayaz seni hemen dondurur ve elektrik %25 fazla vurur.<br>Sudan ve yağmurdan çıkınca birkaç turda kurursun.');
+  add(acid > 0, 'acid', 'root', `Aşındı ${acid}T`, 'Zırhın aşındı', `Asit zırhını yedi: -3 Koruma, ${left(acid)}`);
   add(h.burnTurns > 0, 'burn', 'burn', `Yanıyor ${h.burnTurns}T`, 'Yanıyorsun', `Her tur 2-4 ateş hasarı alırsın, ${left(h.burnTurns)}<br>Ateşten çık. Suya girince hemen söner.`);
   add(h.frozenTurns > 0, 'ice', 'frozen', `Dondu ${h.frozenTurns}T`, 'Donmuşsun', `Kıpırdayamazsın, ${left(h.frozenTurns)}<br>Darbe alırsan buz kırılır: 2-4 hasar yersin ama serbest kalırsın.`);
   add(h.frozenTurns <= 0 && h.chillTurns > 0, 'chill', 'chill', 'Üşüyor', 'Üşüyorsun', 'Ayazın içindesin. Bu tur çıkmazsan 5-8 tur donarsın.');

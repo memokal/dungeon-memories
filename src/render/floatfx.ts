@@ -1,12 +1,12 @@
 /** Vuruş yazıları: beceri adı yerine sayı + küçük ikon. */
 export type FloatIcon =
   | 'blood' | 'flame' | 'poison' | 'water' | 'ice' | 'star' | 'swirl' | 'eye' | 'wall' | 'bolt'
-  | 'light' | 'dark' | 'stone' | 'spike' | 'mirror' | 'mana' | 'slash' | 'pierce' | 'crush' | 'heal' | 'wind';
+  | 'light' | 'dark' | 'stone' | 'spike' | 'mirror' | 'mana' | 'slash' | 'pierce' | 'crush' | 'heal' | 'wind' | 'armor';
 
 const WORD_ICON: Array<[RegExp, FloatIcon]> = [
   [/KANAMA|KAN\b/, 'blood'], [/YANMA|ALEV|LAV\b|YANIK/, 'flame'], [/ZEHİR/, 'poison'], [/HAPS/, 'water'],
   [/BUZ KIRILDI/, 'ice'], [/SERSEM/, 'star'], [/ŞAŞIRDI/, 'swirl'], [/KÖR\b/, 'eye'], [/ÇARPMA|DUVAR/, 'wall'],
-  [/⚡/, 'bolt'], [/✦/, 'light'], [/TUZAK/, 'spike'], [/AYNA|YANSITTI/, 'mirror'], [/MANA/, 'mana'],
+  [/⚡/, 'bolt'], [/✦/, 'light'], [/TUZAK/, 'spike'], [/AYNA|YANSITTI/, 'mirror'], [/MANA/, 'mana'], [/AŞINMA/, 'armor'],
 ];
 /** Sayının yanında taşınmayan sözler: beceri, büyü ve vuruş adları. */
 const SILENT = /KASIRGA|TEPE|DARBESİ|YARIK|GÖLGE|BIÇAĞI|SIRTTAN|KAYA|TSUNAMİ|SARSICI|ŞOK|PATLAMASI|DOST|KRİTİK|KRİT|SÜRPRİZ|DENGESİZ|SAVURMA|SAVRULDU|ZAAF|DİRENÇ|İTİLDİ|CAN\b|HASAR/g;
@@ -56,7 +56,7 @@ export function compactFloatText(raw: string): CompactFloat | null {
 const ICON_COLORS: Record<FloatIcon, string> = {
   blood: '#ff4a62', flame: '#ff9a3c', poison: '#a8e85a', water: '#6fd4ff', ice: '#b8f4ff', star: '#ffd75e', swirl: '#d9a6ff',
   eye: '#e8e2cf', wall: '#d3c2a4', bolt: '#6be8ff', light: '#ffe885', dark: '#c78cff', stone: '#d4a359', spike: '#d7deea',
-  mirror: '#cfe3ff', mana: '#6aa8ff', slash: '#ffd9d9', pierce: '#ffd9d9', crush: '#ffd9d9', heal: '#6ee7a8', wind: '#9bf5d8',
+  mirror: '#cfe3ff', mana: '#6aa8ff', slash: '#ffd9d9', pierce: '#ffd9d9', crush: '#ffd9d9', heal: '#6ee7a8', wind: '#9bf5d8', armor: '#cdea72',
 };
 
 /** Merkezi (x, y) olan, kenarı koyu çizgili küçük ikon. */
@@ -105,6 +105,10 @@ export function drawFloatIcon(ctx: CanvasRenderingContext2D, icon: FloatIcon, x:
     case 'wall': case 'stone':
       ctx.moveTo(-r * 0.9, r * 0.5); ctx.lineTo(-r * 0.6, -r * 0.6); ctx.lineTo(r * 0.2, -r * 0.85); ctx.lineTo(r * 0.9, -r * 0.1); ctx.lineTo(r * 0.6, r * 0.75);
       ctx.closePath(); fillShape(); break;
+    case 'armor':
+      ctx.moveTo(0, -r); ctx.lineTo(r * 0.82, -r * 0.62); ctx.quadraticCurveTo(r * 0.9, r * 0.45, 0, r); ctx.quadraticCurveTo(-r * 0.9, r * 0.45, -r * 0.82, -r * 0.62);
+      ctx.closePath(); fillShape(); ctx.strokeStyle = '#05070e'; ctx.lineWidth = 1.7;
+      ctx.beginPath(); ctx.moveTo(r * 0.12, -r * 0.8); ctx.lineTo(-r * 0.24, -r * 0.1); ctx.lineTo(r * 0.2, r * 0.12); ctx.lineTo(-r * 0.06, r * 0.7); ctx.stroke(); break;
     case 'bolt':
       ctx.moveTo(r * 0.3, -r); ctx.lineTo(-r * 0.6, r * 0.18); ctx.lineTo(-r * 0.02, r * 0.18); ctx.lineTo(-r * 0.3, r); ctx.lineTo(r * 0.66, -r * 0.24); ctx.lineTo(r * 0.06, -r * 0.24);
       ctx.closePath(); fillShape(); break;

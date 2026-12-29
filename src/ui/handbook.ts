@@ -6,7 +6,7 @@ import { drawHeroModular, drawHudIcon, drawItemIcon, drawMonsterCraft, HudIconKi
 import { drawCoatBasin } from '../render/coatfx';
 import { drawFloatIcon, FloatIcon } from '../render/floatfx';
 import { drawRubble, drawSearchMark } from '../render/escapefx';
-import { drawFlameGate, drawIronGate, drawLever, drawPlate, drawRuneStone, drawWoodDoor } from '../render/trialfx';
+import { drawEyeGate, drawFlameGate, drawIronGate, drawLever, drawMirror, drawPlate, drawRuneStone, drawWoodDoor, paintChasm } from '../render/trialfx';
 
 type Ctx = CanvasRenderingContext2D;
 type Pic = (ctx: Ctx, s: number) => void;
@@ -32,6 +32,15 @@ function tile(c: Ctx, s: number, base: string, lineCol: string): void {
   if (base === '#1f4d74') for (const [x, y] of [[0.24, 0.34], [0.46, 0.55], [0.22, 0.74]]) { c.beginPath(); c.moveTo(s * x, s * y); c.quadraticCurveTo(s * (x + 0.08), s * (y - 0.08), s * (x + 0.16), s * y); c.quadraticCurveTo(s * (x + 0.24), s * (y + 0.08), s * (x + 0.32), s * y); c.stroke(); }
 }
 
+const puddle = (base: string, hi: string): Pic => (c, s) => {
+  c.fillStyle = base; c.beginPath(); c.ellipse(s * 0.5, s * 0.56, s * 0.40, s * 0.27, 0, 0, Math.PI * 2); c.ellipse(s * 0.30, s * 0.40, s * 0.17, s * 0.12, 0, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = hi; c.lineWidth = s * 0.04; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(s * 0.28, s * 0.52); c.quadraticCurveTo(s * 0.46, s * 0.42, s * 0.68, s * 0.52); c.moveTo(s * 0.40, s * 0.68); c.quadraticCurveTo(s * 0.54, s * 0.62, s * 0.66, s * 0.67); c.stroke();
+};
+const fog: Pic = (c, s) => {
+  for (const [x, y, r, col] of [[0.32, 0.58, 0.20, '#5d6478'], [0.66, 0.60, 0.21, '#5d6478'], [0.48, 0.42, 0.24, '#8d95a9'], [0.50, 0.64, 0.20, '#747b90']] as const) { c.fillStyle = col; c.beginPath(); c.arc(s * x, s * y, s * r, 0, Math.PI * 2); c.fill(); }
+};
+
 const DAMAGE_ICON: Record<string, FloatIcon> = {
   slash: 'slash', pierce: 'pierce', crush: 'crush', fire: 'flame', water: 'water', earth: 'stone', air: 'wind', electric: 'bolt', light: 'light', dark: 'dark', poison: 'poison',
 };
@@ -41,6 +50,8 @@ const FAMILY_FACE: Record<string, EnemyKind> = {
 const gate: Record<TrialId, Pic> = {
   barricade: (c, s) => drawWoodDoor(c, 0, 0, s), flame: (c, s) => drawFlameGate(c, 0, 0, s, 0.5),
   plate: (c, s) => drawPlate(c, 0, 0, s, 0), lever: (c, s) => drawLever(c, 0, 0, s, 0), runes: (c, s) => drawRuneStone(c, 0, 0, s, 1, 1),
+  chasm: (c, s) => paintChasm(c, 0, 0, s, { n: false, s: false, w: false, e: false }), eye: (c, s) => drawEyeGate(c, 0, 0, s, 0, 0, 0, 0.3, 0),
+  mirror: (c, s) => drawMirror(c, 0, 0, s, 0, true),
 };
 
 /** Zaafına en az bir kez vurulmuş türler */
@@ -102,16 +113,30 @@ const pages = (known: ReadonlySet<string>): Page[] => [
     { pic: gate.plate, title: 'Ağırlık Kapısı', text: 'Levhaya en az 6 yüklük eşya bırak, kapı açık kalsın.' },
     { pic: gate.lever, title: 'Kollu Kapı', text: 'Kolu katın başka bir odasında bul ve çek.' },
     { pic: gate.runes, title: 'Rün Kapısı', text: 'Kitabedeki sırayı bul, taşlara o sırayla dokun.' },
+    { pic: gate.chasm, title: 'Uçurum', text: 'Süzülerek geçilir. Üstünde süzülme biterse alt kata düşersin. İtilen düşman da düşer.' },
+    { pic: gate.eye, title: 'Gözcü Kapı', text: 'Göz seni gördükçe kapalı kalır. Dumanla ya da ışıkla gözünü ört.' },
+    { pic: gate.mirror, title: 'Ayna Odası', text: 'Dokununca ayna döner. Işığı kapının üstündeki kristale düşür.' },
+    { pic: item('potion_teal'), title: 'Başka yollar', text: 'Asit demir kapıyı eritir. Yağmur alevi söndürür. Aklına yatan şey çoğu zaman işler.' },
     { pic: item('key_gold'), title: 'Altın Sandık', text: 'En az Mitril eşya ya da 2. seviye kitap. Anahtarı bir canavarın belinde, bir bekçinin başında ya da bir sınavın arkasında.' },
     { pic: item('chest_diamond'), title: 'Elmas Sandık', text: 'En az Ay Çeliği eşya ya da 3. seviye kitap. Çok nadir, yolu her seferinde başka.' },
     { pic: (c, s) => drawIronGate(c, 0, 0, s, 0.35), title: 'İçeride kalmak', text: 'Her engel içeriden açılır, kapana kısılmazsın.' },
   ] },
   { id: 'zemin', title: 'Zemin', rows: [
     { pic: grass, title: 'Çimen', text: 'Seni gizler, sesini kısar. Ateş değerse tutuşur.' },
-    { pic: water, title: 'Su', text: 'Yanmayı söndürür. Adımın daha çok ses çıkarır, elektrik daha çok yakar.' },
+    { pic: water, title: 'Su', text: 'Yanmayı söndürür, seni ıslatır. Adımın daha çok ses çıkarır.' },
     { pic: sign('flame'), title: 'Ateş', text: 'Çimeni ve kapıyı yakar, buzu eritir.' },
     { pic: sign('ice'), title: 'Buz', text: 'Suyu ve kapıyı dondurur. İçinde iki tur kalan donar.' },
     { pic: sign('stone'), title: 'Lav', text: 'Üstüne iki kez su gelirse taşa döner.' },
+    { pic: puddle('#1e1926', '#8a78a8'), title: 'Yağ', text: 'Basan kayar ya da düşer. Kıvılcım değerse bütün birikinti tutuşur.' },
+    { pic: puddle('#7ea81e', '#dff08a'), title: 'Asit', text: 'Basanın korumasını düşürür.' },
+    { pic: fog, title: 'Duman', text: 'İçinden ötesi görünmez. Rüzgâr dağıtır.' },
+  ] },
+  { id: 'element', title: 'Element', rows: [
+    { pic: sign('water'), title: 'Islak', text: 'Islak olan tutuşmaz. Ayazda hemen donar, elektrikten daha çok yanar.' },
+    { pic: sign('wind'), title: 'Hava', text: 'Dumanı ve zehri dağıtır, alevi ileri iter. Sudan geçerse suyu serper ve yolundakini ıslatır.' },
+    { pic: sign('light'), title: 'Işık', text: 'Buzdan ya da donmuş düşmandan sekip ikinci birine vurur.' },
+    { pic: sign('dark'), title: 'Karanlık', text: 'Çevresindeki ateşi boğar. Kanayan ya da zehirli hedeften iki kat can emer.' },
+    { pic: sign('swirl'), title: 'Hortum', text: 'Suyun üstünde ıslatır, ateşin üstünde yakar.' },
   ] },
   { id: 'esya', title: 'Yerdeki eşya', rows: [
     { pic: item('scroll_kael'), title: 'Kâğıt yanar', text: 'Ateşteki parşömen ve kitap kül olabilir.' },

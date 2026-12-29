@@ -2,7 +2,7 @@
  * SINAV ODALARI: tek girişli hazine odaları. Girişi bir engel kapatır, çözümü aynı katta durur.
  * Sandıklar aşama planından gelir; böylece her aşama (iki patron arası dört kat) aynı gelişim payını verir.
  */
-import { DiamondQuestId, RoomTypeId, Tile, TrialId, TrialRewardId } from './types';
+import { DiamondQuestId, FloorRoomProp, PotionEffectId, RoomTypeId, Tile, TrialId, TrialRewardId } from './types';
 
 export interface FloorTrial {
   id: TrialId;
@@ -22,13 +22,19 @@ export interface FloorTrial {
   /** Rün sınavı: basılacak sıra ve kaçının doğru basıldığı */
   order?: number[];
   progress?: number;
+  /** Gözcü Kapı: göz kamaştı, kaç tur göremez */
+  blind?: number;
 }
 
 /** Taş odaların engelleri. Odun kapı yalnız Av Korusu'ndaki evde olur. */
-export const VAULT_TRIALS: TrialId[] = ['flame', 'plate', 'lever', 'runes'];
+export const VAULT_TRIALS: TrialId[] = ['flame', 'plate', 'lever', 'runes', 'chasm', 'eye', 'mirror'];
+
+/** Çözümü iksirde olan sınavlar: o iksir bu oyunda yoksa sınav da çıkmaz. */
+export const TRIAL_POTION: Partial<Record<TrialId, PotionEffectId>> = { barricade: 'fire', flame: 'frost', chasm: 'levitate', eye: 'smoke' };
 
 export const TRIAL_GATE: Record<TrialId, Tile> = {
   barricade: Tile.Barricade, flame: Tile.FlameGate, plate: Tile.IronGate, lever: Tile.IronGate, runes: Tile.IronGate,
+  chasm: Tile.Chasm, eye: Tile.EyeGate, mirror: Tile.IronGate,
 };
 
 /** Levhayı basılı tutan en az ağırlık */
@@ -42,6 +48,9 @@ export const TRIAL_INFO: Record<TrialId, { name: string; hint: string; solved: s
   plate: { name: 'Ağırlık Kapısı', hint: `Ağırlık Kapısı: Yerdeki levhaya basınca kalkar, inince kapanır. Levhaya en az ${PLATE_WEIGHT} yüklük eşya bırak. Bu katta bir Ağırlık Taşı var.`, solved: 'Levha basılı kaldı, kapı açık.' },
   lever: { name: 'Kollu Kapı', hint: 'Kollu Kapı: Bu kapıyı açan kol katın başka bir odasında.', solved: 'Uzakta bir kapı gıcırdayarak kalktı.' },
   runes: { name: 'Rün Kapısı', hint: 'Rün Kapısı: Üç rün taşına doğru sırayla dokun. Sıra bu kattaki bir kitabede yazılı.', solved: 'Rünler sırayla yandı, kapı açık.' },
+  chasm: { name: 'Uçurum', hint: 'Uçurum: Yalnız süzülerek geçilir. Karşıya varınca bir köprü yükselir. Bu katta bir Süzülme İksiri var.', solved: 'Derinden bir taş köprü yükseldi.' },
+  eye: { name: 'Gözcü Kapı', hint: 'Gözcü Kapı: Göz seni gördükçe kapanır, görmeyince açılır. Bu katta bir Duman İksiri var.', solved: 'Göz seni kaybetti, kapı aralandı.' },
+  mirror: { name: 'Ayna Odası', hint: 'Ayna Odası: Dokununca ayna döner. Işığı kapının üstündeki kristale düşür.', solved: 'Kristal parladı, kapı açıldı.' },
 };
 
 export interface ChestSlot {
@@ -84,7 +93,7 @@ function shuffled<T>(list: readonly T[]): T[] {
 }
 
 /** Aşama planı: dört katta sekiz sandık. Kat başına en çok biri kilitli; ilk kattakiler anahtarsız. */
-export function rollStagePlan(stage: number, forced?: DiamondQuestId): StagePlan {
+export function rollStagePlan(stage: number, forced?: DiamondQuestId, effects?: ReadonlyArray<PotionEffectId | undefined>): StagePlan {
   const i = Math.max(0, Math.min(4, stage - 1));
   const steps = shuffled(i === 0 ? [1, 2, 3] : [0, 1, 2, 3]);
   const quest = forced ?? (Math.random() < DIAMOND_CHANCE[i] ? shuffled(DIAMOND_QUESTS)[0] : undefined);
@@ -100,14 +109,14 @@ export function rollStagePlan(stage: number, forced?: DiamondQuestId): StagePlan
     : shuffled<TrialRewardId>(['kit', 'kit', ...rest.splice(0, 2)]);
   if (i === 0) rest.splice(rest.indexOf('gear'), 1);
 
-  const order = shuffled(VAULT_TRIALS);
+  const order = shuffled(VAULT_TRIALS.filter((t) => !effects || !TRIAL_POTION[t] || effects.includes(TRIAL_POTION[t])));
   const floors = [0, 1, 2, 3].map((f): FloorChestPlan => {
     const second: ChestSlot = f === diamondStep ? { tier: 'diamond', quest }
       : goldSteps.includes(f) ? { tier: 'gold' }
       : { tier: 'normal', reward: rest.shift() ?? 'gear' };
     return {
       chests: [{ tier: 'normal', reward: firsts[f] }, second],
-      trials: [0, 2, 1, 3].map((k) => order[(f + k) % 4]),
+      trials: order.map((_, k) => order[(f * 2 + k) % order.length]),
       shard: quest === 'shards' && f < 3 ? true : undefined,
     };
   });
@@ -122,7 +131,36 @@ interface GridApi {
   set(x: number, y: number, t: Tile): void;
 }
 
-const DIRS: Array<[number, number]> = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+export const DIRS: Array<[number, number]> = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+
+/** Aynadan sekme. lean 0: /, 1: \\ */
+export function bounceDir(dx: number, dy: number, lean: number): [number, number] {
+  return lean === 0 ? [-dy || 0, -dx || 0] : [dy, dx];
+}
+
+/** Lambadan çıkan ışığın izlediği yol; kapının kristaline vardıysa hit */
+export function traceBeam(
+  f: { width: number; tiles: ArrayLike<number>; roomProps?: FloorRoomProp[]; films?: Array<{ x: number; y: number; kind: string }> },
+  gate: { x: number; y: number },
+  trial: number,
+  walkable: (t: Tile) => boolean
+): { pts: Array<{ x: number; y: number }>; hit: boolean } {
+  const props = (f.roomProps ?? []).filter((p) => p.trial === trial);
+  const lamp = props.find((p) => p.kind === 'trial_lamp');
+  if (!lamp) return { pts: [], hit: false };
+  let { x, y } = lamp, [dx, dy] = DIRS[lamp.rune ?? 0];
+  const pts = [{ x, y }];
+  for (let i = 0; i < 40; i++) {
+    const nx = x + dx, ny = y + dy;
+    if (nx === gate.x && ny === gate.y) return { pts: [...pts, { x: nx, y: ny }], hit: true };
+    const m = props.find((p) => p.kind === 'trial_mirror' && p.x === nx && p.y === ny);
+    if (!m && !walkable(f.tiles[ny * f.width + nx] as Tile)) break;
+    x = nx; y = ny;
+    if ((f.films ?? []).some((z) => z.x === x && z.y === y && (z.kind === 'smoke' || z.kind === 'steam'))) break;
+    if (m) { pts.push({ x, y }); [dx, dy] = bounceDir(dx, dy, m.rune ?? 0); }
+  }
+  return { pts: [...pts, { x, y }], hit: false };
+}
 const NO_HOST: ReadonlySet<RoomTypeId> = new Set(['start', 'duelist_hall', 'spell_shrine', 'monster_sanctuary', 'master_hut', 'armory', 'forge', 'key_vault', 'crumbling_floor', 'prison_cell', 'boss_arena']);
 
 /**
@@ -149,7 +187,7 @@ export function carveTrialVault(
         const host = rooms.find((r) => x - dx >= r.x && x - dx < r.x + r.w && y - dy >= r.y && y - dy < r.y + r.h);
         if (hut ? host?.roomType !== 'feast_grove' : host && (NO_HOST.has(host.roomType) || host.roomType === 'feast_grove')) continue;
         // Rün taşları ile levha kapının önünde, bir odanın içinde durmalı.
-        if (!host && (id === 'runes' || id === 'plate')) continue;
+        if (!host && (id === 'runes' || id === 'plate' || id === 'mirror')) continue;
         if (taken.some((t) => Math.abs(t.x - x) + Math.abs(t.y - y) < 6)) continue;
         spots.push({ x, y, dx, dy, score: (hut ? (dy < 0 ? 4 : dy > 0 ? 0 : 2) : host?.roomType === 'standard' ? 2 : host ? 1 : 0) + Math.random() * 2 });
       }

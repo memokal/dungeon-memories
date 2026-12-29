@@ -4918,6 +4918,9 @@ const POTION_PALETTE: Record<string, { c: string; hi: string; dk: string; shape:
   potion_amber:  { c: '#f29f24', hi: '#ffe082', dk: '#7d440a', shape: 'square' },
   potion_violet: { c: '#9b52e8', hi: '#d8abff', dk: '#411775', shape: 'tall' },
   potion_silver: { c: '#9eb6d4', hi: '#eef6ff', dk: '#3b4d66', shape: 'gourd' },
+  potion_teal:   { c: '#1fb5ad', hi: '#93f2e6', dk: '#0a4f52', shape: 'teardrop' },
+  potion_onyx:   { c: '#4b4660', hi: '#a59cc4', dk: '#17141f', shape: 'square' },
+  potion_rose:   { c: '#f08bb4', hi: '#ffd6e6', dk: '#8a3560', shape: 'round' },
 };
 
 function drawGlintStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, col: string): void {
@@ -6984,7 +6987,11 @@ function drawItemInk48(ctx: CanvasRenderingContext2D, visual: VisualStyleId, siz
     case 'scroll_syr':
     case 'scroll_thul':
     case 'scroll_oth':
-    case 'scroll_nyx': {
+    case 'scroll_nyx':
+    case 'scroll_mor':
+    case 'scroll_zeth':
+    case 'scroll_ild':
+    case 'scroll_runa': {
       // Aged Ancient Parchment Scroll with rolled wooden end-spindles + ONE crisp first-language glyph!
       const pg = ctx.createLinearGradient(11, 10, 37, 38);
       pg.addColorStop(0, '#f5e6c4'); pg.addColorStop(0.55, '#dfc48f'); pg.addColorStop(1, '#b8945c');
@@ -7038,6 +7045,31 @@ function drawItemInk48(ctx: CanvasRenderingContext2D, visual: VisualStyleId, siz
         ctx.arc(24, 23, 5.2, 0, Math.PI * 2);
         ctx.moveTo(24, 15); ctx.lineTo(24, 33);
         ctx.moveTo(16, 20); ctx.lineTo(19, 23); ctx.moveTo(32, 20); ctx.lineTo(29, 23);
+        ctx.stroke();
+      } else if (visual === 'scroll_mor') {
+        // MOR: iki tepe, altında çizgi
+        ctx.beginPath();
+        ctx.moveTo(15.5, 28.5); ctx.lineTo(20, 17); ctx.lineTo(24, 25); ctx.lineTo(28, 17); ctx.lineTo(32.5, 28.5);
+        ctx.moveTo(18, 32.5); ctx.lineTo(30, 32.5);
+        ctx.stroke();
+      } else if (visual === 'scroll_zeth') {
+        // ZETH: kırık yıldırım, iki yanında nokta
+        ctx.beginPath();
+        ctx.moveTo(18, 16.5); ctx.lineTo(29.5, 16.5); ctx.lineTo(19, 25); ctx.lineTo(29, 25); ctx.lineTo(18.5, 32.5);
+        ctx.stroke();
+        for (const [dx, dy] of [[16.5, 22], [31.5, 28.5]]) { ctx.beginPath(); ctx.arc(dx, dy, 1.5, 0, Math.PI * 2); ctx.fill(); }
+      } else if (visual === 'scroll_ild') {
+        // ILD: üç dallı ağaç
+        ctx.beginPath();
+        ctx.moveTo(24, 33); ctx.lineTo(24, 15.5);
+        ctx.moveTo(24, 21.5); ctx.lineTo(17, 16.5); ctx.moveTo(24, 21.5); ctx.lineTo(31, 16.5);
+        ctx.moveTo(24, 28); ctx.lineTo(17, 23); ctx.moveTo(24, 28); ctx.lineTo(31, 23);
+        ctx.stroke();
+      } else if (visual === 'scroll_runa') {
+        // RUNA: iç içe iki kare, biri dönük
+        ctx.beginPath();
+        ctx.rect(18, 18, 12, 12);
+        ctx.moveTo(24, 14.8); ctx.lineTo(33.2, 24); ctx.lineTo(24, 33.2); ctx.lineTo(14.8, 24); ctx.closePath();
         ctx.stroke();
       } else {
         // NYX: horned crescent cradling an inverted triangle & dot

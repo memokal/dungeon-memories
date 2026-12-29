@@ -205,7 +205,7 @@ export function buildAllShowcaseItems(
   const findColor = (eff: PotionEffectId, fallbackIdx: number): PotionColorId =>
     activePotionColors.find((c) => potionTable[c] === eff) ?? activePotionColors[fallbackIdx] ?? 'red';
 
-  const cxPotions: PotionEffectId[] = ['heal', 'mana', 'fire', 'frost'];
+  const cxPotions: PotionEffectId[] = ['heal', 'mana', 'fire', 'frost', 'levitate', 'smoke', 'rain', 'oil', 'acid'];
   let ux = 5;
   cxPotions.forEach((eff, idx) => {
     place(createPotionItem(nextId++, findColor(eff, idx), 5), ux++, 9);
