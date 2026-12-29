@@ -1875,6 +1875,7 @@
   .shop-info { flex: 1; min-width: 0; }
   .shop-name { font-size: 12px; font-weight: 800; color: var(--parchment); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .shop-sub { font-size: 10px; color: var(--muted); }
+  #merchantList .shop-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .shop-buy-btn { min-width: 66px; padding: 6px 8px; font-size: 11px; }
 
   /* Full Dungeon Map Modal */
@@ -6171,7 +6172,7 @@
     return 1.12 + Math.min(d - 1, 5) * 0.17 + Math.max(0, d - 6) * 0.1;
   }
   function getEnemyDamageMul(depth) {
-    return [1, 1.15, 1.3, 1.4, 1.5][Math.max(0, depth)] ?? 1.6;
+    return [1, 1, 1.12, 1.25, 1.35][Math.max(0, depth)] ?? 1.45;
   }
   var PHYS_RESIST = 0.4;
   var KIND_SPECS = {
@@ -6223,11 +6224,11 @@
     rat: "K\xFCl S\u0131\xE7an\u0131: d\xF6rt \u0131s\u0131r\u0131ktan biri 3 tur kanat\u0131r.",
     crypt_bat: "Mezar Yarasas\u0131: \u0131s\u0131r\u0131r, ka\xE7ar, geri d\xF6ner. D\xF6nd\xFC\u011F\xFC an vur.",
     skeleton: "\u0130skelet: dibinde \xF6l\xFCrse kemikleri sana saplan\u0131r.",
-    wraith: "G\xF6lge Tayf\u0131: vuru\u015Fu z\u0131rh\u0131ndan ge\xE7er.",
+    wraith: "G\xF6lge Tayf\u0131: silah i\xE7inden ge\xE7er. Sana vurunca ete b\xFCr\xFCn\xFCr, o an sen vur.",
     crypt_archer: "Mahzen Ok\xE7usu: \xF6nce ni\u015Fan al\u0131r, sonraki tur atar. O arada kareni de\u011Fi\u015Ftir.",
     grave_priest: "Mezar Rahibi: sald\u0131rmaz, d\xFC\u015Fen iskeleti iki turda kald\u0131r\u0131r. Vurursan ayini bozulur.",
     warden: "Bo\u015Fluk Muhaf\u0131z\u0131: baltas\u0131n\u0131 kald\u0131rd\u0131ysa sonraki darbesi iki kat iner. Dibinden \xE7ekil.",
-    cistern_stalker: "Sarn\u0131\xE7 Avc\u0131s\u0131: sudan z\u0131pk\u0131n at\u0131p seni \xE7eker. Ni\u015Fan al\u0131nca uzakla\u015F.",
+    cistern_stalker: "Sarn\u0131\xE7 Avc\u0131s\u0131: sudan z\u0131pk\u0131n at\u0131p seni \xE7eker. Att\u0131ktan sonra 5 tur toplar, o arada uzakla\u015F.",
     cistern_crab: "Ta\u015Fkabuk Yenge\xE7: yar\u0131 can\u0131nda kabu\u011Funa \xE7ekilir.",
     drowned_bellman: "\xC7an Ta\u015F\u0131y\u0131c\u0131: \xE7an\u0131 uyuyan b\xFCt\xFCn canavarlar\u0131 kald\u0131r\u0131r. \xD6nce onu sustur.",
     spore_sac: "Spor Kesesi: \xF6l\xFCnce \xE7evresine zehir bulutu b\u0131rak\u0131r. Uzaktan bitir.",
@@ -6315,6 +6316,23 @@
     if (mult < 1) return `D\u0130REN\xC7 -${dmg}`;
     return null;
   }
+
+  // src/core/balance.ts
+  var DIFFICULTY = {
+    easy: { label: "Kolay", note: "Hafif vururlar", hit: 0.7, foes: 0.8, respawn: 1.6 },
+    normal: { label: "Normal", note: "Dengeli", hit: 1, foes: 1, respawn: 1 },
+    hard: { label: "Zor", note: "Sert vururlar, s\u0131k gelirler", hit: 1.25, foes: 1.15, respawn: 0.75 }
+  };
+  var restHeal = (maxHp) => 1 + Math.floor(maxHp / 45);
+  var potionHeal = (maxHp) => Math.max(16, Math.round(maxHp * 0.35));
+  var HEAL_STOCK = 3;
+  var healPrice = (depth) => 45 + depth * 8;
+  var HEAL_RAISE = 1.5;
+  var WALL_MUFFLE = 0.6;
+  var MAGE_START_INT = 3;
+  var HOOK_REST = 5;
+  var respawnCap = (first, step) => first ? 3 : 3 + Math.ceil(step / 2);
+  var respawnEvery = (first, step) => first ? 45 : 44 - step * 2;
 
   // src/core/biomes.ts
   var COMMON_QUOTAS = [
@@ -6506,12 +6524,13 @@
     return [...out].map(([kind, weight]) => ({ kind, weight }));
   }
   var FLOOR_SCALE = 0.56;
+  var XP_SCALE = 0.48;
   var THREAT = {
-    1: [[7, 9], [10, 13], [13, 16], [16, 19]],
-    2: [[17, 20], [20, 23], [23, 26], [25, 28]],
-    3: [[15, 18], [17, 20], [18, 21], [20, 23]],
-    4: [[15, 18], [16, 19], [17, 20], [19, 21]],
-    5: [[19, 22], [20, 23], [21, 24], [22, 25]]
+    1: [[6, 8], [9, 12], [12, 15], [15, 18]],
+    2: [[12, 15], [14, 17], [15, 18], [16, 19]],
+    3: [[14, 17], [16, 19], [17, 20], [18, 21]],
+    4: [[14, 17], [16, 19], [17, 20], [18, 21]],
+    5: [[16, 19], [17, 20], [18, 21], [19, 22]]
   };
   function buildProfile(depth) {
     const biome = getBiome(depth);
@@ -6531,8 +6550,8 @@
       maxSpecialRooms: boss ? 1 : step === 4 ? 5 : 4,
       threatMin: tMin * FLOOR_SCALE,
       threatMax: tMax * FLOOR_SCALE,
-      maxActiveEnemies: boss ? 5 : first ? 6 : 7 + step,
-      respawnIntervalTurns: boss ? 9999 : first ? 30 : 27 - step - biome.index,
+      maxActiveEnemies: boss ? 5 : respawnCap(first, step),
+      respawnIntervalTurns: boss ? 9999 : respawnEvery(first, step),
       respawnChance: boss ? 0 : 0.6,
       quotas: boss ? [] : first ? [
         { roomType: "feast_grove", minCount: 0, maxCount: 1, chance: 0.5 },
@@ -8067,7 +8086,7 @@
     rose: "G\xFCl \u0130ksir"
   };
   var POTION_EFFECT_INFO = {
-    heal: { name: "Can \u0130ksiri", good: true, desc: "+16 Can yeniler, kanamay\u0131 durdurur." },
+    heal: { name: "Can \u0130ksiri", good: true, desc: "Can\u0131n\u0131n \xFC\xE7te birini yeniler, kanamay\u0131 durdurur." },
     mana: { name: "Mana \u0130ksiri", good: true, desc: "+10 Mana yeniler." },
     fire: { name: "Ate\u015F \u0130ksiri", good: false, desc: "At\u0131ld\u0131\u011F\u0131 karede ve 2 karelik dairesel alanda yava\u015F\xE7a yay\u0131lan alev \xE7\u0131kar\u0131r; \xE7imenleri tutu\u015Fturur." },
     frost: { name: "Buz \u0130ksiri", good: false, desc: "At\u0131ld\u0131\u011F\u0131 karenin etraf\u0131nda buz f\u0131rt\u0131nas\u0131 olu\u015Fturur; 2 tur \xE7\u0131kan olmazsa 5\u20138 tur dondurur." },
@@ -8559,7 +8578,7 @@
         y,
         hp: hp2,
         maxHp: hp2,
-        dmg: Math.round(7 * scale),
+        dmg: Math.round(6 * scale),
         dmgType: "crush",
         prot: 1,
         xpValue: 21,
@@ -8707,7 +8726,7 @@
       };
     }
     if (kind === "chain_warden") {
-      const hp2 = Math.round(118 + Math.max(0, depth - 5) * 14);
+      const hp2 = Math.round(90 + Math.max(0, depth - 5) * 14);
       return {
         id,
         kind,
@@ -8750,7 +8769,7 @@
         y,
         hp: hp2,
         maxHp: hp2,
-        dmg: Math.round(8 * scale),
+        dmg: Math.round(7 * scale),
         dmgType: "pierce",
         prot: 1,
         xpValue: 18,
@@ -8803,7 +8822,7 @@
       };
     }
     if (kind === "cistern_mother") {
-      const hp2 = Math.round(140 + Math.max(0, depth - 10) * 16);
+      const hp2 = Math.round(120 + Math.max(0, depth - 10) * 16);
       return {
         id,
         kind,
@@ -9023,7 +9042,7 @@
       };
     }
     if (kind === "forge_master") {
-      const hp2 = Math.round(165 + Math.max(0, depth - 15) * 18);
+      const hp2 = Math.round(135 + Math.max(0, depth - 15) * 18);
       return {
         id,
         kind,
@@ -9122,7 +9141,7 @@
       };
     }
     if (kind === "eclipsed_priestess") {
-      const hp2 = Math.round(240 + Math.max(0, depth - 20) * 18);
+      const hp2 = Math.round(195 + Math.max(0, depth - 20) * 18);
       return {
         id,
         kind,
@@ -9158,7 +9177,7 @@
       };
     }
     if (kind === "memory_self") {
-      const hp2 = 260;
+      const hp2 = 215;
       return {
         id,
         kind,
@@ -9201,7 +9220,7 @@
       y,
       hp,
       maxHp: hp,
-      dmg: Math.round(8 * scale),
+      dmg: Math.round(7 * scale),
       dmgType: "slash",
       magicElement: "fire",
       prot: 2,
@@ -10601,10 +10620,11 @@
     shadow_servant: 0,
     dummy: 0
   };
-  function buildFloorMerchant(depth, x, y, allocId, activePotionColors, activeScrollGlyphs) {
+  function buildFloorMerchant(depth, x, y, allocId, activePotionColors, activeScrollGlyphs, healColor) {
     const foodKind = depth >= 5 ? "cooked_meat" : "ration";
     const foodItem = createFoodItem(allocId(), foodKind, 1);
-    const potColor = activePotionColors.length > 0 ? pickPotionColor(activePotionColors) : "red";
+    let potColor = activePotionColors.length > 0 ? pickPotionColor(activePotionColors) : "red";
+    for (let i = 0; i < 40 && potColor === healColor; i++) potColor = pickPotionColor(activePotionColors);
     const potItem = createPotionItem(allocId(), potColor, 1);
     const scrollGlyph = activeScrollGlyphs.length > 0 ? pick(activeScrollGlyphs) : "kael";
     const scrollItem = createScrollItem(allocId(), scrollGlyph, 1);
@@ -10614,6 +10634,7 @@
     qualityGear.cursedKnown = false;
     qualityGear.curseId = void 0;
     const offers = [
+      ...healColor ? [{ id: "heal", price: healPrice(depth), sold: false, left: HEAL_STOCK, item: createPotionItem(allocId(), healColor, 1) }] : [],
       { id: "food", price: foodKind === "cooked_meat" ? 68 : 44, sold: false, item: foodItem },
       { id: "potion", price: 54 + Math.min(36, depth * 3), sold: false, item: potItem },
       { id: "scroll", price: 50 + Math.min(32, depth * 3), sold: false, item: scrollItem },
@@ -10867,7 +10888,7 @@
   var PIT_ROOMS = /* @__PURE__ */ new Set(["standard", "pillar_arena", "monster_sanctuary", "exit"]);
   function generateFloor(depth, startEntityId, activePotionColors = ["red", "blue"], difficulty = "normal", activeScrollGlyphs = ["kael", "vorn", "syr", "thul", "oth", "nyx"], richHardMode = false, plan = {}) {
     if (depth === 5 || depth === 10 || depth === 15 || depth === 20 || depth === 25) {
-      return generateBossFloor(depth, startEntityId, difficulty, activePotionColors, activeScrollGlyphs);
+      return generateBossFloor(depth, startEntityId, difficulty, activePotionColors, activeScrollGlyphs, plan.healColor);
     }
     const profile = getFloorProfile(depth);
     const biome = getBiome(depth);
@@ -11857,7 +11878,7 @@
         break;
       }
     });
-    const diffEnemyMult = (difficulty === "easy" ? 0.8 : difficulty === "hard" ? 1.2 : 1) * (richHardMode ? 1.25 : 1);
+    const diffEnemyMult = DIFFICULTY[difficulty].foes * (richHardMode ? 1.25 : 1);
     let threatLeft = (profile.threatMin + Math.random() * (profile.threatMax - profile.threatMin)) * diffEnemyMult;
     if (riverGuardSpot) {
       const guardKind = biome.id === "cistern" ? Math.random() < 0.5 ? "cistern_crab" : "drowned_bellman" : "warden";
@@ -11874,10 +11895,11 @@
     const combatRooms = rooms.filter((r, i) => i > 0 && r.roomType !== "feast_grove" && ROOM_REGISTRY[r.roomType].allowEnemies);
     const roomLoad = new Map(combatRooms.map((r) => [r.id, r.roomType === "exit" && depth >= 2 ? 1 : 0]));
     const roomKinds = /* @__PURE__ */ new Map();
+    const roomCap = (r) => Math.min(3, Math.max(2, Math.floor(r.w * r.h / 13)));
     for (let safety = 80; safety > 0 && threatLeft >= 0.8 && combatRooms.length > 0; safety--) {
       const kind = pickEnemyWithin(profile, threatLeft);
       if (!kind) break;
-      const open = combatRooms.filter((r) => (roomLoad.get(r.id) ?? 0) < Math.max(2, Math.floor(r.w * r.h / 13)));
+      const open = combatRooms.filter((r) => (roomLoad.get(r.id) ?? 0) < roomCap(r));
       if (open.length === 0) break;
       const withBones = kind === "grave_priest" ? open.filter((r) => roomKinds.get(r.id)?.has("skeleton")) : [];
       const pool = withBones.length > 0 ? withBones : open;
@@ -11892,6 +11914,7 @@
       if (packs && Math.random() < 0.6) {
         for (const mate of pick(packs)) {
           if (!profile.enemyWeights.some((w) => w.kind === mate) || KIND_SPECS[mate].threat > threatLeft + 0.35) break;
+          if ((roomLoad.get(room.id) ?? 0) >= roomCap(room)) break;
           if (!spawnInRoom(mate, room)) break;
           threatLeft -= KIND_SPECS[mate].threat;
           roomLoad.set(room.id, (roomLoad.get(room.id) ?? 0) + 1);
@@ -12598,7 +12621,7 @@
         blockedDoors.add(idx);
         const testDist = bfsFromStart(blockedDoors);
         const backIdx = (c.y + c.dy) * width + (c.x + c.dx);
-        const allReachable = testDist[backIdx] >= 0 && reqTargets.every((ti) => testDist[ti] >= 0);
+        const allReachable = testDist[backIdx] >= 0 && reqTargets.every((ti) => testDist[ti] >= 0) && baseDist.every((d, i) => d < 0 || testDist[i] >= 0 || blockedDoors.has(i));
         if (allReachable && testDist[backIdx] > baseDist[backIdx] + 4) {
           oneWayDoors.push({ x: c.x, y: c.y, openDx: c.dx, openDy: c.dy, unlocked: false });
         } else {
@@ -12620,7 +12643,7 @@
       }) ?? freeSpotInRoom(startRoom);
       if (mPos) {
         occupied.add(`${mPos.x},${mPos.y}`);
-        merchant = buildFloorMerchant(depth, mPos.x, mPos.y, () => nextId++, activePotionColors, activeScrollGlyphs);
+        merchant = buildFloorMerchant(depth, mPos.x, mPos.y, () => nextId++, activePotionColors, activeScrollGlyphs, plan.healColor);
       }
     }
     const finalReach = computeVisited();
@@ -12633,13 +12656,13 @@
     };
     const sanctuaryRooms = rooms.filter((r) => r.roomType === "monster_sanctuary");
     for (const sr of sanctuaryRooms) {
-      const count = randInt(6, 9);
+      const count = randInt(4, 5);
       for (let i = 0; i < count; i++) {
         const spot = reachSpot(sr);
         if (!spot) break;
         const kind = pickWeightedEnemy(profile);
         const e = createEnemy(kind, spot.x, spot.y);
-        e.state = Math.random() < 0.55 ? "sleeping" : "wandering";
+        e.state = Math.random() < 0.75 ? "sleeping" : "wandering";
         enemies.push(e);
       }
       const reward = roomChests.get(sr.id), cSpot = reward && reachSpot(sr);
@@ -12671,7 +12694,7 @@
         const leaderKind = getExitGuard(Math.max(3, depth)) ?? pickWeightedEnemy(profile);
         const leader = createEnemy(leaderKind, leaderSpot.x, leaderSpot.y);
         leader.name = `Mabet Lideri ${leader.name}`;
-        leader.maxHp = Math.round(leader.maxHp * 1.65);
+        leader.maxHp = Math.round(leader.maxHp * 1.3);
         leader.hp = leader.maxHp;
         leader.dmg = Math.round(leader.dmg * 1.25);
         leader.prot += 1;
@@ -12683,8 +12706,7 @@
         leader.allyGroup = `spell_shrine_${sh.id}`;
         enemies.push(leader);
       }
-      const guardCount = randInt(3, 4);
-      for (let g = 0; g < guardCount; g++) {
+      for (let g = 0; g < 2; g++) {
         const gSpot = reachSpot(sh);
         if (!gSpot) break;
         const gKind = pickWeightedEnemy(profile);
@@ -12852,7 +12874,7 @@
     if (plan.rule) applyFloorRule(out, plan.rule);
     return out;
   }
-  function generateBossFloor(depth, startEntityId, difficulty, activePotionColors, activeScrollGlyphs) {
+  function generateBossFloor(depth, startEntityId, difficulty, activePotionColors, activeScrollGlyphs, healColor) {
     const width = 30;
     const height = 28;
     const tiles = new Array(width * height).fill(0 /* Void */);
@@ -12959,13 +12981,6 @@
     let nextId = startEntityId;
     const bossKind = depth === 10 ? "cistern_mother" : depth === 15 ? "forge_master" : depth === 20 ? "eclipsed_priestess" : depth === 25 ? "memory_self" : "chain_warden";
     const boss = createEnemyForDepth(bossKind, depth, nextId++, 15, 11);
-    if (difficulty === "easy") {
-      boss.maxHp = Math.round(boss.maxHp * 0.85);
-      boss.hp = boss.maxHp;
-    } else if (difficulty === "hard") {
-      boss.maxHp = Math.round(boss.maxHp * 1.15);
-      boss.hp = boss.maxHp;
-    }
     boss.guaranteedDrop = depth === 25 ? rollQualityEquipmentDrop(25, nextId++) : rollArtifact(nextId++);
     const enemies = [boss];
     const items = [];
@@ -12975,7 +12990,7 @@
     if (difficulty === "easy") {
       items.push(createFoodItem(nextId++, "cooked_meat", 1, 17, 22));
     }
-    const merchant = buildFloorMerchant(depth, 17, 21, () => nextId++, activePotionColors, activeScrollGlyphs);
+    const merchant = buildFloorMerchant(depth, 17, 21, () => nextId++, activePotionColors, activeScrollGlyphs, healColor);
     const emberVents = depth === 15 ? [[12, 12, 3], [17, 12, 6], [14, 15, 5], [16, 9, 4], [13, 9, 7], [16, 16, 2]].map(([x, y, timer]) => ({ x, y, timer })) : [];
     return {
       floor: {
@@ -26219,7 +26234,8 @@
       ctx.translate(50 + wrPassX, 66);
       ctx.rotate(wrPassX * 0.015);
       ctx.translate(-50, -66);
-      ctx.globalAlpha *= (opts?.echo ? 0.85 : asleep ? 0.55 : 0.9) * wrFade;
+      const flesh = opts?.solid ?? 1;
+      ctx.globalAlpha *= (opts?.echo ? 0.85 : asleep ? 0.55 : 0.52 + 0.46 * flesh) * wrFade;
       const ag = ctx.createRadialGradient(50, 52 + drift, 8, 50, 54 + drift, 36);
       ag.addColorStop(0, "rgba(155, 110, 255, 0.36)");
       ag.addColorStop(1, "rgba(107, 228, 255, 0)");
@@ -26245,6 +26261,14 @@
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      if (opts?.solid && !opts.echo) {
+        ctx.save();
+        ctx.globalAlpha *= opts.solid;
+        ctx.strokeStyle = "#c9a8ff";
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.fillStyle = "#080512";
       ctx.beginPath();
       ctx.ellipse(50, 41 + drift, 14, 13, 0, 0, Math.PI * 2);
@@ -36431,7 +36455,7 @@
     slime: { name: "G\xF6lge Bal\xE7\u0131\u011F\u0131", acc: "G\xF6lge Bal\xE7\u0131\u011F\u0131n\u0131", text: "Kesince da\u011F\u0131l\u0131r, ezince toparlan\u0131r. Su ve elektrik de sarsar." },
     skeleton: { name: "Kalkanl\u0131 \u0130skelet", acc: "Kalkanl\u0131 \u0130skeleti", text: "Ezince da\u011F\u0131l\u0131r. Delen silah kemiklerin aras\u0131ndan ge\xE7er." },
     crypt_archer: { name: "Mahzen Ok\xE7usu", acc: "Mahzen Ok\xE7usunu", text: "Kemikleri ezilince da\u011F\u0131l\u0131r. Delen silah aralar\u0131ndan ge\xE7er." },
-    wraith: { name: "G\xF6lge Tayf\u0131", acc: "G\xF6lge Tayf\u0131n\u0131", text: "I\u015F\u0131k onu da\u011F\u0131t\u0131r, r\xFCzg\xE2r savurur. Delen ve ezen silah g\xF6lgesinden ge\xE7er." },
+    wraith: { name: "G\xF6lge Tayf\u0131", acc: "G\xF6lge Tayf\u0131n\u0131", text: "I\u015F\u0131k onu da\u011F\u0131t\u0131r, r\xFCzg\xE2r savurur. Silah ona yaln\u0131z sana vurdu\u011Fu an i\u015Fler." },
     grave_priest: { name: "Mezar Rahibi", acc: "Mezar Rahibini", text: "Etten kemikten: kesik, \u0131\u015F\u0131k ve zehir i\u015Fler." },
     warden: { name: "Bo\u015Fluk Muhaf\u0131z\u0131", acc: "Bo\u015Fluk Muhaf\u0131z\u0131n\u0131", text: "Su ve \u0131\u015F\u0131k i\xE7ini s\xF6nd\xFCr\xFCr, ezen darbe g\xF6vdesini \xE7atlat\u0131r." },
     chain_warden: { name: "Zincirli Gardiyan", acc: "Zincirli Gardiyan\u0131", text: "Ezen darbe ta\u015F\u0131n\u0131 k\u0131rar, elektrik zincirinden ge\xE7er. Kesen ve delen silah s\u0131y\u0131r\u0131r." },
@@ -37945,7 +37969,7 @@
           xp: 0,
           nextXp: 12,
           str: 1,
-          int: 1,
+          int: learnedSpells.length && !isSandboxFloor ? MAGE_START_INT : 1,
           agi: 1,
           statPoints: 0,
           statOffsets: {},
@@ -38077,6 +38101,7 @@
         camp: sp.camp === void 0 ? void 0 : sp.camp === step - 1,
         well: sp.well === step - 1,
         rule: sp.rule?.step === step - 1 ? sp.rule.id : void 0,
+        healColor: colorOf("heal"),
         fireColor: colorOf("fire"),
         frostColor: colorOf("frost"),
         floatColor: colorOf("levitate"),
@@ -38206,8 +38231,12 @@
         h.merchantDiscountPct = 0;
         this.addLog(`Kurtard\u0131\u011F\u0131n esirin selam\u0131yla %${disc} indirim kazand\u0131n!`, "memory");
       }
-      offer.sold = true;
+      if ((offer.left ?? 1) > 1) {
+        offer.left--;
+        offer.price = Math.round(offer.price * HEAL_RAISE);
+      } else offer.sold = true;
       const bought = { ...offer.item, id: this.state.nextEntityId++ };
+      if (offerId === "heal" && bought.potionColor && !this.isPotionIdentified(bought.potionColor)) this.state.identifiedPotions.push(bought.potionColor);
       this.emit({ type: "pickup", phase: "hero", x: h.x, y: h.y, itemVisual: bought.visual, itemQuality: bought.quality, text: bought.name });
       this.addToInventoryOrDrop(bought, h.x, h.y);
       this.addLog(`Gezgin T\xFCccardan ${this.getItemDisplayName(bought)} ald\u0131n (-${effPrice} alt\u0131n).`, "good");
@@ -38408,7 +38437,7 @@
       const isSurprise = this.isSurpriseAttack(enemy);
       if (h.invisibleTurns > 0) h.invisibleTurns = 0;
       if (h.cloakAmbushReady) h.cloakAmbushReady = false;
-      if (enemy.requiresSurpriseForPhysical && !isSurprise) {
+      if (this.isPhased(enemy) && !isSurprise) {
         enemy.state = "hunting";
         enemy.lastSeenX = h.x;
         enemy.lastSeenY = h.y;
@@ -40174,7 +40203,7 @@
     /** Gördüğün ama seni hiç fark etmeyen canavarların tecrübe payı; kattan ayrılırken bir kez */
     slipXp() {
       const past = this.state.enemies.filter((e) => e.hp > 0 && e.glimpsed && !e.roused && !e.isBoss && !e.passiveUntilHit && !e.clanRole && e.kind !== "dummy" && e.kind !== "deer" && !this.isHeroAlly(e));
-      return { n: past.length, xp: Math.round(past.reduce((s, e) => s + e.xpValue / FLOOR_SCALE, 0) * SLIP_SHARE) };
+      return { n: past.length, xp: Math.round(past.reduce((s, e) => s + e.xpValue / XP_SCALE, 0) * SLIP_SHARE) };
     }
     allocateStat(attr) {
       const h = this.state.hero;
@@ -40838,19 +40867,29 @@
     hasVisibleEnemy() {
       return this.state.enemies.some((e) => e.hp > 0 && this.isVisible(e.x, e.y));
     }
+    /** Üstüne basınca yürümek yerine kullanılan oda nesnesi */
+    propInWay(x, y) {
+      return (this.state.floor.roomProps ?? []).find(
+        (p) => p.x === x && p.y === y && (!p.used || p.kind === "campfire" || !!p.clan) && p.kind !== "crumble" && p.kind !== "mirror_panel" && p.kind !== "coat_basin" && p.kind !== "trial_plate" && p.kind !== "trial_twin" && p.kind !== "well" && !(p.kind === "trial_rune" && this.state.floor.trials?.[p.trial ?? -1]?.open)
+      );
+    }
     computeHeroPath(gx, gy) {
       const h = this.state.hero;
       const shut = (this.state.floor.oneWayDoors ?? []).filter((d) => d.tried && !d.unlocked && (h.x - d.x) * d.openDx + (h.y - d.y) * d.openDy <= 0);
+      const { merchant, weaponMaster } = this.state.floor;
+      const used = (x, y) => !!this.propInWay(x, y) || this.getItemAt(x, y)?.kind === "chest" || [merchant, weaponMaster].some((n) => n && n.x === x && n.y === y);
+      const inWay = (x, y) => !!this.webAt(x, y) || used(x, y);
       const route = (skirt) => findPath(this.state.floor, h.x, h.y, gx, gy, (x, y) => {
         if (shut.some((d) => d.x === x && d.y === y)) return true;
         if (!this.isVisible(x, y)) return false;
         const goal = x === gx && y === gy;
-        return !goal && (!!this.getEnemyAt(x, y) || skirt && this.webAt(x, y));
+        return !goal && (!!this.getEnemyAt(x, y) || skirt && inWay(x, y));
       }, false, false, this.isFloating());
       const direct = route(false);
-      if (!direct.some((p) => this.webAt(p.x, p.y))) return direct;
+      const between = direct.slice(0, -1);
+      if (!between.some((p) => inWay(p.x, p.y))) return direct;
       const round = route(true);
-      return round.length && round.length <= direct.length + 6 ? round : direct;
+      return round.length && (round.length <= direct.length + 6 || between.some((p) => used(p.x, p.y))) ? round : direct;
     }
     /**
      * Returns true if (x, y) contains a solid or ground interactable object (Forge, Armory Bench/Props,
@@ -41296,7 +41335,7 @@
         const prefix = wasKnown ? `${info.name} i\xE7ildi` : `${POTION_COLOR_LABELS[color]} = ${info.name}!`;
         if (eff === "heal") {
           const before = h.hp;
-          h.hp = Math.min(h.maxHp, h.hp + 16);
+          h.hp = Math.min(h.maxHp, h.hp + potionHeal(h.maxHp));
           const gained = h.hp - before;
           h.bleedTurns = 0;
           this.emit({ type: "heal", phase: "hero", x: h.x, y: h.y, value: Math.max(gained, 1), itemVisual: item2.visual, text: gained > 0 ? `+${gained} Can` : "Tam Can!" });
@@ -41475,7 +41514,7 @@
         hitEnemy.lastSeenX = h.x;
         hitEnemy.lastSeenY = h.y;
         hitEnemy.hitFlash = 1;
-        if (hitEnemy.requiresSurpriseForPhysical && !isSurprise) {
+        if (this.isPhased(hitEnemy) && !isSurprise) {
           this.emit({ type: "damage", phase: "hero", target: "enemy", actorId: hitEnemy.id, enemyKind: hitEnemy.kind, x: hitEnemy.x, y: hitEnemy.y, value: 0, zeroReason: "stopped", text: "DURDURULDU!" });
           this.addLog(`F\u0131rlatt\u0131\u011F\u0131n ${thrown.name} ${hitEnemy.name} i\xE7inden ge\xE7ti!`, "warn");
         } else {
@@ -42687,7 +42726,7 @@
     applyPoolEffectToHero(kind, x, y) {
       const h = this.state.hero;
       if (kind === "heal") {
-        const gain = Math.min(h.maxHp - h.hp, 14);
+        const gain = Math.min(h.maxHp - h.hp, potionHeal(h.maxHp) - 2);
         h.hp += gain;
         h.bleedTurns = 0;
         this.emit({ type: "heal_burst", phase: "hero", x, y, value: gain, text: gain > 0 ? `+${gain}` : void 0 });
@@ -43295,9 +43334,7 @@
         if (done) this.endHeroTurn();
         return { acted: done, stopAutoWalk: true };
       }
-      const propAtTarget = (this.state.floor.roomProps ?? []).find(
-        (p) => (!p.used || p.kind === "campfire") && p.kind !== "crumble" && p.kind !== "mirror_panel" && p.kind !== "coat_basin" && p.kind !== "trial_plate" && p.kind !== "trial_twin" && p.kind !== "well" && p.x === nx && p.y === ny
-      );
+      const propAtTarget = this.propInWay(nx, ny);
       if (propAtTarget?.kind === "smelter") return { acted: true, stopAutoWalk: true, openedSmelter: propAtTarget.id };
       if (propAtTarget) {
         const interacted = this.interactRoomProp(propAtTarget);
@@ -43491,7 +43528,7 @@
       const hadEnemyVisibleBefore = this.hasVisibleEnemy();
       const owd = (this.state.floor.oneWayDoors ?? []).find((d) => !d.unlocked && d.x === nx && d.y === ny);
       if (owd) {
-        if (h.x === owd.x + owd.openDx && h.y === owd.y + owd.openDy) {
+        if ((h.x - owd.x) * owd.openDx + (h.y - owd.y) * owd.openDy > 0) {
           owd.unlocked = true;
           this.emit({ type: "spark", phase: "hero", x: nx, y: ny, text: "KEST\u0130RME A\xC7ILDI!" });
           this.addLog("Kestirme kap\u0131n\u0131n demir s\xFCrg\xFCs\xFCn\xFC \xE7ektin \u2014 kal\u0131c\u0131 k\u0131sayol a\xE7\u0131ld\u0131!", "good");
@@ -47142,8 +47179,9 @@
       const onSpikes = (this.state.floor.armorySpikes ?? []).some((s) => s.x === h.x && s.y === h.y);
       const onHazard = !!this.getHazardAt(h.x, h.y);
       if (!dangerNear && !onSpikes && !onHazard && h.hunger >= 30 && h.hp < h.maxHp) {
-        h.hp = Math.min(h.maxHp, h.hp + 1);
-        this.emit({ type: "heal", phase: "hero", x: h.x, y: h.y, value: 1, subtle: true });
+        const gain = Math.min(h.maxHp - h.hp, restHeal(h.maxHp));
+        h.hp += gain;
+        this.emit({ type: "heal", phase: "hero", x: h.x, y: h.y, value: gain, subtle: true });
       }
       this.endHeroTurn(false);
     }
@@ -47275,9 +47313,9 @@
         if (mirror) {
           const stH = this.getHeroStats();
           mirror.dmgType = stH.dmgType;
-          mirror.dmg = Math.max(20, Math.round(stH.maxDmg * 0.8));
+          mirror.dmg = Math.max(18, Math.round(stH.maxDmg * 0.7));
           mirror.prot = Math.max(3, Math.min(7, stH.prot));
-          mirror.maxHp = Math.max(240, Math.round(h.maxHp * 2.8));
+          mirror.maxHp = Math.max(215, Math.round(h.maxHp * 1.5));
           mirror.hp = mirror.maxHp;
         }
       }
@@ -47337,6 +47375,14 @@
           }
         }
       }
+    }
+    /** Çok eski kayıtta zorluk yazmaz */
+    get diff() {
+      return DIFFICULTY[this.state.difficulty] ?? DIFFICULTY.normal;
+    }
+    /** Tayf silaha gölgedir; sana dokunduğu an ete bürünür ve sonraki vuruşun işler */
+    isPhased(enemy) {
+      return !!enemy.requiresSurpriseForPhysical && (enemy.solidUntil ?? -1) < this.state.turn;
     }
     isSurpriseAttack(enemy) {
       if (enemy.immuneToSurprise) return false;
@@ -47514,7 +47560,7 @@
     /** Taşan Güç: öldüren vuruşun artanı yanındaki en yaralı düşmana geçer. */
     spillDamage(extra, dmgType) {
       const h = this.state.hero;
-      const next = this.state.enemies.filter((o) => o.hp > 0 && !o.passiveUntilHit && o.kind !== "dummy" && !this.isHeroAlly(o) && !o.requiresSurpriseForPhysical && Math.max(Math.abs(o.x - h.x), Math.abs(o.y - h.y)) <= 1).sort((a, b) => a.hp - b.hp)[0];
+      const next = this.state.enemies.filter((o) => o.hp > 0 && !o.passiveUntilHit && o.kind !== "dummy" && !this.isHeroAlly(o) && !this.isPhased(o) && Math.max(Math.abs(o.x - h.x), Math.abs(o.y - h.y)) <= 1).sort((a, b) => a.hp - b.hp)[0];
       const dmg = next ? Math.max(0, extra - next.prot) : 0;
       if (!next || dmg <= 0) return;
       next.hp -= dmg;
@@ -47532,7 +47578,7 @@
       const isSurprise = this.isSurpriseAttack(enemy);
       if (h.invisibleTurns > 0) h.invisibleTurns = 0;
       if (h.cloakAmbushReady) h.cloakAmbushReady = false;
-      if (enemy.requiresSurpriseForPhysical && !isSurprise) {
+      if (this.isPhased(enemy) && !isSurprise) {
         enemy.state = "hunting";
         enemy.lastSeenX = h.x;
         enemy.lastSeenY = h.y;
@@ -47558,7 +47604,7 @@
           zeroReason: "stopped",
           text: "DURDURULDU!"
         });
-        this.addLog(`${enemy.name} fiziksel sald\u0131r\u0131y\u0131 durdurdu! S\xFCrpriz sald\u0131r\u0131 veya b\xFCy\xFC kullan!`, "warn");
+        this.addLog(`${enemy.name} g\xF6lge gibi da\u011F\u0131ld\u0131. Sana vurdu\u011Fu an ete b\xFCr\xFCn\xFCr, o zaman vur.`, "warn");
         return;
       }
       const calm = isSurprise ? this.rememberCalm(enemy) : null;
@@ -47815,7 +47861,7 @@
           const bAff = getAffinity(behind, st.dmgType);
           this.recordDiscoveredAffinity(behind.kind, st.dmgType, bAff);
           const bDef = w?.weaponTrait === "pierce_armor" ? 0 : behind.prot;
-          const stoppedB = behind.requiresSurpriseForPhysical && !bSurprise;
+          const stoppedB = this.isPhased(behind) && !bSurprise;
           const bDmg = stoppedB ? 0 : Math.max(0, Math.round(randInt2(st.minDmg, st.maxDmg) * 0.5 * bAff) - bDef);
           if (bDmg > 0) {
             behind.hp -= bDmg;
@@ -47856,7 +47902,7 @@
           other.state = "hunting";
           other.lastSeenX = h.x;
           other.lastSeenY = h.y;
-          if (other.requiresSurpriseForPhysical && !cSurprise) {
+          if (this.isPhased(other) && !cSurprise) {
             this.emit({ type: "damage", phase: "hero", target: "enemy", x: other.x, y: other.y, actorId: other.id, enemyKind: other.kind, value: 0, zeroReason: "stopped", text: "DURDURULDU!" });
             continue;
           }
@@ -47917,7 +47963,7 @@
         f.breaths = [...(f.breaths ?? []).filter((b) => b.x !== enemy.x || b.y !== enemy.y), { x: enemy.x, y: enemy.y, turns: BREATH_TURNS + 1 }];
       }
       if ((cause === "magic" || cause === "fire") && this.hasPerk("soul_tide")) h.mp = Math.min(this.getEffectiveMaxMp(), h.mp + 4);
-      const xp = (enemy.isBoss ? enemy.xpValue : Math.round(enemy.xpValue / FLOOR_SCALE)) * (this.state.floor.awakened ? 2 : 1);
+      const xp = (enemy.isBoss ? enemy.xpValue : Math.round(enemy.xpValue / XP_SCALE)) * (this.state.floor.awakened ? 2 : 1);
       this.addLog(`${enemy.name} yenildi (+${xp} TP).`, "good");
       this.gainXp(xp);
       this.clanKill(enemy, cause);
@@ -48090,6 +48136,7 @@
     applyPhysicalDamageToHero(rawDmg, dmgType, sourceName, emitDirect = true, attacker, isRanged = false) {
       const h = this.state.hero;
       const st = this.getHeroStats();
+      if (attacker) rawDmg = Math.round(rawDmg * this.diff.hit);
       if (attacker?.mood === "rage") rawDmg = Math.round(rawDmg * RAGE_HIT);
       if (attacker && !isRanged && this.floorRule() === "flood" && !this.isFloating() && isWaterMaterial(this.getTile(h.x, h.y))) rawDmg = Math.ceil(rawDmg * WADE_HIT);
       if (attacker) {
@@ -48211,6 +48258,7 @@
     applyMagicDamageToHero(rawDmg, element, sourceName, attacker) {
       const h = this.state.hero;
       const st = this.getHeroStats();
+      if (attacker) rawDmg = Math.round(rawDmg * this.diff.hit);
       if (attacker && attacker.hp > 0 && (h.windWall ?? 0) > 0) {
         this.windReturn(attacker, rawDmg, sourceName, element);
         return false;
@@ -48915,7 +48963,8 @@
         if (e.hp <= 0 || e.passiveUntilHit || e.kind === "dummy" || (e.frozenTurns ?? 0) > 0 || this.isHeroAlly(e)) continue;
         const dist = Math.hypot(e.x - nx, e.y - ny);
         const earBonus = Math.max(0, (e.hearingRange ?? 5) - 4);
-        const effectiveHear = noiseRadius + earBonus;
+        if (dist > noiseRadius + earBonus + 0.35) continue;
+        const effectiveHear = (noiseRadius + earBonus) * (hasLineOfSight(this.state.floor, nx, ny, e.x, e.y) ? 1 : WALL_MUFFLE);
         const hearCap = e.state === "sleeping" ? Math.max(1, effectiveHear - 1) : effectiveHear;
         if (hearCap > 0 && dist <= hearCap + 0.35) {
           const wasSleeping = e.state === "sleeping";
@@ -48980,7 +49029,8 @@
         return;
       }
       f.respawnCounter = (f.respawnCounter ?? 0) + 1;
-      const interval = activeCount === 0 ? Math.max(12, Math.round(profile.respawnIntervalTurns * 0.65)) : profile.respawnIntervalTurns;
+      const every = profile.respawnIntervalTurns * this.diff.respawn;
+      const interval = Math.round(activeCount === 0 ? Math.max(12, every * 0.65) : every);
       if (f.respawnCounter < interval) return;
       f.respawnCounter = 0;
       if (Math.random() > profile.respawnChance) return;
@@ -49312,7 +49362,8 @@
         if (enemy.kind === "cistern_stalker") {
           const inWater = isWaterMaterial(this.getTile(enemy.x, enemy.y));
           if (inWater && distCheb > 2 && enemy.state !== "hunting") enemy.submerged = true;
-          const canHook = inWater && seesHero && h.invisibleTurns <= 0 && distCheb >= 2 && distCheb <= 3;
+          if (enemy.skillCd) enemy.skillCd--;
+          const canHook = inWater && !enemy.skillCd && seesHero && h.invisibleTurns <= 0 && distCheb >= 2 && distCheb <= 3;
           if (canHook && !enemy.charging) {
             enemy.charging = true;
             enemy.submerged = false;
@@ -49321,6 +49372,7 @@
             continue;
           }
           const hooking = canHook && enemy.charging;
+          if (enemy.charging) enemy.skillCd = HOOK_REST;
           enemy.charging = false;
           if (hooking && this.hasPerk("steady")) {
             this.emit({ type: "telegraph", phase: "enemy", x: h.x, y: h.y, text: "SARSILMADIN" });
@@ -49735,6 +49787,7 @@
           }
           const inMoonAtk = enemy.kind === "moon_monk" && this.isInMoonbeam(enemy.x, enemy.y);
           const effEnemyDmg = enemy.soaked ? Math.max(1, Math.round(enemy.dmg * 0.5)) : enemy.dmg + (inMoonAtk ? 3 : 0);
+          if (enemy.requiresSurpriseForPhysical) enemy.solidUntil = this.state.turn;
           const landed = this.applyPhysicalDamageToHero(effEnemyDmg, enemy.dmgType, enemy.name, false, enemy);
           if (landed && this.state.alive && enemy.kind === "rat" && Math.random() < 0.25) {
             h.bleedTurns = 3;
@@ -54803,6 +54856,7 @@
       __publicField(this, "wellFall", null);
       /** Meşalelerin alevi 0-1; eksi değer beklemede */
       __publicField(this, "torchEase", /* @__PURE__ */ new Map());
+      __publicField(this, "flesh", /* @__PURE__ */ new Map());
       /** Karanlık katın perdesi 0-1 */
       __publicField(this, "darkEase", 0);
       __publicField(this, "darkCanvas", null);
@@ -54893,6 +54947,13 @@
       if (!fcCtx) throw new Error("Floor cache 2D context unavailable");
       this.fcCtx = fcCtx;
       this.resize();
+    }
+    /** Tayf sana dokununca dolar, turu geçince yeniden saydamlaşır */
+    fleshEase(e, turn, dt) {
+      const was = this.flesh.get(e.id) ?? 0, on = (e.solidUntil ?? -1) >= turn;
+      const k = on ? Math.min(1, was + dt / 0.22) : Math.max(0, was - dt / 0.45);
+      this.flesh.set(e.id, k);
+      return k * k * (3 - 2 * k);
     }
     resize() {
       const rect = this.canvas.getBoundingClientRect();
@@ -54994,6 +55055,7 @@
       this.shownTiles = null;
       this.trialEase.clear();
       this.torchEase.clear();
+      this.flesh.clear();
       this.darkEase = 0;
       this.plugFlow = 0;
       this.wellRoll = { age: 9, hint: 0 };
@@ -60989,6 +61051,7 @@
             remembered: e.rememberedHit,
             late: v.late,
             rare: e.rare,
+            solid: e.kind === "wraith" ? this.fleshEase(e, state.turn, dt) : void 0,
             belly: e.swallowed?.map((it) => it.visual),
             heroGear: e.kind === "memory_self" ? this.getHeroVisualGear(state) : void 0
           });
@@ -64746,7 +64809,7 @@
   var pages = (recipes) => [
     { id: "tur", title: "Tur", rows: [
       { pic: hero, title: "Sen oynars\u0131n, onlar oynar", text: "Her ad\u0131m, vuru\u015F ya da b\xFCy\xFC bir turdur. Sen durunca zindan da durur." },
-      { pic: hud("wait"), title: "Bekle", text: "Bir turu ge\xE7irir. D\xFC\u015Fman\u0131n sana gelmesini bekleyip ilk vuran sen ol." },
+      { pic: hud("wait"), title: "Bekle", text: "Bir turu ge\xE7irir. Yak\u0131nda d\xFC\u015Fman yoksa can\u0131n dolar, varsa sana gelmesini bekleyip ilk vuran sen ol." },
       { pic: hud("search"), title: "Ara", text: "Yak\u0131ndaki gizli tuzaklar\u0131 ve kap\u0131lar\u0131 ortaya \xE7\u0131kar\u0131r." },
       { pic: hud("speed"), title: "H\u0131z Ad\u0131m\u0131", text: "Bir h\u0131z puan\u0131 harcar. Y\xFCr\xFCrs\xFCn ama d\xFC\u015Fmanlar tur kazanmaz." },
       { pic: item("food_ration"), title: "Tokluk", text: "30'un alt\u0131nda can ve mana yenilenmez, 0'da can\u0131n azal\u0131r." }
@@ -64888,7 +64951,7 @@
     ] },
     { id: "ekipman", title: "Ekipman", rows: [
       { pic: item("plate"), title: "Y\xFCk", text: "S\u0131n\u0131r\u0131n 6 + G\xFC\xE7 \xD7 2. S\u0131n\u0131r\u0131 a\u015Fan e\u015Fya tak\u0131lmaz. \xC7antadakiler say\u0131lmaz." },
-      { pic: sign("eye"), title: "G\xFCr\xFClt\xFC", text: "A\u011F\u0131r e\u015Fya ad\u0131m\u0131n\u0131 duyurur. Karakter sayfas\u0131nda ka\xE7 kareden duyuldu\u011Fun yazar." },
+      { pic: sign("eye"), title: "G\xFCr\xFClt\xFC", text: "A\u011F\u0131r e\u015Fya ad\u0131m\u0131n\u0131 duyurur. Duvar ve kapal\u0131 kap\u0131 sesi keser: g\xFCr\xFClt\xFCl\xFC i\u015Fi kapal\u0131 odada yap." },
       { pic: item("whetstone_fine"), title: "Bileme ve sa\u011Flamla\u015Ft\u0131rma", text: "Silah\u0131 ve z\u0131rh\u0131 en fazla +2 yapar." },
       ...MATERIAL_TIERS.map((q, i) => ({ pic: item("runeblade", q), title: getItemMaterialSpec(void 0, q).name, text: i === 0 ? "En d\xFC\u015F\xFCk malzeme." : `Bronzdan +${i} hasar.` }))
     ] }
@@ -68988,10 +69051,10 @@
       info.className = "shop-info";
       const nm = document.createElement("div");
       nm.className = "shop-name";
-      nm.textContent = engine.getItemDisplayName(offer.item);
+      nm.textContent = offer.id === "heal" ? "Can \u0130ksiri" : engine.getItemDisplayName(offer.item);
       const sub = document.createElement("div");
       sub.className = "shop-sub";
-      sub.textContent = offer.item.kind === "weapon" && offer.item.minDmg !== void 0 ? `Hasar ${offer.item.minDmg}\u2013${offer.item.maxDmg}${offer.item.quality !== void 0 ? ` \xB7 ${getQualityLabel(offer.item.quality)}` : ""}` : offer.item.prot !== void 0 ? `Koruma ${offer.item.prot}${offer.item.quality !== void 0 ? ` \xB7 ${getQualityLabel(offer.item.quality)}` : ""}` : offer.item.desc.slice(0, 44);
+      sub.textContent = offer.id === "heal" ? offer.sold ? "Hepsi sat\u0131ld\u0131" : `Can\u0131n\u0131n \xFC\xE7te biri \xB7 ${offer.left ?? 1} tane, ald\u0131k\xE7a pahalan\u0131r` : offer.item.kind === "weapon" && offer.item.minDmg !== void 0 ? `Hasar ${offer.item.minDmg}\u2013${offer.item.maxDmg}${offer.item.quality !== void 0 ? ` \xB7 ${getQualityLabel(offer.item.quality)}` : ""}` : offer.item.prot !== void 0 ? `Koruma ${offer.item.prot}${offer.item.quality !== void 0 ? ` \xB7 ${getQualityLabel(offer.item.quality)}` : ""}` : offer.item.desc;
       info.appendChild(nm);
       info.appendChild(sub);
       const effPrice = Math.max(1, Math.round(offer.price * (1 - disc / 100)));
@@ -70028,8 +70091,7 @@
   var btnDifficultyToggle = document.getElementById("btnDifficultyToggle");
   function syncDifficultyButton() {
     const d = engine.state.difficulty ?? "normal";
-    const lbl = d === "easy" ? "Kolay (Anahtar Garanti)" : d === "hard" ? "Zor (Anahtars\u0131z = Kaliteli/Art.)" : "Normal (Anahtar Garanti)";
-    btnDifficultyToggle.textContent = `Zorluk: ${lbl}`;
+    btnDifficultyToggle.textContent = `Zorluk: ${DIFFICULTY[d].label} \xB7 ${DIFFICULTY[d].note}`;
   }
   syncDifficultyButton();
   btnDifficultyToggle.addEventListener("click", () => {

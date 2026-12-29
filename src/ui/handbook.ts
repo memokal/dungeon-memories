@@ -74,7 +74,7 @@ const camp: Pic = (c, s) => drawCampfire(c, 0, 0, s, 0.5, 1);
 const pages = (recipes: readonly MealId[]): Page[] => [
   { id: 'tur', title: 'Tur', rows: [
     { pic: hero, title: 'Sen oynarsın, onlar oynar', text: 'Her adım, vuruş ya da büyü bir turdur. Sen durunca zindan da durur.' },
-    { pic: hud('wait'), title: 'Bekle', text: 'Bir turu geçirir. Düşmanın sana gelmesini bekleyip ilk vuran sen ol.' },
+    { pic: hud('wait'), title: 'Bekle', text: 'Bir turu geçirir. Yakında düşman yoksa canın dolar, varsa sana gelmesini bekleyip ilk vuran sen ol.' },
     { pic: hud('search'), title: 'Ara', text: 'Yakındaki gizli tuzakları ve kapıları ortaya çıkarır.' },
     { pic: hud('speed'), title: 'Hız Adımı', text: 'Bir hız puanı harcar. Yürürsün ama düşmanlar tur kazanmaz.' },
     { pic: item('food_ration'), title: 'Tokluk', text: '30\'un altında can ve mana yenilenmez, 0\'da canın azalır.' },
@@ -209,7 +209,7 @@ const pages = (recipes: readonly MealId[]): Page[] => [
   ] },
   { id: 'ekipman', title: 'Ekipman', rows: [
     { pic: item('plate'), title: 'Yük', text: 'Sınırın 6 + Güç × 2. Sınırı aşan eşya takılmaz. Çantadakiler sayılmaz.' },
-    { pic: sign('eye'), title: 'Gürültü', text: 'Ağır eşya adımını duyurur. Karakter sayfasında kaç kareden duyulduğun yazar.' },
+    { pic: sign('eye'), title: 'Gürültü', text: 'Ağır eşya adımını duyurur. Duvar ve kapalı kapı sesi keser: gürültülü işi kapalı odada yap.' },
     { pic: item('whetstone_fine'), title: 'Bileme ve sağlamlaştırma', text: 'Silahı ve zırhı en fazla +2 yapar.' },
     ...MATERIAL_TIERS.map((q, i) => ({ pic: item('runeblade', q), title: getItemMaterialSpec(undefined, q).name, text: i === 0 ? 'En düşük malzeme.' : `Bronzdan +${i} hasar.` })),
   ] },

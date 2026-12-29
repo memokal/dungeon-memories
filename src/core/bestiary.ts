@@ -91,7 +91,7 @@ export function getEnemyScale(depth: number): number {
 
 /** Canavar az ama her biri tehlikeli: vuruş katla sertleşir, ilk kat alıştırır. */
 export function getEnemyDamageMul(depth: number): number {
-  return [1, 1.15, 1.3, 1.4, 1.5][Math.max(0, depth)] ?? 1.6;
+  return [1, 1, 1.12, 1.25, 1.35][Math.max(0, depth)] ?? 1.45;
 }
 
 /** Yanlış silah: dirençli olduğu kesme, delme ya da ezme bu kadar işler (tabloda 0.5 yazar). */
@@ -168,11 +168,11 @@ export const KIND_RULES: Partial<Record<EnemyKind, string>> = {
   rat: 'Kül Sıçanı: dört ısırıktan biri 3 tur kanatır.',
   crypt_bat: 'Mezar Yarasası: ısırır, kaçar, geri döner. Döndüğü an vur.',
   skeleton: 'İskelet: dibinde ölürse kemikleri sana saplanır.',
-  wraith: 'Gölge Tayfı: vuruşu zırhından geçer.',
+  wraith: 'Gölge Tayfı: silah içinden geçer. Sana vurunca ete bürünür, o an sen vur.',
   crypt_archer: 'Mahzen Okçusu: önce nişan alır, sonraki tur atar. O arada kareni değiştir.',
   grave_priest: 'Mezar Rahibi: saldırmaz, düşen iskeleti iki turda kaldırır. Vurursan ayini bozulur.',
   warden: 'Boşluk Muhafızı: baltasını kaldırdıysa sonraki darbesi iki kat iner. Dibinden çekil.',
-  cistern_stalker: 'Sarnıç Avcısı: sudan zıpkın atıp seni çeker. Nişan alınca uzaklaş.',
+  cistern_stalker: 'Sarnıç Avcısı: sudan zıpkın atıp seni çeker. Attıktan sonra 5 tur toplar, o arada uzaklaş.',
   cistern_crab: 'Taşkabuk Yengeç: yarı canında kabuğuna çekilir.',
   drowned_bellman: 'Çan Taşıyıcı: çanı uyuyan bütün canavarları kaldırır. Önce onu sustur.',
   spore_sac: 'Spor Kesesi: ölünce çevresine zehir bulutu bırakır. Uzaktan bitir.',

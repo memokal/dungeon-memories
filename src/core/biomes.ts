@@ -1,3 +1,4 @@
+import { respawnCap, respawnEvery } from './balance';
 import { KIND_SPECS } from './bestiary';
 import type { FloorGenerationProfile, RoomQuotaRule } from './rooms';
 import { EnemyKind, RoomTypeId } from './types';
@@ -258,14 +259,15 @@ export function getFloorRoster(depth: number): Array<{ kind: EnemyKind; weight: 
 
 /** Kat küçüldükçe canavar da azalır; her biri o ölçüde çok deneyim verir ki aşama sonu seviyesi değişmesin. */
 export const FLOOR_SCALE = 0.56;
+export const XP_SCALE = 0.48;
 
 /** Tehdit bütçesi [en az, en çok]: biom içinde tırmanır, yeni bioma girerken düşer. */
 const THREAT: Record<1 | 2 | 3 | 4 | 5, Array<[number, number]>> = {
-  1: [[7, 9], [10, 13], [13, 16], [16, 19]],
-  2: [[17, 20], [20, 23], [23, 26], [25, 28]],
-  3: [[15, 18], [17, 20], [18, 21], [20, 23]],
-  4: [[15, 18], [16, 19], [17, 20], [19, 21]],
-  5: [[19, 22], [20, 23], [21, 24], [22, 25]],
+  1: [[6, 8], [9, 12], [12, 15], [15, 18]],
+  2: [[12, 15], [14, 17], [15, 18], [16, 19]],
+  3: [[14, 17], [16, 19], [17, 20], [18, 21]],
+  4: [[14, 17], [16, 19], [17, 20], [18, 21]],
+  5: [[16, 19], [17, 20], [18, 21], [19, 22]],
 };
 
 function buildProfile(depth: number): FloorGenerationProfile {
@@ -286,8 +288,8 @@ function buildProfile(depth: number): FloorGenerationProfile {
     maxSpecialRooms: boss ? 1 : step === 4 ? 5 : 4,
     threatMin: tMin * FLOOR_SCALE,
     threatMax: tMax * FLOOR_SCALE,
-    maxActiveEnemies: boss ? 5 : first ? 6 : 7 + step,
-    respawnIntervalTurns: boss ? 9999 : first ? 30 : 27 - step - biome.index,
+    maxActiveEnemies: boss ? 5 : respawnCap(first, step),
+    respawnIntervalTurns: boss ? 9999 : respawnEvery(first, step),
     respawnChance: boss ? 0 : 0.6,
     quotas: boss ? [] : first
       ? [

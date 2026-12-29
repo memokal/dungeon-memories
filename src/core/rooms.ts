@@ -610,6 +610,8 @@ export interface RunFloorPlan {
   rule?: FloorRule;
   /** Sınavı çözen iksirlerin bu oyundaki renkleri */
   fireColor?: PotionColorId;
+  /** Tüccarın sattığı Can İksiri */
+  healColor?: PotionColorId;
   frostColor?: PotionColorId;
   floatColor?: PotionColorId;
   smokeColor?: PotionColorId;

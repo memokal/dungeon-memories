@@ -56,7 +56,7 @@ export const KIND_LORE: Partial<Record<EnemyKind, KindLore>> = {
   slime: { name: 'Gölge Balçığı', acc: 'Gölge Balçığını', text: 'Kesince dağılır, ezince toparlanır. Su ve elektrik de sarsar.' },
   skeleton: { name: 'Kalkanlı İskelet', acc: 'Kalkanlı İskeleti', text: 'Ezince dağılır. Delen silah kemiklerin arasından geçer.' },
   crypt_archer: { name: 'Mahzen Okçusu', acc: 'Mahzen Okçusunu', text: 'Kemikleri ezilince dağılır. Delen silah aralarından geçer.' },
-  wraith: { name: 'Gölge Tayfı', acc: 'Gölge Tayfını', text: 'Işık onu dağıtır, rüzgâr savurur. Delen ve ezen silah gölgesinden geçer.' },
+  wraith: { name: 'Gölge Tayfı', acc: 'Gölge Tayfını', text: 'Işık onu dağıtır, rüzgâr savurur. Silah ona yalnız sana vurduğu an işler.' },
   grave_priest: { name: 'Mezar Rahibi', acc: 'Mezar Rahibini', text: 'Etten kemikten: kesik, ışık ve zehir işler.' },
   warden: { name: 'Boşluk Muhafızı', acc: 'Boşluk Muhafızını', text: 'Su ve ışık içini söndürür, ezen darbe gövdesini çatlatır.' },
   chain_warden: { name: 'Zincirli Gardiyan', acc: 'Zincirli Gardiyanı', text: 'Ezen darbe taşını kırar, elektrik zincirinden geçer. Kesen ve delen silah sıyırır.' },

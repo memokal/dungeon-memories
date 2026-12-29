@@ -3279,6 +3279,8 @@ export function drawMonsterCraft(
     /** Körük, mıknatıs, ağ ve taş hâlleri */
     late?: LateView;
     rare?: RareId;
+    /** Gölge Tayfı ete büründü (0-1) */
+    solid?: number;
     /** Dipsiz'in karnındakiler */
     belly?: VisualStyleId[];
     /** Kendi Hatıran (son patron) için oyuncunun gerçek ekipmanı */
@@ -3867,7 +3869,9 @@ export function drawMonsterCraft(
     ctx.translate(50 + wrPassX, 66);
     ctx.rotate(wrPassX * 0.015);
     ctx.translate(-50, -66);
-    ctx.globalAlpha *= (opts?.echo ? 0.85 : (asleep ? 0.55 : 0.90)) * wrFade;
+    // Gölgeyken içinden taş görünür; ete bürününce dolar ve kenarı ışır
+    const flesh = opts?.solid ?? 1;
+    ctx.globalAlpha *= (opts?.echo ? 0.85 : (asleep ? 0.55 : 0.52 + 0.46 * flesh)) * wrFade;
     // Ethereal outer mist aura
     const ag = ctx.createRadialGradient(50, 52 + drift, 8, 50, 54 + drift, 36);
     ag.addColorStop(0, 'rgba(155, 110, 255, 0.36)');
@@ -3893,6 +3897,14 @@ export function drawMonsterCraft(
     ctx.quadraticCurveTo(22, 22 + drift, 50, 14 + drift);
     ctx.closePath();
     ctx.fill(); ctx.stroke();
+    if (opts?.solid && !opts.echo) {
+      ctx.save();
+      ctx.globalAlpha *= opts.solid;
+      ctx.strokeStyle = '#c9a8ff';
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Deep hollow hood face
     ctx.fillStyle = '#080512';

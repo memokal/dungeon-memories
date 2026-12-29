@@ -594,6 +594,14 @@ export class HybridDungeonRenderer {
   private wellFall: { fx: SceneFx; age: number } | null = null;
   /** Meşalelerin alevi 0-1; eksi değer beklemede */
   private torchEase = new Map<number, number>();
+  private flesh = new Map<number, number>();
+  /** Tayf sana dokununca dolar, turu geçince yeniden saydamlaşır */
+  private fleshEase(e: Enemy, turn: number, dt: number): number {
+    const was = this.flesh.get(e.id) ?? 0, on = (e.solidUntil ?? -1) >= turn;
+    const k = on ? Math.min(1, was + dt / 0.22) : Math.max(0, was - dt / 0.45);
+    this.flesh.set(e.id, k);
+    return k * k * (3 - 2 * k);
+  }
   /** Karanlık katın perdesi 0-1 */
   private darkEase = 0;
   private darkCanvas: HTMLCanvasElement | null = null;
@@ -799,6 +807,7 @@ export class HybridDungeonRenderer {
     this.shownTiles = null;
     this.trialEase.clear();
     this.torchEase.clear();
+    this.flesh.clear();
     this.darkEase = 0;
     this.plugFlow = 0;
     this.wellRoll = { age: 9, hint: 0 };
@@ -6565,6 +6574,7 @@ export class HybridDungeonRenderer {
           remembered: e.rememberedHit,
           late: v.late,
           rare: e.rare,
+          solid: e.kind === 'wraith' ? this.fleshEase(e, state.turn, dt) : undefined,
           belly: e.swallowed?.map((it) => it.visual),
           heroGear: e.kind === 'memory_self' ? this.getHeroVisualGear(state) : undefined,
         });

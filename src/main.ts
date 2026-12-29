@@ -58,6 +58,7 @@ import { RARES } from './core/rares';
 import { HybridDungeonRenderer } from './render/renderer';
 import { GOLEM_STEP_DUR } from './render/golem';
 import { toneHex } from './render/tone';
+import { DIFFICULTY } from './core/balance';
 import { RULE_INFO } from './core/links';
 import { RUNE_NAMES } from './core/trials';
 import { drawRuneStone, drawTrialMarker } from './render/trialfx';
@@ -4208,14 +4209,16 @@ function openMerchantModal(): void {
     info.className = 'shop-info';
     const nm = document.createElement('div');
     nm.className = 'shop-name';
-    nm.textContent = engine.getItemDisplayName(offer.item);
+    nm.textContent = offer.id === 'heal' ? 'Can İksiri' : engine.getItemDisplayName(offer.item);
     const sub = document.createElement('div');
     sub.className = 'shop-sub';
-    sub.textContent = offer.item.kind === 'weapon' && offer.item.minDmg !== undefined
+    sub.textContent = offer.id === 'heal'
+      ? offer.sold ? 'Hepsi satıldı' : `Canının üçte biri · ${offer.left ?? 1} tane, aldıkça pahalanır`
+      : offer.item.kind === 'weapon' && offer.item.minDmg !== undefined
       ? `Hasar ${offer.item.minDmg}–${offer.item.maxDmg}${offer.item.quality !== undefined ? ` · ${getQualityLabel(offer.item.quality)}` : ''}`
       : offer.item.prot !== undefined
         ? `Koruma ${offer.item.prot}${offer.item.quality !== undefined ? ` · ${getQualityLabel(offer.item.quality)}` : ''}`
-        : offer.item.desc.slice(0, 44);
+        : offer.item.desc;
     info.appendChild(nm); info.appendChild(sub);
 
     const effPrice = Math.max(1, Math.round(offer.price * (1 - disc / 100)));
@@ -5198,8 +5201,7 @@ btnBackMenu.addEventListener('click', () => {
 const btnDifficultyToggle = document.getElementById('btnDifficultyToggle') as HTMLButtonElement;
 function syncDifficultyButton(): void {
   const d = engine.state.difficulty ?? 'normal';
-  const lbl = d === 'easy' ? 'Kolay (Anahtar Garanti)' : d === 'hard' ? 'Zor (Anahtarsız = Kaliteli/Art.)' : 'Normal (Anahtar Garanti)';
-  btnDifficultyToggle.textContent = `Zorluk: ${lbl}`;
+  btnDifficultyToggle.textContent = `Zorluk: ${DIFFICULTY[d].label} · ${DIFFICULTY[d].note}`;
 }
 syncDifficultyButton();
 

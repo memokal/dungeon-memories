@@ -14,6 +14,7 @@ import {
   COAT_ROOMS,
 } from './rooms';
 import { WEAPON_OIL_IDS, WEAPON_OILS } from './oils';
+import { DIFFICULTY, HEAL_STOCK, healPrice } from './balance';
 import { applyFloorRule, placeWell } from './links';
 import { bounceDir, carveTrialVault, DIRS, BIOME_TRIALS, FloorChestPlan, FloorTrial, mirrorOf, plateNeed, rollStagePlan, RUNE_NAMES, solveTwin, TRIAL_GATE, TRIAL_POTION } from './trials';
 import {
@@ -242,7 +243,7 @@ export const POTION_COLOR_LABELS: Record<PotionColorId, string> = {
 };
 
 export const POTION_EFFECT_INFO: Record<PotionEffectId, { name: string; good: boolean; desc: string }> = {
-  heal: { name: 'Can İksiri', good: true, desc: '+16 Can yeniler, kanamayı durdurur.' },
+  heal: { name: 'Can İksiri', good: true, desc: 'Canının üçte birini yeniler, kanamayı durdurur.' },
   mana: { name: 'Mana İksiri', good: true, desc: '+10 Mana yeniler.' },
   fire: { name: 'Ateş İksiri', good: false, desc: 'Atıldığı karede ve 2 karelik dairesel alanda yavaşça yayılan alev çıkarır; çimenleri tutuşturur.' },
   frost: { name: 'Buz İksiri', good: false, desc: 'Atıldığı karenin etrafında buz fırtınası oluşturur; 2 tur çıkan olmazsa 5–8 tur dondurur.' },
@@ -471,7 +472,7 @@ function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: numbe
     const hp = Math.round(24 * scale);
     return {
       id, kind, name: 'Taşkabuk Yengeç', x, y, hp, maxHp: hp,
-      dmg: Math.round(7 * scale), dmgType: 'crush', prot: 1, xpValue: 21,
+      dmg: Math.round(6 * scale), dmgType: 'crush', prot: 1, xpValue: 21,
       state: Math.random() < 0.55 ? 'sleeping' : 'wandering',
       lastSeenX: x, lastSeenY: y, echoX: null, echoY: null,
       charging: false, hitFlash: 0, sawHeroLastTurn: false,
@@ -531,7 +532,7 @@ function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: numbe
     //  Phase 1 (>60%): spins chain 2 turns, then whips straight line (pillars block)
     //  Phase 2 (<=60%): whipping into a Pillar snags chain & stuns Boss open for 1 turn!
     //  Phase 3 (<=30%): snaps chains, speeds up, defense drops (prot 3 -> 1)!
-    const hp = Math.round(118 + Math.max(0, depth - 5) * 14);
+    const hp = Math.round(90 + Math.max(0, depth - 5) * 14);
     return {
       id, kind, name: 'Zincirli Gardiyan', x, y, hp, maxHp: hp,
       dmg: 11, dmgType: 'crush', prot: 2, xpValue: 90,
@@ -547,7 +548,7 @@ function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: numbe
     const hp = Math.round(24 * scale);
     return {
       id, kind, name: 'Sarnıç Avcısı', x, y, hp, maxHp: hp,
-      dmg: Math.round(8 * scale), dmgType: 'pierce', prot: 1, xpValue: 18,
+      dmg: Math.round(7 * scale), dmgType: 'pierce', prot: 1, xpValue: 18,
       state: Math.random() < 0.40 ? 'sleeping' : 'wandering',
       lastSeenX: x, lastSeenY: y, echoX: null, echoY: null,
       charging: false, hitFlash: 0, sawHeroLastTurn: false,
@@ -568,7 +569,7 @@ function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: numbe
     };
   }
   if (kind === 'cistern_mother') {
-    const hp = Math.round(140 + Math.max(0, depth - 10) * 16);
+    const hp = Math.round(120 + Math.max(0, depth - 10) * 16);
     return {
       id, kind, name: 'Sarnıç Anası', x, y, hp, maxHp: hp,
       dmg: 14, dmgType: 'crush', magicElement: 'water', prot: 3, xpValue: 150,
@@ -652,7 +653,7 @@ function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: numbe
     };
   }
   if (kind === 'forge_master') {
-    const hp = Math.round(165 + Math.max(0, depth - 15) * 18);
+    const hp = Math.round(135 + Math.max(0, depth - 15) * 18);
     return {
       id, kind, name: 'Ocak Ustası', x, y, hp, maxHp: hp,
       dmg: 14, dmgType: 'crush', magicElement: 'fire', prot: 4, xpValue: 220,
@@ -687,7 +688,7 @@ function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: numbe
     };
   }
   if (kind === 'eclipsed_priestess') {
-    const hp = Math.round(240 + Math.max(0, depth - 20) * 18);
+    const hp = Math.round(195 + Math.max(0, depth - 20) * 18);
     return {
       id, kind, name: 'Tutulmuş Rahibe', x, y, hp, maxHp: hp,
       dmg: 20, dmgType: 'slash', magicElement: 'light', prot: 3, magicProt: 30, xpValue: 300,
@@ -700,7 +701,7 @@ function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: numbe
   }
   // 7.7 Region 5: Hatıra Sarayı Final Patronu (Kat 25 — Kendi Hatıran)
   if (kind === 'memory_self') {
-    const hp = 260;
+    const hp = 215;
     return {
       id, kind, name: 'Kendi Hatıran', x, y, hp, maxHp: hp,
       dmg: 15, dmgType: 'slash', magicElement: 'dark', prot: 4, xpValue: 500,
@@ -713,7 +714,7 @@ function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: numbe
   }
   const hp = Math.round(22 * scale);
   return {
-    id, kind, name: 'Boşluk Muhafızı', x, y, hp, maxHp: hp, dmg: Math.round(8 * scale), dmgType: 'slash', magicElement: 'fire', prot: 2, xpValue: 16,
+    id, kind, name: 'Boşluk Muhafızı', x, y, hp, maxHp: hp, dmg: Math.round(7 * scale), dmgType: 'slash', magicElement: 'fire', prot: 2, xpValue: 16,
     state: Math.random() < 0.65 ? 'sleeping' : 'wandering',
     lastSeenX: x, lastSeenY: y, echoX: null, echoY: null, charging: false, hitFlash: 0, sawHeroLastTurn: false,
     visionRange: 6, sleepNoticeDist: 2, hearingRange: 5, lookDx, lookDy, facing,
@@ -1987,11 +1988,14 @@ function buildFloorMerchant(
   y: number,
   allocId: () => number,
   activePotionColors: PotionColorId[],
-  activeScrollGlyphs: ScrollGlyphId[]
+  activeScrollGlyphs: ScrollGlyphId[],
+  healColor?: PotionColorId
 ): FloorMerchant {
   const foodKind = depth >= 5 ? 'cooked_meat' : 'ration';
   const foodItem = createFoodItem(allocId(), foodKind, 1);
-  const potColor = activePotionColors.length > 0 ? pickPotionColor(activePotionColors) : 'red';
+  let potColor = activePotionColors.length > 0 ? pickPotionColor(activePotionColors) : 'red';
+  // Can İksiri zaten satılıyor; ikinci iksir başka bir tür olsun
+  for (let i = 0; i < 40 && potColor === healColor; i++) potColor = pickPotionColor(activePotionColors);
   const potItem = createPotionItem(allocId(), potColor, 1);
   const scrollGlyph = activeScrollGlyphs.length > 0 ? pick(activeScrollGlyphs) : 'kael';
   const scrollItem = createScrollItem(allocId(), scrollGlyph, 1);
@@ -2004,6 +2008,7 @@ function buildFloorMerchant(
 
   // Rebalanced prices alongside the new Merchant Sell economy so selling loot feels meaningful!
   const offers: MerchantOffer[] = [
+    ...(healColor ? [{ id: 'heal', price: healPrice(depth), sold: false, left: HEAL_STOCK, item: createPotionItem(allocId(), healColor, 1) }] : []),
     { id: 'food', price: foodKind === 'cooked_meat' ? 68 : 44, sold: false, item: foodItem },
     { id: 'potion', price: 54 + Math.min(36, depth * 3), sold: false, item: potItem },
     { id: 'scroll', price: 50 + Math.min(32, depth * 3), sold: false, item: scrollItem },
@@ -2272,7 +2277,7 @@ export function generateFloor(
 ): GeneratedFloorData {
   // 6.5 & 7.7 Dedicated Boss Floors at every 5th floor (Kat 5, 10, 15, 20, 25)!
   if (depth === 5 || depth === 10 || depth === 15 || depth === 20 || depth === 25) {
-    return generateBossFloor(depth, startEntityId, difficulty, activePotionColors, activeScrollGlyphs);
+    return generateBossFloor(depth, startEntityId, difficulty, activePotionColors, activeScrollGlyphs, plan.healColor);
   }
   const profile = getFloorProfile(depth);
   const biome = getBiome(depth);
@@ -3283,7 +3288,7 @@ export function generateFloor(
     }
   });
 
-  const diffEnemyMult = (difficulty === 'easy' ? 0.8 : difficulty === 'hard' ? 1.2 : 1.0) * (richHardMode ? 1.25 : 1.0);
+  const diffEnemyMult = DIFFICULTY[difficulty].foes * (richHardMode ? 1.25 : 1.0);
   let threatLeft = (profile.threatMin + Math.random() * (profile.threatMax - profile.threatMin)) * diffEnemyMult;
   // #24 Nehir alt taş geçidindeki sarnıç nöbetçisi!
   if (riverGuardSpot) {
@@ -3304,10 +3309,12 @@ export function generateFloor(
   const combatRooms = rooms.filter((r, i) => i > 0 && r.roomType !== 'feast_grove' && ROOM_REGISTRY[r.roomType].allowEnemies);
   const roomLoad = new Map<number, number>(combatRooms.map((r) => [r.id, r.roomType === 'exit' && depth >= 2 ? 1 : 0]));
   const roomKinds = new Map<number, Set<EnemyKind>>();
+  // Bir odada en çok üç düşman: dörtlü kuşatmadan ustalıkla çıkılmıyor. Arkadaşlar da bu sınıra uyar.
+  const roomCap = (r: RoomRect) => Math.min(3, Math.max(2, Math.floor((r.w * r.h) / 13)));
   for (let safety = 80; safety > 0 && threatLeft >= 0.8 && combatRooms.length > 0; safety--) {
     const kind = pickEnemyWithin(profile, threatLeft);
     if (!kind) break;
-    const open = combatRooms.filter((r) => (roomLoad.get(r.id) ?? 0) < Math.max(2, Math.floor((r.w * r.h) / 13)));
+    const open = combatRooms.filter((r) => (roomLoad.get(r.id) ?? 0) < roomCap(r));
     if (open.length === 0) break;
     // Mezar Rahibi iskeletin olduğu odaya düşer; yoksa ayini boşa gider.
     const withBones = kind === 'grave_priest' ? open.filter((r) => roomKinds.get(r.id)?.has('skeleton')) : [];
@@ -3324,6 +3331,7 @@ export function generateFloor(
     if (packs && Math.random() < 0.6) {
       for (const mate of pick(packs)) {
         if (!profile.enemyWeights.some((w) => w.kind === mate) || KIND_SPECS[mate].threat > threatLeft + 0.35) break;
+        if ((roomLoad.get(room.id) ?? 0) >= roomCap(room)) break;
         if (!spawnInRoom(mate, room)) break;
         threatLeft -= KIND_SPECS[mate].threat;
         roomLoad.set(room.id, (roomLoad.get(room.id) ?? 0) + 1);
@@ -4131,7 +4139,9 @@ export function generateFloor(
       const testDist = bfsFromStart(blockedDoors);
       // Verify all key targets AND the back side of this door itself remain reachable via the long loop!
       const backIdx = (c.y + c.dy) * width + (c.x + c.dx);
-      const allReachable = testDist[backIdx] >= 0 && reqTargets.every((ti) => testDist[ti] >= 0);
+      // İki kapısı da içeriden açılan oda kapanıp kalırdı: hiçbir kare yolsuz kalmasın.
+      const allReachable = testDist[backIdx] >= 0 && reqTargets.every((ti) => testDist[ti] >= 0)
+        && baseDist.every((d, i) => d < 0 || testDist[i] >= 0 || blockedDoors.has(i));
       if (allReachable && testDist[backIdx] > baseDist[backIdx] + 4) {
         oneWayDoors.push({ x: c.x, y: c.y, openDx: c.dx, openDy: c.dy, unlocked: false });
       } else {
@@ -4155,7 +4165,7 @@ export function generateFloor(
     }) ?? freeSpotInRoom(startRoom);
     if (mPos) {
       occupied.add(`${mPos.x},${mPos.y}`);
-      merchant = buildFloorMerchant(depth, mPos.x, mPos.y, () => nextId++, activePotionColors, activeScrollGlyphs);
+      merchant = buildFloorMerchant(depth, mPos.x, mPos.y, () => nextId++, activePotionColors, activeScrollGlyphs, plan.healColor);
     }
   }
 
@@ -4172,13 +4182,14 @@ export function generateFloor(
   // NEW ROOM 1: CANAVAR MABEDİ (Monster Sanctuary) — densely populated biome congregation hall!
   const sanctuaryRooms = rooms.filter((r) => r.roomType === 'monster_sanctuary');
   for (const sr of sanctuaryRooms) {
-    const count = randInt(6, 9);
+    // Küçük kata göre: çoğu uyur, sessizce girip tek tek eksiltmek mümkün olsun.
+    const count = randInt(4, 5);
     for (let i = 0; i < count; i++) {
       const spot = reachSpot(sr);
       if (!spot) break;
       const kind = pickWeightedEnemy(profile);
       const e = createEnemy(kind, spot.x, spot.y);
-      e.state = Math.random() < 0.55 ? 'sleeping' : 'wandering';
+      e.state = Math.random() < 0.75 ? 'sleeping' : 'wandering';
       enemies.push(e);
     }
     const reward = roomChests.get(sr.id), cSpot = reward && reachSpot(sr);
@@ -4209,13 +4220,13 @@ export function generateFloor(
       items.push(shrineChest);
     }
 
-    // Spawn 1 strong Shrine Leader (both immune to surprise & magic!) + 3–4 Shrine Guardians
+    // Spawn 1 strong Shrine Leader (both immune to surprise & magic!) + 2 Shrine Guardians
     const leaderSpot = reachSpot(sh);
     if (leaderSpot) {
       const leaderKind = getExitGuard(Math.max(3, depth)) ?? pickWeightedEnemy(profile);
       const leader = createEnemy(leaderKind, leaderSpot.x, leaderSpot.y);
       leader.name = `Mabet Lideri ${leader.name}`;
-      leader.maxHp = Math.round(leader.maxHp * 1.65);
+      leader.maxHp = Math.round(leader.maxHp * 1.3);
       leader.hp = leader.maxHp;
       leader.dmg = Math.round(leader.dmg * 1.25);
       leader.prot += 1;
@@ -4227,8 +4238,7 @@ export function generateFloor(
       leader.allyGroup = `spell_shrine_${sh.id}`;
       enemies.push(leader);
     }
-    const guardCount = randInt(3, 4);
-    for (let g = 0; g < guardCount; g++) {
+    for (let g = 0; g < 2; g++) {
       const gSpot = reachSpot(sh);
       if (!gSpot) break;
       const gKind = pickWeightedEnemy(profile);
@@ -4409,7 +4419,8 @@ function generateBossFloor(
   startEntityId: number,
   difficulty: GameDifficulty,
   activePotionColors: PotionColorId[],
-  activeScrollGlyphs: ScrollGlyphId[]
+  activeScrollGlyphs: ScrollGlyphId[],
+  healColor?: PotionColorId
 ): GeneratedFloorData {
   const width = 30;
   const height = 28;
@@ -4549,13 +4560,6 @@ function generateBossFloor(
     depth === 25 ? 'memory_self' :
     'chain_warden';
   const boss = createEnemyForDepth(bossKind, depth, nextId++, 15, 11);
-  if (difficulty === 'easy') {
-    boss.maxHp = Math.round(boss.maxHp * 0.85);
-    boss.hp = boss.maxHp;
-  } else if (difficulty === 'hard') {
-    boss.maxHp = Math.round(boss.maxHp * 1.15);
-    boss.hp = boss.maxHp;
-  }
   boss.guaranteedDrop = depth === 25 ? rollQualityEquipmentDrop(25, nextId++) : rollArtifact(nextId++);
   const enemies: Enemy[] = [boss];
 
@@ -4569,7 +4573,7 @@ function generateBossFloor(
   }
 
   // 7.1 Every Boss Floor also features the Traveling Merchant in the entry prep room!
-  const merchant: FloorMerchant = buildFloorMerchant(depth, 17, 21, () => nextId++, activePotionColors, activeScrollGlyphs);
+  const merchant: FloorMerchant = buildFloorMerchant(depth, 17, 21, () => nextId++, activePotionColors, activeScrollGlyphs, healColor);
   // Kat 15 arenası: ustanın ocağı da nefes alır.
   const emberVents = depth === 15
     ? [[12, 12, 3], [17, 12, 6], [14, 15, 5], [16, 9, 4], [13, 9, 7], [16, 16, 2]].map(([x, y, timer]) => ({ x, y, timer }))

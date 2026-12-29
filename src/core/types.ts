@@ -284,6 +284,8 @@ export interface MerchantOffer {
   id: string;
   price: number;
   sold: boolean;
+  /** Kalan adet; her alışta fiyatı artar */
+  left?: number;
   item: Item;
 }
 
@@ -383,6 +385,8 @@ export interface Enemy {
   sawHeroLastTurn?: boolean;
   /** If true, regular physical attacks miss/phase through; ONLY Surprise Attacks or Magic can hurt this monster! */
   requiresSurpriseForPhysical?: boolean;
+  /** Bu tura kadar ete bürünmüş: silah işler */
+  solidUntil?: number;
   /** If true (e.g. Forge Statue), stays dormant & harmless until the hero attacks it! */
   passiveUntilHit?: boolean;
   /** Optional guaranteed item dropped on death (e.g. hidden Whetstone inside a Forge Statue) */
