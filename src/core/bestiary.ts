@@ -109,12 +109,18 @@ export interface KindSpec {
   affinity?: AffinityMap;
   /** Uçar: tuzağa basmaz, çimen ezmez, suda dengesi bozulmaz */
   flying?: boolean;
+  /** Yanında arkadaşı ölünce: korkup kaçar ya da öfkelenir. Yazılmayan umursamaz. */
+  temper?: Mood;
+  /** Sürü avcısı: tek başına atılmaz, arkadaşı yerini alınca birlikte dalar */
+  pack?: boolean;
 }
+
+export type Mood = 'fear' | 'rage';
 
 export const KIND_SPECS: Record<EnemyKind, KindSpec> = {
   // --- Unutulmuş Mahzen ---
-  rat: { family: 'beast', threat: 1, str: 2, int: 1, agi: 4 },
-  crypt_bat: { family: 'beast', threat: 1, str: 2, int: 1, agi: 6, affinity: { crush: 0.5, air: 2 }, flying: true },
+  rat: { family: 'beast', threat: 1, str: 2, int: 1, agi: 4, temper: 'fear', pack: true },
+  crypt_bat: { family: 'beast', threat: 1, str: 2, int: 1, agi: 6, affinity: { crush: 0.5, air: 2 }, flying: true, temper: 'fear' },
   slime: { family: 'ooze', threat: 1.2, str: 3, int: 1, agi: 1 },
   skeleton: { family: 'undead', threat: 2, str: 5, int: 2, agi: 3 },
   crypt_archer: { family: 'undead', threat: 1.8, str: 4, int: 3, agi: 5 },
@@ -123,21 +129,21 @@ export const KIND_SPECS: Record<EnemyKind, KindSpec> = {
   warden: { family: 'construct', threat: 2.6, str: 9, int: 6, agi: 3, affinity: { slash: 1, pierce: 1, crush: 1.5, water: 2, light: 2, earth: 1 } },
   chain_warden: { family: 'construct', threat: 10, str: 13, int: 8, agi: 4 },
   // --- Boğuk Sarnıç ---
-  cistern_stalker: { family: 'deep', threat: 2, str: 6, int: 3, agi: 5 },
+  cistern_stalker: { family: 'deep', threat: 2, str: 6, int: 3, agi: 5, temper: 'fear' },
   drowned_bellman: { family: 'undead', threat: 2, str: 6, int: 4, agi: 2, affinity: { slash: 1.5, pierce: 1, crush: 0.5, fire: 0.5, water: 0.5 } },
   cistern_crab: { family: 'deep', threat: 2.2, str: 7, int: 2, agi: 2, affinity: { crush: 1.5, pierce: 1, slash: 0.5 } },
   spore_sac: { family: 'fungus', threat: 1.2, str: 2, int: 1, agi: 1 },
   cistern_mother: { family: 'deep', threat: 12, str: 14, int: 10, agi: 5, affinity: { crush: 1 } },
   // --- Köz Ocakları ---
   ember_beetle: { family: 'ember', threat: 1.3, str: 4, int: 1, agi: 3, affinity: { crush: 1.5 } },
-  clan_guard: { family: 'human', threat: 2.2, str: 8, int: 2, agi: 3, affinity: { slash: 1, crush: 1.5 } },
-  clan_adept: { family: 'human', threat: 2.0, str: 2, int: 9, agi: 4, affinity: { pierce: 1.5 } },
+  clan_guard: { family: 'human', threat: 2.2, str: 8, int: 2, agi: 3, affinity: { slash: 1, crush: 1.5 }, temper: 'rage', pack: true },
+  clan_adept: { family: 'human', threat: 2.0, str: 2, int: 9, agi: 4, affinity: { pierce: 1.5 }, temper: 'fear' },
   clan_shade: { family: 'human', threat: 2.0, str: 4, int: 4, agi: 10, affinity: { slash: 1, light: 1.5 } },
-  cinder_hound: { family: 'ember', threat: 1.9, str: 6, int: 2, agi: 6, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5 } },
+  cinder_hound: { family: 'ember', threat: 1.9, str: 6, int: 2, agi: 6, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5 }, temper: 'rage', pack: true },
   rune_golem: { family: 'construct', threat: 3, str: 11, int: 7, agi: 2 },
   forge_master: { family: 'ember', threat: 14, str: 16, int: 11, agi: 5, affinity: { crush: 0.5 } },
   // --- Ay Tapınağı ---
-  moon_monk: { family: 'human', threat: 2.4, str: 7, int: 9, agi: 7, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5, light: 0.5, dark: 2 } },
+  moon_monk: { family: 'human', threat: 2.4, str: 7, int: 9, agi: 7, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5, light: 0.5, dark: 2 }, temper: 'rage' },
   mirror_wraith: { family: 'spirit', threat: 2.2, str: 5, int: 9, agi: 7, affinity: { crush: 2, pierce: 1, slash: 1, light: 0.5, dark: 1.5, earth: 1.5, air: 1 } },
   moon_moth: { family: 'beast', threat: 1.5, str: 3, int: 3, agi: 7, affinity: { fire: 2, crush: 0.5, light: 0.5, dark: 1.5 }, flying: true },
   eclipsed_priestess: { family: 'human', threat: 16, str: 10, int: 15, agi: 9 },
@@ -146,8 +152,8 @@ export const KIND_SPECS: Record<EnemyKind, KindSpec> = {
   memory_self: { family: 'spirit', threat: 18, str: 14, int: 14, agi: 12, affinity: { pierce: 1, crush: 1, light: 1.5, air: 1, earth: 1 } },
   // --- Özel odalar & Çağrılanlar ---
   statue: { family: 'construct', threat: 2.6, str: 10, int: 4, agi: 1 },
-  duelist: { family: 'human', threat: 3.6, str: 10, int: 7, agi: 9, affinity: { slash: 1, fire: 2, water: 2, earth: 2, air: 2, electric: 2, light: 2, dark: 2 } },
-  duelist_archer: { family: 'human', threat: 1.8, str: 6, int: 6, agi: 8 },
+  duelist: { family: 'human', threat: 3.6, str: 10, int: 7, agi: 9, affinity: { slash: 1, fire: 2, water: 2, earth: 2, air: 2, electric: 2, light: 2, dark: 2 }, temper: 'rage' },
+  duelist_archer: { family: 'human', threat: 1.8, str: 6, int: 6, agi: 8, temper: 'fear' },
   deer: { family: 'beast', threat: 0, str: 3, int: 1, agi: 6 },
   shadow_servant: { family: 'spirit', threat: 2.2, str: 7, int: 4, agi: 6, affinity: { dark: 0.5, light: 1.5, poison: 0 } },
   dummy: { family: null, threat: 0, str: 0, int: 0, agi: 0 },
@@ -228,6 +234,34 @@ export function getAffinity(enemy: Enemy, dmg: DamageKind): number {
 
 export function isFlying(kind: EnemyKind): boolean {
   return !!KIND_SPECS[kind]?.flying;
+}
+
+/** Canı bu oranın altına inen yürüyen canavar topallar */
+const LIMP_AT = 0.4;
+const LIMP_FAMILIES: ReadonlySet<FamilyId> = new Set<FamilyId>(['beast', 'human', 'undead', 'deep', 'ember']);
+
+export function isLimping(e: Enemy, hp = e.hp): boolean {
+  const s = KIND_SPECS[e.kind];
+  return hp > 0 && hp <= e.maxHp * LIMP_AT && !e.isBoss && e.mood !== 'rage' && !s.flying && !!s.family && LIMP_FAMILIES.has(s.family) && !((e.shellTurns ?? 0) > 0);
+}
+
+/** Bu kadar tur ateşin önünde bekleyen hayvan alışır, yanından geçer */
+export const FIRE_NERVE = 7;
+
+/** Hayvanlar ateşten kaçar; güve tersine ona uçar. */
+export function dreadsFire(kind: EnemyKind): boolean {
+  return KIND_SPECS[kind].family === 'beast' && kind !== 'moon_moth';
+}
+
+/** Günlükteki huy cümlesi: tablodan yazılır ki oyundaki davranıştan hiç ayrılmasın. */
+export function habitText(kind: EnemyKind): string {
+  const s = KIND_SPECS[kind], out: string[] = [];
+  if (s.pack) out.push('Sürüsüyle çevreni sarar, birlikte atılır.');
+  if (s.temper === 'fear') out.push('Yanında arkadaşı ölünce korkup kaçar.');
+  if (s.temper === 'rage') out.push('Yanında arkadaşı ölünce öfkelenir: sert vurur ama kendini korumaz.');
+  if (kind === 'moon_moth') out.push('Ateş görünce seni bırakır, ona uçar.');
+  else if (dreadsFire(kind)) out.push('Ateşe yaklaşmaz.');
+  return out.join(' ');
 }
 
 /** "ZAAF 2× -12!" / "DİRENÇ -3" / null (düz vuruş) */

@@ -1,5 +1,5 @@
 /** Canavar günlüğü: üstte seçili canavarın sayfası, altta bölgelere göre portreler. */
-import { DamageKind, KIND_RULES, KIND_SPECS, FAMILIES } from '../core/bestiary';
+import { DamageKind, habitText, KIND_RULES, KIND_SPECS, FAMILIES } from '../core/bestiary';
 import { DAMAGE_KINDS, fullAffinity, KIND_LORE, Lore, LORE_REGIONS, SHIFTING } from '../core/lore';
 import { EnemyKind } from '../core/types';
 import { drawMonsterCraft } from '../render/art';
@@ -76,7 +76,7 @@ function page(box: HTMLElement, lore: Lore, kind: EnemyKind | null, hiddenRegion
     box.appendChild(row);
   }
   const rule = KIND_RULES[kind];
-  const lines = [rule ? rule.slice(rule.indexOf(':') + 2) : '', known ? info.text : 'Zaafını bilmiyorsun. Farklı silah ve büyüler dene.'];
+  const lines = [rule ? rule.slice(rule.indexOf(':') + 2) : '', known ? info.text : 'Zaafını bilmiyorsun. Farklı silah ve büyüler dene.', known ? habitText(kind) : ''];
   for (const l of lines) if (l) { const p = document.createElement('p'); p.textContent = l[0].toLocaleUpperCase('tr') + l.slice(1); box.appendChild(p); }
 }
 

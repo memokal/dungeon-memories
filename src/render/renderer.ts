@@ -23,6 +23,8 @@ import {
 import { drawAimSeal, drawClanBanner, drawClanBox, drawEnvoy, drawPlinth, drawSealStone, drawVeilRipple, fxClanBlast, fxClanBlink, fxClanMark, fxEnvoyLeave, fxSealWake, fxShieldClang, fxStandFast, fxVeil } from './clanfx';
 import { CAST_RISE, drawDeepSwell, drawGateSign, drawLidLever, drawLidRune, drawMemoryAltar, drawMemoryPrint, drawSilverLine, drawSilverMirror, drawSmelter, drawTwinPlate, drawValve, fxCasting, fxDrainSwirl, fxKeyInLock, fxMemoryBreak, fxMemoryWalk, fxTwinGlass, MEMORY_STEP, paintDeepWater } from './biomefx';
 import { HOLD_TURNS } from '../core/clans';
+import { isLimping } from '../core/bestiary';
+import { drawMoodSigns, easeMood, fxStomp, LOW_HEAD, makeMoodView, MoodView, poseMood, ROAR_STOMP, startBeat } from './moodfx';
 import { drawHoleLight, fxFloorCollapse, fxFloorCrack, fxItemPlunge } from './pitfx';
 import { DIRS, traceBeam } from '../core/trials';
 import { GOLEM_FOOTFALL, GOLEM_STEP_DUR, GolemPose, golemSettle, golemTravel } from './golem';
@@ -331,6 +333,7 @@ interface DeathRemnant {
 
 interface EnemyVisualState {
   searchEase?: number;
+  mood: MoodView;
   /** Unutulmuş Yankı ölürken de son rengini korusun */
   remembered?: string;
   x: number;
@@ -757,7 +760,10 @@ export class HybridDungeonRenderer {
   }
 
   private makeEnemyVis(e: Enemy): EnemyVisualState {
+    const mood = makeMoodView();
+    if (isLimping(e)) mood.k.limp = 1;
     return {
+      mood,
       x: e.x, y: e.y,
       shownHp: e.hp,
       shownBurn: e.burnTurns ?? 0,
@@ -3561,6 +3567,34 @@ export class HybridDungeonRenderer {
         this.schedule(enemyPhaseDelay, () => {
           sfx.monsterAlert(ev.enemyKind ?? 'rat');
         });
+      } else if (ev.type === 'enemy_mood') {
+        // Arkadaşının düştüğünü görünce: önce o düşer, sonra bu irkilir ya da böğürür
+        const dead = ev.targetX !== undefined ? events.find((q) => q.type === 'enemy_death' && q.x === ev.targetX && q.y === ev.targetY) : undefined;
+        const at = dead ? heroHitAt(dead) + 0.16 : enemyPhaseDelay, v = this.enemyVis.get(ev.actorId ?? -1), dir = (ev.targetX ?? state.hero.x) >= ev.x ? 1 : -1;
+        if (v) v.mood.wait = Math.max(v.mood.wait, at);
+        this.schedule(at, () => {
+          const rage = ev.mood === 'rage';
+          sfx.monsterMood(ev.enemyKind ?? 'rat', rage);
+          if (v) startBeat(v.mood, rage ? 'roar' : 'flinch', dir);
+          if (rage) { this.addFx(fxStomp(ev.x, ev.y), ROAR_STOMP); this.schedule(ROAR_STOMP, () => this.triggerShake(0, 1, 1.6, 0.12)); }
+        });
+      } else if (ev.type === 'limp_hitch') {
+        this.schedule(enemyPhaseDelay + 0.02, () => {
+          const v = this.enemyVis.get(ev.actorId ?? -1);
+          if (!v) return;
+          sfx.limpDrag();
+          startBeat(v.mood, 'hitch', (ev.targetX ?? ev.x) - ev.x || (state.enemies.find((q) => q.id === ev.actorId)?.facing ?? 1));
+          this.addFx(fxDust(ev.x + 0.5, ev.y + 0.9, ev.x - (ev.targetX ?? ev.x), 0, 3, 0.7), 0.1);
+          if (this.getEnemyMaterial(ev.enemyKind, false) === 'blood') this.addMark(state, ev.x, ev.y, 'blood', 0.45);
+        });
+      } else if (ev.type === 'pack_stalk') {
+        this.schedule(enemyPhaseDelay + 0.05, () => sfx.packGrowl(ev.enemyKind ?? 'rat'));
+      } else if (ev.type === 'fire_dread') {
+        this.schedule(enemyPhaseDelay + 0.05, () => {
+          sfx.monsterMood(ev.enemyKind ?? 'rat', false);
+          const v = this.enemyVis.get(ev.actorId ?? -1);
+          if (v) startBeat(v.mood, 'flinch', state.hero.x - ev.x);
+        });
       } else if (ev.type === 'enemy_hurt') {
         const hurtDelay = heroHitAt(ev);
         this.schedule(hurtDelay, () => {
@@ -4299,7 +4333,7 @@ export class HybridDungeonRenderer {
     }
     this.advanceHeroSkills(state, dt);
 
-    const aliveIds = new Set<number>();
+    const aliveIds = new Set<number>(), f0 = state.floor;
     for (const e of state.enemies) {
       aliveIds.add(e.id);
       const cur = this.enemyVis.get(e.id);
@@ -4325,7 +4359,7 @@ export class HybridDungeonRenderer {
           cur.holdPosTimer = Math.max(0, cur.holdPosTimer - dt);
         } else {
           if (Math.hypot(e.x - cur.x, e.y - cur.y) > 0.08) {
-            const wDur = e.kind === 'statue' || e.kind === 'warden' ? 0.22 : e.kind === 'deer' ? 0.20 : 0.15;
+            const wDur = (e.kind === 'statue' || e.kind === 'warden' ? 0.22 : e.kind === 'deer' ? 0.20 : 0.15) + 0.10 * cur.mood.k.limp;
             cur.walkDuration = wDur;
             cur.walkTimer = wDur;
             const eTile = state.floor.tiles[e.y * state.floor.width + e.x] as Tile;
@@ -4335,9 +4369,17 @@ export class HybridDungeonRenderer {
               this.grassBends.set(`${e.x},${e.y}`, { dir: e.x >= cur.x ? 1 : -1, age: 0, duration: 0.48 });
             }
           }
-          cur.x += (e.x - cur.x) * lerpF;
-          cur.y += (e.y - cur.y) * lerpF;
+          // Topallayan bacağını sürür: adımı daha ağır tamamlanır
+          const drag = 1 - 0.45 * cur.mood.k.limp;
+          cur.x += (e.x - cur.x) * lerpF * drag;
+          cur.y += (e.y - cur.y) * lerpF * drag;
         }
+        const limps = isLimping(e, cur.shownHp), live = !(e.frozenTurns || e.stunTurns || e.waterPrisonTurns);
+        if (limps && cur.mood.k.limp === 0 && live) {
+          startBeat(cur.mood, 'buckle', e.facing ?? 1);
+          if (f0.visible[e.y * f0.width + e.x] === 1) sfx.limpDrag();
+        }
+        easeMood(cur.mood, { limp: limps && live, fear: e.mood === 'fear' && live, rage: e.mood === 'rage' && live, stalk: !!e.stalking && live, cower: !!e.cowed && e.mood !== 'fear' && live }, dt);
         if (cur.react && (cur.react.age += dt) >= cur.react.dur) cur.react = null;
         if (cur.rise < 9) {
           cur.rise += dt;
@@ -6042,6 +6084,7 @@ export class HybridDungeonRenderer {
         }
         if (airK > 0) { c.translate(50, 60); c.rotate(Math.sin(t * 2.3 + e.id * 1.7) * 0.20 * airK); c.translate(-50, -60); }
         if (vortexLift > 0) { c.translate(50, 60); c.rotate(Math.sin(t * 4.6 + e.id * 1.7) * 0.22 * vortexLift); c.translate(-50, -60); }
+        poseMood(c, v.mood, t, e.id, e.facing ?? 1, mWalkPhase);
         if (v.react) this.applyReact(c, v.react, e.facing ?? 1);
         if (Math.abs(v.squashX - 1) > 0.01 || Math.abs(v.squashY - 1) > 0.01) {
           c.translate(50, 90);
@@ -6266,6 +6309,7 @@ export class HybridDungeonRenderer {
         ctx.restore();
       }
 
+      drawMoodSigns(ctx, v.mood, ex, ey, this.tileCssPx, t, e.id, e.facing ?? 1, LOW_HEAD.has(e.kind));
       if ((e.pinTurns ?? 0) > 0 && statusLive) drawPinnedFoot(ctx, ex, ey, this.tileCssPx, t);
       if ((e.sunderTurns ?? 0) > 0 && statusLive) drawBrokenShield(ctx, ex, ey - 2, 5.4);
 

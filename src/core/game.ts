@@ -42,8 +42,8 @@ import {
 } from './dungeon';
 import { computeFOV, findPath, hasLineOfSight, isWalkableTile, Point } from './fov';
 import { getTileMaterial, isFlammableMaterial, isWaterMaterial } from './materials';
-import { affinityText, DamageKind, getAffinity, getDominationRestriction, isFlying, isUndeadOrSpirit, KIND_RULES, KIND_SPECS } from './bestiary';
-import { FLOOR_SCALE, getBiome, getFloorStep } from './biomes';
+import { affinityText, DamageKind, dreadsFire, FIRE_NERVE, getAffinity, getDominationRestriction, isFlying, isLimping, isUndeadOrSpirit, KIND_RULES, KIND_SPECS } from './bestiary';
+import { ENEMY_PACKS, FLOOR_SCALE, getBiome, getFloorStep } from './biomes';
 import { CLANS, FREE_CASTS, HOLD_RANGE, HOLD_TURNS, rollClanPair, SEAL_TURNS, VEIL_EVERY } from './clans';
 import { ingredientOf, IngredientId, MEAL_LAST, MEALS, mealFrom, mealLines, mealOf } from './cooking';
 import { fullAffinity, KIND_LORE, loadLore, Lore, saveLore, SHIFTING } from './lore';
@@ -133,6 +133,8 @@ const CLAN_PATROL = 0.5;
 const SHOVE_CHANCE = 0.35;
 const SHOVERS: ReadonlySet<string> = new Set(['rune_golem', 'statue', 'chain_warden']);
 /** Bırakılan ete giden canavarlar */
+/** Öfkeli canavarın vuruş çarpanı */
+const RAGE_HIT = 1.3;
 const MEAT_EATERS: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['rat', 'crypt_bat', 'cinder_hound', 'cistern_crab', 'cistern_stalker']);
 /** Eti yenen hayvanlar: başka bir şey düşmezse bu ihtimalle et bırakır (geyik her zaman) */
 const MEAT_CHANCE: Partial<Record<EnemyKind, number>> = { rat: 0.10, cistern_crab: 0.25, cinder_hound: 0.15 };
@@ -804,6 +806,10 @@ export class GameEngine {
       pit: 'Boşluk: İttiğin düşman alt kata düşer. Ölmezse yaralı hâlde seni orada bekler. Sen de atlayabilirsin.',
       float: 'Süzülüyorsun: Tuzak, su, yağ, lav ve uçurum altında kalır. Süre bitince neyin üstündeysen ona inersin.',
       bait: 'Yem: Yere bıraktığın ya da attığın et hayvanları çeker. Yerken sana sırtları dönüktür.',
+      limp: 'Topallıyor: Ağır yaralı canavar yürürken duraksar. Ondan kaçmak da onu yakalamak da kolaylaşır.',
+      mood: 'Arkadaşı Öldü: Kimi canavar korkup kaçar, kimi öfkelenir. Öfkeli olan sert vurur ama kendini korumaz.',
+      pack: 'Sürü: Birlikte avlananlar çevreni sarınca atılır. Sırtını duvara ver ya da biri yalnızken saldır.',
+      dread: 'Ateş Korkusu: Hayvanlar ateşe yaklaşmaz. Alevin yanında soluklanabilirsin ama bir süre sonra alışırlar.',
     };
     this.emit({ type: 'tip', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, tipId, text: msgs[tipId] });
     this.addLog(INFO_MARK + msgs[tipId], 'memory');
@@ -5031,6 +5037,7 @@ export class GameEngine {
       return true;
     }
     if (en.kind === 'clan_guard') {
+      if (en.mood === 'rage') { en.guardUp = false; return false; }
       if (!sees || d > 1 || hidden) { en.guardUp = true; return false; }
       if (h.x !== en.x) en.facing = h.x > en.x ? 1 : -1;
       if (!en.guardUp) { en.guardUp = true; this.emit({ type: 'clan_guard', phase: 'enemy', x: en.x, y: en.y, actorId: en.id }); return true; }
@@ -9936,6 +9943,8 @@ export class GameEngine {
       }
       const spot = spots[Math.floor(Math.random() * spots.length)];
       if (spot) { enemy.x = spot.x; enemy.y = spot.y; }
+    } else if (enemy.cowed) {
+      enemy.retreatTurns = 3;
     } else {
       enemy.rushSteps = 1;
     }
@@ -10440,6 +10449,7 @@ export class GameEngine {
       this.persistLore();
     }
     this.state.enemies = this.state.enemies.filter((e) => e.id !== enemy.id);
+    this.grieve(enemy);
     if ((cause === 'magic' || cause === 'fire') && this.hasPerk('soul_tide')) h.mp = Math.min(this.getEffectiveMaxMp(), h.mp + 4);
     const xp = (enemy.isBoss ? enemy.xpValue : Math.round(enemy.xpValue / FLOOR_SCALE)) * (this.state.floor.awakened ? 2 : 1);
     this.addLog(`${enemy.name} yenildi (+${xp} TP).`, 'good');
@@ -10630,6 +10640,7 @@ export class GameEngine {
   ): boolean {
     const h = this.state.hero;
     const st = this.getHeroStats();
+    if (attacker?.mood === 'rage') rawDmg = Math.round(rawDmg * RAGE_HIT);
     if (attacker) {
       h.lastAttackerId = attacker.id;
       h.lastAttackedTurn = this.state.turn;
@@ -11658,6 +11669,9 @@ export class GameEngine {
         }
       }
 
+      if (enemy.fireNerve && !enemy.cowed && this.heatAt(enemy.x, enemy.y) === 0) enemy.fireNerve--;
+      enemy.cowed = enemy.stalking = undefined;
+
       // Frozen enemies are completely encased in solid ice and cannot move or attack!
       if ((enemy.frozenTurns ?? 0) > 0) {
         enemy.frozenTurns!--;
@@ -11745,6 +11759,8 @@ export class GameEngine {
         continue;
       }
 
+      if (this.burnPanic(enemy)) continue;
+
       // If hostile enemy is adjacent to one of our dominated/summoned allies, it can fight that ally!
       const adjAlly = this.state.enemies.find(
         (a) => a.id !== enemy.id && a.hp > 0 && this.isHeroAlly(a) && Math.max(Math.abs(a.x - enemy.x), Math.abs(a.y - enemy.y)) <= 1
@@ -11785,7 +11801,7 @@ export class GameEngine {
                 if (this.getEnemyAt(nx, ny)) continue;
                 if (dx !== 0 && dy !== 0 && !isWalkableTile(this.getTile(enemy.x + dx, enemy.y)) && !isWalkableTile(this.getTile(enemy.x, enemy.y + dy))) continue;
                 const distFromHero = Math.hypot(nx - h.x, ny - h.y);
-                const firePenalty = this.getHazardAt(nx, ny)?.kind === 'fire' ? -2.2 : 0;
+                const firePenalty = this.heatAt(nx, ny) > this.heatAt(enemy.x, enemy.y) ? -9 : 0;
                 // Reward open exits, doorways & open neighbors so the deer runs OUT of rooms instead of cornering itself!
                 let openNeighbors = 0;
                 let nearDoorBonus = nt === Tile.DoorClosed || nt === Tile.DoorOpen ? 1.8 : 0;
@@ -11844,7 +11860,7 @@ export class GameEngine {
         }
       }
 
-      if (this.lureByMeat(enemy) || this.lureByDecoy(enemy)) continue;
+      if (this.moodStep(enemy) || this.shrinkFromFire(enemy) || this.lureByFlame(enemy) || this.lureByMeat(enemy) || this.lureByDecoy(enemy)) continue;
 
       const seesHero = this.canEnemySeeHero(enemy);
 
@@ -12289,6 +12305,7 @@ export class GameEngine {
           continue;
         }
         enemy.charging = false;
+        if (seesHero && this.packStalk(enemy)) continue;
         if (seesHero && h.invisibleTurns <= 0 && distCheb >= 2 && distCheb <= 4 && Math.random() < 0.75
           && this.hasClearShotTilePath(enemy.x, enemy.y, h.x, h.y)) {
           enemy.charging = true;
@@ -12399,7 +12416,9 @@ export class GameEngine {
           continue;
         }
         const fromX = enemy.x, fromY = enemy.y;
+        if (seesHero && this.packStalk(enemy)) continue;
         if (!(seesHero && this.stepToSurround(enemy))) this.moveEnemyOneStepToward(enemy, enemy.lastSeenX, enemy.lastSeenY);
+        if (enemy.cowed && this.waitOutFire(enemy, fromX, fromY)) continue;
         if (enemy.x !== fromX || enemy.y !== fromY || seesHero || enemy.bashTurn === this.state.turn) enemy.stuckTurns = 0;
         else if ((enemy.stuckTurns = (enemy.stuckTurns ?? 0) + 1) >= 3) {
           this.startSearch(enemy);
@@ -12450,6 +12469,7 @@ export class GameEngine {
     enemy.charging = false;
     enemy.stuckTurns = 0;
     enemy.searchTurns = fam === 'beast' || fam === 'human' ? 7 : 5;
+    enemy.stalkTurns = enemy.stalkHp = undefined;
     enemy.searchGoal = undefined;
     if (this.isVisible(enemy.x, enemy.y)) this.emitTipOnce('search');
   }
@@ -12567,18 +12587,236 @@ export class GameEngine {
   private stepToSurround(enemy: Enemy): boolean {
     const h = this.state.hero;
     if (Math.max(Math.abs(enemy.x - h.x), Math.abs(enemy.y - h.y)) > 4) return false;
-    const near = this.state.enemies.filter((o) => o.id !== enemy.id && o.hp > 0 && o.state === 'hunting' && !this.isHeroAlly(o) && Math.max(Math.abs(o.x - h.x), Math.abs(o.y - h.y)) <= 1);
+    const reach = KIND_SPECS[enemy.kind].pack ? 3 : 1;
+    const near = this.state.enemies.filter((o) => o.id !== enemy.id && o.hp > 0 && o.state === 'hunting' && !this.isHeroAlly(o) && Math.max(Math.abs(o.x - h.x), Math.abs(o.y - h.y)) <= (this.areMates(enemy, o) ? reach : 1));
     if (near.length === 0) return false;
     let best: { x: number; y: number } | null = null, bestScore = Infinity;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const x = h.x + dx, y = h.y + dy;
       if ((dx === 0 && dy === 0) || !isWalkableTile(this.getTile(x, y)) || this.getEnemyAt(x, y)) continue;
-      const score = Math.hypot(x - enemy.x, y - enemy.y) + near.reduce((s, o) => s + 1.1 * (dx * (o.x - h.x) + dy * (o.y - h.y)), 0);
+      const score = Math.hypot(x - enemy.x, y - enemy.y) + near.reduce((s, o) => s + 1.1 * (dx * Math.sign(o.x - h.x) + dy * Math.sign(o.y - h.y)), 0);
       if (score < bestScore) { bestScore = score; best = { x, y }; }
     }
     if (!best) return false;
     const path = findPath(this.state.floor, enemy.x, enemy.y, best.x, best.y, (x, y) => Math.max(Math.abs(x - h.x), Math.abs(y - h.y)) <= 1 || (!!this.getEnemyAt(x, y) && (x !== enemy.x || y !== enemy.y)), true);
-    return path.length > 0 && path.length <= 5 && this.tryMoveEnemy(enemy, path[0].x, path[0].y);
+    return path.length > 0 && path.length <= (reach > 1 ? 7 : 5) && this.tryMoveEnemy(enemy, path[0].x, path[0].y);
+  }
+
+  private heroDist(p: Point): number {
+    return Math.max(Math.abs(p.x - this.state.hero.x), Math.abs(p.y - this.state.hero.y));
+  }
+
+  /** Birbirini tanıyanlar: aynı tür, aynı oda, aynı klan ya da birlikte gezen türler */
+  private areMates(a: Enemy, b: Enemy): boolean {
+    const travel = (p: Enemy, q: Enemy) => !!ENEMY_PACKS[p.kind]?.some((g) => g.includes(q.kind));
+    return a.kind === b.kind || (!!a.allyGroup && a.allyGroup === b.allyGroup) || (!!a.clan && a.clan === b.clan) || travel(a, b) || travel(b, a);
+  }
+
+  /** Ölümü gören arkadaşları korkar ya da öfkelenir; ölümsüz, taş ve balçık umursamaz. */
+  private grieve(dead: Enemy): void {
+    if (dead.kind === 'dummy') return;
+    const h = this.state.hero;
+    for (const m of this.state.enemies) {
+      const mood = KIND_SPECS[m.kind].temper;
+      if (!mood || m.grieved || m.hp <= 0 || m.isBoss || m.passiveUntilHit || m.state === 'sleeping' || this.isHeroAlly(m) || (m.frozenTurns ?? 0) > 0) continue;
+      if (Math.hypot(m.x - dead.x, m.y - dead.y) > 6 || !this.areMates(dead, m) || !hasLineOfSight(this.state.floor, dead.x, dead.y, m.x, m.y)) continue;
+      m.grieved = m.moodShock = true;
+      m.mood = mood;
+      m.moodTurns = mood === 'fear' ? 3 : 4;
+      m.charging = false;
+      m.aimTargetX = m.aimTargetY = m.eating = m.searchTurns = m.pendingSpell = undefined;
+      m.retreatTurns = 0;
+      if (h.invisibleTurns <= 0) {
+        m.state = 'hunting';
+        m.lastSeenX = h.x;
+        m.lastSeenY = h.y;
+      }
+      if (mood === 'rage' && m.prot > 0) {
+        // Kendini korumaz: koruması öfke bitince geri gelir
+        m.sunderAmt = ((m.sunderTurns ?? 0) > 0 ? m.sunderAmt ?? 0 : 0) + m.prot;
+        m.sunderTurns = 6;
+        m.prot = 0;
+      }
+      if (!this.isVisible(m.x, m.y)) continue;
+      this.emit({ type: 'enemy_mood', phase: 'enemy', x: m.x, y: m.y, targetX: dead.x, targetY: dead.y, actorId: m.id, enemyKind: m.kind, mood });
+      this.addLog(mood === 'fear' ? `${m.name} arkadaşının ölümünü görüp korktu.` : `${m.name} arkadaşının ölümüyle öfkelendi!`, mood === 'fear' ? 'good' : 'danger');
+      this.emitTipOnce('mood');
+    }
+  }
+
+  /** İlk tur irkilir ya da böğürür. Sonra korkan kaçar, öfkeli bir adım fazla koşar. */
+  private moodStep(enemy: Enemy): boolean {
+    if (!enemy.mood) return false;
+    const h = this.state.hero;
+    if (enemy.moodShock) {
+      enemy.moodShock = undefined;
+      if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
+      return true;
+    }
+    if ((enemy.moodTurns ?? 0) <= 0) { enemy.mood = undefined; return false; }
+    enemy.moodTurns!--;
+    if (enemy.mood === 'rage') { enemy.rushSteps = 1; return false; }
+    enemy.charging = false;
+    if (!this.stepAway(enemy)) { enemy.mood = undefined; return false; } // köşeye sıkışan ısırır
+    if (enemy.kind === 'crypt_bat') this.stepAway(enemy);
+    enemy.sawHeroLastTurn = false;
+    for (const o of this.state.enemies) {
+      if (o.state !== 'sleeping' || o.passiveUntilHit || o.kind === 'deer' || o.kind === 'dummy' || Math.hypot(o.x - enemy.x, o.y - enemy.y) > 2.3) continue;
+      o.state = 'hunting';
+      o.lastSeenX = h.x;
+      o.lastSeenY = h.y;
+      if (!this.isVisible(o.x, o.y)) continue;
+      this.emit({ type: 'enemy_alert', phase: 'enemy', x: o.x, y: o.y, actorId: o.id, enemyKind: o.kind });
+      this.addLog(`Kaçan ${enemy.name}, ${o.name} canavarını uyandırdı!`, 'warn');
+    }
+    return true;
+  }
+
+  /** Sürü avcısı bir adım ötede dolanıp arkadaşının yerini almasını bekler, sonra birlikte atılırlar. Vurulursa ya da dört tur geçerse beklemez. */
+  private packStalk(enemy: Enemy): boolean {
+    const h = this.state.hero, d = this.heroDist(enemy), ring = enemy.kind === 'cinder_hound' ? 4 : 2;
+    if (!KIND_SPECS[enemy.kind].pack || enemy.mood || h.invisibleTurns > 0 || d < 2 || d > ring || (enemy.stalkTurns ?? 0) >= 4 || enemy.hp < (enemy.stalkHp ?? 0)) return false;
+    const mates = this.state.enemies.filter((o) => o.id !== enemy.id && o.hp > 0 && o.state === 'hunting' && KIND_SPECS[o.kind].pack && o.mood !== 'fear' && !this.isHeroAlly(o) && this.areMates(enemy, o) && !((o.stunTurns ?? 0) > 0) && !((o.frozenTurns ?? 0) > 0));
+    if (mates.some((o) => this.heroDist(o) <= 1) || !mates.some((o) => this.heroDist(o) > ring && this.heroDist(o) <= ring + 5)) return false;
+    enemy.stalkTurns = (enemy.stalkTurns ?? 0) + 1;
+    enemy.stalkHp = enemy.hp;
+    enemy.stalking = true;
+    // Aynı uzaklıkta, arkadaşlarının karşısına doğru kayar
+    const away = (x: number, y: number) => mates.reduce((s, o) => s + (x - h.x) * Math.sign(o.x - h.x) + (y - h.y) * Math.sign(o.y - h.y), 0);
+    const spots: Point[] = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const p = { x: enemy.x + dx, y: enemy.y + dy };
+      if ((dx || dy) && this.heroDist(p) === d && away(p.x, p.y) < away(enemy.x, enemy.y) && hasLineOfSight(this.state.floor, p.x, p.y, h.x, h.y)) spots.push(p);
+    }
+    spots.sort((a, b) => away(a.x, a.y) - away(b.x, b.y)).some((p) => this.tryMoveEnemy(enemy, p.x, p.y));
+    if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
+    if (enemy.stalkTurns === 1 && this.isVisible(enemy.x, enemy.y)) {
+      this.emit({ type: 'pack_stalk', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind });
+      this.emitTipOnce('pack');
+    }
+    return true;
+  }
+
+  /** 2: alevin içi, 1: yanı, 0: uzağı. Yanan kamp ateşi de sayılır. */
+  private heatAt(x: number, y: number): number {
+    const f = this.state.floor;
+    let k = 0;
+    for (const z of f.hazards ?? []) {
+      if (z.kind !== 'fire') continue;
+      const d = Math.max(Math.abs(z.x - x), Math.abs(z.y - y));
+      if (d === 0) return 2;
+      if (d === 1) k = 1;
+    }
+    if (!k && (f.roomProps ?? []).some((p) => p.kind === 'campfire' && !p.used && Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= 1)) k = 1;
+    return k;
+  }
+
+  /** Yanı başında ateş yanan hayvan vurmayı bırakıp uzaklaşır; çıkış yoksa ya da alıştıysa kalır. */
+  private shrinkFromFire(enemy: Enemy): boolean {
+    if (!dreadsFire(enemy.kind) || (enemy.fireNerve ?? 0) >= FIRE_NERVE) return false;
+    const now = this.heatAt(enemy.x, enemy.y);
+    if (now === 0) return false;
+    const steps: Array<[number, number, number]> = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const x = enemy.x + dx, y = enemy.y + dy, heat = this.heatAt(x, y);
+      if ((dx || dy) && heat < now) steps.push([x, y, heat * 10 + Math.hypot(x - this.state.hero.x, y - this.state.hero.y)]);
+    }
+    if (!steps.sort((a, b) => a[2] - b[2]).some(([x, y]) => this.tryMoveEnemy(enemy, x, y))) return false;
+    this.dreadFire(enemy);
+    return true;
+  }
+
+  private dreadFire(enemy: Enemy): void {
+    const first = !enemy.fireNerve;
+    enemy.fireNerve = (enemy.fireNerve ?? 0) + 1;
+    enemy.cowed = true;
+    enemy.charging = false;
+    if (!first || !this.isVisible(enemy.x, enemy.y)) return;
+    this.emit({ type: 'fire_dread', phase: 'enemy', x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind });
+    this.addLog(`${enemy.name} ateşten çekindi.`, 'good');
+    this.emitTipOnce('dread');
+  }
+
+  /** Ateş yolunu kestiyse karşısında dolanır. false: yanından geçip yaklaşabildi. */
+  private waitOutFire(enemy: Enemy, fromX: number, fromY: number): boolean {
+    if (this.heroDist(enemy) < this.heroDist({ x: fromX, y: fromY })) { enemy.cowed = undefined; return false; }
+    const h = this.state.hero, spots: Point[] = [], moved = enemy.x !== fromX || enemy.y !== fromY;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const p = { x: enemy.x + dx, y: enemy.y + dy }, d = this.heroDist(p);
+      if ((dx || dy) && d >= 2 && d <= 5 && this.heatAt(p.x, p.y) === 0) spots.push(p);
+    }
+    const to = spots[Math.floor(Math.random() * spots.length)];
+    if (to && !moved && Math.random() < 0.7) this.tryMoveEnemy(enemy, to.x, to.y);
+    if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
+    enemy.stuckTurns = 0;
+    this.dreadFire(enemy);
+    return true;
+  }
+
+  /** Tutuşan hayvan can havliyle suya, su yoksa uzağa koşar; geçtiği çimeni de tutuşturabilir. Art arda tutuşmada yeniden paniklemez. */
+  private burnPanic(enemy: Enemy): boolean {
+    if ((enemy.burnTurns ?? 0) <= 0 || KIND_SPECS[enemy.kind].family !== 'beast') return false;
+    const since = this.state.turn - (enemy.panicAt ?? -99), f = this.state.floor;
+    if (since >= 2 && since < 14) return false;
+    const pools: Point[] = [];
+    for (let y = enemy.y - 6; y <= enemy.y + 6; y++) for (let x = enemy.x - 6; x <= enemy.x + 6; x++) {
+      if (x >= 0 && y >= 0 && x < f.width && y < f.height && isWaterMaterial(this.getTile(x, y)) && isWalkableTile(this.getTile(x, y)) && !this.getEnemyAt(x, y)) pools.push({ x, y });
+    }
+    const gap = (p: Point) => Math.hypot(p.x - enemy.x, p.y - enemy.y);
+    const pool = pools.sort((a, b) => gap(a) - gap(b)).slice(0, 4).find((p) => { const n = findPath(f, enemy.x, enemy.y, p.x, p.y, (x, y) => this.heroDist({ x, y }) === 0, true).length; return n > 0 && n <= 9; });
+    if (!pool && enemy.kind === 'deer') return false; // geyik zaten kaçıyor
+    const x0 = enemy.x, y0 = enemy.y;
+    for (let i = 0; i < 2 && enemy.hp > 0; i++) {
+      const x = enemy.x, y = enemy.y;
+      if (pool) this.moveEnemyOneStepToward(enemy, pool.x, pool.y);
+      else if (!this.stepAway(enemy)) this.tryMoveEnemy(enemy, x + randInt(-1, 1), y + randInt(-1, 1));
+      if (enemy.x === x && enemy.y === y) break;
+      if (isFlammableMaterial(this.getTile(x, y)) && Math.random() < 0.4) this.addOrRefreshHazard(x, y, 'fire', getTileMaterial(this.getTile(x, y)).burnDuration ?? 3);
+      if (isWaterMaterial(this.getTile(enemy.x, enemy.y))) break;
+    }
+    if (enemy.x === x0 && enemy.y === y0) return false;
+    if (since >= 14) {
+      enemy.panicAt = this.state.turn;
+      if (this.isVisible(x0, y0)) {
+        this.emit({ type: 'enemy_mood', phase: 'enemy', x: x0, y: y0, actorId: enemy.id, enemyKind: enemy.kind, mood: 'fear' });
+        this.addLog(pool ? `Tutuşan ${enemy.name} suya koşuyor.` : `Tutuşan ${enemy.name} can havliyle kaçıyor.`, 'good');
+      }
+    }
+    enemy.cowed = true;
+    enemy.charging = false;
+    enemy.sawHeroLastTurn = false;
+    if (enemy.hp > 0 && isWaterMaterial(this.getTile(enemy.x, enemy.y)) && !isFlying(enemy.kind)) {
+      enemy.burnTurns = 0;
+      if (this.isVisible(enemy.x, enemy.y)) this.emit({ type: 'steam_hiss', phase: 'enemy', x: enemy.x, y: enemy.y });
+    }
+    return true;
+  }
+
+  /** Güve ateşi görünce avını bırakır, çevresinde döner, arada bir içine dalar. */
+  private lureByFlame(enemy: Enemy): boolean {
+    if (enemy.kind !== 'moon_moth') return false;
+    const f = this.state.floor, gap = (p: Point) => Math.max(Math.abs(p.x - enemy.x), Math.abs(p.y - enemy.y));
+    const flames: Point[] = [...(f.hazards ?? []).filter((z) => z.kind === 'fire'), ...(f.roomProps ?? []).filter((p) => p.kind === 'campfire' && !p.used)];
+    const goal = flames.filter((p) => gap(p) <= 6 && hasLineOfSight(f, enemy.x, enemy.y, p.x, p.y)).sort((a, b) => gap(a) - gap(b))[0];
+    if (!goal) { enemy.drawn = undefined; return false; }
+    if (!enemy.drawn) {
+      enemy.drawn = true;
+      if (this.isVisible(enemy.x, enemy.y)) this.addLog(`${enemy.name} ateşe kapıldı.`, 'good');
+    }
+    enemy.state = 'wandering';
+    enemy.searchTurns = undefined;
+    enemy.charging = false;
+    enemy.sawHeroLastTurn = false;
+    if (gap(goal) > 1) { this.moveEnemyOneStepToward(enemy, goal.x, goal.y); return true; }
+    if (Math.random() < 0.25) enemy.state = 'hunting'; // aleve dalar
+    const ring: Point[] = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const p = { x: goal.x + dx, y: goal.y + dy };
+      if (gap(p) === 1 && (dx || dy)) ring.push(p);
+    }
+    if (enemy.state !== 'hunting' || !this.tryMoveEnemy(enemy, goal.x, goal.y)) ring.sort(() => Math.random() - 0.5).some((p) => this.tryMoveEnemy(enemy, p.x, p.y));
+    enemy.state = 'wandering';
+    return true;
   }
 
   private moveEnemyOneStepToward(enemy: Enemy, gx: number, gy: number): void {
@@ -12626,7 +12864,8 @@ export class GameEngine {
   /** Engellerin çevresinden dolaşan yolun ilk adımı */
   private stepAlongPath(enemy: Enemy, gx: number, gy: number): boolean {
     const f = this.state.floor;
-    const busy = (x: number, y: number) => (x !== gx || y !== gy) && !!this.getEnemyAt(x, y) && (x !== enemy.x || y !== enemy.y);
+    const wary = dreadsFire(enemy.kind) && (enemy.fireNerve ?? 0) < FIRE_NERVE && this.heatAt(enemy.x, enemy.y) === 0;
+    const busy = (x: number, y: number) => (x !== gx || y !== gy) && ((!!this.getEnemyAt(x, y) && (x !== enemy.x || y !== enemy.y)) || (wary && this.heatAt(x, y) > 0));
     const path = findPath(f, enemy.x, enemy.y, gx, gy, busy, true);
     if (enemy.state === 'hunting' && f.blocks?.length && (path.length === 0 || path.length > 12)) {
       const through = findPath(f, enemy.x, enemy.y, gx, gy, busy, true, true);
@@ -12648,10 +12887,27 @@ export class GameEngine {
     if (this.getEnemyAt(nx, ny)) return false;
     // Avlanmayan canavar kendi isteğiyle ateşe girmez (kor türü hariç).
     if (enemy.state !== 'hunting' && this.getHazardAt(nx, ny)?.kind === 'fire' && getAffinity(enemy, 'fire') > 0) return false;
+    if (dreadsFire(enemy.kind) && !this.isHeroAlly(enemy)) {
+      const to = this.heatAt(nx, ny);
+      if (to > this.heatAt(enemy.x, enemy.y) && (to === 2 || (enemy.fireNerve ?? 0) < FIRE_NERVE)) { enemy.cowed = true; return false; }
+    }
 
     const dx = nx - enemy.x, dy = ny - enemy.y;
     if (dx !== 0 && dy !== 0) {
       if (!isWalkableTile(this.getTile(enemy.x + dx, enemy.y)) && !isWalkableTile(this.getTile(enemy.x, enemy.y + dy))) return false;
+    }
+
+    // Topallayan her üçüncü adımda duraksar
+    if (isLimping(enemy)) {
+      if ((enemy.limpSteps ?? 0) >= 2) {
+        enemy.limpSteps = 0;
+        if (this.isVisible(enemy.x, enemy.y)) {
+          this.emit({ type: 'limp_hitch', phase: 'enemy', x: enemy.x, y: enemy.y, targetX: nx, targetY: ny, actorId: enemy.id, enemyKind: enemy.kind });
+          this.emitTipOnce('limp');
+        }
+        return true;
+      }
+      enemy.limpSteps = (enemy.limpSteps ?? 0) + 1;
     }
 
     if (tile === Tile.DoorClosed) {

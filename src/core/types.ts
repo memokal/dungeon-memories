@@ -263,7 +263,7 @@ export type EnemyKind =
 /** Olay günlüğündeki bilgi satırlarının başı */
 export const INFO_MARK = 'Bilgi › ';
 
-export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack' | 'search' | 'lock_door' | 'pillar' | 'hide' | 'bait' | 'wet' | 'oil' | 'smoke' | 'float' | 'pit';
+export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack' | 'search' | 'lock_door' | 'pillar' | 'hide' | 'bait' | 'wet' | 'oil' | 'smoke' | 'float' | 'pit' | 'limp' | 'mood' | 'pack' | 'dread';
 export type TrialTipId = `trial_${TrialId}`;
 
 export interface MerchantOffer {
@@ -503,6 +503,25 @@ export interface Enemy {
   carriesKey?: 'gold' | 'diamond' | 'shard';
   /** Baskın (Raid) mangası üyesi */
   isRaidEnemy?: boolean;
+  /** Topallarken son duraksamadan beri attığı adım */
+  limpSteps?: number;
+  /** Arkadaşının ölümüne tepkisi. moodShock: o turu irkilerek ya da böğürerek geçirir. Bir canavar bir kez yaşar. */
+  mood?: 'fear' | 'rage';
+  moodTurns?: number;
+  moodShock?: boolean;
+  grieved?: boolean;
+  /** Sürüsünü beklerken çevrende dolaştığı tur ve o andaki canı */
+  stalkTurns?: number;
+  stalkHp?: number;
+  stalking?: boolean;
+  /** Ateşin önünde geçirdiği tur; dolunca alışır */
+  fireNerve?: number;
+  /** Bu tur ateşten çekiniyor */
+  cowed?: boolean;
+  /** Son tutuşup paniklediği tur */
+  panicAt?: number;
+  /** Güve ateşe kapıldı */
+  drawn?: boolean;
 }
 
 export type ItemQuality = -3 | -2 | -1 | 0 | 1 | 2 | 3; // -3 Bronz, -2 Demir, -1 Çelik, 0 Mitril, +1 Ay Çeliği, +2 Adamantium, +3 Yeşimtaşı
@@ -1248,6 +1267,10 @@ export interface GameEvent {
     | 'chain_whip'
     | 'boss_roar'
     | 'enemy_alert'
+    | 'enemy_mood'
+    | 'limp_hitch'
+    | 'pack_stalk'
+    | 'fire_dread'
     | 'enemy_hurt'
     | 'bell_ring'
     | 'vent_burst'
@@ -1315,6 +1338,7 @@ export interface GameEvent {
   surface?: 'stone' | 'water' | 'grass';
   value?: number;
   clan?: ClanId;
+  mood?: 'fear' | 'rage';
   proper?: boolean;
   /** Boşluğa düştü ama ölmedi */
   survived?: boolean;

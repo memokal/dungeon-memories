@@ -9,6 +9,7 @@ import { drawFloatIcon, FloatIcon } from '../render/floatfx';
 import { drawClanEmblem, drawPlinth } from '../render/clanfx';
 import { drawRubble, drawSearchMark } from '../render/escapefx';
 import { drawCampfire, drawEyeGate, drawFlameGate, drawIronGate, drawLever, drawMirror, drawPlate, drawRuneStone, drawSarcophagus, drawWoodDoor, paintChasm } from '../render/trialfx';
+import { drawMoodSigns, LOW_HEAD, makeMoodView, MoodPart, poseMood } from '../render/moodfx';
 import { drawLidRune, drawMemoryAltar, drawSmelter, drawTwinPlate, drawValve } from '../render/biomefx';
 
 type Ctx = CanvasRenderingContext2D;
@@ -21,6 +22,13 @@ const hud = (k: HudIconKind): Pic => (c, s) => { c.save(); c.translate(s * 0.12,
 const sign = (i: FloatIcon): Pic => (c, s) => drawFloatIcon(c, i, s / 2, s / 2, s * 0.62);
 const figure = (draw: (c: Ctx) => void): Pic => (c, s) => { c.save(); c.scale(s / 100, s / 100); draw(c); c.restore(); };
 const foe = (k: EnemyKind, sleeping = false): Pic => figure((c) => drawMonsterCraft(c, k, 0.4, { sleeping }));
+/** Canavarın bir hâli */
+const feel = (k: EnemyKind, part: MoodPart): Pic => (c, s) => {
+  const v = makeMoodView();
+  v.k[part] = 1;
+  figure((g) => { g.save(); poseMood(g, v, 0.5, 2, 1, part === 'limp' ? 0.5 : 0); drawMonsterCraft(g, k, 0.4, { facing: 1 }); g.restore(); })(c, s);
+  drawMoodSigns(c, v, 0, s * 0.06, s * 0.94, 0.5, 2, 1, LOW_HEAD.has(k));
+};
 const basin = (o: WeaponOilId): Pic => (c, s) => drawCoatBasin(c, 0, 0, s, o, 1, -1, 0.6);
 const hero: Pic = figure((c) => drawHeroModular(c, { head: 'helm_chain', body: 'body_chain', boots: 'boots_chain', weapon: 'runeblade' }, 0.3));
 const water: Pic = (c, s) => tile(c, s, '#1f4d74', '#5fb0dc');
@@ -90,6 +98,11 @@ const pages = (recipes: readonly MealId[]): Page[] => [
     { pic: sign('star'), title: 'Zayıf', text: 'Zayıf olduğu hasar 1,5 ya da 2 kat iner. Akraba canavarlar çoğu zaman aynı şeye zayıftır.' },
     { pic: sign('armor'), title: 'Dayanıklı', text: 'Dayanıklı olduğu hasar yarıya düşer. Bazısı da hiç işlemez.' },
     { pic: foe('skeleton'), title: 'Basılı tut', text: 'Canavara basılı tutunca kartı açılır: canı, hasarı ve o ana dek denediklerin.' },
+    { pic: feel('skeleton', 'limp'), title: 'Topallama', text: 'Canı azalan yürürken aksar. Kaçmak da yetişmek de kolaylaşır. Taş, balçık ve uçanlar aksamaz.' },
+    { pic: feel('rat', 'fear'), title: 'Korku', text: 'Kimi canavar arkadaşı ölünce kaçar. Sırtı dönükken vur, ama yolundaki uyuyanları uyandırır.' },
+    { pic: feel('cinder_hound', 'rage'), title: 'Öfke', text: 'Kimi de öfkelenir: hızlanır, sert vurur ama kendini korumaz. Kısa sürer.' },
+    { pic: feel('cinder_hound', 'stalk'), title: 'Sürü', text: 'Sıçan, tazı ve sancak erleri çevreni sarınca birlikte atılır. Sırtını duvara ver ya da birini erken yakala.' },
+    { pic: camp, title: 'Ateş korkusu', text: 'Hayvanlar ateşe yaklaşmaz, tutuşan suya koşar. Uzun beklersen alışırlar. Güve ise ateşe uçar.' },
   ] },
   { id: 'kacis', title: 'Kaçış', rows: [
     { pic: (c, s) => { c.save(); c.translate(s / 2, s * 0.8); c.scale(s / 20, s / 20); drawSearchMark(c, 0, 0, 1, 0); c.restore(); }, title: 'İzini kaybettir', text: 'Gözden kaybolursan seni son gördükleri yerde ararlar. Birkaç tur görünmezsen vazgeçerler.' },

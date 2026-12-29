@@ -2330,6 +2330,38 @@ class SoundEngine {
     osc.start(now); osc.stop(now + 0.19);
   }
 
+  /** Sesin kalınlığı bedenin büyüklüğünden gelir */
+  private voicePitch(kind: string): number {
+    return ({ rat: 880, crypt_bat: 1320, cinder_hound: 300, ember_beetle: 620, cistern_stalker: 340, clan_guard: 190, clan_adept: 260, clan_shade: 250, moon_monk: 230, duelist: 220, duelist_archer: 280, deer: 520 } as Record<string, number>)[kind] ?? 320;
+  }
+  /** Arkadaşı ölünce: korkan inler, öfkelenen böğürüp yere basar */
+  monsterMood(kind: string, rage: boolean): void {
+    const f = this.voicePitch(kind);
+    if (!rage) {
+      this.tone('triangle', f * 1.25, f * 0.8, 0.13, 0.07);
+      this.tone('triangle', f * 1.1, f * 0.62, 0.20, 0.06, 0.16);
+      this.sweep(f * 3, f * 1.8, 0.10, 0.02, 0, 2);
+      return;
+    }
+    const g = Math.max(70, f * 0.42);
+    this.tone('sawtooth', g * 0.8, g * 1.5, 0.22, 0.075);
+    this.tone('sawtooth', g * 1.5, g * 0.6, 0.34, 0.085, 0.2);
+    this.tone('square', g * 0.75, g * 0.4, 0.40, 0.03, 0.16);
+    this.sweep(g * 6, g * 2.6, 0.42, 0.10, 0.10, 0.9);
+    this.tone('sine', 92, 36, 0.18, 0.22, 0.34);
+  }
+  /** Sürü çevrende dolanırken alçak hırıltı */
+  packGrowl(kind: string): void {
+    const g = Math.max(80, this.voicePitch(kind) * 0.3);
+    for (let i = 0; i < 5; i++) this.tone('sawtooth', g * (1 + 0.08 * (i % 2)), g * 0.86, 0.07, 0.04, i * 0.075);
+    this.sweep(g * 5, g * 3.4, 0.4, 0.03, 0, 1.2);
+  }
+  /** Tutmayan bacak taşta sürünür */
+  limpDrag(): void {
+    this.sweep(520, 240, 0.20, 0.06, 0.05, 0.9);
+    this.tone('sine', 120, 62, 0.09, 0.09, 0.22);
+  }
+
   monsterHurt(kind: string): void {
     const ctx = this.getCtx();
     if (!ctx) return;

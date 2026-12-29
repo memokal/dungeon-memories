@@ -5011,6 +5011,37 @@
       osc.start(now);
       osc.stop(now + 0.19);
     }
+    /** Sesin kalınlığı bedenin büyüklüğünden gelir */
+    voicePitch(kind) {
+      return { rat: 880, crypt_bat: 1320, cinder_hound: 300, ember_beetle: 620, cistern_stalker: 340, clan_guard: 190, clan_adept: 260, clan_shade: 250, moon_monk: 230, duelist: 220, duelist_archer: 280, deer: 520 }[kind] ?? 320;
+    }
+    /** Arkadaşı ölünce: korkan inler, öfkelenen böğürüp yere basar */
+    monsterMood(kind, rage) {
+      const f = this.voicePitch(kind);
+      if (!rage) {
+        this.tone("triangle", f * 1.25, f * 0.8, 0.13, 0.07);
+        this.tone("triangle", f * 1.1, f * 0.62, 0.2, 0.06, 0.16);
+        this.sweep(f * 3, f * 1.8, 0.1, 0.02, 0, 2);
+        return;
+      }
+      const g = Math.max(70, f * 0.42);
+      this.tone("sawtooth", g * 0.8, g * 1.5, 0.22, 0.075);
+      this.tone("sawtooth", g * 1.5, g * 0.6, 0.34, 0.085, 0.2);
+      this.tone("square", g * 0.75, g * 0.4, 0.4, 0.03, 0.16);
+      this.sweep(g * 6, g * 2.6, 0.42, 0.1, 0.1, 0.9);
+      this.tone("sine", 92, 36, 0.18, 0.22, 0.34);
+    }
+    /** Sürü çevrende dolanırken alçak hırıltı */
+    packGrowl(kind) {
+      const g = Math.max(80, this.voicePitch(kind) * 0.3);
+      for (let i = 0; i < 5; i++) this.tone("sawtooth", g * (1 + 0.08 * (i % 2)), g * 0.86, 0.07, 0.04, i * 0.075);
+      this.sweep(g * 5, g * 3.4, 0.4, 0.03, 0, 1.2);
+    }
+    /** Tutmayan bacak taşta sürünür */
+    limpDrag() {
+      this.sweep(520, 240, 0.2, 0.06, 0.05, 0.9);
+      this.tone("sine", 120, 62, 0.09, 0.09, 0.22);
+    }
     monsterHurt(kind) {
       const ctx = this.getCtx();
       if (!ctx) return;
@@ -5784,8 +5815,8 @@
   var PHYS_RESIST = 0.4;
   var KIND_SPECS = {
     // --- Unutulmuş Mahzen ---
-    rat: { family: "beast", threat: 1, str: 2, int: 1, agi: 4 },
-    crypt_bat: { family: "beast", threat: 1, str: 2, int: 1, agi: 6, affinity: { crush: 0.5, air: 2 }, flying: true },
+    rat: { family: "beast", threat: 1, str: 2, int: 1, agi: 4, temper: "fear", pack: true },
+    crypt_bat: { family: "beast", threat: 1, str: 2, int: 1, agi: 6, affinity: { crush: 0.5, air: 2 }, flying: true, temper: "fear" },
     slime: { family: "ooze", threat: 1.2, str: 3, int: 1, agi: 1 },
     skeleton: { family: "undead", threat: 2, str: 5, int: 2, agi: 3 },
     crypt_archer: { family: "undead", threat: 1.8, str: 4, int: 3, agi: 5 },
@@ -5794,21 +5825,21 @@
     warden: { family: "construct", threat: 2.6, str: 9, int: 6, agi: 3, affinity: { slash: 1, pierce: 1, crush: 1.5, water: 2, light: 2, earth: 1 } },
     chain_warden: { family: "construct", threat: 10, str: 13, int: 8, agi: 4 },
     // --- Boğuk Sarnıç ---
-    cistern_stalker: { family: "deep", threat: 2, str: 6, int: 3, agi: 5 },
+    cistern_stalker: { family: "deep", threat: 2, str: 6, int: 3, agi: 5, temper: "fear" },
     drowned_bellman: { family: "undead", threat: 2, str: 6, int: 4, agi: 2, affinity: { slash: 1.5, pierce: 1, crush: 0.5, fire: 0.5, water: 0.5 } },
     cistern_crab: { family: "deep", threat: 2.2, str: 7, int: 2, agi: 2, affinity: { crush: 1.5, pierce: 1, slash: 0.5 } },
     spore_sac: { family: "fungus", threat: 1.2, str: 2, int: 1, agi: 1 },
     cistern_mother: { family: "deep", threat: 12, str: 14, int: 10, agi: 5, affinity: { crush: 1 } },
     // --- Köz Ocakları ---
     ember_beetle: { family: "ember", threat: 1.3, str: 4, int: 1, agi: 3, affinity: { crush: 1.5 } },
-    clan_guard: { family: "human", threat: 2.2, str: 8, int: 2, agi: 3, affinity: { slash: 1, crush: 1.5 } },
-    clan_adept: { family: "human", threat: 2, str: 2, int: 9, agi: 4, affinity: { pierce: 1.5 } },
+    clan_guard: { family: "human", threat: 2.2, str: 8, int: 2, agi: 3, affinity: { slash: 1, crush: 1.5 }, temper: "rage", pack: true },
+    clan_adept: { family: "human", threat: 2, str: 2, int: 9, agi: 4, affinity: { pierce: 1.5 }, temper: "fear" },
     clan_shade: { family: "human", threat: 2, str: 4, int: 4, agi: 10, affinity: { slash: 1, light: 1.5 } },
-    cinder_hound: { family: "ember", threat: 1.9, str: 6, int: 2, agi: 6, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5 } },
+    cinder_hound: { family: "ember", threat: 1.9, str: 6, int: 2, agi: 6, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5 }, temper: "rage", pack: true },
     rune_golem: { family: "construct", threat: 3, str: 11, int: 7, agi: 2 },
     forge_master: { family: "ember", threat: 14, str: 16, int: 11, agi: 5, affinity: { crush: 0.5 } },
     // --- Ay Tapınağı ---
-    moon_monk: { family: "human", threat: 2.4, str: 7, int: 9, agi: 7, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5, light: 0.5, dark: 2 } },
+    moon_monk: { family: "human", threat: 2.4, str: 7, int: 9, agi: 7, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5, light: 0.5, dark: 2 }, temper: "rage" },
     mirror_wraith: { family: "spirit", threat: 2.2, str: 5, int: 9, agi: 7, affinity: { crush: 2, pierce: 1, slash: 1, light: 0.5, dark: 1.5, earth: 1.5, air: 1 } },
     moon_moth: { family: "beast", threat: 1.5, str: 3, int: 3, agi: 7, affinity: { fire: 2, crush: 0.5, light: 0.5, dark: 1.5 }, flying: true },
     eclipsed_priestess: { family: "human", threat: 16, str: 10, int: 15, agi: 9 },
@@ -5817,8 +5848,8 @@
     memory_self: { family: "spirit", threat: 18, str: 14, int: 14, agi: 12, affinity: { pierce: 1, crush: 1, light: 1.5, air: 1, earth: 1 } },
     // --- Özel odalar & Çağrılanlar ---
     statue: { family: "construct", threat: 2.6, str: 10, int: 4, agi: 1 },
-    duelist: { family: "human", threat: 3.6, str: 10, int: 7, agi: 9, affinity: { slash: 1, fire: 2, water: 2, earth: 2, air: 2, electric: 2, light: 2, dark: 2 } },
-    duelist_archer: { family: "human", threat: 1.8, str: 6, int: 6, agi: 8 },
+    duelist: { family: "human", threat: 3.6, str: 10, int: 7, agi: 9, affinity: { slash: 1, fire: 2, water: 2, earth: 2, air: 2, electric: 2, light: 2, dark: 2 }, temper: "rage" },
+    duelist_archer: { family: "human", threat: 1.8, str: 6, int: 6, agi: 8, temper: "fear" },
     deer: { family: "beast", threat: 0, str: 3, int: 1, agi: 6 },
     shadow_servant: { family: "spirit", threat: 2.2, str: 7, int: 4, agi: 6, affinity: { dark: 0.5, light: 1.5, poison: 0 } },
     dummy: { family: null, threat: 0, str: 0, int: 0, agi: 0 }
@@ -5884,6 +5915,25 @@
   }
   function isFlying(kind) {
     return !!KIND_SPECS[kind]?.flying;
+  }
+  var LIMP_AT = 0.4;
+  var LIMP_FAMILIES = /* @__PURE__ */ new Set(["beast", "human", "undead", "deep", "ember"]);
+  function isLimping(e, hp = e.hp) {
+    const s = KIND_SPECS[e.kind];
+    return hp > 0 && hp <= e.maxHp * LIMP_AT && !e.isBoss && e.mood !== "rage" && !s.flying && !!s.family && LIMP_FAMILIES.has(s.family) && !((e.shellTurns ?? 0) > 0);
+  }
+  var FIRE_NERVE = 7;
+  function dreadsFire(kind) {
+    return KIND_SPECS[kind].family === "beast" && kind !== "moon_moth";
+  }
+  function habitText(kind) {
+    const s = KIND_SPECS[kind], out = [];
+    if (s.pack) out.push("S\xFCr\xFCs\xFCyle \xE7evreni sarar, birlikte at\u0131l\u0131r.");
+    if (s.temper === "fear") out.push("Yan\u0131nda arkada\u015F\u0131 \xF6l\xFCnce korkup ka\xE7ar.");
+    if (s.temper === "rage") out.push("Yan\u0131nda arkada\u015F\u0131 \xF6l\xFCnce \xF6fkelenir: sert vurur ama kendini korumaz.");
+    if (kind === "moon_moth") out.push("Ate\u015F g\xF6r\xFCnce seni b\u0131rak\u0131r, ona u\xE7ar.");
+    else if (dreadsFire(kind)) out.push("Ate\u015Fe yakla\u015Fmaz.");
+    return out.join(" ");
   }
   function affinityText(mult, dmg) {
     if (mult > 1) return `ZAAF ${String(mult).replace(".", ",")}\xD7 -${dmg}!`;
@@ -14601,6 +14651,7 @@
   var CLAN_PATROL = 0.5;
   var SHOVE_CHANCE = 0.35;
   var SHOVERS = /* @__PURE__ */ new Set(["rune_golem", "statue", "chain_warden"]);
+  var RAGE_HIT = 1.3;
   var MEAT_EATERS = /* @__PURE__ */ new Set(["rat", "crypt_bat", "cinder_hound", "cistern_crab", "cistern_stalker"]);
   var MEAT_CHANCE = { rat: 0.1, cistern_crab: 0.25, cinder_hound: 0.15 };
   var SPORE_MUSHROOM_CHANCE = 0.25;
@@ -15257,7 +15308,11 @@
         smoke: "Duman: \u0130\xE7inden \xF6tesi g\xF6r\xFCnmez. Duman arkanda kal\u0131rsa kovalayan izini kaybeder.",
         pit: "Bo\u015Fluk: \u0130tti\u011Fin d\xFC\u015Fman alt kata d\xFC\u015Fer. \xD6lmezse yaral\u0131 h\xE2lde seni orada bekler. Sen de atlayabilirsin.",
         float: "S\xFCz\xFCl\xFCyorsun: Tuzak, su, ya\u011F, lav ve u\xE7urum alt\u0131nda kal\u0131r. S\xFCre bitince neyin \xFCst\xFCndeysen ona inersin.",
-        bait: "Yem: Yere b\u0131rakt\u0131\u011F\u0131n ya da att\u0131\u011F\u0131n et hayvanlar\u0131 \xE7eker. Yerken sana s\u0131rtlar\u0131 d\xF6n\xFCkt\xFCr."
+        bait: "Yem: Yere b\u0131rakt\u0131\u011F\u0131n ya da att\u0131\u011F\u0131n et hayvanlar\u0131 \xE7eker. Yerken sana s\u0131rtlar\u0131 d\xF6n\xFCkt\xFCr.",
+        limp: "Topall\u0131yor: A\u011F\u0131r yaral\u0131 canavar y\xFCr\xFCrken duraksar. Ondan ka\xE7mak da onu yakalamak da kolayla\u015F\u0131r.",
+        mood: "Arkada\u015F\u0131 \xD6ld\xFC: Kimi canavar korkup ka\xE7ar, kimi \xF6fkelenir. \xD6fkeli olan sert vurur ama kendini korumaz.",
+        pack: "S\xFCr\xFC: Birlikte avlananlar \xE7evreni sar\u0131nca at\u0131l\u0131r. S\u0131rt\u0131n\u0131 duvara ver ya da biri yaln\u0131zken sald\u0131r.",
+        dread: "Ate\u015F Korkusu: Hayvanlar ate\u015Fe yakla\u015Fmaz. Alevin yan\u0131nda soluklanabilirsin ama bir s\xFCre sonra al\u0131\u015F\u0131rlar."
       };
       this.emit({ type: "tip", phase: "hero", x: this.state.hero.x, y: this.state.hero.y, tipId, text: msgs[tipId] });
       this.addLog(INFO_MARK + msgs[tipId], "memory");
@@ -19300,6 +19355,10 @@
         return true;
       }
       if (en.kind === "clan_guard") {
+        if (en.mood === "rage") {
+          en.guardUp = false;
+          return false;
+        }
         if (!sees || d > 1 || hidden) {
           en.guardUp = true;
           return false;
@@ -24025,6 +24084,8 @@
           enemy.x = spot.x;
           enemy.y = spot.y;
         }
+      } else if (enemy.cowed) {
+        enemy.retreatTurns = 3;
       } else {
         enemy.rushSteps = 1;
       }
@@ -24517,6 +24578,7 @@
         this.persistLore();
       }
       this.state.enemies = this.state.enemies.filter((e) => e.id !== enemy.id);
+      this.grieve(enemy);
       if ((cause === "magic" || cause === "fire") && this.hasPerk("soul_tide")) h.mp = Math.min(this.getEffectiveMaxMp(), h.mp + 4);
       const xp = (enemy.isBoss ? enemy.xpValue : Math.round(enemy.xpValue / FLOOR_SCALE)) * (this.state.floor.awakened ? 2 : 1);
       this.addLog(`${enemy.name} yenildi (+${xp} TP).`, "good");
@@ -24690,6 +24752,7 @@
     applyPhysicalDamageToHero(rawDmg, dmgType, sourceName, emitDirect = true, attacker, isRanged = false) {
       const h = this.state.hero;
       const st = this.getHeroStats();
+      if (attacker?.mood === "rage") rawDmg = Math.round(rawDmg * RAGE_HIT);
       if (attacker) {
         h.lastAttackerId = attacker.id;
         h.lastAttackedTurn = this.state.turn;
@@ -25657,6 +25720,8 @@
             continue;
           }
         }
+        if (enemy.fireNerve && !enemy.cowed && this.heatAt(enemy.x, enemy.y) === 0) enemy.fireNerve--;
+        enemy.cowed = enemy.stalking = void 0;
         if ((enemy.frozenTurns ?? 0) > 0) {
           enemy.frozenTurns--;
           enemy.charging = false;
@@ -25731,6 +25796,7 @@
           }
           continue;
         }
+        if (this.burnPanic(enemy)) continue;
         const adjAlly = this.state.enemies.find(
           (a) => a.id !== enemy.id && a.hp > 0 && this.isHeroAlly(a) && Math.max(Math.abs(a.x - enemy.x), Math.abs(a.y - enemy.y)) <= 1
         );
@@ -25765,7 +25831,7 @@
                   if (this.getEnemyAt(nx, ny)) continue;
                   if (dx !== 0 && dy !== 0 && !isWalkableTile(this.getTile(enemy.x + dx, enemy.y)) && !isWalkableTile(this.getTile(enemy.x, enemy.y + dy))) continue;
                   const distFromHero = Math.hypot(nx - h.x, ny - h.y);
-                  const firePenalty = this.getHazardAt(nx, ny)?.kind === "fire" ? -2.2 : 0;
+                  const firePenalty = this.heatAt(nx, ny) > this.heatAt(enemy.x, enemy.y) ? -9 : 0;
                   let openNeighbors = 0;
                   let nearDoorBonus = nt === 4 /* DoorClosed */ || nt === 5 /* DoorOpen */ ? 1.8 : 0;
                   for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -25815,7 +25881,7 @@
             continue;
           }
         }
-        if (this.lureByMeat(enemy) || this.lureByDecoy(enemy)) continue;
+        if (this.moodStep(enemy) || this.shrinkFromFire(enemy) || this.lureByFlame(enemy) || this.lureByMeat(enemy) || this.lureByDecoy(enemy)) continue;
         const seesHero = this.canEnemySeeHero(enemy);
         if (seesHero) {
           enemy.searchTurns = void 0;
@@ -26240,6 +26306,7 @@
             continue;
           }
           enemy.charging = false;
+          if (seesHero && this.packStalk(enemy)) continue;
           if (seesHero && h.invisibleTurns <= 0 && distCheb >= 2 && distCheb <= 4 && Math.random() < 0.75 && this.hasClearShotTilePath(enemy.x, enemy.y, h.x, h.y)) {
             enemy.charging = true;
             enemy.aimTargetX = h.x;
@@ -26326,7 +26393,9 @@
             continue;
           }
           const fromX = enemy.x, fromY = enemy.y;
+          if (seesHero && this.packStalk(enemy)) continue;
           if (!(seesHero && this.stepToSurround(enemy))) this.moveEnemyOneStepToward(enemy, enemy.lastSeenX, enemy.lastSeenY);
+          if (enemy.cowed && this.waitOutFire(enemy, fromX, fromY)) continue;
           if (enemy.x !== fromX || enemy.y !== fromY || seesHero || enemy.bashTurn === this.state.turn) enemy.stuckTurns = 0;
           else if ((enemy.stuckTurns = (enemy.stuckTurns ?? 0) + 1) >= 3) {
             this.startSearch(enemy);
@@ -26374,6 +26443,7 @@
       enemy.charging = false;
       enemy.stuckTurns = 0;
       enemy.searchTurns = fam === "beast" || fam === "human" ? 7 : 5;
+      enemy.stalkTurns = enemy.stalkHp = void 0;
       enemy.searchGoal = void 0;
       if (this.isVisible(enemy.x, enemy.y)) this.emitTipOnce("search");
     }
@@ -26489,13 +26559,14 @@
     stepToSurround(enemy) {
       const h = this.state.hero;
       if (Math.max(Math.abs(enemy.x - h.x), Math.abs(enemy.y - h.y)) > 4) return false;
-      const near = this.state.enemies.filter((o) => o.id !== enemy.id && o.hp > 0 && o.state === "hunting" && !this.isHeroAlly(o) && Math.max(Math.abs(o.x - h.x), Math.abs(o.y - h.y)) <= 1);
+      const reach = KIND_SPECS[enemy.kind].pack ? 3 : 1;
+      const near = this.state.enemies.filter((o) => o.id !== enemy.id && o.hp > 0 && o.state === "hunting" && !this.isHeroAlly(o) && Math.max(Math.abs(o.x - h.x), Math.abs(o.y - h.y)) <= (this.areMates(enemy, o) ? reach : 1));
       if (near.length === 0) return false;
       let best = null, bestScore = Infinity;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         const x = h.x + dx, y = h.y + dy;
         if (dx === 0 && dy === 0 || !isWalkableTile(this.getTile(x, y)) || this.getEnemyAt(x, y)) continue;
-        const score = Math.hypot(x - enemy.x, y - enemy.y) + near.reduce((s, o) => s + 1.1 * (dx * (o.x - h.x) + dy * (o.y - h.y)), 0);
+        const score = Math.hypot(x - enemy.x, y - enemy.y) + near.reduce((s, o) => s + 1.1 * (dx * Math.sign(o.x - h.x) + dy * Math.sign(o.y - h.y)), 0);
         if (score < bestScore) {
           bestScore = score;
           best = { x, y };
@@ -26503,7 +26574,232 @@
       }
       if (!best) return false;
       const path = findPath(this.state.floor, enemy.x, enemy.y, best.x, best.y, (x, y) => Math.max(Math.abs(x - h.x), Math.abs(y - h.y)) <= 1 || !!this.getEnemyAt(x, y) && (x !== enemy.x || y !== enemy.y), true);
-      return path.length > 0 && path.length <= 5 && this.tryMoveEnemy(enemy, path[0].x, path[0].y);
+      return path.length > 0 && path.length <= (reach > 1 ? 7 : 5) && this.tryMoveEnemy(enemy, path[0].x, path[0].y);
+    }
+    heroDist(p) {
+      return Math.max(Math.abs(p.x - this.state.hero.x), Math.abs(p.y - this.state.hero.y));
+    }
+    /** Birbirini tanıyanlar: aynı tür, aynı oda, aynı klan ya da birlikte gezen türler */
+    areMates(a, b) {
+      const travel = (p, q) => !!ENEMY_PACKS[p.kind]?.some((g) => g.includes(q.kind));
+      return a.kind === b.kind || !!a.allyGroup && a.allyGroup === b.allyGroup || !!a.clan && a.clan === b.clan || travel(a, b) || travel(b, a);
+    }
+    /** Ölümü gören arkadaşları korkar ya da öfkelenir; ölümsüz, taş ve balçık umursamaz. */
+    grieve(dead) {
+      if (dead.kind === "dummy") return;
+      const h = this.state.hero;
+      for (const m of this.state.enemies) {
+        const mood = KIND_SPECS[m.kind].temper;
+        if (!mood || m.grieved || m.hp <= 0 || m.isBoss || m.passiveUntilHit || m.state === "sleeping" || this.isHeroAlly(m) || (m.frozenTurns ?? 0) > 0) continue;
+        if (Math.hypot(m.x - dead.x, m.y - dead.y) > 6 || !this.areMates(dead, m) || !hasLineOfSight(this.state.floor, dead.x, dead.y, m.x, m.y)) continue;
+        m.grieved = m.moodShock = true;
+        m.mood = mood;
+        m.moodTurns = mood === "fear" ? 3 : 4;
+        m.charging = false;
+        m.aimTargetX = m.aimTargetY = m.eating = m.searchTurns = m.pendingSpell = void 0;
+        m.retreatTurns = 0;
+        if (h.invisibleTurns <= 0) {
+          m.state = "hunting";
+          m.lastSeenX = h.x;
+          m.lastSeenY = h.y;
+        }
+        if (mood === "rage" && m.prot > 0) {
+          m.sunderAmt = ((m.sunderTurns ?? 0) > 0 ? m.sunderAmt ?? 0 : 0) + m.prot;
+          m.sunderTurns = 6;
+          m.prot = 0;
+        }
+        if (!this.isVisible(m.x, m.y)) continue;
+        this.emit({ type: "enemy_mood", phase: "enemy", x: m.x, y: m.y, targetX: dead.x, targetY: dead.y, actorId: m.id, enemyKind: m.kind, mood });
+        this.addLog(mood === "fear" ? `${m.name} arkada\u015F\u0131n\u0131n \xF6l\xFCm\xFCn\xFC g\xF6r\xFCp korktu.` : `${m.name} arkada\u015F\u0131n\u0131n \xF6l\xFCm\xFCyle \xF6fkelendi!`, mood === "fear" ? "good" : "danger");
+        this.emitTipOnce("mood");
+      }
+    }
+    /** İlk tur irkilir ya da böğürür. Sonra korkan kaçar, öfkeli bir adım fazla koşar. */
+    moodStep(enemy) {
+      if (!enemy.mood) return false;
+      const h = this.state.hero;
+      if (enemy.moodShock) {
+        enemy.moodShock = void 0;
+        if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
+        return true;
+      }
+      if ((enemy.moodTurns ?? 0) <= 0) {
+        enemy.mood = void 0;
+        return false;
+      }
+      enemy.moodTurns--;
+      if (enemy.mood === "rage") {
+        enemy.rushSteps = 1;
+        return false;
+      }
+      enemy.charging = false;
+      if (!this.stepAway(enemy)) {
+        enemy.mood = void 0;
+        return false;
+      }
+      if (enemy.kind === "crypt_bat") this.stepAway(enemy);
+      enemy.sawHeroLastTurn = false;
+      for (const o of this.state.enemies) {
+        if (o.state !== "sleeping" || o.passiveUntilHit || o.kind === "deer" || o.kind === "dummy" || Math.hypot(o.x - enemy.x, o.y - enemy.y) > 2.3) continue;
+        o.state = "hunting";
+        o.lastSeenX = h.x;
+        o.lastSeenY = h.y;
+        if (!this.isVisible(o.x, o.y)) continue;
+        this.emit({ type: "enemy_alert", phase: "enemy", x: o.x, y: o.y, actorId: o.id, enemyKind: o.kind });
+        this.addLog(`Ka\xE7an ${enemy.name}, ${o.name} canavar\u0131n\u0131 uyand\u0131rd\u0131!`, "warn");
+      }
+      return true;
+    }
+    /** Sürü avcısı bir adım ötede dolanıp arkadaşının yerini almasını bekler, sonra birlikte atılırlar. Vurulursa ya da dört tur geçerse beklemez. */
+    packStalk(enemy) {
+      const h = this.state.hero, d = this.heroDist(enemy), ring = enemy.kind === "cinder_hound" ? 4 : 2;
+      if (!KIND_SPECS[enemy.kind].pack || enemy.mood || h.invisibleTurns > 0 || d < 2 || d > ring || (enemy.stalkTurns ?? 0) >= 4 || enemy.hp < (enemy.stalkHp ?? 0)) return false;
+      const mates = this.state.enemies.filter((o) => o.id !== enemy.id && o.hp > 0 && o.state === "hunting" && KIND_SPECS[o.kind].pack && o.mood !== "fear" && !this.isHeroAlly(o) && this.areMates(enemy, o) && !((o.stunTurns ?? 0) > 0) && !((o.frozenTurns ?? 0) > 0));
+      if (mates.some((o) => this.heroDist(o) <= 1) || !mates.some((o) => this.heroDist(o) > ring && this.heroDist(o) <= ring + 5)) return false;
+      enemy.stalkTurns = (enemy.stalkTurns ?? 0) + 1;
+      enemy.stalkHp = enemy.hp;
+      enemy.stalking = true;
+      const away = (x, y) => mates.reduce((s, o) => s + (x - h.x) * Math.sign(o.x - h.x) + (y - h.y) * Math.sign(o.y - h.y), 0);
+      const spots = [];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const p = { x: enemy.x + dx, y: enemy.y + dy };
+        if ((dx || dy) && this.heroDist(p) === d && away(p.x, p.y) < away(enemy.x, enemy.y) && hasLineOfSight(this.state.floor, p.x, p.y, h.x, h.y)) spots.push(p);
+      }
+      spots.sort((a, b) => away(a.x, a.y) - away(b.x, b.y)).some((p) => this.tryMoveEnemy(enemy, p.x, p.y));
+      if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
+      if (enemy.stalkTurns === 1 && this.isVisible(enemy.x, enemy.y)) {
+        this.emit({ type: "pack_stalk", phase: "enemy", x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind });
+        this.emitTipOnce("pack");
+      }
+      return true;
+    }
+    /** 2: alevin içi, 1: yanı, 0: uzağı. Yanan kamp ateşi de sayılır. */
+    heatAt(x, y) {
+      const f = this.state.floor;
+      let k = 0;
+      for (const z of f.hazards ?? []) {
+        if (z.kind !== "fire") continue;
+        const d = Math.max(Math.abs(z.x - x), Math.abs(z.y - y));
+        if (d === 0) return 2;
+        if (d === 1) k = 1;
+      }
+      if (!k && (f.roomProps ?? []).some((p) => p.kind === "campfire" && !p.used && Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= 1)) k = 1;
+      return k;
+    }
+    /** Yanı başında ateş yanan hayvan vurmayı bırakıp uzaklaşır; çıkış yoksa ya da alıştıysa kalır. */
+    shrinkFromFire(enemy) {
+      if (!dreadsFire(enemy.kind) || (enemy.fireNerve ?? 0) >= FIRE_NERVE) return false;
+      const now = this.heatAt(enemy.x, enemy.y);
+      if (now === 0) return false;
+      const steps = [];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const x = enemy.x + dx, y = enemy.y + dy, heat = this.heatAt(x, y);
+        if ((dx || dy) && heat < now) steps.push([x, y, heat * 10 + Math.hypot(x - this.state.hero.x, y - this.state.hero.y)]);
+      }
+      if (!steps.sort((a, b) => a[2] - b[2]).some(([x, y]) => this.tryMoveEnemy(enemy, x, y))) return false;
+      this.dreadFire(enemy);
+      return true;
+    }
+    dreadFire(enemy) {
+      const first = !enemy.fireNerve;
+      enemy.fireNerve = (enemy.fireNerve ?? 0) + 1;
+      enemy.cowed = true;
+      enemy.charging = false;
+      if (!first || !this.isVisible(enemy.x, enemy.y)) return;
+      this.emit({ type: "fire_dread", phase: "enemy", x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind });
+      this.addLog(`${enemy.name} ate\u015Ften \xE7ekindi.`, "good");
+      this.emitTipOnce("dread");
+    }
+    /** Ateş yolunu kestiyse karşısında dolanır. false: yanından geçip yaklaşabildi. */
+    waitOutFire(enemy, fromX, fromY) {
+      if (this.heroDist(enemy) < this.heroDist({ x: fromX, y: fromY })) {
+        enemy.cowed = void 0;
+        return false;
+      }
+      const h = this.state.hero, spots = [], moved = enemy.x !== fromX || enemy.y !== fromY;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const p = { x: enemy.x + dx, y: enemy.y + dy }, d = this.heroDist(p);
+        if ((dx || dy) && d >= 2 && d <= 5 && this.heatAt(p.x, p.y) === 0) spots.push(p);
+      }
+      const to = spots[Math.floor(Math.random() * spots.length)];
+      if (to && !moved && Math.random() < 0.7) this.tryMoveEnemy(enemy, to.x, to.y);
+      if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
+      enemy.stuckTurns = 0;
+      this.dreadFire(enemy);
+      return true;
+    }
+    /** Tutuşan hayvan can havliyle suya, su yoksa uzağa koşar; geçtiği çimeni de tutuşturabilir. Art arda tutuşmada yeniden paniklemez. */
+    burnPanic(enemy) {
+      if ((enemy.burnTurns ?? 0) <= 0 || KIND_SPECS[enemy.kind].family !== "beast") return false;
+      const since = this.state.turn - (enemy.panicAt ?? -99), f = this.state.floor;
+      if (since >= 2 && since < 14) return false;
+      const pools = [];
+      for (let y = enemy.y - 6; y <= enemy.y + 6; y++) for (let x = enemy.x - 6; x <= enemy.x + 6; x++) {
+        if (x >= 0 && y >= 0 && x < f.width && y < f.height && isWaterMaterial(this.getTile(x, y)) && isWalkableTile(this.getTile(x, y)) && !this.getEnemyAt(x, y)) pools.push({ x, y });
+      }
+      const gap = (p) => Math.hypot(p.x - enemy.x, p.y - enemy.y);
+      const pool = pools.sort((a, b) => gap(a) - gap(b)).slice(0, 4).find((p) => {
+        const n = findPath(f, enemy.x, enemy.y, p.x, p.y, (x, y) => this.heroDist({ x, y }) === 0, true).length;
+        return n > 0 && n <= 9;
+      });
+      if (!pool && enemy.kind === "deer") return false;
+      const x0 = enemy.x, y0 = enemy.y;
+      for (let i = 0; i < 2 && enemy.hp > 0; i++) {
+        const x = enemy.x, y = enemy.y;
+        if (pool) this.moveEnemyOneStepToward(enemy, pool.x, pool.y);
+        else if (!this.stepAway(enemy)) this.tryMoveEnemy(enemy, x + randInt2(-1, 1), y + randInt2(-1, 1));
+        if (enemy.x === x && enemy.y === y) break;
+        if (isFlammableMaterial(this.getTile(x, y)) && Math.random() < 0.4) this.addOrRefreshHazard(x, y, "fire", getTileMaterial(this.getTile(x, y)).burnDuration ?? 3);
+        if (isWaterMaterial(this.getTile(enemy.x, enemy.y))) break;
+      }
+      if (enemy.x === x0 && enemy.y === y0) return false;
+      if (since >= 14) {
+        enemy.panicAt = this.state.turn;
+        if (this.isVisible(x0, y0)) {
+          this.emit({ type: "enemy_mood", phase: "enemy", x: x0, y: y0, actorId: enemy.id, enemyKind: enemy.kind, mood: "fear" });
+          this.addLog(pool ? `Tutu\u015Fan ${enemy.name} suya ko\u015Fuyor.` : `Tutu\u015Fan ${enemy.name} can havliyle ka\xE7\u0131yor.`, "good");
+        }
+      }
+      enemy.cowed = true;
+      enemy.charging = false;
+      enemy.sawHeroLastTurn = false;
+      if (enemy.hp > 0 && isWaterMaterial(this.getTile(enemy.x, enemy.y)) && !isFlying(enemy.kind)) {
+        enemy.burnTurns = 0;
+        if (this.isVisible(enemy.x, enemy.y)) this.emit({ type: "steam_hiss", phase: "enemy", x: enemy.x, y: enemy.y });
+      }
+      return true;
+    }
+    /** Güve ateşi görünce avını bırakır, çevresinde döner, arada bir içine dalar. */
+    lureByFlame(enemy) {
+      if (enemy.kind !== "moon_moth") return false;
+      const f = this.state.floor, gap = (p) => Math.max(Math.abs(p.x - enemy.x), Math.abs(p.y - enemy.y));
+      const flames = [...(f.hazards ?? []).filter((z) => z.kind === "fire"), ...(f.roomProps ?? []).filter((p) => p.kind === "campfire" && !p.used)];
+      const goal = flames.filter((p) => gap(p) <= 6 && hasLineOfSight(f, enemy.x, enemy.y, p.x, p.y)).sort((a, b) => gap(a) - gap(b))[0];
+      if (!goal) {
+        enemy.drawn = void 0;
+        return false;
+      }
+      if (!enemy.drawn) {
+        enemy.drawn = true;
+        if (this.isVisible(enemy.x, enemy.y)) this.addLog(`${enemy.name} ate\u015Fe kap\u0131ld\u0131.`, "good");
+      }
+      enemy.state = "wandering";
+      enemy.searchTurns = void 0;
+      enemy.charging = false;
+      enemy.sawHeroLastTurn = false;
+      if (gap(goal) > 1) {
+        this.moveEnemyOneStepToward(enemy, goal.x, goal.y);
+        return true;
+      }
+      if (Math.random() < 0.25) enemy.state = "hunting";
+      const ring = [];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const p = { x: goal.x + dx, y: goal.y + dy };
+        if (gap(p) === 1 && (dx || dy)) ring.push(p);
+      }
+      if (enemy.state !== "hunting" || !this.tryMoveEnemy(enemy, goal.x, goal.y)) ring.sort(() => Math.random() - 0.5).some((p) => this.tryMoveEnemy(enemy, p.x, p.y));
+      enemy.state = "wandering";
+      return true;
     }
     moveEnemyOneStepToward(enemy, gx, gy) {
       const dx = Math.sign(gx - enemy.x);
@@ -26545,7 +26841,8 @@
     /** Engellerin çevresinden dolaşan yolun ilk adımı */
     stepAlongPath(enemy, gx, gy) {
       const f = this.state.floor;
-      const busy = (x, y) => (x !== gx || y !== gy) && !!this.getEnemyAt(x, y) && (x !== enemy.x || y !== enemy.y);
+      const wary = dreadsFire(enemy.kind) && (enemy.fireNerve ?? 0) < FIRE_NERVE && this.heatAt(enemy.x, enemy.y) === 0;
+      const busy = (x, y) => (x !== gx || y !== gy) && (!!this.getEnemyAt(x, y) && (x !== enemy.x || y !== enemy.y) || wary && this.heatAt(x, y) > 0);
       const path = findPath(f, enemy.x, enemy.y, gx, gy, busy, true);
       if (enemy.state === "hunting" && f.blocks?.length && (path.length === 0 || path.length > 12)) {
         const through = findPath(f, enemy.x, enemy.y, gx, gy, busy, true, true);
@@ -26566,9 +26863,27 @@
       if (!isWalkableTile(tile2) && !(tile2 === 45 /* Chasm */ && isFlying(enemy.kind))) return false;
       if (this.getEnemyAt(nx, ny)) return false;
       if (enemy.state !== "hunting" && this.getHazardAt(nx, ny)?.kind === "fire" && getAffinity(enemy, "fire") > 0) return false;
+      if (dreadsFire(enemy.kind) && !this.isHeroAlly(enemy)) {
+        const to = this.heatAt(nx, ny);
+        if (to > this.heatAt(enemy.x, enemy.y) && (to === 2 || (enemy.fireNerve ?? 0) < FIRE_NERVE)) {
+          enemy.cowed = true;
+          return false;
+        }
+      }
       const dx = nx - enemy.x, dy = ny - enemy.y;
       if (dx !== 0 && dy !== 0) {
         if (!isWalkableTile(this.getTile(enemy.x + dx, enemy.y)) && !isWalkableTile(this.getTile(enemy.x, enemy.y + dy))) return false;
+      }
+      if (isLimping(enemy)) {
+        if ((enemy.limpSteps ?? 0) >= 2) {
+          enemy.limpSteps = 0;
+          if (this.isVisible(enemy.x, enemy.y)) {
+            this.emit({ type: "limp_hitch", phase: "enemy", x: enemy.x, y: enemy.y, targetX: nx, targetY: ny, actorId: enemy.id, enemyKind: enemy.kind });
+            this.emitTipOnce("limp");
+          }
+          return true;
+        }
+        enemy.limpSteps = (enemy.limpSteps ?? 0) + 1;
       }
       if (tile2 === 4 /* DoorClosed */) {
         const lockedShortcut = (this.state.floor.oneWayDoors ?? []).some((d) => !d.unlocked && d.x === nx && d.y === ny);
@@ -49033,6 +49348,156 @@
     };
   }
 
+  // src/render/moodfx.ts
+  var BEAT_DUR = { flinch: 0.42, roar: 0.62, hitch: 0.46, buckle: 0.5 };
+  var ROAR_STOMP = 0.34;
+  function makeMoodView() {
+    return { k: { limp: 0, fear: 0, rage: 0, stalk: 0, cower: 0 }, wait: 0, beat: null };
+  }
+  function easeMood(v, want, dt) {
+    if (v.beat && (v.beat.age += dt) >= v.beat.dur) v.beat = null;
+    if (v.wait > 0) {
+      v.wait -= dt;
+      return;
+    }
+    for (const p of Object.keys(v.k)) v.k[p] = c01(v.k[p] + (want[p] ? dt / 0.22 : -dt / 0.3));
+  }
+  function startBeat(v, kind, dir) {
+    v.beat = { kind, age: 0, dur: BEAT_DUR[kind], dir: dir >= 0 ? 1 : -1 };
+  }
+  function poseMood(c, v, t, id, facing, walk) {
+    const { limp, fear, rage, stalk, cower } = v.k;
+    const L = sm(limp), S = sm(stalk) * (1 - sm(rage)), F = Math.max(sm(fear), sm(cower) * 0.75), R = sm(rage);
+    if (L + S + F + R <= 1e-3 && !v.beat) return;
+    const seed = id * 1.7;
+    c.translate(50, 90);
+    if (L > 0) {
+      const dip = Math.sin(walk * Math.PI), rest = 0.5 + 0.5 * Math.sin(t * 1.9 + seed);
+      c.rotate(facing * L * (0.055 + 0.02 * rest + 0.13 * dip));
+      c.translate(-facing * 2.2 * L, 0);
+      c.scale(1 + 0.03 * L * dip, 1 - L * (0.035 + 0.015 * rest + 0.09 * dip));
+    }
+    if (S > 0) {
+      c.translate(Math.sin(t * 2.6 + seed) * 1.8 * S, 0);
+      c.rotate(facing * 0.07 * S);
+      c.scale(1 + 0.07 * S, 1 - S * (0.15 + 0.015 * Math.sin(t * 2.6 + seed + 1)));
+    }
+    if (F > 0) {
+      c.translate(Math.sin(t * 36 + seed) * 0.8 * F, 0);
+      c.rotate(-facing * 0.1 * F * (walk > 0 ? -0.8 : 1));
+      c.scale(1 - 0.03 * F, 1 - 0.1 * F);
+    }
+    if (R > 0) {
+      const br = Math.sin(t * 8.4 + seed);
+      c.rotate(facing * 0.085 * R);
+      c.scale(1 + R * (0.05 + 0.022 * br), 1 + R * (0.03 + 0.035 * br));
+    }
+    const b = v.beat;
+    if (b) {
+      const p = c01(b.age / b.dur);
+      if (b.kind === "flinch") {
+        const up = Math.sin(c01(p / 0.42) * Math.PI), back = eo(p / 0.42) * (1 - sm((p - 0.6) / 0.4));
+        c.translate(-b.dir * 7 * back, -9 * up);
+        c.rotate(-b.dir * 0.16 * back);
+        c.scale(1 - 0.05 * up, 1 + 0.07 * up - 0.05 * back);
+      } else if (b.kind === "roar") {
+        const rear = b.age < 0.24 ? sm(b.age / 0.24) : 1 - sm((b.age - 0.24) / 0.1), slam = b.age < ROAR_STOMP - 0.06 ? 0 : sm((b.age - ROAR_STOMP + 0.06) / 0.08) * (1 - sm((b.age - ROAR_STOMP - 0.04) / 0.22));
+        c.rotate(b.dir * (-0.2 * rear + 0.13 * slam));
+        c.translate(b.dir * (-3 * rear + 5 * slam), 0);
+        c.scale(1 + 0.02 * rear + 0.08 * slam, 1 + 0.13 * rear - 0.1 * slam);
+      } else {
+        const deep = b.kind === "buckle" ? 1.35 : 1, go = Math.sin(c01(p / 0.36) * Math.PI / 2) * (1 - sm((p - 0.36) / 0.64)), sink = Math.sin(c01((p - 0.14) / 0.86) * Math.PI);
+        c.translate(b.dir * (b.kind === "buckle" ? -2 : 7) * go, 0);
+        c.rotate(b.dir * (0.17 * go + 0.06 * sink) * deep);
+        c.scale(1 + 0.05 * sink * deep, 1 - 0.13 * sink * deep);
+      }
+    }
+    c.translate(-50, -90);
+  }
+  function drawMoodSigns(ctx, v, x, y, ts, t, id, facing, low) {
+    const F = Math.max(sm(v.k.fear), sm(v.k.cower) * 0.8), R = sm(v.k.rage), head = y + ts * (low ? 0.42 : 0.16);
+    if (F > 0.02) {
+      ctx.save();
+      ctx.lineJoin = "round";
+      for (let i = 0; i < 3; i++) {
+        const p = (t * 1.35 + i / 3 + rnd(id, i)) % 1, s = i === 1 ? -1 : 1, a = F * Math.min(1, p / 0.15) * (1 - sm((p - 0.55) / 0.45));
+        if (a <= 0.02) continue;
+        const dx = x + ts * (0.5 + s * (0.2 + 0.2 * eo(p))), dy = head - ts * (0.1 * Math.sin(p * Math.PI) - 0.16 * p * p), r = ts * 0.062;
+        ctx.globalAlpha = a;
+        ctx.save();
+        ctx.translate(dx, dy);
+        ctx.rotate(s * (0.9 - 0.5 * p));
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.9);
+        ctx.quadraticCurveTo(r * 1.15, -r * 0.2, 0, r);
+        ctx.quadraticCurveTo(-r * 1.15, -r * 0.2, 0, -r * 1.9);
+        ctx.closePath();
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.fillStyle = "#a9dcff";
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    if (R > 0.02) {
+      ctx.save();
+      const cyc = (t * 8.4 + id * 1.7) / TAU;
+      for (let i = 0; i < 2; i++) {
+        const p = (cyc + i * 0.5) % 1, a = R * 0.55 * Math.min(1, p / 0.12) * (1 - sm((p - 0.25) / 0.75));
+        if (a <= 0.02) continue;
+        const d = i ? -1 : 1, dx = x + ts * (0.5 + facing * 0.24 + d * 0.05 + facing * 0.3 * eo(p)), dy = head + ts * (0.13 - 0.12 * p + (i ? 0.03 : 0));
+        ctx.globalAlpha = a;
+        oval(ctx, dx, dy, ts * (0.05 + 0.09 * p), ts * (0.04 + 0.065 * p), "#e9e2dc");
+      }
+      ctx.globalAlpha = R;
+      ctx.lineCap = "round";
+      const mx = x + ts * 0.86, my = y + ts * 0.1, beat = 1 + 0.12 * Math.sin(t * 8.4 + id * 1.7), u = ts * 0.085 * beat;
+      for (const [col, w] of [[INK, 5], ["#ff5a4e", 2.4]]) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+          ctx.moveTo(mx + sx * u * 0.35, my + sy * u * 1.25);
+          ctx.quadraticCurveTo(mx + sx * u * 0.4, my + sy * u * 0.4, mx + sx * u * 1.25, my + sy * u * 0.35);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+  function fxStomp(x, y) {
+    const seed = x * 3.7 + y * 6.1;
+    return {
+      age: 0,
+      dur: 0.5,
+      layer: "floor",
+      draw: (ctx, css, ts, p) => {
+        const [px, py] = css(x + 0.5, y + 0.88);
+        for (let i = 0; i < 9; i++) {
+          const s = i % 2 ? 1 : -1, d = ts * (0.16 + 0.42 * rnd(seed, i)) * eo(p), dx = px + s * d, up = ts * 0.12 * Math.sin(p * Math.PI) * rnd(seed, i + 20);
+          if (i % 3) oval(ctx, dx, py - up, ts * (0.06 + 0.09 * p), ts * (0.04 + 0.05 * p), `rgba(176, 164, 146, ${(0.42 * (1 - p)).toFixed(2)})`);
+          else {
+            ctx.save();
+            ctx.globalAlpha = 1 - sm((p - 0.6) / 0.4);
+            ctx.translate(dx, py - up * 2.2);
+            ctx.rotate(p * 5 * s);
+            ctx.fillStyle = "#7584a8";
+            ctx.strokeStyle = INK;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.rect(-ts * 0.03, -ts * 0.025, ts * 0.06, ts * 0.05);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+    };
+  }
+  var LOW_HEAD = /* @__PURE__ */ new Set(["rat", "crypt_bat", "cinder_hound", "ember_beetle", "cistern_crab", "cistern_stalker", "moon_moth"]);
+
   // src/render/pitfx.ts
   var SHARDS = [
     [[0, 0], [0.55, 0], [0.42, 0.4], [0, 0.46]],
@@ -49669,7 +50134,10 @@
       this.initialized = true;
     }
     makeEnemyVis(e) {
+      const mood = makeMoodView();
+      if (isLimping(e)) mood.k.limp = 1;
       return {
+        mood,
         x: e.x,
         y: e.y,
         shownHp: e.hp,
@@ -52616,6 +53084,36 @@
           this.schedule(enemyPhaseDelay, () => {
             sfx.monsterAlert(ev.enemyKind ?? "rat");
           });
+        } else if (ev.type === "enemy_mood") {
+          const dead = ev.targetX !== void 0 ? events.find((q) => q.type === "enemy_death" && q.x === ev.targetX && q.y === ev.targetY) : void 0;
+          const at = dead ? heroHitAt(dead) + 0.16 : enemyPhaseDelay, v = this.enemyVis.get(ev.actorId ?? -1), dir = (ev.targetX ?? state.hero.x) >= ev.x ? 1 : -1;
+          if (v) v.mood.wait = Math.max(v.mood.wait, at);
+          this.schedule(at, () => {
+            const rage = ev.mood === "rage";
+            sfx.monsterMood(ev.enemyKind ?? "rat", rage);
+            if (v) startBeat(v.mood, rage ? "roar" : "flinch", dir);
+            if (rage) {
+              this.addFx(fxStomp(ev.x, ev.y), ROAR_STOMP);
+              this.schedule(ROAR_STOMP, () => this.triggerShake(0, 1, 1.6, 0.12));
+            }
+          });
+        } else if (ev.type === "limp_hitch") {
+          this.schedule(enemyPhaseDelay + 0.02, () => {
+            const v = this.enemyVis.get(ev.actorId ?? -1);
+            if (!v) return;
+            sfx.limpDrag();
+            startBeat(v.mood, "hitch", (ev.targetX ?? ev.x) - ev.x || (state.enemies.find((q) => q.id === ev.actorId)?.facing ?? 1));
+            this.addFx(fxDust(ev.x + 0.5, ev.y + 0.9, ev.x - (ev.targetX ?? ev.x), 0, 3, 0.7), 0.1);
+            if (this.getEnemyMaterial(ev.enemyKind, false) === "blood") this.addMark(state, ev.x, ev.y, "blood", 0.45);
+          });
+        } else if (ev.type === "pack_stalk") {
+          this.schedule(enemyPhaseDelay + 0.05, () => sfx.packGrowl(ev.enemyKind ?? "rat"));
+        } else if (ev.type === "fire_dread") {
+          this.schedule(enemyPhaseDelay + 0.05, () => {
+            sfx.monsterMood(ev.enemyKind ?? "rat", false);
+            const v = this.enemyVis.get(ev.actorId ?? -1);
+            if (v) startBeat(v.mood, "flinch", state.hero.x - ev.x);
+          });
         } else if (ev.type === "enemy_hurt") {
           const hurtDelay = heroHitAt(ev);
           this.schedule(hurtDelay, () => {
@@ -53341,7 +53839,7 @@
         if (this.heroCastAnim.age >= this.heroCastAnim.duration) this.heroCastAnim = null;
       }
       this.advanceHeroSkills(state, dt);
-      const aliveIds = /* @__PURE__ */ new Set();
+      const aliveIds = /* @__PURE__ */ new Set(), f0 = state.floor;
       for (const e of state.enemies) {
         aliveIds.add(e.id);
         const cur = this.enemyVis.get(e.id);
@@ -53366,7 +53864,7 @@
             cur.holdPosTimer = Math.max(0, cur.holdPosTimer - dt);
           } else {
             if (Math.hypot(e.x - cur.x, e.y - cur.y) > 0.08) {
-              const wDur = e.kind === "statue" || e.kind === "warden" ? 0.22 : e.kind === "deer" ? 0.2 : 0.15;
+              const wDur = (e.kind === "statue" || e.kind === "warden" ? 0.22 : e.kind === "deer" ? 0.2 : 0.15) + 0.1 * cur.mood.k.limp;
               cur.walkDuration = wDur;
               cur.walkTimer = wDur;
               const eTile = state.floor.tiles[e.y * state.floor.width + e.x];
@@ -53376,9 +53874,16 @@
                 this.grassBends.set(`${e.x},${e.y}`, { dir: e.x >= cur.x ? 1 : -1, age: 0, duration: 0.48 });
               }
             }
-            cur.x += (e.x - cur.x) * lerpF;
-            cur.y += (e.y - cur.y) * lerpF;
+            const drag = 1 - 0.45 * cur.mood.k.limp;
+            cur.x += (e.x - cur.x) * lerpF * drag;
+            cur.y += (e.y - cur.y) * lerpF * drag;
           }
+          const limps = isLimping(e, cur.shownHp), live = !(e.frozenTurns || e.stunTurns || e.waterPrisonTurns);
+          if (limps && cur.mood.k.limp === 0 && live) {
+            startBeat(cur.mood, "buckle", e.facing ?? 1);
+            if (f0.visible[e.y * f0.width + e.x] === 1) sfx.limpDrag();
+          }
+          easeMood(cur.mood, { limp: limps && live, fear: e.mood === "fear" && live, rage: e.mood === "rage" && live, stalk: !!e.stalking && live, cower: !!e.cowed && e.mood !== "fear" && live }, dt);
           if (cur.react && (cur.react.age += dt) >= cur.react.dur) cur.react = null;
           if (cur.rise < 9) {
             cur.rise += dt;
@@ -55095,6 +55600,7 @@
             c.rotate(Math.sin(t * 4.6 + e.id * 1.7) * 0.22 * vortexLift);
             c.translate(-50, -60);
           }
+          poseMood(c, v.mood, t, e.id, e.facing ?? 1, mWalkPhase);
           if (v.react) this.applyReact(c, v.react, e.facing ?? 1);
           if (Math.abs(v.squashX - 1) > 0.01 || Math.abs(v.squashY - 1) > 0.01) {
             c.translate(50, 90);
@@ -55327,6 +55833,7 @@
           }
           ctx.restore();
         }
+        drawMoodSigns(ctx, v.mood, ex, ey, this.tileCssPx, t, e.id, e.facing ?? 1, LOW_HEAD.has(e.kind));
         if ((e.pinTurns ?? 0) > 0 && statusLive) drawPinnedFoot(ctx, ex, ey, this.tileCssPx, t);
         if ((e.sunderTurns ?? 0) > 0 && statusLive) drawBrokenShield(ctx, ex, ey - 2, 5.4);
         if (isAngryDuelist) {
@@ -58565,7 +59072,7 @@
       box.appendChild(row);
     }
     const rule = KIND_RULES[kind];
-    const lines = [rule ? rule.slice(rule.indexOf(":") + 2) : "", known ? info.text : "Zaaf\u0131n\u0131 bilmiyorsun. Farkl\u0131 silah ve b\xFCy\xFCler dene."];
+    const lines = [rule ? rule.slice(rule.indexOf(":") + 2) : "", known ? info.text : "Zaaf\u0131n\u0131 bilmiyorsun. Farkl\u0131 silah ve b\xFCy\xFCler dene.", known ? habitText(kind) : ""];
     for (const l of lines) if (l) {
       const p = document.createElement("p");
       p.textContent = l[0].toLocaleUpperCase("tr") + l.slice(1);
@@ -58700,6 +59207,17 @@
     c.restore();
   };
   var foe = (k, sleeping = false) => figure((c) => drawMonsterCraft(c, k, 0.4, { sleeping }));
+  var feel = (k, part) => (c, s) => {
+    const v = makeMoodView();
+    v.k[part] = 1;
+    figure((g) => {
+      g.save();
+      poseMood(g, v, 0.5, 2, 1, part === "limp" ? 0.5 : 0);
+      drawMonsterCraft(g, k, 0.4, { facing: 1 });
+      g.restore();
+    })(c, s);
+    drawMoodSigns(c, v, 0, s * 0.06, s * 0.94, 0.5, 2, 1, LOW_HEAD.has(k));
+  };
   var basin = (o) => (c, s) => drawCoatBasin(c, 0, 0, s, o, 1, -1, 0.6);
   var hero = figure((c) => drawHeroModular(c, { head: "helm_chain", body: "body_chain", boots: "boots_chain", weapon: "runeblade" }, 0.3));
   var water = (c, s) => tile(c, s, "#1f4d74", "#5fb0dc");
@@ -58812,7 +59330,12 @@
       { pic: hud("bestiary"), title: "G\xFCnl\xFCk", text: "Zaaf\u0131na vurdu\u011Fun canavar\u0131 tan\u0131rs\u0131n. B\xFCt\xFCn huyu g\xFCnl\xFC\u011F\xFCne yaz\u0131l\u0131r, \xF6lsen de silinmez." },
       { pic: sign("star"), title: "Zay\u0131f", text: "Zay\u0131f oldu\u011Fu hasar 1,5 ya da 2 kat iner. Akraba canavarlar \xE7o\u011Fu zaman ayn\u0131 \u015Feye zay\u0131ft\u0131r." },
       { pic: sign("armor"), title: "Dayan\u0131kl\u0131", text: "Dayan\u0131kl\u0131 oldu\u011Fu hasar yar\u0131ya d\xFC\u015Fer. Baz\u0131s\u0131 da hi\xE7 i\u015Flemez." },
-      { pic: foe("skeleton"), title: "Bas\u0131l\u0131 tut", text: "Canavara bas\u0131l\u0131 tutunca kart\u0131 a\xE7\u0131l\u0131r: can\u0131, hasar\u0131 ve o ana dek denediklerin." }
+      { pic: foe("skeleton"), title: "Bas\u0131l\u0131 tut", text: "Canavara bas\u0131l\u0131 tutunca kart\u0131 a\xE7\u0131l\u0131r: can\u0131, hasar\u0131 ve o ana dek denediklerin." },
+      { pic: feel("skeleton", "limp"), title: "Topallama", text: "Can\u0131 azalan y\xFCr\xFCrken aksar. Ka\xE7mak da yeti\u015Fmek de kolayla\u015F\u0131r. Ta\u015F, bal\xE7\u0131k ve u\xE7anlar aksamaz." },
+      { pic: feel("rat", "fear"), title: "Korku", text: "Kimi canavar arkada\u015F\u0131 \xF6l\xFCnce ka\xE7ar. S\u0131rt\u0131 d\xF6n\xFCkken vur, ama yolundaki uyuyanlar\u0131 uyand\u0131r\u0131r." },
+      { pic: feel("cinder_hound", "rage"), title: "\xD6fke", text: "Kimi de \xF6fkelenir: h\u0131zlan\u0131r, sert vurur ama kendini korumaz. K\u0131sa s\xFCrer." },
+      { pic: feel("cinder_hound", "stalk"), title: "S\xFCr\xFC", text: "S\u0131\xE7an, taz\u0131 ve sancak erleri \xE7evreni sar\u0131nca birlikte at\u0131l\u0131r. S\u0131rt\u0131n\u0131 duvara ver ya da birini erken yakala." },
+      { pic: camp, title: "Ate\u015F korkusu", text: "Hayvanlar ate\u015Fe yakla\u015Fmaz, tutu\u015Fan suya ko\u015Far. Uzun beklersen al\u0131\u015F\u0131rlar. G\xFCve ise ate\u015Fe u\xE7ar." }
     ] },
     { id: "kacis", title: "Ka\xE7\u0131\u015F", rows: [
       { pic: (c, s) => {
