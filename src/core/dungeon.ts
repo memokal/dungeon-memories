@@ -3780,7 +3780,13 @@ export function generateFloor(
   }
   ensureReachable();
   // İki kasa birbirine değerse biri öbürünün duvarını açabiliyor (binlerce katta bir): kat baştan kurulur.
-  if (trials.some((t) => reachableFromSpawn(t.vault.x + (t.vault.w >> 1), t.vault.y + (t.vault.h >> 1)))) {
+  // Kasa duvarına gömülen anahtar ya da başka kasanın içine açılan kapı da aynı şekilde baştan kurulur.
+  const sealed = (x: number, y: number) => trials.some((t) => x >= t.vault.x && x < t.vault.x + t.vault.w && y >= t.vault.y && y < t.vault.y + t.vault.h);
+  const lost = [
+    ...trials.map((t) => ({ x: t.x - t.dx, y: t.y - t.dy })),
+    ...items.filter((it) => (it.kind === 'key' || it.kind === 'chest' || it.visual === 'key_shard_1') && it.x !== undefined && !sealed(it.x, it.y!)).map((it) => ({ x: it.x!, y: it.y! })),
+  ].some((p) => !reachableFromSpawn(p.x, p.y));
+  if (lost || trials.some((t) => reachableFromSpawn(t.vault.x + (t.vault.w >> 1), t.vault.y + (t.vault.h >> 1)))) {
     return generateFloor(depth, startEntityId, activePotionColors, difficulty, activeScrollGlyphs, richHardMode, plan);
   }
 
