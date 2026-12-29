@@ -59,7 +59,7 @@ export function renderStatsHtml(c: StatsSheetContext): string {
   const extras: string[] = [];
   if (st.lifesteal > 0) extras.push(`Her vuruşta +${st.lifesteal} can`);
   if (st.manaOnHit > 0) extras.push(`Her vuruşta +${st.manaOnHit} mana`);
-  if (st.onHitKnockback > 0) extras.push(`Vuruş ${st.onHitKnockback} kare iter`);
+  if (st.pushPct > 0) extras.push(`Vuruş %${st.pushPct} ihtimalle iter`);
   if (st.waterSplashLevel > 0) extras.push(`Vuruş ${st.waterSplashLevel * 2 - 1}×${st.waterSplashLevel * 2 - 1} kareyi ıslatır`);
   if (st.armorPenPct > 0) extras.push(`Zırhın %${st.armorPenPct} kadarını deler`);
   if (st.magicPenPct > 0) extras.push(`Büyü korumasını %${st.magicPenPct} kırar`);

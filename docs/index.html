@@ -9132,6 +9132,10 @@
       rarity: bp.rarity
     };
   }
+  function itemPushPct(it) {
+    return (it.kind === "weapon" && it.weaponTrait === "knockback" ? Math.round((5 + 3 * (it.weight ?? 5)) / 5) * 5 : 0) + (it.onHitKnockback ? 10 + 10 * it.onHitKnockback : 0);
+  }
+  var PUSH_CAP = 60;
   var WEAPON_CATALOG = [
     // Kılıçlar (Bronz Tavan: 8 · Kesme · Odak: Denge · Ters: Tavan · >=8 Yük Çift El)
     { visual: "runeblade", name: "K\u0131sa K\u0131l\u0131\xE7", desc: "Hafif ve dengeli tek el kesme k\u0131l\u0131c\u0131.", dmgType: "slash", minDmg: 3, maxDmg: 6, weight: 4, minQuality: -3, rarity: "common" },
@@ -9149,7 +9153,7 @@
     { visual: "battleaxe_double", name: "\xC7ift A\u011F\u0131zl\u0131 Balta", desc: "\xC7elik ve \xFCzeri iki y\xFCz\xFC keskin devasa \xE7ift el sava\u015F baltas\u0131.", dmgType: "slash", minDmg: 2, maxDmg: 11, weight: 10, weaponTrait: "cleave", minQuality: -1, rarity: "rare" },
     { visual: "executioner_axe", name: "Cellat Baltas\u0131", desc: "Ay \xC7eli\u011Fi ve \xFCzeri oyunun en y\xFCksek tavanl\u0131 dev \xE7ift el baltas\u0131.", dmgType: "slash", minDmg: 3, maxDmg: 12, weight: 12, weaponTrait: "cleave", minQuality: 1, isSpecial: true, rarity: "memory" },
     // Topuzlar & Balyozlar (Bronz Tavan: 10 · Ezme · Geri İtme · Odak: Yüksek Taban · Ters: Tavan · >=8 Yük Çift El)
-    { visual: "mace", name: "Sava\u015F Topuzu", desc: "Tutarl\u0131 ve g\xFCvenilir tek el ezme topuzu; hedefi geri iter.", dmgType: "crush", minDmg: 3, maxDmg: 5, weight: 5, weaponTrait: "knockback", minQuality: -3, rarity: "rare" },
+    { visual: "mace", name: "Sava\u015F Topuzu", desc: "Tutarl\u0131 ve g\xFCvenilir tek el ezme topuzu; arada hedefi geri iter.", dmgType: "crush", minDmg: 3, maxDmg: 5, weight: 5, weaponTrait: "knockback", minQuality: -3, rarity: "rare" },
     { visual: "spiked_maul", name: "Dikenli Balyoz", desc: "Balyoz felsefesine ayk\u0131r\u0131: geni\u015F aral\u0131kla erken 10 ezme tavan\u0131 kovalayan \xE7ift el balyoz.", dmgType: "crush", minDmg: 1, maxDmg: 10, weight: 8, weaponTrait: "knockback", minQuality: -2, rarity: "rare" },
     { visual: "flail", name: "Zincirli G\xFCrz", desc: "\xC7elik ve \xFCzeri y\xFCksek tabanl\u0131 tek el zincirli g\xFCrz.", dmgType: "crush", minDmg: 4, maxDmg: 7, weight: 7, weaponTrait: "knockback", minQuality: -1, rarity: "rare" },
     { visual: "warhammer", name: "Sava\u015F \xC7ekici", desc: "Ay \xC7eli\u011Fi ve \xFCzeri hem y\xFCksek taban hem 10 tavanl\u0131 a\u011F\u0131r \xE7ift el sava\u015F \xE7ekici.", dmgType: "crush", minDmg: 5, maxDmg: 10, weight: 10, weaponTrait: "knockback", minQuality: 1, isSpecial: true, rarity: "memory" },
@@ -9392,7 +9396,7 @@
   ];
   var NECKLACE_PASSIVE_CATALOG = [
     { passive: "neck_lifesteal", trinketType: "necklace", name: "Vampir Kolyesi", desc: "Her ba\u015Far\u0131l\u0131 fiziksel vuru\u015Fta can \xE7alar.", baseLabel: "1 Can \xC7alma", upgradeLabel: "+1 / +1", defaultVisual: "amulet_fire", rarity: "memory" },
-    { passive: "neck_knockback", trinketType: "necklace", name: "Darbe Kolyesi", desc: "Vurdu\u011Fun d\xFC\u015Fman\u0131 geriye ittirir (duvara \xE7arparsa ek hasar & sersem).", baseLabel: "+1 Kare \u0130ttirme", upgradeLabel: "+1 / +1", defaultVisual: "amulet_fang", rarity: "memory" },
+    { passive: "neck_knockback", trinketType: "necklace", name: "Darbe Kolyesi", desc: "Vuru\u015Flar\u0131n arada d\xFC\u015Fman\u0131 geriye iter (duvara \xE7arparsa ek hasar ve sersem).", baseLabel: "%20 \u0130tme \u015Eans\u0131", upgradeLabel: "+%10 / +%10", defaultVisual: "amulet_fang", rarity: "memory" },
     { passive: "neck_water_bath", trinketType: "necklace", name: "Su Banyosu Kolyesi", desc: "Vurdu\u011Funda rakibin alt\u0131ndaki alan\u0131 kare \u015Feklinde suya \xE7evirir.", baseLabel: "1\xD71 Su Banyosu (+1)", upgradeLabel: "3\xD73 \u2192 5\xD75", defaultVisual: "amulet_crescent", rarity: "memory" },
     { passive: "neck_armor_pen", trinketType: "necklace", name: "Z\u0131rh K\u0131ran Kolye", desc: "D\xFC\u015Fman\u0131n fiziksel Koruma de\u011Ferinin y\xFCzdesel k\u0131sm\u0131n\u0131 yok sayar.", baseLabel: "%20 Z\u0131rh Delme", upgradeLabel: "+%10 / +%10", defaultVisual: "amulet_fang", rarity: "memory" },
     { passive: "neck_elem_res", trinketType: "necklace", name: "Element Muskas\u0131", desc: "Rastgele bir b\xFCy\xFC elementine y\xFCksek diren\xE7 sa\u011Flar.", baseLabel: "+%15 Element Direnci", upgradeLabel: "+%5 / +%5", defaultVisual: "amulet_medallion", rarity: "memory" },
@@ -9543,7 +9547,7 @@
     { id: "sword", label: "K\u0131sa K\u0131l\u0131\xE7", sub: "Dengeli, her i\u015Fe yarar", visual: "runeblade", quality: -3 },
     { id: "spear", label: "Avc\u0131 M\u0131zra\u011F\u0131", sub: "\u0130ki kare \xF6teden deler", visual: "spear", quality: -3 },
     { id: "axe", label: "Sava\u015F Baltas\u0131", sub: "Yandakilere de de\u011Fer", visual: "axe", quality: -3 },
-    { id: "mace", label: "Sava\u015F Topuzu", sub: "Ezer ve geri iter", visual: "mace", quality: -3 },
+    { id: "mace", label: "Sava\u015F Topuzu", sub: "Ezer, arada geri iter", visual: "mace", quality: -3 },
     { id: "dagger", label: "Avc\u0131 Han\xE7eri", sub: "Sessiz, uyuyana \xF6l\xFCmc\xFCl", visual: "dagger", quality: -3 },
     { id: "fist", label: "Sava\u015F Mu\u015Ftas\u0131", sub: "Z\u0131rh\u0131 hi\xE7e sayar", visual: "fist_knuckle", quality: -3 },
     { id: "bow", label: "Avc\u0131 Yay\u0131", sub: "Uzaktan vurur", visual: "bow", quality: -3 },
@@ -14382,6 +14386,7 @@
   var BUMP_DMG = 2;
   var FALL_HURT = 0.22;
   var CLAN_PATROL = 0.5;
+  var SHOVE_CHANCE = 0.35;
   var SHOVERS = /* @__PURE__ */ new Set(["rune_golem", "statue", "chain_warden"]);
   var MEAT_EATERS = /* @__PURE__ */ new Set(["rat", "crypt_bat", "cinder_hound", "cistern_crab", "cistern_stalker"]);
   var MEAT_CHANCE = { rat: 0.1, cistern_crab: 0.25, cinder_hound: 0.15 };
@@ -14459,7 +14464,7 @@
     sword: "Sana sald\u0131ran d\xFC\u015Fmana sonraki vuru\u015Fun %25 daha sert iner.",
     spear: "2 kareden vurur; ayn\u0131 hatta arkada durana da yar\u0131 hasar verir.",
     axe: "Tavan\u0131 y\xFCksek a\u011F\u0131r vuru\u015F; hedefin yan\u0131ndakilere de savurur.",
-    mace: "D\xFC\u015Fman\u0131 geri iter; duvara \xE7arpan 1 tur sersemler.",
+    mace: "Arada d\xFC\u015Fman\u0131 geri iter.",
     dagger: "Seni g\xF6rmeyen d\xFC\u015Fmana ilk vuru\u015Fu \xE7ok serttir.",
     fist: "Ayn\u0131 d\xFC\u015Fmana art arda her vuru\u015F +1 hasar ekler (en \xE7ok +3).",
     bow: "Uzaktan vurur; 3 kare ve \xF6tesinde %25 daha serttir.",
@@ -16546,7 +16551,7 @@
       let bonusMinDmg = 0;
       let bonusMaxDmg = 0;
       let lifesteal = 0;
-      let onHitKnockback = 0;
+      let pushPct = 0;
       let waterSplashLevel = 0;
       let armorPenPct = 0;
       let magicPenPct = 0;
@@ -16586,7 +16591,7 @@
         if (it.bonusMinDmg) bonusMinDmg += it.bonusMinDmg;
         if (it.bonusMaxDmg) bonusMaxDmg += it.bonusMaxDmg;
         if (it.lifesteal) lifesteal += it.lifesteal;
-        if (it.onHitKnockback) onHitKnockback += it.onHitKnockback;
+        pushPct += itemPushPct(it);
         if (it.waterSplashLevel) waterSplashLevel += it.waterSplashLevel;
         if (it.armorPenPct) armorPenPct += it.armorPenPct;
         if (it.magicPenPct) magicPenPct += it.magicPenPct;
@@ -16688,7 +16693,7 @@
         bonusMinDmg,
         bonusMaxDmg,
         lifesteal,
-        onHitKnockback,
+        pushPct: Math.min(PUSH_CAP, inGolem ? 35 : pushPct),
         waterSplashLevel,
         armorPenPct: Math.min(100, armorPenPct),
         magicPenPct: Math.min(100, magicPenPct),
@@ -24018,11 +24023,12 @@
           isSurprise ? `S\xDCRPR\u0130Z KR\u0130T\u0130K (${typeLabel})! ${enemy.name} -${dmg} hasar ald\u0131!${shatterNote}` : isUnstable ? `DENGES\u0130Z ZEM\u0130N KR\u0130T\u0130\u011E\u0130! ${enemy.name} -${dmg} hasar ald\u0131!${shatterNote}` : isCrit ? `KR\u0130T\u0130K ${typeLabel}! ${enemy.name} -${dmg} hasar ald\u0131!${shatterNote}` : `${enemy.name} -${dmg} ${typeLabel} hasar\u0131 ald\u0131.${shatterNote}`,
           isCrit || shatterBonus > 0 ? "memory" : "info"
         );
-        const kbSteps = (!isRangedShot && w?.weaponTrait === "knockback" ? 1 : 0) + st.onHitKnockback;
-        if (kbSteps > 0 && enemy.hp > 0 && enemy.kind !== "dummy" && !enemy.isBoss) {
+        const pushPct = isRangedShot && w?.weaponTrait === "knockback" ? 0 : st.pushPct;
+        if (pushPct > 0 && this.state.turn - (enemy.pushedAt ?? -9) > 1 && Math.random() * 100 < pushPct && enemy.hp > 0 && enemy.kind !== "dummy" && !enemy.isBoss) {
           const startX = enemy.x;
           const startY = enemy.y;
-          const { hit, into } = this.shove(enemy, Math.sign(enemy.x - h.x), Math.sign(enemy.y - h.y), kbSteps);
+          const { hit, into } = this.shove(enemy, Math.sign(enemy.x - h.x), Math.sign(enemy.y - h.y), 1);
+          enemy.pushedAt = this.state.turn;
           if (hit === "wall" || hit === "enemy") {
             enemy.hp -= SLAM_DMG;
             enemy.stunTurns = Math.max(enemy.stunTurns ?? 0, 1);
@@ -24400,7 +24406,7 @@
       } else if (attacker) {
         this.addLog(`Z\u0131rh\u0131n ${sourceName} darbesini tamamen engelledi!`, "good");
       }
-      if (finalDmg > 0 && attacker && !isRanged && this.state.alive && (SHOVERS.has(attacker.kind) || attacker.kind === "warden" && rawDmg >= attacker.dmg * 2)) this.shoveHero(attacker);
+      if (finalDmg > 0 && attacker && !isRanged && this.state.alive && (SHOVERS.has(attacker.kind) && Math.random() < SHOVE_CHANCE || attacker.kind === "warden" && rawDmg >= attacker.dmg * 2)) this.shoveHero(attacker);
       return finalDmg > 0;
     }
     triggerOnDamageGearCurses() {
@@ -57689,7 +57695,7 @@
     const extras = [];
     if (st.lifesteal > 0) extras.push(`Her vuru\u015Fta +${st.lifesteal} can`);
     if (st.manaOnHit > 0) extras.push(`Her vuru\u015Fta +${st.manaOnHit} mana`);
-    if (st.onHitKnockback > 0) extras.push(`Vuru\u015F ${st.onHitKnockback} kare iter`);
+    if (st.pushPct > 0) extras.push(`Vuru\u015F %${st.pushPct} ihtimalle iter`);
     if (st.waterSplashLevel > 0) extras.push(`Vuru\u015F ${st.waterSplashLevel * 2 - 1}\xD7${st.waterSplashLevel * 2 - 1} kareyi \u0131slat\u0131r`);
     if (st.armorPenPct > 0) extras.push(`Z\u0131rh\u0131n %${st.armorPenPct} kadar\u0131n\u0131 deler`);
     if (st.magicPenPct > 0) extras.push(`B\xFCy\xFC korumas\u0131n\u0131 %${st.magicPenPct} k\u0131rar`);
@@ -58136,7 +58142,6 @@
   var activeForgeCtx = null;
   var WEAPON_TRAIT_LABELS = {
     cleave: "Savurma: vurdu\u011Funda biti\u015Fik d\xFC\u015Fmanlara da hasar verir",
-    knockback: "Geri \u0130tme: d\xFC\u015Fman\u0131 savurur; duvara \xE7arparsa +3 hasar & 1 tur Sersem",
     pierce_armor: "Z\u0131rh Delme: d\xFC\u015Fman\u0131n Koruma de\u011Ferini yok sayar",
     backstab: "Suikast: kritik vuru\u015Flarda +%50 ekstra hasar",
     staff_int: "B\xFCy\xFC Asas\u0131: hasar\u0131 G\xFC\xE7 yerine Zeka (INT) ile \xF6l\xE7eklenir"
@@ -59170,7 +59175,7 @@
           tag.textContent = `+${item2.lifesteal}\u2665`;
           tag.style.color = "#ff7890";
         } else if (item2.onHitKnockback) {
-          tag.textContent = `+${item2.onHitKnockback}\u0130`;
+          tag.textContent = `%${itemPushPct(item2)}\u0130`;
           tag.style.color = "#9bf5d8";
         }
       }
@@ -59559,7 +59564,8 @@
       }
       if (item2.ranged) rows.push({ lbl: "Menzil", val: String(item2.range ?? 4), color: "#6be4ff" });
       else if (item2.range && item2.range > 1) rows.push({ lbl: "Menzil", val: String(item2.range), color: "#6be4ff" });
-      if (item2.weaponTrait) passives.push(WEAPON_TRAIT_LABELS[item2.weaponTrait]);
+      if (item2.weaponTrait === "knockback") passives.push(`Vuru\u015Fta %${itemPushPct(item2)} ihtimalle iter; duvara \xE7arpan 3 hasar al\u0131r, 1 tur sersemler`);
+      else if (item2.weaponTrait) passives.push(WEAPON_TRAIT_LABELS[item2.weaponTrait]);
     } else if (item2.prot !== void 0 && item2.prot > 0) {
       primaryLabel = "Koruma";
       primaryVal = String(item2.prot);
@@ -59700,7 +59706,7 @@
     }
     if (item2.bonusAgi) rows.push({ lbl: "\xC7eviklik", val: `+${item2.bonusAgi}`, color: "#8af2b8", diff: cmp("bonusAgi") });
     if (item2.lifesteal) passives.push(`Vuru\u015F ba\u015F\u0131na +${item2.lifesteal} Can \xE7alar`);
-    if (item2.onHitKnockback) passives.push(`Vuru\u015Fta d\xFC\u015Fman\u0131 +${item2.onHitKnockback} kare geriye ittirir`);
+    if (item2.onHitKnockback) passives.push(`Vuru\u015Fta %${itemPushPct(item2)} ihtimalle d\xFC\u015Fman\u0131 iter`);
     if (item2.waterSplashLevel) {
       const side = item2.waterSplashLevel * 2 - 1;
       passives.push(`Vuru\u015Fta rakibin alt\u0131n\u0131 ${side}\xD7${side} kare suya \xE7evirir`);
@@ -59802,7 +59808,7 @@
     if (item2.bonusSight) bits.push(`+${item2.bonusSight} G\xF6r\xFC\u015F`);
     if (item2.bonusStealth) bits.push(`-${item2.bonusStealth} G\xFCr\xFClt\xFC`);
     if (item2.lifesteal) bits.push(`+${item2.lifesteal} Can \xC7alma`);
-    if (item2.onHitKnockback) bits.push(`+${item2.onHitKnockback} \u0130ttirme`);
+    if (item2.onHitKnockback) bits.push(`%${itemPushPct(item2)} \u0130tme`);
     if (item2.waterSplashLevel) bits.push(`${item2.waterSplashLevel * 2 - 1}\xD7${item2.waterSplashLevel * 2 - 1} Su Banyosu`);
     if (item2.armorPenPct) bits.push(`%${item2.armorPenPct} Z\u0131rh Delme`);
     if (item2.magicPenPct) bits.push(`%${item2.magicPenPct} BK K\u0131rma`);

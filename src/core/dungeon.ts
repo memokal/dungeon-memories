@@ -1325,6 +1325,13 @@ export function createSpellbookItem(id: number, element: SpellbookBlueprint['spe
   };
 }
 
+/** Vuruşta itme şansı (%). Ağır silah daha sık iter, Darbe Kolyesi her yükseltmede artar. */
+export function itemPushPct(it: Item): number {
+  return (it.kind === 'weapon' && it.weaponTrait === 'knockback' ? Math.round((5 + 3 * (it.weight ?? 5)) / 5) * 5 : 0) + (it.onHitKnockback ? 10 + 10 * it.onHitKnockback : 0);
+}
+/** Silah ve kolye birlikte en çok bu kadar iter */
+export const PUSH_CAP = 60;
+
 export const WEAPON_CATALOG: WeaponBlueprint[] = [
   // Kılıçlar (Bronz Tavan: 8 · Kesme · Odak: Denge · Ters: Tavan · >=8 Yük Çift El)
   { visual: 'runeblade', name: 'Kısa Kılıç', desc: 'Hafif ve dengeli tek el kesme kılıcı.', dmgType: 'slash', minDmg: 3, maxDmg: 6, weight: 4, minQuality: -3, rarity: 'common' },
@@ -1342,7 +1349,7 @@ export const WEAPON_CATALOG: WeaponBlueprint[] = [
   { visual: 'battleaxe_double', name: 'Çift Ağızlı Balta', desc: 'Çelik ve üzeri iki yüzü keskin devasa çift el savaş baltası.', dmgType: 'slash', minDmg: 2, maxDmg: 11, weight: 10, weaponTrait: 'cleave', minQuality: -1, rarity: 'rare' },
   { visual: 'executioner_axe', name: 'Cellat Baltası', desc: 'Ay Çeliği ve üzeri oyunun en yüksek tavanlı dev çift el baltası.', dmgType: 'slash', minDmg: 3, maxDmg: 12, weight: 12, weaponTrait: 'cleave', minQuality: 1, isSpecial: true, rarity: 'memory' },
   // Topuzlar & Balyozlar (Bronz Tavan: 10 · Ezme · Geri İtme · Odak: Yüksek Taban · Ters: Tavan · >=8 Yük Çift El)
-  { visual: 'mace', name: 'Savaş Topuzu', desc: 'Tutarlı ve güvenilir tek el ezme topuzu; hedefi geri iter.', dmgType: 'crush', minDmg: 3, maxDmg: 5, weight: 5, weaponTrait: 'knockback', minQuality: -3, rarity: 'rare' },
+  { visual: 'mace', name: 'Savaş Topuzu', desc: 'Tutarlı ve güvenilir tek el ezme topuzu; arada hedefi geri iter.', dmgType: 'crush', minDmg: 3, maxDmg: 5, weight: 5, weaponTrait: 'knockback', minQuality: -3, rarity: 'rare' },
   { visual: 'spiked_maul', name: 'Dikenli Balyoz', desc: 'Balyoz felsefesine aykırı: geniş aralıkla erken 10 ezme tavanı kovalayan çift el balyoz.', dmgType: 'crush', minDmg: 1, maxDmg: 10, weight: 8, weaponTrait: 'knockback', minQuality: -2, rarity: 'rare' },
   { visual: 'flail', name: 'Zincirli Gürz', desc: 'Çelik ve üzeri yüksek tabanlı tek el zincirli gürz.', dmgType: 'crush', minDmg: 4, maxDmg: 7, weight: 7, weaponTrait: 'knockback', minQuality: -1, rarity: 'rare' },
   { visual: 'warhammer', name: 'Savaş Çekici', desc: 'Ay Çeliği ve üzeri hem yüksek taban hem 10 tavanlı ağır çift el savaş çekici.', dmgType: 'crush', minDmg: 5, maxDmg: 10, weight: 10, weaponTrait: 'knockback', minQuality: 1, isSpecial: true, rarity: 'memory' },
@@ -1538,7 +1545,7 @@ export const RING_PASSIVE_CATALOG: TrinketBlueprint[] = [
 
 export const NECKLACE_PASSIVE_CATALOG: TrinketBlueprint[] = [
   { passive: 'neck_lifesteal',  trinketType: 'necklace', name: 'Vampir Kolyesi',       desc: 'Her başarılı fiziksel vuruşta can çalar.',                                  baseLabel: '1 Can Çalma',                 upgradeLabel: '+1 / +1',         defaultVisual: 'amulet_fire',      rarity: 'memory' },
-  { passive: 'neck_knockback',  trinketType: 'necklace', name: 'Darbe Kolyesi',        desc: 'Vurduğun düşmanı geriye ittirir (duvara çarparsa ek hasar & sersem).',      baseLabel: '+1 Kare İttirme',             upgradeLabel: '+1 / +1',         defaultVisual: 'amulet_fang',      rarity: 'memory' },
+  { passive: 'neck_knockback',  trinketType: 'necklace', name: 'Darbe Kolyesi',        desc: 'Vuruşların arada düşmanı geriye iter (duvara çarparsa ek hasar ve sersem).',      baseLabel: '%20 İtme Şansı',             upgradeLabel: '+%10 / +%10',         defaultVisual: 'amulet_fang',      rarity: 'memory' },
   { passive: 'neck_water_bath', trinketType: 'necklace', name: 'Su Banyosu Kolyesi',   desc: 'Vurduğunda rakibin altındaki alanı kare şeklinde suya çevirir.',            baseLabel: '1×1 Su Banyosu (+1)',         upgradeLabel: '3×3 → 5×5',       defaultVisual: 'amulet_crescent',  rarity: 'memory' },
   { passive: 'neck_armor_pen',  trinketType: 'necklace', name: 'Zırh Kıran Kolye',     desc: 'Düşmanın fiziksel Koruma değerinin yüzdesel kısmını yok sayar.',            baseLabel: '%20 Zırh Delme',              upgradeLabel: '+%10 / +%10',     defaultVisual: 'amulet_fang',      rarity: 'memory' },
   { passive: 'neck_elem_res',   trinketType: 'necklace', name: 'Element Muskası',      desc: 'Rastgele bir büyü elementine yüksek direnç sağlar.',                        baseLabel: '+%15 Element Direnci',        upgradeLabel: '+%5 / +%5',       defaultVisual: 'amulet_medallion', rarity: 'memory' },
@@ -1678,7 +1685,7 @@ export const STARTER_OPTIONS: StarterOptionSpec[] = [
   { id: 'sword',          label: 'Kısa Kılıç',     sub: 'Dengeli, her işe yarar',                 visual: 'runeblade',    quality: -3 },
   { id: 'spear',          label: 'Avcı Mızrağı',   sub: 'İki kare öteden deler',      visual: 'spear',        quality: -3 },
   { id: 'axe',            label: 'Savaş Baltası',  sub: 'Yandakilere de değer',       visual: 'axe',          quality: -3 },
-  { id: 'mace',           label: 'Savaş Topuzu',   sub: 'Ezer ve geri iter',      visual: 'mace',         quality: -3 },
+  { id: 'mace',           label: 'Savaş Topuzu',   sub: 'Ezer, arada geri iter',      visual: 'mace',         quality: -3 },
   { id: 'dagger',         label: 'Avcı Hançeri',   sub: 'Sessiz, uyuyana ölümcül',    visual: 'dagger',       quality: -3 },
   { id: 'fist',           label: 'Savaş Muştası',  sub: 'Zırhı hiçe sayar',     visual: 'fist_knuckle', quality: -3 },
   { id: 'bow',            label: 'Avcı Yayı',      sub: 'Uzaktan vurur',      visual: 'bow',          quality: -3 },

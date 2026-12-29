@@ -358,6 +358,8 @@ export interface Enemy {
   echoY: number | null;
   facing?: 1 | -1;
   charging: boolean;
+  /** Vuruşla son itildiği tur: hemen ardından yeniden itilmez */
+  pushedAt?: number;
   hitFlash: number;
   /** True when the monster had clear sight of the hero on the previous turn (false -> next attack is a Surprise Attack!) */
   sawHeroLastTurn?: boolean;
@@ -770,7 +772,7 @@ export interface Item {
   trinketType?: 'ring' | 'necklace';
   trinketPassive?: TrinketPassiveId;
   lifesteal?: number;        // Heals +N HP per physical hit
-  onHitKnockback?: number;   // Pushes enemy +N tiles back on hit
+  onHitKnockback?: number;   // Darbe Kolyesi'nin kademesi; şansa çeviren itemPushPct
   waterSplashLevel?: number; // 1 = 1x1 under target, 2 = 3x3 square, 3 = 5x5 square
   armorPenPct?: number;      // Ignores % of target physical protection
   magicPenPct?: number;      // Reduces target magic protection effectiveness by %
@@ -967,7 +969,8 @@ export interface HeroStatsSummary {
   bonusMinDmg: number;
   bonusMaxDmg: number;
   lifesteal: number;
-  onHitKnockback: number;
+  /** Vuruşta düşmanı itme şansı (%) */
+  pushPct: number;
   waterSplashLevel: number;
   armorPenPct: number;
   magicPenPct: number;

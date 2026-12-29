@@ -1,5 +1,5 @@
 import { sfx } from './audio/sfx';
-import { BOOK_TIER_LABELS, computeWeaponGrip, CURSE_INFO, isEquippableCurseable, POTION_EFFECT_INFO, SCROLL_EFFECT_INFO, STARTER_OPTIONS, StarterOptionSpec } from './core/dungeon';
+import { itemPushPct, BOOK_TIER_LABELS, computeWeaponGrip, CURSE_INFO, isEquippableCurseable, POTION_EFFECT_INFO, SCROLL_EFFECT_INFO, STARTER_OPTIONS, StarterOptionSpec } from './core/dungeon';
 import { Point } from './core/fov';
 import { MILESTONES, StatKey } from './core/milestones';
 import { drawRubble } from './render/escapefx';
@@ -454,9 +454,8 @@ interface ForgeContext {
 }
 let activeForgeCtx: ForgeContext | null = null;
 
-const WEAPON_TRAIT_LABELS: Record<WeaponTraitId, string> = {
+const WEAPON_TRAIT_LABELS: Record<Exclude<WeaponTraitId, 'knockback'>, string> = {
   cleave: 'Savurma: vurduğunda bitişik düşmanlara da hasar verir',
-  knockback: 'Geri İtme: düşmanı savurur; duvara çarparsa +3 hasar & 1 tur Sersem',
   pierce_armor: 'Zırh Delme: düşmanın Koruma değerini yok sayar',
   backstab: 'Suikast: kritik vuruşlarda +%50 ekstra hasar',
   staff_int: 'Büyü Asası: hasarı Güç yerine Zeka (INT) ile ölçeklenir',
@@ -1590,7 +1589,7 @@ function makeVisualSlot(
       else if (item.bonusStealth) { tag.textContent = `-${item.bonusStealth}S`; tag.style.color = '#8af2b8'; }
       else if (item.bonusProtection) { tag.textContent = `%${item.bonusProtection}`; tag.style.color = '#6be4ff'; }
       else if (item.lifesteal) { tag.textContent = `+${item.lifesteal}♥`; tag.style.color = '#ff7890'; }
-      else if (item.onHitKnockback) { tag.textContent = `+${item.onHitKnockback}İ`; tag.style.color = '#9bf5d8'; }
+      else if (item.onHitKnockback) { tag.textContent = `%${itemPushPct(item)}İ`; tag.style.color = '#9bf5d8'; }
     }
     if (tag.textContent) el.appendChild(tag);
   }
@@ -2024,7 +2023,8 @@ function buildStructuredStatBlock(item: Item): HTMLElement | null {
     }
     if (item.ranged) rows.push({ lbl: 'Menzil', val: String(item.range ?? 4), color: '#6be4ff' });
     else if (item.range && item.range > 1) rows.push({ lbl: 'Menzil', val: String(item.range), color: '#6be4ff' });
-    if (item.weaponTrait) passives.push(WEAPON_TRAIT_LABELS[item.weaponTrait]);
+    if (item.weaponTrait === 'knockback') passives.push(`Vuruşta %${itemPushPct(item)} ihtimalle iter; duvara çarpan 3 hasar alır, 1 tur sersemler`);
+    else if (item.weaponTrait) passives.push(WEAPON_TRAIT_LABELS[item.weaponTrait]);
   } else if (item.prot !== undefined && item.prot > 0) {
     primaryLabel = 'Koruma';
     primaryVal = String(item.prot);
@@ -2168,7 +2168,7 @@ function buildStructuredStatBlock(item: Item): HTMLElement | null {
   }
   if (item.bonusAgi) rows.push({ lbl: 'Çeviklik', val: `+${item.bonusAgi}`, color: '#8af2b8', diff: cmp('bonusAgi') });
   if (item.lifesteal) passives.push(`Vuruş başına +${item.lifesteal} Can çalar`);
-  if (item.onHitKnockback) passives.push(`Vuruşta düşmanı +${item.onHitKnockback} kare geriye ittirir`);
+  if (item.onHitKnockback) passives.push(`Vuruşta %${itemPushPct(item)} ihtimalle düşmanı iter`);
   if (item.waterSplashLevel) {
     const side = item.waterSplashLevel * 2 - 1;
     passives.push(`Vuruşta rakibin altını ${side}×${side} kare suya çevirir`);
@@ -2285,7 +2285,7 @@ function summarizeItemQuickStat(item: Item): string {
   if (item.bonusSight) bits.push(`+${item.bonusSight} Görüş`);
   if (item.bonusStealth) bits.push(`-${item.bonusStealth} Gürültü`);
   if (item.lifesteal) bits.push(`+${item.lifesteal} Can Çalma`);
-  if (item.onHitKnockback) bits.push(`+${item.onHitKnockback} İttirme`);
+  if (item.onHitKnockback) bits.push(`%${itemPushPct(item)} İtme`);
   if (item.waterSplashLevel) bits.push(`${item.waterSplashLevel * 2 - 1}×${item.waterSplashLevel * 2 - 1} Su Banyosu`);
   if (item.armorPenPct) bits.push(`%${item.armorPenPct} Zırh Delme`);
   if (item.magicPenPct) bits.push(`%${item.magicPenPct} BK Kırma`);

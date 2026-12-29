@@ -5,6 +5,8 @@ import {
   createEnemyForDepth,
   createFoodItem,
   createKeyItem,
+  itemPushPct,
+  PUSH_CAP,
   createPotionItem,
   createScrollItem,
   createShuffledPotionSession,
@@ -126,6 +128,8 @@ const FALL_HURT = 0.22;
 /** Yemin edildikten sonra bir katta rakip devriye çıkma ihtimali */
 const CLAN_PATROL = 0.5;
 /** Yumruğu yerinden oynatan yaratıklar (Boşluk Muhafızı yalnız ağır darbesinde) */
+/** Ağır yaratığın sıradan vuruşu bu olasılıkla iter; muhafızın kaldırıp indirdiği balta hep iter */
+const SHOVE_CHANCE = 0.35;
 const SHOVERS: ReadonlySet<string> = new Set(['rune_golem', 'statue', 'chain_warden']);
 /** Bırakılan ete giden canavarlar */
 const MEAT_EATERS: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['rat', 'crypt_bat', 'cinder_hound', 'cistern_crab', 'cistern_stalker']);
@@ -212,7 +216,7 @@ const WEAPON_FAMILY_ROLE: Record<WeaponFamily, string> = {
   sword: 'Sana saldıran düşmana sonraki vuruşun %25 daha sert iner.',
   spear: '2 kareden vurur; aynı hatta arkada durana da yarı hasar verir.',
   axe: 'Tavanı yüksek ağır vuruş; hedefin yanındakilere de savurur.',
-  mace: 'Düşmanı geri iter; duvara çarpan 1 tur sersemler.',
+  mace: 'Arada düşmanı geri iter.',
   dagger: 'Seni görmeyen düşmana ilk vuruşu çok serttir.',
   fist: 'Aynı düşmana art arda her vuruş +1 hasar ekler (en çok +3).',
   bow: 'Uzaktan vurur; 3 kare ve ötesinde %25 daha serttir.',
@@ -2325,7 +2329,7 @@ export class GameEngine {
     let bonusMinDmg = 0;
     let bonusMaxDmg = 0;
     let lifesteal = 0;
-    let onHitKnockback = 0;
+    let pushPct = 0;
     let waterSplashLevel = 0;
     let armorPenPct = 0;
     let magicPenPct = 0;
@@ -2366,7 +2370,7 @@ export class GameEngine {
       if (it.bonusMinDmg) bonusMinDmg += it.bonusMinDmg;
       if (it.bonusMaxDmg) bonusMaxDmg += it.bonusMaxDmg;
       if (it.lifesteal) lifesteal += it.lifesteal;
-      if (it.onHitKnockback) onHitKnockback += it.onHitKnockback;
+      pushPct += itemPushPct(it);
       if (it.waterSplashLevel) waterSplashLevel += it.waterSplashLevel;
       if (it.armorPenPct) armorPenPct += it.armorPenPct;
       if (it.magicPenPct) magicPenPct += it.magicPenPct;
@@ -2482,7 +2486,7 @@ export class GameEngine {
       bonusMinDmg,
       bonusMaxDmg,
       lifesteal,
-      onHitKnockback,
+      pushPct: Math.min(PUSH_CAP, inGolem ? 35 : pushPct),
       waterSplashLevel,
       armorPenPct: Math.min(100, armorPenPct),
       magicPenPct: Math.min(100, magicPenPct),
@@ -10158,12 +10162,13 @@ export class GameEngine {
         isCrit || shatterBonus > 0 ? 'memory' : 'info'
       );
 
-      // Weapon Trait KNOCKBACK + Niche Necklace İttirme (pushes target 1..N tiles; wall slam = +3 dmg & 1t STUN!)
-      const kbSteps = (!isRangedShot && w?.weaponTrait === 'knockback' ? 1 : 0) + st.onHitKnockback;
-      if (kbSteps > 0 && enemy.hp > 0 && enemy.kind !== 'dummy' && !enemy.isBoss) {
+      // İtme şansa bağlı; itilen düşman bir sonraki turu kullanabilsin diye art arda itilmez
+      const pushPct = isRangedShot && w?.weaponTrait === 'knockback' ? 0 : st.pushPct;
+      if (pushPct > 0 && this.state.turn - (enemy.pushedAt ?? -9) > 1 && Math.random() * 100 < pushPct && enemy.hp > 0 && enemy.kind !== 'dummy' && !enemy.isBoss) {
         const startX = enemy.x;
         const startY = enemy.y;
-        const { hit, into } = this.shove(enemy, Math.sign(enemy.x - h.x), Math.sign(enemy.y - h.y), kbSteps);
+        const { hit, into } = this.shove(enemy, Math.sign(enemy.x - h.x), Math.sign(enemy.y - h.y), 1);
+        enemy.pushedAt = this.state.turn;
         if (hit === 'wall' || hit === 'enemy') {
           enemy.hp -= SLAM_DMG;
           enemy.stunTurns = Math.max(enemy.stunTurns ?? 0, 1);
@@ -10543,7 +10548,7 @@ export class GameEngine {
     } else if (attacker) {
       this.addLog(`Zırhın ${sourceName} darbesini tamamen engelledi!`, 'good');
     }
-    if (finalDmg > 0 && attacker && !isRanged && this.state.alive && (SHOVERS.has(attacker.kind) || (attacker.kind === 'warden' && rawDmg >= attacker.dmg * 2))) this.shoveHero(attacker);
+    if (finalDmg > 0 && attacker && !isRanged && this.state.alive && ((SHOVERS.has(attacker.kind) && Math.random() < SHOVE_CHANCE) || (attacker.kind === 'warden' && rawDmg >= attacker.dmg * 2))) this.shoveHero(attacker);
     return finalDmg > 0;
   }
 
