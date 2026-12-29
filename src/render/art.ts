@@ -158,6 +158,8 @@ export interface HeroAnimOptions {
   sheath?: number;
   deathPhase?: number; // 0..1 = stagger -> kneel -> collapse onto stone with loose arms!
   stairsPhase?: number; // 0..1 = 2.5D turn into stairwell & descend step-by-step!
+  /** Havada süzülme: k 0 yerde, 1 havada · lean gidişe göre eğim (+ öne, - geriye) */
+  glide?: { k: number; lean: number };
   /** Optional explicit 2.5D yaw (-1..+1) & back-facing override for inspection/cutscenes */
   yawOverride?: number;
   backFacingOverride?: boolean;
@@ -451,6 +453,7 @@ export function drawHeroModular(
   const deathP = opts?.deathPhase ?? 0;
   const stairsP = opts?.stairsPhase ?? 0;
 
+  const air = deathP > 0 || stairsP > 0 ? 0 : opts?.glide?.k ?? 0, airLean = (opts?.glide?.lean ?? 0) * air;
   const isWalking = walkFrame !== 0 || stairsP > 0.22;
   const effWalkFrame: 0 | 1 | 2 = stairsP > 0.22
     ? ((Math.floor((stairsP - 0.22) * 11) % 2) === 0 ? 1 : 2)
@@ -757,10 +760,10 @@ export function drawHeroModular(
   const lShBehind = backFacing || torsoYaw > 0.16;
   const rShBehind = backFacing || torsoYaw < -0.16;
 
-  if (deathP === 0) {
-    const shRad = (isWalking ? 25 : 28) + Math.abs(stanceCoil) * 2.5;
+  if (deathP === 0 && air < 0.98) {
+    const shRad = (isWalking ? 25 : 28) * (1 - 0.5 * air) + Math.abs(stanceCoil) * 2.5;
     const sh = ctx.createRadialGradient(50, 91, 4, 50, 91, shRad);
-    sh.addColorStop(0, 'rgba(3, 4, 10, 0.72)');
+    sh.addColorStop(0, `rgba(3, 4, 10, ${(0.72 * (1 - air)).toFixed(2)})`);
     sh.addColorStop(1, 'rgba(3, 4, 10, 0)');
     ctx.fillStyle = sh;
     ctx.beginPath();
@@ -794,7 +797,8 @@ export function drawHeroModular(
   // 1. Cloak helper (drawn BEHIND torso normally, or OVER the back when backFacing === true!)
   const cloakSway = deathP > 0
     ? -deathKneelP * 2 + deathCollapseP * 9
-    : (isWalking ? -4 : (stanceCoil > 0.15 ? -stanceCoil * (isHeavy2H ? 8.5 : 5.5) : (stanceCoil < -0.15 ? -stanceCoil * 3.5 : 0))) - torsoYaw * 7.5;
+    : (isWalking ? -4 : (stanceCoil > 0.15 ? -stanceCoil * (isHeavy2H ? 8.5 : 5.5) : (stanceCoil < -0.15 ? -stanceCoil * 3.5 : 0))) - torsoYaw * 7.5
+    - airLean * 13 + air * Math.sin(t * 2.3) * 2.2;
   const bMat = getItemMaterialSpec(undefined, gear.bodyQuality ?? -1);
   const hMat = getItemMaterialSpec(undefined, gear.headQuality ?? -1);
   const btMat = getItemMaterialSpec(undefined, gear.bootsQuality ?? -1);
@@ -915,7 +919,18 @@ export function drawHeroModular(
   const rearAnklePivot = deathP > 0
     ? deathKneelP * 0.34
     : (!isWalking && stanceCoil > 0) ? stanceCoil * (isHeavy2H ? 0.13 : 0.08) : 0;
-  drawBoot(31 + leftOffX + bootYawPinch, leftOffY, false, rearAnklePivot);
+  // Havada bacak adım atmaz: kalçadan sarkar, gidişin gerisinde kalır, yavaşça salınır.
+  const hang = pose ? 0 : air;
+  const dangle = (hipX: number, rest: number, trail: number, tuck: number, seed: number, draw: () => void): void => {
+    if (hang <= 0) { draw(); return; }
+    ctx.save();
+    ctx.translate(hipX, 73);
+    ctx.rotate(hang * (rest + Math.sin(t * 1.9 + seed) * 0.07) + airLean * trail);
+    ctx.translate(-hipX, -73 - tuck * hang);
+    draw();
+    ctx.restore();
+  };
+  dangle(41, 0.10, 0.78, 3.4, 0, () => drawBoot(31 + leftOffX + bootYawPinch + 2.5 * hang, leftOffY, false, rearAnklePivot));
   if (pose?.kick) {
     // Savrulan bacak: kalçadan çizmeye tek parça, çizme tabanı hedefe dönük.
     const bx = 62 + rightOffX, by = 80 + rightOffY;
@@ -931,13 +946,13 @@ export function drawHeroModular(
     drawBoot(54, 0, true, 0);
     ctx.restore();
   } else {
-    drawBoot(54 + rightOffX - bootYawPinch, rightOffY, true, 0);
+    dangle(59, -0.03, 0.52, 0, 1.4, () => drawBoot(54 + rightOffX - bootYawPinch - 2.5 * hang, rightOffY, true, 0));
   }
 
   // Subtle torso/head pivot & weight drive strictly over planted boots!
   ctx.save();
   ctx.translate(50 + torsoDriveX, 76 + stanceDropY);
-  ctx.rotate(leanAngle);
+  ctx.rotate(leanAngle + airLean * 0.20);
   ctx.translate(-50, -76);
 
   // 3. Body Armor / Robe (or bare skin + simple linen underwear when unarmored!)
@@ -2419,8 +2434,9 @@ export function drawHeroModular(
   } else {
     // Natural off-hand idle / walk-swing / attack-counterbalance arm positioned cleanly relative to 2.5D lShX!
     const walkArmSwing = walkFrame === 1 ? 4.5 : walkFrame === 2 ? -4.2 : 0;
-    const offHandX = lShX - 2.0 - stanceCoil * 4.5 + walkArmSwing * 0.55;
-    const offHandY = 68 + br + Math.abs(stanceCoil) * 1.2 - Math.abs(walkArmSwing) * 0.25;
+    // Havada boştaki kol dengeyi tutar: yana açılır, gidişin gerisinde kalır.
+    const offHandX = lShX - 2.0 - stanceCoil * 4.5 + walkArmSwing * 0.55 - air * 6 - airLean * 5;
+    const offHandY = 68 + br + Math.abs(stanceCoil) * 1.2 - Math.abs(walkArmSwing) * 0.25 - air * (6 + Math.sin(t * 1.9 + 0.8) * 1.6);
     const drawOffHandIdle = () => {
       drawArticulatedArm(ctx, lShX, lShY, offHandX, offHandY, 1, 12, 12, sleeveFill, sleeveHi, gloveFill, gloveHi, {
         thickness: armThick * 0.92, cuffColor: cuffCol, shadeBack: lShBehind, handAngle: Math.PI * 0.52, maxBend: 1.8,
@@ -3150,7 +3166,7 @@ export function drawHeroModular(
       // Unarmed idle/walk/turnaround: true 2.5D Z-order so both arms respond to yaw & backFacing!
       const rWalkSwing = walkFrame === 1 ? -4.2 : walkFrame === 2 ? 4.5 : 0;
       const drawRightIdle = () => {
-        drawArticulatedArm(ctx, rShX, rShY, rShX + (backFacing ? 4.5 : 2.0) + rWalkSwing * 0.55, 68 + br - Math.abs(rWalkSwing) * 0.25, -1, 12, 12, sleeveFill, sleeveHi, gloveFill, gloveHi, {
+        drawArticulatedArm(ctx, rShX, rShY, rShX + (backFacing ? 4.5 : 2.0) + rWalkSwing * 0.55 + air * 6 - airLean * 4, 68 + br - Math.abs(rWalkSwing) * 0.25 - air * (6 + Math.sin(t * 1.9) * 1.6), -1, 12, 12, sleeveFill, sleeveHi, gloveFill, gloveHi, {
           thickness: armThick * 0.94, cuffColor: cuffCol, shadeBack: rShBehind, handAngle: Math.PI * 0.48, maxBend: 1.8,
         });
         if (!backFacing) drawShoulderCap('right');

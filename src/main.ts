@@ -3141,6 +3141,7 @@ function renderDungeonMap(): void {
       if (t === Tile.Wall || t === Tile.SecretDoor) col = vis ? stoneWall : stoneWallDim;
       else if (t === Tile.Pillar) col = vis ? stoneFloor : stoneFloorDim;
       else if (t === Tile.Water) col = vis ? '#2373b8' : '#15436b';
+      else if (t === Tile.Chasm) col = vis ? '#04050a' : '#020306';
       else if (t === Tile.WaterHeal) col = vis ? '#269977' : '#175946';
       else if (t === Tile.WaterMana) col = vis ? '#3e62cc' : '#243a7a';
       else if (t === Tile.FrozenWater) col = vis ? '#6be0fa' : '#34768f';
@@ -3842,8 +3843,10 @@ function fallToNextFloor(): void {
   floorFadeArt.classList.remove('show');
   floorFadeTitle.textContent = `KAT ${nextD}`;
   floorFadeSub.textContent = getRegionInfo(nextD).name;
-  window.setTimeout(() => { sfx.fallAway(); renderer.startFall(); }, 180);
-  window.setTimeout(() => floorFade.classList.add('active'), 640);
+  const lead = Math.round(renderer.fallAt * 1000) - 180;
+  renderer.fallAt = 0.18;
+  window.setTimeout(() => { sfx.fallAway(); renderer.startFall(); }, lead + 180);
+  window.setTimeout(() => floorFade.classList.add('active'), lead + 640);
   window.setTimeout(() => {
     engine.finishFall();
     renderer.snapToState(engine.state);
@@ -3854,7 +3857,7 @@ function fallToNextFloor(): void {
       floorFade.classList.remove('active');
       window.setTimeout(() => { isTransitioning = false; }, 280);
     }, 220);
-  }, 940);
+  }, lead + 940);
 }
 
 function openFloorForgeModal(): void {

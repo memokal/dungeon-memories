@@ -1543,7 +1543,16 @@ class SoundEngine {
   waterSpray(): void { this.sweep(700, 2600, 0.26, 0.13, 0, 0.8); this.sweep(3000, 1500, 0.34, 0.08, 0.20, 0.7); for (let i = 0; i < 4; i++) this.tone('sine', 900 + i * 170, 520, 0.05, 0.04, 0.26 + i * 0.05); }
   levitate(): void { this.sweep(260, 1100, 0.50, 0.09, 0, 1.1); for (const [f, at] of [[392, 0], [494, 0.09], [659, 0.18]] as const) this.tone('sine', f, f * 1.02, 0.42, 0.05, at); }
   lightBounce(): void { this.tone('sine', 2093, 2093, 0.34, 0.07); this.tone('triangle', 3136, 3100, 0.20, 0.035, 0.03); this.sweep(3000, 5200, 0.12, 0.06, 0, 2); }
+  /** Havada bir kare: ayak sesi yerine ince bir hava akışı */
+  airGlide(): void { this.sweep(420, 760, 0.30, 0.05, 0, 0.7); this.sweep(900, 520, 0.26, 0.025, 0.06, 0.9); }
   fallAway(): void { this.sweep(1200, 160, 0.70, 0.16, 0, 0.8); this.tone('sine', 330, 70, 0.70, 0.08); }
+  /** Aşağıdan gelen boğuk çarpma; sağ kaldıysa ardından homurtu */
+  farThud(alive: boolean): void {
+    this.tone('sine', 82, 34, 0.42, 0.20); this.sweep(420, 90, 0.36, 0.12, 0, 0.7, 'lowpass');
+    if (alive) { this.tone('sawtooth', 112, 78, 0.52, 0.035, 0.38); this.sweep(260, 170, 0.5, 0.05, 0.38, 1.6); }
+  }
+  floorCrack(): void { for (let i = 0; i < 4; i++) this.sweep(2100 - i * 330, 800, 0.045, 0.10, i * 0.055, 2.0); this.tone('triangle', 150, 96, 0.16, 0.07, 0.02); }
+  floorCollapse(): void { this.tone('sine', 120, 38, 0.55, 0.24); this.sweep(900, 110, 0.60, 0.20, 0, 0.7, 'lowpass'); for (let i = 0; i < 5; i++) this.sweep(1500 - i * 190, 420, 0.07, 0.08, 0.05 + i * 0.075, 1.6); }
   landHard(): void { this.tone('sine', 104, 36, 0.30, 0.40); this.sweep(700, 120, 0.24, 0.26, 0, 0.8, 'lowpass'); for (let i = 0; i < 3; i++) this.sweep(1500 - i * 240, 700, 0.05, 0.06, 0.12 + i * 0.07, 1.8); }
   flashScroll(): void { this.sweep(1200, 6400, 0.10, 0.16, 0, 0.7); this.tone('sine', 1760, 1700, 0.70, 0.07, 0.02); this.sweep(5200, 1800, 0.50, 0.06, 0.08, 0.7); }
   awakenHorn(): void { this.tone('sawtooth', 87, 92, 1.0, 0.09); this.tone('triangle', 131, 139, 1.0, 0.13, 0.03); this.sweep(200, 420, 0.90, 0.10, 0, 0.9, 'lowpass'); }

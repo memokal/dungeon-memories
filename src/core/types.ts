@@ -216,7 +216,7 @@ export type EnemyKind =
 /** Olay günlüğündeki bilgi satırlarının başı */
 export const INFO_MARK = 'Bilgi › ';
 
-export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack' | 'search' | 'lock_door' | 'pillar' | 'hide' | 'bait' | 'wet' | 'oil' | 'smoke' | 'float';
+export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack' | 'search' | 'lock_door' | 'pillar' | 'hide' | 'bait' | 'wet' | 'oil' | 'smoke' | 'float' | 'pit';
 export type TrialTipId = `trial_${TrialId}`;
 
 export interface MerchantOffer {
@@ -406,6 +406,8 @@ export interface Enemy {
   blindTurns?: number;
   /** Süzülme İksiri çarptı: yerden kalktı, çaresiz */
   floatTurns?: number;
+  /** Üst kattan düştü; ilk görüldüğünde söylenir */
+  fallen?: boolean;
   /** Asit zırhını eritti */
   corroded?: boolean;
   /** Yavaşlama: 1 turda atacağı adımı 2 turda atar (Hortum dış halkası) */
@@ -1139,6 +1141,10 @@ export interface GameEvent {
     | 'corrode'
     | 'light_bounce'
     | 'chasm_fall'
+    | 'floor_crack'
+    | 'floor_collapse'
+    | 'hero_shoved'
+    | 'pit_leap'
     | 'mirror_turn'
     | 'scroll_flash'
     | 'scroll_awaken'
@@ -1206,7 +1212,7 @@ export interface GameEvent {
     | 'weapon_axe_bleed'
     | 'weapon_dagger_leap';
   phase?: 'hero' | 'enemy';
-  target?: 'hero' | 'enemy';
+  target?: 'hero' | 'enemy' | 'item';
   x: number;
   y: number;
   fromX?: number;
@@ -1227,6 +1233,10 @@ export interface GameEvent {
   loudStep?: boolean;
   surface?: 'stone' | 'water' | 'grass';
   value?: number;
+  /** Boşluğa düştü ama ölmedi */
+  survived?: boolean;
+  /** İtilen kahraman nereye çarptı */
+  into?: 'wall' | 'pit';
   crit?: boolean;
   surprise?: boolean;
   physImmune?: boolean;
@@ -1386,6 +1396,8 @@ export interface DungeonFloor {
   lightZones?: LightZone[]; // Aydınlık 2. Kitap: aktif 4x4 kutsal aydınlık alanları
   weaponMaster?: FloorWeaponMaster; // Savaşçı Usta kulübesi NPC & Mitril Kılıç görevi
   trials?: FloorTrial[]; // Sınav odaları
+  /** Tavandaki delikler: üst kattan buraya bir şey düştü */
+  holes?: Array<{ x: number; y: number }>;
   raidSchedule?: FloorRaidSchedule; // Kat baskın zamanlaması (%5 kat / %25 çift baskın)
 }
 
@@ -1420,6 +1432,8 @@ export interface GameState {
   /** Bilinen canavar × hasar türü değerleri: günlükten gelir, denedikçe dolar */
   discoveredAffinities?: Partial<Record<EnemyKind, Partial<Record<string, number>>>>;
   sandbox?: SandboxState;
+  /** Boşluktan düşüp alt katta bekleyenler: canavar ve eşya, düştükleri kareyle */
+  below?: { depth: number; foes: Array<{ en: Enemy; x: number; y: number; turn: number }>; items: Array<{ it: Item; x: number; y: number }>; w: number; h: number };
   /** Bu oyunda çıkabilecek özel odalar (oyun başında seçilir) */
   runRooms?: RoomTypeId[];
   /** İçinde bulunulan aşamanın sınav, ödül ve atölye payı */

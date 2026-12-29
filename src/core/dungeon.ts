@@ -2180,6 +2180,11 @@ function pickFloorLayout(depth: number, biomeId: string): FloorLayoutId {
 /** Sınav odasının içinde ne var */
 type VaultPrize = { kind: 'chest'; tier: 'normal' | 'diamond'; reward?: TrialRewardId } | { kind: 'key'; tier: 'gold' | 'diamond' };
 
+/** Boşluklu kat ihtimali (ilk katta ve patrondan önceki katta olmaz) */
+const PIT_CHANCE = 0.55;
+/** Boşluk açılabilen odalar */
+const PIT_ROOMS: ReadonlySet<string> = new Set(['standard', 'pillar_arena', 'monster_sanctuary', 'exit']);
+
 export function generateFloor(
   depth: number,
   startEntityId: number,
@@ -4111,6 +4116,44 @@ export function generateFloor(
     }
     thresholds.sort((a, b) => a - b);
     raidSchedule = { thresholds, triggeredCount: 0 };
+  }
+
+  // Boşluklar en son açılır: çevresinde bir kare sağlam zemin kalır, yani hiçbir yol kesilmez.
+  if (depth > 1 && getFloorStep(depth) !== 4 && Math.random() < PIT_CHANCE) {
+    const near = (list: Array<{ x?: number; y?: number }> | undefined, x: number, y: number, d = 0) =>
+      (list ?? []).some((o) => o.x !== undefined && o.y !== undefined && Math.abs(o.x - x) <= d && Math.abs(o.y - y) <= d);
+    const soft = new Set<Tile>([Tile.Floor, Tile.Grass, Tile.GrassTrampled, Tile.Water]);
+    const clear = (x: number, y: number) => soft.has(getTile(x, y)) && !near(roomProps, x, y) && !near(emberVents, x, y) && !near(moonShafts, x, y)
+      && !near(items, x, y) && !near(enemies, x, y) && !(x === spawnX && y === spawnY) && !(altStairs && altStairs.x === x && altStairs.y === y)
+      && !(merchant && merchant.x === x && merchant.y === y);
+    // Kenar karesi: basılabilir olsun yeter, üstünde canavar ya da eşya durabilir
+    const rim = (x: number, y: number) => soft.has(getTile(x, y)) && !near(roomProps, x, y);
+    let left = Math.random() < 0.25 ? 2 : 1;
+    for (const r of [...rooms].sort(() => Math.random() - 0.5)) {
+      if (left <= 0) break;
+      if (!PIT_ROOMS.has(r.roomType) || near(trials, r.cx, r.cy, 0) || roomProps.some((p) => p.trial !== undefined && p.x >= r.x - 1 && p.x <= r.x + r.w && p.y >= r.y - 1 && p.y <= r.y + r.h)) continue;
+      const spots: Array<{ x: number; y: number; w: number; h: number; s: number }> = [];
+      for (const [w, h] of [[5, 3], [3, 4], [4, 3], [4, 2], [3, 3], [3, 2], [2, 3], [2, 2]]) {
+        for (let y = r.y + 1; y + h < r.y + r.h; y++) for (let x = r.x + 1; x + w < r.x + r.w; x++) {
+          let ok = true;
+          for (let cy = y - 1; cy <= y + h && ok; cy++) for (let cx = x - 1; cx <= x + w && ok; cx++) {
+            const inside = cx >= x && cx < x + w && cy >= y && cy < y + h;
+            ok = inside ? clear(cx, cy) : rim(cx, cy);
+          }
+          if (ok) spots.push({ x, y, w, h, s: w * h + Math.random() * 5 });
+        }
+      }
+      const p = spots.sort((a, b) => b.s - a.s)[0];
+      if (!p) continue;
+      left--;
+      // Geniş boşluğun üstünden dar bir köprü geçer; ötekilerin köşesi kırıktır
+      const span = p.w >= 4 && Math.random() < 0.55 ? p.x + 1 + randInt(0, p.w - 3) : -1;
+      const nick = p.w * p.h >= 6 && span < 0 ? randInt(0, 3) : -1;
+      for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) {
+        const corner = (x === p.x || x === p.x + p.w - 1) && (y === p.y || y === p.y + p.h - 1) ? (x === p.x ? 0 : 1) + (y === p.y ? 0 : 2) : -1;
+        setTile(x, y, x === span ? Tile.Bridge : corner === nick && nick >= 0 ? Tile.Floor : Tile.Chasm);
+      }
+    }
   }
 
   return {

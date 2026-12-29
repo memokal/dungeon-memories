@@ -20,6 +20,7 @@ import {
   drawEmberFeet, drawLightDecoy, drawRampart, drawSoulRing, drawSoulThread, drawStormRod, drawWindWall, FREEZE_SPREAD, fxDecoyBurst, fxEmberGather, fxFrostSpread, fxMasteryOpen,
   fxRampartSink, fxSoulPain, fxWindReturn, MASTERY_MERGE, PAIN_RUN, WIND_IN, WIND_OUT, WIND_TURN,
 } from './masteryfx';
+import { drawHoleLight, fxFloorCollapse, fxFloorCrack, fxItemPlunge } from './pitfx';
 import { DIRS, traceBeam } from '../core/trials';
 import { GOLEM_FOOTFALL, GOLEM_STEP_DUR, GolemPose, golemSettle, golemTravel } from './golem';
 import { BOTTLE_FREEZE_BREAK, flightPose, fxBottleFreeze, fxPaperBurn, ItemFlight } from './itemfx';
@@ -483,6 +484,8 @@ export class HybridDungeonRenderer {
   camY = 0;
   private heroWalkTimer = 0;
   private heroStepToggle = 1;
+  /** Süzülürken gidişe doğru eğim; hız kesilince yavaşça doğrulur */
+  private glideLean = 0;
   private heroAttackAnim: LungeAnim | null = null;
   private heroInteractTimer = 0;
   private heroBreathTimer = 0;
@@ -495,6 +498,8 @@ export class HybridDungeonRenderer {
   private heroCastAnim: { delay: number; age: number; duration: number; element: MagicElement; spellId?: string } | null = null;
   private heroSkill: HeroSkillAnim | null = null;
   private heroPath: HeroPath | null = null;
+  /** Kahramanın düşüşü olaylardan kaç saniye sonra başlasın */
+  fallAt = 0.18;
   private heroReact: ReactAnim | null = null;
   /** 0 = silah elde, 1 = kılıfta */
   private heroSheath = 0;
@@ -1476,7 +1481,42 @@ export class HybridDungeonRenderer {
         this.addFx(fxLightBounce(ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.x, ev.y), mainImpact);
         this.schedule(mainImpact, () => sfx.lightBounce());
       } else if (ev.type === 'chasm_fall') {
-        if (ev.target !== 'hero') this.schedule(mainEv ? mainImpact + 0.16 : 0.2, () => sfx.fallAway());
+        if (ev.target === 'hero') {
+          // Düşüş, onu boşluğa götüren hareket bitince başlar
+          const shoved = events.find((q) => q.type === 'hero_shoved' && q.into === 'pit');
+          this.fallAt = shoved ? enemyAt(shoved) + 0.40 : events.some((q) => q.type === 'pit_leap') ? 0.34 : events.some((q) => q.type === 'floor_collapse') ? worldAt + 0.16 : 0.18;
+        } else if (ev.target === 'item') {
+          const vis = ev.itemVisual;
+          if (vis) this.addFx(fxItemPlunge(ev.x, ev.y, (c, s) => drawItemIcon(c, vis, s)), mainEv ? mainImpact : 0.05);
+          this.schedule(mainEv ? mainImpact : 0.05, () => sfx.fallAway());
+        } else {
+          const at = events.some((q) => q.type === 'floor_collapse') ? worldAt + 0.10 : heroHitAt(ev), seen = ev.actorId !== undefined ? this.enemyVis.get(ev.actorId) : undefined;
+          this.schedule(at + 0.16, () => sfx.fallAway());
+          this.schedule(at + 0.92, () => sfx.farThud(!!ev.survived));
+          // Ölenin düşüşünü ölüm olayı çizer
+          if (ev.survived && ev.enemyKind) this.dyingGhosts.push({
+            id: ev.actorId ?? -1, kind: ev.enemyKind, x: seen?.x ?? ev.fromX ?? ev.x, y: seen?.y ?? ev.fromY ?? ev.y, facing: ev.facing ?? 1, age: 0, impactTime: at, duration: at + 0.75,
+            recoilX: 0, recoilY: 0, burned: false, pit: { x: ev.x, y: ev.y }, deathBurstPlayed: true,
+          });
+        }
+      } else if (ev.type === 'floor_crack') {
+        this.addFx(fxFloorCrack(ev.x, ev.y), 0.10);
+        this.schedule(0.10, () => sfx.floorCrack());
+      } else if (ev.type === 'floor_collapse') {
+        this.addFx(fxFloorCollapse(ev.x, ev.y, worldAt));
+        this.schedule(worldAt, () => { sfx.floorCollapse(); this.triggerShake(0, 1, 1.8, 0.3); });
+      } else if (ev.type === 'pit_leap') {
+        const x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y;
+        this.heroPath = { delay: 0, age: 0, dur: 0.30, x0, y0, mx: (x0 + ev.x) / 2, my: (y0 + ev.y) / 2 - 0.85, x1: ev.x, y1: ev.y, facing: ev.x === x0 ? state.hero.facing ?? 1 : ev.x > x0 ? 1 : -1, ghosts: false };
+        sfx.speedDash();
+        this.addFx(fxDust(x0 + 0.5, y0 + 0.9, x0 - ev.x, y0 - ev.y, 4, 0.7));
+      } else if (ev.type === 'hero_shoved') {
+        const x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y, at = enemyAt(ev) + 0.22, wall = ev.into === 'wall';
+        const x1 = wall ? x0 : ev.x, y1 = wall ? y0 : ev.y;
+        // Duvara çarpan gövde kareden taşıp geri döner
+        this.heroPath = { delay: at, age: 0, dur: wall ? 0.24 : 0.20, x0, y0, mx: wall ? x0 + (ev.x - x0) * 0.62 : (x0 + x1) / 2, my: wall ? y0 + (ev.y - y0) * 0.62 : (y0 + y1) / 2, x1, y1, facing: state.hero.facing ?? 1, ghosts: false };
+        this.schedule(at, () => { sfx.skid(); this.addFx(fxDust(x0 + 0.5, y0 + 0.9, x0 - ev.x, y0 - ev.y, 5, 0.9)); });
+        if (wall) this.schedule(at + 0.10, () => { sfx.rubbleHit(); this.triggerShake(ev.x - x0, ev.y - y0, 2.2, 0.18); });
       } else if (ev.type === 'scroll_flash') {
         this.addFx(fxFlashBurst(ev.x, ev.y), 0.10);
         for (const en of state.enemies) { const v = this.enemyVis.get(en.id); if (v && (en.blindTurns ?? 0) > 0) v.holdStatusTimer = Math.max(v.holdStatusTimer, 0.22); }
@@ -1699,9 +1739,15 @@ export class HybridDungeonRenderer {
           this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.05, text: ev.text, color: '#78e890', age: 0, duration: 1.05 });
         }
       } else if (ev.type === 'hero_step') {
-        this.heroWalkTimer = 0.16;
-        this.heroStepToggle = this.heroStepToggle === 1 ? 2 : 1;
-        if (state.hero.golemForm) {
+        // Havadayken adım yok: ayak sesi, toz ve su halkası da çıkmaz.
+        const inAir = (state.hero.floatTurns ?? 0) > 0;
+        if (!inAir) {
+          this.heroWalkTimer = 0.16;
+          this.heroStepToggle = this.heroStepToggle === 1 ? 2 : 1;
+        }
+        if (inAir) {
+          sfx.airGlide();
+        } else if (state.hero.golemForm) {
           // Sesi ve tozu, taban yere vurunca gelir
           if (this.golemStep && !this.golemStep.fell) this.golemFootfall(state);
           this.golemFoot = this.golemFoot === 1 ? -1 : 1;
@@ -1721,14 +1767,14 @@ export class HybridDungeonRenderer {
           }
           sfx.step(surf, !!ev.loudStep);
         }
-        if (ev.loudStep) {
+        if (ev.loudStep && !inAir) {
           // Expanding acoustic sound-wave rings around hero's footsteps!
           this.soundWaves.push(
             { x: ev.x + 0.5, y: ev.y + 0.76, age: 0, duration: 0.55, delay: 0 },
             { x: ev.x + 0.5, y: ev.y + 0.76, age: 0, duration: 0.55, delay: 0.12 }
           );
         }
-        if (ev.surface === 'water') {
+        if (ev.surface === 'water' && !inAir) {
           this.spawnBurst(ev.x + 0.5, ev.y + 0.72, '#7ef4ff', 5);
           this.waterRipples.push({ x: ev.x + 0.5, y: ev.y + 0.62, age: 0, duration: 0.78 });
         } else if (ev.surface === 'grass') {
@@ -4057,7 +4103,7 @@ export class HybridDungeonRenderer {
       }
     }
 
-    const lerpF = Math.min(1, dt * 19);
+    const lerpF = Math.min(1, dt * ((state.hero.floatTurns ?? 0) > 0 ? 9.5 : 19));
     const hp = this.heroPath;
     if (hp) {
       if (hp.delay > 0) hp.delay -= dt; else hp.age += dt;
@@ -4869,6 +4915,11 @@ export class HybridDungeonRenderer {
     }
 
     // 10. Aşama: 9 Yeni Oda Türü Etkileşimli Nesne Çizimleri (Lahit, Vana, Eritme Ocağı, Ayna, Anı Sunağı, Kürsü, Esir, Terazi, Çöken Zemin!)
+    for (const o of f.holes ?? []) {
+      if (f.visible[o.y * f.width + o.x] !== 1) continue;
+      const [hx, hy] = tileToCss(o.x, o.y);
+      drawHoleLight(ctx, hx, hy, this.tileCssPx, t, o.x * 7 + o.y);
+    }
     for (const prop of f.roomProps ?? []) {
       const idx = prop.y * f.width + prop.x;
       if (f.explored[idx] !== 1) continue;
@@ -6116,6 +6167,8 @@ export class HybridDungeonRenderer {
       const airK = this.films.lift(-1, (state.hero.floatTurns ?? 0) > 0, dt), airY = liftOffset(airK, t, 0, (state.hero.floatTurns ?? 0) <= 3 && airK > 0.9);
       const heroX = this.heroVisX + this.heroRecoilX + skX + lungeX, groundY = this.heroVisY + this.heroRecoilY + skY + lungeY, heroY = groundY - airY;
       const overPit = f.tiles[Math.round(this.heroVisY) * f.width + Math.round(this.heroVisX)] === Tile.Chasm;
+      const pull = Math.max(-1, Math.min(1, (state.hero.x - this.heroVisX) * 1.5)) * (state.hero.facing ?? 1);
+      this.glideLean += ((airK > 0 ? pull : 0) - this.glideLean) * Math.min(1, dt * (Math.abs(pull) > Math.abs(this.glideLean) ? 9 : 3.6));
       const interPhase = this.heroInteractTimer > 0 ? 1 - this.heroInteractTimer / 0.24 : 0;
       const searchPhase = this.heroSearchTimer > 0 ? 1 - this.heroSearchTimer / 0.56 : 0;
       const bowPhase = this.heroBowTimer > 0 ? 1 - this.heroBowTimer / this.heroBowDur : 0;
@@ -6207,6 +6260,7 @@ export class HybridDungeonRenderer {
           invisible: state.hero.invisibleTurns > 0,
           facing: heroDrawFacing,
           walkFrame,
+          glide: airK > 0 ? { k: airK, lean: this.glideLean } : undefined,
           attackPhase: golemSmash,
           spearThrust,
           interactPhase: interPhase,

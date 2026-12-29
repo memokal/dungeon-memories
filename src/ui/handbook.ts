@@ -91,6 +91,7 @@ const pages = (recipes: readonly MealId[]): Page[] => [
     { pic: grass, title: 'Saklan', text: 'Uzun çimenlerin arasında bekle. 2 kareden uzaktakiler seni göremez.' },
     { pic: item('key_rusty'), title: 'Kapıyı kilitle', text: 'Her anahtar kapı da kilitler ve kilitte kalır. Kapıya dokununca geri alırsın. Canavar kapıyı kırarsa anahtar da gider.' },
     { pic: (c, s) => drawRubble(c, 0, 0, s, 1, 1, 4), title: 'Sütunu devir', text: 'Yanındaki sütuna dokun, iki kez it. Altında kalan ezilir, moloz yolu kapatır.' },
+    { pic: (c, s) => paintChasm(c, 0, 0, s, { n: false, s: false, w: false, e: false }), title: 'Boşluk', text: 'İttiğin düşman alt kata düşer. Ölmezse yaralı hâlde orada bekler. İki kez dokunursan sen de atlarsın, canın yanar.' },
     { pic: item('food_raw_meat'), title: 'Et at', text: 'Hayvanlar ete gider ve yer. Yerken sana sırtları dönüktür.' },
     { pic: item('leather'), title: 'Ses çıkar', text: 'Fırlattığın her şey düştüğü yerde ses yapar. Duyan oraya bakmaya gider.' },
   ] },

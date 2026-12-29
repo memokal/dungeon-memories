@@ -116,6 +116,10 @@ const PILLAR_DMG = 12;
 /** İtilip çarpanın ve tosladığı düşmanın aldığı hasar */
 const SLAM_DMG = 3;
 const BUMP_DMG = 2;
+/** Boşluğa düşen düşmanın kaybettiği can payı (ezme zaafı ayrıca çarpar) */
+const FALL_HURT = 0.22;
+/** Yumruğu yerinden oynatan yaratıklar (Boşluk Muhafızı yalnız ağır darbesinde) */
+const SHOVERS: ReadonlySet<string> = new Set(['rune_golem', 'statue', 'chain_warden']);
 /** Bırakılan ete giden canavarlar */
 const MEAT_EATERS: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['rat', 'crypt_bat', 'cinder_hound', 'cistern_crab', 'cistern_stalker']);
 /** Eti yenen hayvanlar: başka bir şey düşmezse bu ihtimalle et bırakır (geyik her zaman) */
@@ -734,6 +738,17 @@ export class GameEngine {
     }
     if (met) this.persistLore();
     for (const en of this.state.enemies) {
+      if (!en.fallen || en.hp <= 0 || !this.isVisible(en.x, en.y)) continue;
+      en.fallen = undefined;
+      this.addLog(`Yukarıdan düşen ${en.name} burada. ${en.hp < en.maxHp * 0.4 ? 'Zor ayakta duruyor.' : 'Yaralı ama ayakta.'}`, 'warn');
+    }
+    const f = this.state.floor, h = this.state.hero;
+    if (!hasSeenTip('pit')) {
+      for (let y = h.y - 4; y <= h.y + 4; y++) for (let x = h.x - 4; x <= h.x + 4; x++) {
+        if (x >= 0 && y >= 0 && x < f.width && y < f.height && f.tiles[y * f.width + x] === Tile.Chasm && this.isVisible(x, y)) { this.emitTipOnce('pit'); return; }
+      }
+    }
+    for (const en of this.state.enemies) {
       const rule = KIND_RULES[en.kind];
       if (!rule || en.hp <= 0 || en.submerged || !this.isVisible(en.x, en.y)) continue;
       const key = `kind_${en.kind}` as const;
@@ -746,6 +761,9 @@ export class GameEngine {
   }
 
   // 7.5 First-Time Contextual Tip Emitter (shown at most once across sessions!)
+  /** Boşluğun kenarında ilk dokunuş sorar, ikincisi atlar */
+  private pitAsk = '';
+
   private emitTipOnce(tipId: TipId): void {
     if (this.getGameMode() !== 'dungeon') return;
     if (hasSeenTip(tipId)) return;
@@ -763,6 +781,7 @@ export class GameEngine {
       wet: 'Islak: Alev tutmaz, ama ayazda hemen donar ve elektrik daha çok çarpar. Birkaç turda kurur.',
       oil: 'Yağ: Basan kayar. Bir kıvılcım bütün birikintiyi tutuşturur.',
       smoke: 'Duman: İçinden ötesi görünmez. Duman arkanda kalırsa kovalayan izini kaybeder.',
+      pit: 'Boşluk: İttiğin düşman alt kata düşer. Ölmezse yaralı hâlde seni orada bekler. Sen de atlayabilirsin.',
       float: 'Süzülüyorsun: Tuzak, su, yağ, lav ve uçurum altında kalır. Süre bitince neyin üstündeysen ona inersin.',
       bait: 'Yem: Yere bıraktığın ya da attığın et hayvanları çeker. Yerken sana sırtları dönüktür.',
     };
@@ -3603,8 +3622,7 @@ export class GameEngine {
     if (isMeat(dropped)) dropped.bait = true;
     dropped.droppedByHero = true; // Dropped items stay on ground and show in the pickup square above Bag!
     this.state.groundItems.push(dropped);
-    const edge = this.firmSpot(h.x, h.y);
-    this.flingItem(dropped, edge.x, edge.y, 'air');
+    if (this.dropOverPit(dropped, h.x, h.y)) this.addLog(`${dropped.name} karanlığa düştü. Alt katta bulursun.`, 'warn');
     this.recalcDerivedVitals(false);
     this.addLog(`${dropped.name} yere bırakıldı.`, 'info');
     this.updateTrials();
@@ -3925,8 +3943,11 @@ export class GameEngine {
     delete thrown.droppedByHero;
     if (isMeat(thrown)) thrown.bait = true;
     this.state.groundItems.push(thrown);
-    const edge = this.firmSpot(impactX, impactY);
-    this.flingItem(thrown, edge.x, edge.y, 'air');
+    if (this.dropOverPit(thrown, impactX, impactY)) this.addLog(`${thrown.name} karanlığa düştü. Alt katta bulursun.`, 'warn');
+    else if ((thrown.weight ?? 0) >= 8 && (this.state.floor.roomProps ?? []).some((p) => p.kind === 'crumble' && p.x === impactX && p.y === impactY)) {
+      this.addLog('Ağırlık çatlak zemini çökertti!', 'memory');
+      this.collapseTile(impactX, impactY);
+    }
     this.checkDuelistKeyReturned(thrown);
 
     // Thrown item landing makes a distraction sound at impact tile!
@@ -4338,9 +4359,10 @@ export class GameEngine {
     const h = this.state.hero;
     if (!h.falling) return;
     h.falling = undefined;
-    this.goDown(false);
-    const dmg = randInt(5, 8) + Math.floor(this.state.floor.depth / 2);
-    this.addLog(`Alt kata çakıldın (-${dmg} Can).`, 'danger');
+    this.goDown(false, { x: h.x, y: h.y });
+    const wet = isWaterMaterial(this.getTile(h.x, h.y));
+    const dmg = Math.ceil((randInt(5, 8) + Math.floor(this.state.floor.depth / 2)) * (wet ? 0.5 : 1));
+    this.addLog(wet ? `Suya düştün, su darbeyi yumuşattı (-${dmg} Can).` : `Alt kata çakıldın (-${dmg} Can).`, 'danger');
     this.applyRawHpLoss(dmg, 'Düşüş', false);
     saveGame(this.state);
   }
@@ -4373,6 +4395,7 @@ export class GameEngine {
     for (let i = 0; i < steps; i++) {
       const x = en.x + dx, y = en.y + dy;
       if (this.pushIntoChasm(en, x, y)) return { hit: 'chasm' };
+      if (this.getTile(x, y) === Tile.Chasm && ((en.floatTurns ?? 0) > 0 || isFlying(en.kind)) && !this.getEnemyAt(x, y)) { en.x = x; en.y = y; continue; }
       const into = this.getEnemyAt(x, y);
       if (into) {
         this.bump(en, into);
@@ -4387,14 +4410,146 @@ export class GameEngine {
     return {};
   }
 
-  /** İtilen düşman uçuruma mı gitti? */
-  private pushIntoChasm(en: Enemy, x: number, y: number): boolean {
-    if (this.getTile(x, y) !== Tile.Chasm || isFlying(en.kind) || en.isBoss || en.kind === 'dummy') return false;
-    this.emit({ type: 'chasm_fall', phase: 'hero', target: 'enemy', actorId: en.id, enemyKind: en.kind, fromX: en.x, fromY: en.y, x, y });
-    this.addLog(`${en.name} uçuruma yuvarlandı!`, 'good');
-    en.hp = 0;
-    this.onEnemyKilled(en, 'trap');
+  /**
+   * İtilen düşman uçuruma mı gitti? Düşüş yakar; sağ kalan alt katta, düştüğü yerin altında bekler.
+   * defer: öldüyse ölümünü çağıran işler.
+   */
+  private pushIntoChasm(en: Enemy, x: number, y: number, defer = false): boolean {
+    if (this.getTile(x, y) !== Tile.Chasm || (en.floatTurns ?? 0) > 0 || isFlying(en.kind) || en.isBoss || en.kind === 'dummy') return false;
+    // Anahtar ve görev eşyası aşağı kaçmaz: kenarda kalır
+    if (en.guaranteedDrop && this.staysOnFloor(en.guaranteedDrop)) {
+      const left = en.guaranteedDrop;
+      this.state.groundItems.push(Object.assign(left, this.firmSpot(en.x, en.y)));
+      en.guaranteedDrop = undefined;
+      en.carriesKey = undefined;
+      en.isMithrilCarrier = undefined;
+      this.addLog(`${this.getItemDisplayName(left)} düşerken elinden kurtuldu, kenarda duruyor.`, 'memory');
+    }
+    const dmg = Math.max(2, Math.round((randInt(4, 7) + en.maxHp * FALL_HURT) * getAffinity(en, 'crush')));
+    en.hp = Math.max(0, en.hp - dmg);
+    const survived = en.hp > 0;
+    this.emit({ type: 'chasm_fall', phase: 'hero', target: 'enemy', actorId: en.id, enemyKind: en.kind, facing: en.facing ?? 1, fromX: en.x, fromY: en.y, x, y, value: dmg, survived });
+    this.addLog(survived ? `${en.name} boşluğa düştü (-${dmg}). Aşağıdan homurtusu geliyor.` : `${en.name} boşluğa düştü. Aşağıdan ses gelmedi.`, survived ? 'warn' : 'good');
+    en.x = x;
+    en.y = y;
+    if (survived) {
+      this.state.enemies = this.state.enemies.filter((o) => o.id !== en.id);
+      this.belowBox().foes.push({ en, x, y, turn: this.state.turn });
+    } else if (!defer) this.onEnemyKilled(en, 'trap');
     return true;
+  }
+
+  /** Alt kata gidenlerin kutusu; kat değişince içindekiler yerini alır */
+  private belowBox(): NonNullable<GameState['below']> {
+    const f = this.state.floor;
+    if (this.state.below?.depth !== f.depth + 1) this.state.below = { depth: f.depth + 1, foes: [], items: [], w: f.width, h: f.height };
+    return this.state.below!;
+  }
+
+  /** Bu katta işi olan eşya boşluğa gitmez */
+  private staysOnFloor(it: Item): boolean {
+    return it.kind === 'key' || it.kind === 'stone' || it.kind === 'chest' || !!it.isQuestMithrilSword;
+  }
+
+  /** Boşluğun üstündeki eşya: katta işi olan kenara iner, ötekiler alt katta bulunur. Aşağı gittiyse true. */
+  private dropOverPit(it: Item, x: number, y: number): boolean {
+    if (this.getTile(x, y) !== Tile.Chasm) return false;
+    if (this.staysOnFloor(it)) {
+      const edge = this.firmSpot(x, y);
+      it.x = x; it.y = y;
+      this.flingItem(it, edge.x, edge.y, 'air');
+      return false;
+    }
+    this.state.groundItems = this.state.groundItems.filter((g) => g !== it);
+    this.belowBox().items.push({ it, x, y });
+    this.emit({ type: 'chasm_fall', phase: 'hero', target: 'item', x, y, itemVisual: it.visual });
+    return true;
+  }
+
+  /** Taş taban koptu: üstündeki kim varsa düşer. */
+  private collapseTile(x: number, y: number): void {
+    const f = this.state.floor;
+    f.roomProps = (f.roomProps ?? []).filter((p) => p.kind !== 'crumble' || p.x !== x || p.y !== y);
+    if (f.depth % 5 === 0) return;
+    this.setTile(x, y, Tile.Chasm);
+    this.emit({ type: 'floor_collapse', phase: 'enemy', x, y });
+    this.emitNoise(x, y, 6);
+    for (const en of this.getEnemiesAt(x, y)) this.pushIntoChasm(en, x, y);
+    for (const it of this.looseItemsAt(x, y)) this.dropOverPit(it, x, y);
+  }
+
+  private crackTile(x: number, y: number, turns: number): boolean {
+    const p = (this.state.floor.roomProps ?? []).find((q) => q.kind === 'crumble' && q.x === x && q.y === y && q.crumbleTimer === 0);
+    if (!p) return false;
+    p.crumbleTimer = turns;
+    this.emit({ type: 'floor_crack', phase: 'hero', x, y });
+    return true;
+  }
+
+  /** Üst kattaki kareye denk gelen, girişten yürüyerek varılabilen en yakın boş kare */
+  private landSpot(x: number, y: number, w: number, hgt: number): { x: number; y: number } {
+    const f = this.state.floor, h = this.state.hero, start = { x: f.spawnX, y: f.spawnY };
+    const boss = f.depth % 5 === 0;
+    const gx = boss ? start.x : (x / w) * f.width, gy = boss ? start.y : (y / hgt) * f.height;
+    const seen = new Uint8Array(f.width * f.height), queue = [start];
+    seen[start.y * f.width + start.x] = 1;
+    let best = start, bestD = Infinity;
+    for (let q = 0; q < queue.length; q++) {
+      const c = queue[q], t = this.getTile(c.x, c.y), d = Math.hypot(c.x - gx, c.y - gy);
+      if (boss && q > 40) break;
+      const solid = t === Tile.StairsDown || t === Tile.Lava || t === Tile.LavaSteamed || t === Tile.TrapHidden || t === Tile.TrapRevealed || t === Tile.DoorClosed || t === Tile.DoorOpen;
+      const busy = this.getEnemyAt(c.x, c.y) || this.getItemAt(c.x, c.y) || (c.x === h.x && c.y === h.y)
+        || (f.merchant?.x === c.x && f.merchant.y === c.y) || (f.weaponMaster?.x === c.x && f.weaponMaster.y === c.y)
+        || (f.roomProps ?? []).some((p) => p.x === c.x && p.y === c.y) || (f.emberVents ?? []).some((p) => p.x === c.x && p.y === c.y);
+      if (!solid && !busy && d < bestD) { bestD = d; best = c; }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = c.x + dx, ny = c.y + dy, k = ny * f.width + nx;
+        if (nx < 0 || ny < 0 || nx >= f.width || ny >= f.height || seen[k] || !isWalkableTile(this.getTile(nx, ny))) continue;
+        if ((f.oneWayDoors ?? []).some((o) => !o.unlocked && o.x === nx && o.y === ny)) continue;
+        seen[k] = 1;
+        queue.push({ x: nx, y: ny });
+      }
+    }
+    return best;
+  }
+
+  /** Yukarıdan düşenler yerini alır. */
+  private settleFallen(): void {
+    const b = this.state.below, f = this.state.floor;
+    if (!b) return;
+    this.state.below = undefined;
+    if (b.depth !== f.depth) return;
+    for (const { en, x, y, turn } of b.foes) {
+      const at = this.landSpot(x, y, b.w, b.h);
+      Object.assign(en, { x: at.x, y: at.y, echoX: null, echoY: null, fallen: true, charging: false, sawHeroLastTurn: false, state: 'wandering', allyGroup: undefined, passiveUntilHit: false });
+      en.frozenTurns = en.burnTurns = en.floatTurns = en.pinTurns = 0;
+      // Hemen peşinden inen onu sersem bulur
+      en.stunTurns = this.state.turn - turn <= 10 ? 3 : 0;
+      this.state.enemies.push(en);
+      (f.holes ??= []).push({ x: at.x, y: at.y });
+    }
+    for (const { it, x, y } of b.items) {
+      const at = this.landSpot(x, y, b.w, b.h);
+      this.state.groundItems.push(Object.assign(it, { x: at.x, y: at.y }));
+      if (!(f.holes ?? []).some((o) => Math.hypot(o.x - at.x, o.y - at.y) < 2)) (f.holes ??= []).push({ x: at.x, y: at.y });
+    }
+  }
+
+  /** Ağır yaratığın yumruğu kahramanı bir kare iter: arkası duvarsa çarpar, boşluksa düşer. */
+  private shoveHero(by: Enemy): void {
+    const h = this.state.hero;
+    if (h.golemForm || this.isFloating() || h.falling || h.str >= (by.str ?? 0)) return;
+    const dx = Math.sign(h.x - by.x), dy = Math.sign(h.y - by.y), x = h.x + dx, y = h.y + dy, fromX = h.x, fromY = h.y;
+    if (this.getEnemyAt(x, y)) return;
+    const pit = this.getTile(x, y) === Tile.Chasm;
+    const wall = !pit && !this.canPassStep(h.x, h.y, x, y);
+    if (wall && isWalkableTile(this.getTile(x, y))) return;
+    if (!wall) { h.x = x; h.y = y; h.rootTurns = 0; }
+    this.emit({ type: 'hero_shoved', phase: 'enemy', x, y, fromX, fromY, actorId: by.id, into: pit ? 'pit' : wall ? 'wall' : undefined });
+    if (wall) {
+      this.addLog(`${by.name} seni duvara çarptı (-${SLAM_DMG} Can).`, 'danger');
+      this.applyRawHpLoss(SLAM_DMG, 'Çarpma', false);
+    } else if (!pit) this.addLog(`${by.name} seni geri savurdu.`, 'warn');
   }
 
   private getHazardAt(x: number, y: number): TileHazard | undefined {
@@ -5130,9 +5285,20 @@ export class GameEngine {
       return { acted: true, stopAutoWalk: true };
     }
     const floating = this.isFloating();
-    if (tile === Tile.Chasm && !floating && !this.trialAt(nx, ny)) {
-      this.addLog('Önün uçurum. Ancak süzülerek geçilir.', 'warn');
-      return { acted: false, stopAutoWalk: true };
+    if (tile === Tile.Chasm && !floating && !(this.trialAt(nx, ny) && isInsideVault(this.trialAt(nx, ny)!, h.x, h.y))) {
+      const ask = `${this.state.floor.depth}:${nx},${ny}:${this.state.turn}`;
+      if (this.pitAsk !== ask) {
+        this.pitAsk = ask;
+        if (this.trialAt(nx, ny)) this.bumpGate(tile, nx, ny);
+        this.addLog('Aşağısı karanlık. Atlamak için bir daha dokun: alt kata düşersin, canın yanar.', 'warn');
+        return { acted: false, stopAutoWalk: true };
+      }
+      this.pitAsk = '';
+      this.emit({ type: 'pit_leap', phase: 'hero', fromX: h.x, fromY: h.y, x: nx, y: ny });
+      h.x = nx;
+      h.y = ny;
+      this.fallIfOverChasm();
+      return { acted: true, stopAutoWalk: true };
     }
     if (tile === Tile.Barricade || tile === Tile.FlameGate || tile === Tile.IronGate || tile === Tile.EyeGate || (tile === Tile.Chasm && !floating)) {
       if (!this.bumpGate(tile, nx, ny)) return { acted: false, stopAutoWalk: true };
@@ -5306,6 +5472,7 @@ export class GameEngine {
           const cx = slX + dx;
           const cy = slY + dy;
           const ct = this.getTile(cx, cy);
+          if (ct === Tile.Chasm) { slX = cx; slY = cy; break; }
           if (!isWalkableTile(ct) || ct === Tile.DoorClosed || this.getEnemyAt(cx, cy)) break;
           if (dx !== 0 && dy !== 0 && !isWalkableTile(this.getTile(slX + dx, slY)) && !isWalkableTile(this.getTile(slX, slY + dy))) break;
           slX = cx;
@@ -5330,7 +5497,7 @@ export class GameEngine {
     }
     if (!floating && this.filmAt(h.x, h.y, 'oil') && Math.random() < 0.4) {
       const sx = h.x + dx, sy = h.y + dy;
-      if (this.canPassStep(h.x, h.y, sx, sy) && !this.getEnemyAt(sx, sy) && this.getItemAt(sx, sy)?.kind !== 'chest') {
+      if ((this.canPassStep(h.x, h.y, sx, sy) || this.getTile(sx, sy) === Tile.Chasm) && !this.getEnemyAt(sx, sy) && this.getItemAt(sx, sy)?.kind !== 'chest') {
         this.emit({ type: 'ice_slide', phase: 'hero', fromX: h.x, fromY: h.y, x: sx, y: sy, film: 'oil' });
         this.addLog('Yağda ayağın kaydı!', 'warn');
         h.x = sx;
@@ -5343,12 +5510,13 @@ export class GameEngine {
     const crumbleHere = (this.state.floor.roomProps ?? []).find((p) => p.kind === 'crumble' && p.x === h.x && p.y === h.y);
     if (crumbleHere && crumbleHere.crumbleTimer === 0 && !floating) {
       const heavy = this.getHeroStats().encumbered || this.getHeroStats().weight >= 14;
-      crumbleHere.crumbleTimer = heavy ? 1 : 2;
-      this.addLog(`Altındaki çatlak taş sarsıldı — ${crumbleHere.crumbleTimer} tur sonra çökecek!`, 'warn');
+      // Bu adımın turu da sayılır: ağır yüklü hemen çekilmeli, hafif olan bir tur oyalanabilir
+      this.crackTile(h.x, h.y, heavy ? 2 : 3);
+      this.addLog(heavy ? 'Altındaki taş ağırlığınla çatırdadı. Hemen çekil!' : 'Altındaki taş çatırdadı, birazdan kopacak!', 'warn');
     }
 
     // Footstep noise emission (matches hero's Gürültü stat in tiles: Stone +0, Water +1, Grass/Meadow -1, +5 if Loud Steps curse!)
-    if (h.invisibleTurns <= 0) {
+    if (h.invisibleTurns <= 0 && !floating) {
       const stNow = this.getHeroStats();
       const tileMod = isWaterMaterial(tile) ? 1 : (tile === Tile.Grass || tile === Tile.GrassTrampled || tile === Tile.Meadow) ? -1 : 0;
       const rawStepNoise = Math.max(0, stNow.noiseRange + tileMod);
@@ -8226,14 +8394,13 @@ export class GameEngine {
           const nx = hitEnemy.x + kdx;
           const ny = hitEnemy.y + kdy;
           const nt = this.getTile(nx, ny);
-          if (nt === Tile.Chasm && !isFlying(hitEnemy.kind)) {
-            this.emit({ type: 'chasm_fall', phase: 'hero', target: 'enemy', actorId: hitEnemy.id, enemyKind: hitEnemy.kind, fromX: hitEnemy.x, fromY: hitEnemy.y, x: nx, y: ny });
-            hitEnemy.hp = 0;
-            extraNote = ' (Uçuruma yuvarlandı!)';
+          if (this.pushIntoChasm(hitEnemy, nx, ny, true)) {
+            kbFromX = nx; kbFromY = ny;
+            extraNote = ' (Boşluğa savruldu!)';
             break;
           }
           const blocked =
-            !isWalkableTile(nt) || nt === Tile.DoorClosed ||
+            (!isWalkableTile(nt) && nt !== Tile.Chasm) || nt === Tile.DoorClosed ||
             !!this.getEnemyAt(nx, ny) || (nx === h.x && ny === h.y);
           if (blocked) {
             const into = this.getEnemyAt(nx, ny);
@@ -9023,8 +9190,8 @@ export class GameEngine {
     this.goDown(!!(alt && h.x === alt.x && h.y === alt.y));
   }
 
-  private goDown(goingRichHard: boolean): void {
-    const h = this.state.hero;
+  private goDown(goingRichHard: boolean, fall?: { x: number; y: number }): void {
+    const h = this.state.hero, fromW = this.state.floor.width, fromH = this.state.floor.height;
     const nextDepth = Math.max(1, this.state.floor.depth + 1);
     if (this.state.sandbox) {
       this.state.sandbox.mode = 'dungeon';
@@ -9040,6 +9207,13 @@ export class GameEngine {
     this.state.groundItems = gen.items;
     h.x = gen.floor.spawnX;
     h.y = gen.floor.spawnY;
+    if (fall) {
+      const at = this.landSpot(fall.x, fall.y, fromW, fromH);
+      h.x = at.x;
+      h.y = at.y;
+      gen.floor.holes = [{ x: at.x, y: at.y }];
+    }
+    this.settleFallen();
     for (const ally of carryAllies) {
       let placed = false;
       for (let rad = 1; rad <= 3 && !placed; rad++) {
@@ -9810,7 +9984,7 @@ export class GameEngine {
     }
 
     const fell = droppedItemId === undefined ? undefined : this.state.groundItems.find((i) => i.id === droppedItemId);
-    if (fell) Object.assign(fell, this.firmSpot(enemy.x, enemy.y));
+    if (fell && this.dropOverPit(fell, enemy.x, enemy.y)) droppedItemId = undefined;
 
     this.emit({
       type: 'enemy_death',
@@ -9940,6 +10114,7 @@ export class GameEngine {
     } else if (attacker) {
       this.addLog(`Zırhın ${sourceName} darbesini tamamen engelledi!`, 'good');
     }
+    if (finalDmg > 0 && attacker && !isRanged && this.state.alive && (SHOVERS.has(attacker.kind) || (attacker.kind === 'warden' && rawDmg >= attacker.dmg * 2))) this.shoveHero(attacker);
     return finalDmg > 0;
   }
 
@@ -10249,16 +10424,9 @@ export class GameEngine {
     for (const prop of this.state.floor.roomProps ?? []) {
       if (prop.kind !== 'crumble' || !prop.crumbleTimer || prop.crumbleTimer <= 0) continue;
       prop.crumbleTimer--;
-      if (prop.crumbleTimer <= 0) {
-        prop.crumbleTimer = -1;
-        this.emit({ type: 'trap', phase: 'enemy', x: prop.x, y: prop.y, text: 'ÇÖKTÜ!' });
-        if (h.x === prop.x && h.y === prop.y) {
-          const fallDmg = randInt(4, 7);
-          this.applyRawHpLoss(fallDmg, 'Çöken Zemin', false);
-          this.addLog(`Altındaki zemin çöktü (-${fallDmg} Can)!`, 'danger');
-        }
-      }
+      if (prop.crumbleTimer <= 0) this.collapseTile(prop.x, prop.y);
     }
+    if (this.fallIfOverChasm()) return;
 
     // Shift 5-turn recent damage log (for Blood Chalice) — waiting no longer charges artifacts!
     if (!h.recentDmgLog || h.recentDmgLog.length < 5) h.recentDmgLog = [0, 0, 0, 0, 0];
@@ -10268,6 +10436,7 @@ export class GameEngine {
     this.closeEmptyOpenDoors();
     this.refreshVisionAndEchoes();
     this.processEnemies();
+    if (this.state.alive && this.fallIfOverChasm()) return;
     this.shareSoulPain();
     this.processRespawns();
     this.closeEmptyOpenDoors();
@@ -10898,7 +11067,10 @@ export class GameEngine {
       // Stunned enemies (e.g. Earth spell Taş Kapanı) skip their turn!
       if ((enemy.stunTurns ?? 0) > 0) {
         enemy.stunTurns!--;
-        if (enemy.floatTurns) enemy.floatTurns = enemy.stunTurns;
+        if (enemy.floatTurns) {
+          enemy.floatTurns = enemy.stunTurns;
+          if (!enemy.floatTurns && this.pushIntoChasm(enemy, enemy.x, enemy.y)) continue;
+        }
         enemy.charging = false;
         enemy.sawHeroLastTurn = false;
         continue;
@@ -11861,7 +12033,7 @@ export class GameEngine {
     const h = this.state.hero;
     if (nx === h.x && ny === h.y) return false;
     const tile = this.getTile(nx, ny);
-    if (!isWalkableTile(tile)) return false;
+    if (!isWalkableTile(tile) && !(tile === Tile.Chasm && isFlying(enemy.kind))) return false;
     if (this.getEnemyAt(nx, ny)) return false;
     // Avlanmayan canavar kendi isteğiyle ateşe girmez (kor türü hariç).
     if (enemy.state !== 'hunting' && this.getHazardAt(nx, ny)?.kind === 'fire' && getAffinity(enemy, 'fire') > 0) return false;
@@ -11912,6 +12084,8 @@ export class GameEngine {
       }
     }
 
+    if (!flies) this.crackTile(nx, ny, (enemy.str ?? 0) >= 9 ? 1 : 2);
+
     // Enemies stepping onto traps trigger them too (great tactical synergy with kiting & knockback!)
     if (!flies && (tile === Tile.TrapHidden || tile === Tile.TrapRevealed)) {
       this.setTile(nx, ny, Tile.TrapTriggered);
@@ -11936,6 +12110,7 @@ export class GameEngine {
     } else if (((!flies && tile === Tile.FrozenWater) || oily) && slip < 0.35) {
       const sx = nx + dx, sy = ny + dy;
       const stTile = this.getTile(sx, sy);
+      if (this.pushIntoChasm(enemy, sx, sy)) return true;
       if (
         isWalkableTile(stTile) && stTile !== Tile.DoorClosed &&
         !this.getEnemyAt(sx, sy) && !(sx === h.x && sy === h.y)
