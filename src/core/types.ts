@@ -127,7 +127,44 @@ export type MealId = 'roast' | 'ember_mushroom' | 'brew' | 'stew' | 'herb_roast'
 /** Kaplama odalarında silaha işlenen etki */
 export type WeaponOilId = 'venom' | 'ember' | 'moon' | 'blood';
 
+export type ClanId = 'warrior' | 'mage' | 'shadow';
+
+/** Klan görevi: 1 avcı, 2 klana özel iş, 3 rakip lider */
+export interface ClanTask {
+  rank: 1 | 2 | 3;
+  depth: number;
+  /** Avcının ya da liderin adı */
+  foe?: string;
+  /** Usulünce gidiyor mu */
+  proper: boolean;
+  /** Sancak dikildi: kalan tur · Mühür: ilk dokunuştan beri geçen tur */
+  hold?: number;
+  timer?: number;
+  lit?: number;
+}
+
+export interface ClanState {
+  pair: [ClanId, ClanId];
+  sworn?: ClanId;
+  /** Bitirilen son rütbe */
+  rank: 0 | 1 | 2 | 3;
+  task?: ClanTask;
+  /** Görev kaçırıldı, elçi yeniden verecek */
+  missed?: boolean;
+  /** Rakip lider öldü, devriye gelmez */
+  broken?: boolean;
+  /** Son Kale'nin bu oyunda en son işlediği kat */
+  stoodAt?: number;
+  freeCasts?: number;
+  veiledAt?: number;
+}
+
 export type FloorRoomPropKind =
+  | 'clan_envoy'
+  | 'clan_plinth'
+  | 'clan_seal'
+  | 'clan_box'
+  | 'clan_flag'
   | 'sarcophagus'
   | 'valve'
   | 'smelter'
@@ -163,6 +200,9 @@ export interface FloorRoomProp {
   rune?: number;
   /** Levha: son uyarı hangi yığın içindi */
   lightPile?: number;
+  /** Klan nesnesi: kimin, altında hangi kare vardı */
+  clan?: ClanId;
+  under?: Tile;
 }
 
 export interface RoomPlacementMeta {
@@ -198,6 +238,9 @@ export type EnemyKind =
   | 'cistern_mother'
   // Region 3: Köz Ocakları (Kat 11–15)
   | 'ember_beetle'
+  | 'clan_guard'
+  | 'clan_adept'
+  | 'clan_shade'
   | 'cinder_hound'
   | 'rune_golem'
   | 'forge_master'
@@ -408,6 +451,18 @@ export interface Enemy {
   floatTurns?: number;
   /** Üst kattan düştü; ilk görüldüğünde söylenir */
   fallen?: boolean;
+  clan?: ClanId;
+  clanRole?: 'hunter' | 'leader';
+  /** İlk vuruşu görmeden mi yedi */
+  firstBlood?: boolean;
+  /** Kalkanı önde */
+  guardUp?: boolean;
+  /** Büyücünün sıçraması ve fedainin görünür kaldığı tur */
+  clanCd?: number;
+  clanHp?: number;
+  /** Nöbet yeri: avlanmıyorken buradan ayrılmaz */
+  post?: { x: number; y: number };
+  called?: boolean;
   /** Asit zırhını eritti */
   corroded?: boolean;
   /** Yavaşlama: 1 turda atacağı adımı 2 turda atar (Hortum dış halkası) */
@@ -1141,6 +1196,17 @@ export interface GameEvent {
     | 'corrode'
     | 'light_bounce'
     | 'chasm_fall'
+    | 'clan_oath'
+    | 'clan_done'
+    | 'clan_plant'
+    | 'clan_seal'
+    | 'clan_box'
+    | 'clan_blast'
+    | 'clan_blink'
+    | 'clan_veil'
+    | 'clan_guard'
+    | 'clan_stand'
+    | 'clan_join'
     | 'floor_crack'
     | 'floor_collapse'
     | 'hero_shoved'
@@ -1233,6 +1299,8 @@ export interface GameEvent {
   loudStep?: boolean;
   surface?: 'stone' | 'water' | 'grass';
   value?: number;
+  clan?: ClanId;
+  proper?: boolean;
   /** Boşluğa düştü ama ölmedi */
   survived?: boolean;
   /** İtilen kahraman nereye çarptı */
@@ -1436,10 +1504,11 @@ export interface GameState {
   below?: { depth: number; foes: Array<{ en: Enemy; x: number; y: number; turn: number }>; items: Array<{ it: Item; x: number; y: number }>; w: number; h: number };
   /** Bu oyunda çıkabilecek özel odalar (oyun başında seçilir) */
   runRooms?: RoomTypeId[];
+  clans?: ClanState;
   /** İçinde bulunulan aşamanın sınav, ödül ve atölye payı */
   stagePlan?: StagePlan;
   /** Bileme ya da Sağlamlaştırma Odası çıkan son kat */
   lastWorkshopDepth?: number;
   /** Açılan sandığın üç seçeneği; seçilene kadar oyun bekler */
-  chestChoice?: { x: number; y: number; tier: ChestTier; trial?: boolean; options: Item[]; prices?: ChestPrice[]; chestId?: number };
+  chestChoice?: { x: number; y: number; tier: ChestTier; trial?: boolean; options: Item[]; prices?: ChestPrice[]; chestId?: number; clan?: ClanId };
 }

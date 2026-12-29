@@ -20,6 +20,8 @@ import {
   drawEmberFeet, drawLightDecoy, drawRampart, drawSoulRing, drawSoulThread, drawStormRod, drawWindWall, FREEZE_SPREAD, fxDecoyBurst, fxEmberGather, fxFrostSpread, fxMasteryOpen,
   fxRampartSink, fxSoulPain, fxWindReturn, MASTERY_MERGE, PAIN_RUN, WIND_IN, WIND_OUT, WIND_TURN,
 } from './masteryfx';
+import { drawAimSeal, drawClanBanner, drawClanBox, drawEnvoy, drawPlinth, drawSealStone, drawVeilRipple, fxClanBlast, fxClanBlink, fxClanMark, fxEnvoyLeave, fxSealWake, fxShieldClang, fxStandFast, fxVeil } from './clanfx';
+import { HOLD_TURNS } from '../core/clans';
 import { drawHoleLight, fxFloorCollapse, fxFloorCrack, fxItemPlunge } from './pitfx';
 import { DIRS, traceBeam } from '../core/trials';
 import { GOLEM_FOOTFALL, GOLEM_STEP_DUR, GolemPose, golemSettle, golemTravel } from './golem';
@@ -1028,7 +1030,10 @@ export class HybridDungeonRenderer {
       case 'cistern_crab':
       case 'cinder_hound':
       case 'memory_echo': return 0.74;
-      case 'warden': return 0.86;
+      case 'warden':
+      case 'clan_guard': return 0.86;
+      case 'clan_adept':
+      case 'clan_shade': return 0.78;
       case 'statue': return 0.82;
       case 'grave_priest': return 0.78;
       case 'skeleton': return 0.76;
@@ -1505,6 +1510,53 @@ export class HybridDungeonRenderer {
       } else if (ev.type === 'floor_collapse') {
         this.addFx(fxFloorCollapse(ev.x, ev.y, worldAt));
         this.schedule(worldAt, () => { sfx.floorCollapse(); this.triggerShake(0, 1, 1.8, 0.3); });
+      } else if (ev.type === 'clan_oath' && ev.clan) {
+        sfx.clanOath();
+        this.addFx(fxClanMark(ev.x, ev.y - 0.6, ev.clan, true));
+        const rival = state.clans?.pair.find((id) => id !== ev.clan);
+        if (rival && ev.targetX !== undefined && ev.targetY !== undefined) {
+          this.addFx(fxEnvoyLeave(ev.targetX, ev.targetY, rival, ev.targetX > ev.x ? -1 : 1));
+          this.schedule(0.75, () => sfx.clanLeave());
+        }
+      } else if (ev.type === 'clan_done' && ev.clan) {
+        const at = mainEv ? mainImpact + 0.25 : 0.2;
+        this.addFx(fxClanMark(ev.x, ev.y - 0.4, ev.clan, false), at);
+        this.schedule(at, () => sfx.clanDone(!!ev.proper));
+      } else if (ev.type === 'clan_plant') {
+        this.schedule(0.18, () => { sfx.bannerPlant(); this.triggerShake(0, 1, 1.4, 0.18); this.addFx(fxDust(ev.x + 0.5, ev.y + 0.9, 0, -1, 6)); });
+      } else if (ev.type === 'clan_seal') {
+        this.addFx(fxSealWake(ev.x, ev.y), 0.08);
+        this.schedule(0.08, () => sfx.sealWake(ev.value ?? 1));
+      } else if (ev.type === 'clan_box') {
+        this.schedule(0.05, () => sfx.strongbox());
+      } else if (ev.type === 'clan_blast') {
+        const at = enemyAt(ev) + 0.20, bv = this.enemyVis.get(ev.actorId ?? -1);
+        if (bv) this.schedule(at - 0.20, () => { bv.castDuration = bv.castTimer = 0.34; });
+        this.addFx(fxClanBlast(ev.x, ev.y, ev.element ?? 'fire', !!ev.value), at);
+        this.schedule(at, () => sfx.clanBlast(ev.element ?? 'fire'));
+      } else if (ev.type === 'clan_blink') {
+        const at = enemyAt(ev);
+        this.addFx(fxClanBlink(ev.fromX ?? ev.x, ev.fromY ?? ev.y, false), at);
+        this.addFx(fxClanBlink(ev.x, ev.y, true), at + 0.24);
+        this.schedule(at, () => sfx.clanBlink());
+        const bv = this.enemyVis.get(ev.actorId ?? -1);
+        if (bv) { bv.holdPosTimer = Math.max(bv.holdPosTimer, at + 0.24); this.schedule(at + 0.24, () => { bv.x = ev.x; bv.y = ev.y; }); }
+      } else if (ev.type === 'clan_veil') {
+        const at = ev.target === 'hero' ? mainImpact + 0.12 : enemyAt(ev);
+        this.addFx(fxVeil(ev.x, ev.y, !!ev.value), at);
+        this.schedule(at, () => sfx.clanVeil(!!ev.value));
+      } else if (ev.type === 'clan_guard') {
+        const at = ev.phase === 'enemy' ? enemyAt(ev) : heroHitAt(ev);
+        if (ev.phase === 'hero') this.addFx(fxShieldClang(ev.x, ev.y, Math.sign(ev.x - state.hero.x) || 1), at);
+        this.schedule(at, () => sfx.shieldClang(ev.phase === 'hero', !!ev.text));
+        if (ev.text) this.schedule(at, () => this.pushFloat({ x: ev.x + 0.5, y: ev.y + 0.1, text: ev.text!, color: '#ffe082', age: 0, duration: 0.9 }));
+      } else if (ev.type === 'clan_stand') {
+        const at = enemyPhaseDelay + lastSlot + 0.18;
+        this.addFx(fxStandFast(ev.x, ev.y), at);
+        this.schedule(at, () => sfx.standFast());
+      } else if (ev.type === 'clan_join' && ev.clan) {
+        this.addFx(fxClanMark(ev.x, ev.y - 0.4, ev.clan, false), 0.5);
+        this.addFx(fxVeil(ev.x, ev.y, true), 0.4);
       } else if (ev.type === 'pit_leap') {
         const x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y;
         this.heroPath = { delay: 0, age: 0, dur: 0.30, x0, y0, mx: (x0 + ev.x) / 2, my: (y0 + ev.y) / 2 - 0.85, x1: ev.x, y1: ev.y, facing: ev.x === x0 ? state.hero.facing ?? 1 : ev.x > x0 ? 1 : -1, ghosts: false };
@@ -2262,7 +2314,8 @@ export class HybridDungeonRenderer {
         };
         const pal = elemColors[elem] ?? elemColors.dark;
         const windupDur = 0.20;
-        const projDur = 0.15;
+        // Meclis büyücüsü mermi atmaz: işaretlediği kare patlar
+        const blast = events.some((q) => q.type === 'clan_blast' && q.actorId === ev.actorId), projDur = blast ? 0.04 : 0.15;
         this.schedule(enemyAt(ev), () => {
           sfx.enemyCastWindup(elem === 'fire' ? 'fire' : 'dark');
           if (ev.actorId !== undefined) {
@@ -2272,10 +2325,10 @@ export class HybridDungeonRenderer {
               evis.castTimer = windupDur;
             }
           }
-          this.rings.push({ x: fx + 0.5, y: fy + 0.5, age: 0, duration: windupDur, color: pal.rgb });
+          if (!blast) this.rings.push({ x: fx + 0.5, y: fy + 0.5, age: 0, duration: windupDur, color: pal.rgb });
           this.schedule(windupDur, () => {
-            sfx.castSpell(elem);
-            this.projectiles.push({
+            if (!blast) sfx.castSpell(elem);
+            if (!blast) this.projectiles.push({
               x1: fx + 0.5, y1: fy + 0.45, x2: ev.x + 0.5, y2: ev.y + 0.45,
               color: pal.hex, age: 0, duration: projDur, kind: 'spell', element: elem,
             });
@@ -2322,6 +2375,9 @@ export class HybridDungeonRenderer {
           spore_sac:      { dur: 0.34, imp: 0.17 },
           grave_priest:   { dur: 0.34, imp: 0.16 },
           chain_warden:   { dur: 0.44, imp: 0.22 },
+          clan_guard:     { dur: 0.42, imp: 0.21 },
+          clan_adept:     { dur: 0.34, imp: 0.17 },
+          clan_shade:     { dur: 0.32, imp: 0.13 },
           crypt_bat:      { dur: 0.32, imp: 0.17 },
           cistern_crab:   { dur: 0.42, imp: 0.23 },
           cinder_hound:   { dur: 0.36, imp: 0.18 },
@@ -5014,6 +5070,16 @@ export class HybridDungeonRenderer {
         const k = was + Math.max(-dt / 0.8, Math.min(dt / 0.6, goal - was));
         this.trialEase.set(prop.id, k);
         drawCampfire(ctx, px, py, ts, t, k);
+      } else if (prop.clan) {
+        const goal = prop.used ? 1 : 0, was = this.trialEase.get(prop.id) ?? goal, k = was + Math.min(dt / 0.55, goal - was);
+        this.trialEase.set(prop.id, k);
+        if (prop.kind === 'clan_envoy') {
+          const fire = (f.roomProps ?? []).find((q) => q.kind === 'campfire' && Math.abs(q.x - prop.x) === 1 && q.y === prop.y);
+          drawEnvoy(ctx, px, py, ts, prop.clan, t + prop.id, Math.abs(state.hero.x - prop.x) <= 3 && state.hero.x !== prop.x ? (state.hero.x > prop.x ? 1 : -1) : fire && fire.x < prop.x ? -1 : 1);
+        } else if (prop.kind === 'clan_plinth') drawPlinth(ctx, px, py, ts, prop.clan, t, k, (state.clans?.task?.hold ?? 0) / HOLD_TURNS);
+        else if (prop.kind === 'clan_seal') drawSealStone(ctx, px, py, ts, t, k, prop.id);
+        else if (prop.kind === 'clan_box') drawClanBox(ctx, px, py, ts, prop.clan, k);
+        else { ctx.translate(px, py - ts * 0.18); ctx.scale(ts / 100, ts / 100); ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b0d14'; drawClanBanner(ctx, prop.clan, t, 1, 92); }
       } else if (prop.kind.startsWith('trial_')) {
         // Kol, levha ve rünler bir hâlden ötekine yumuşak geçer.
         const goal = prop.kind === 'trial_plate' ? (f.trials?.[prop.trial ?? -1]?.open ? 1 : 0) : prop.kind === 'trial_mirror' ? prop.rune ?? 0 : prop.used ? 1 : 0;
@@ -5785,6 +5851,15 @@ export class HybridDungeonRenderer {
       if (e.hp <= 0 || f.visible[e.y * f.width + e.x] !== 1) continue;
       const v = this.enemyVis.get(e.id) ?? this.makeEnemyVis(e);
       v.remembered = e.rememberedHit;
+      if (e.kind === 'clan_shade') {
+        // Duman gövdeyi örtünce fedai silinir, yerinde yalnız hafif bir titreşim kalır
+        const key = -e.id - 0.75, was = this.trialEase.get(key) ?? (e.submerged ? 1 : 0), k = e.submerged ? Math.min(1, was + dt / 0.22) : 0;
+        this.trialEase.set(key, k);
+        if (k >= 1) {
+          drawVeilRipple(ctx, ...tileToCss(e.x, e.y), this.tileCssPx, t, Math.hypot(e.x - state.hero.x, e.y - state.hero.y) <= 3.2 ? 1 : 0.28);
+          continue;
+        }
+      }
       const mAtkPhase = v.lunge ? Math.min(1, v.lunge.age / v.lunge.duration) : 0;
       const mWalkPhase = v.walkTimer > 0 ? Math.max(0, Math.min(1, 1 - v.walkTimer / Math.max(0.05, v.walkDuration))) : 0;
       const mCastPhase = v.castTimer > 0 ? Math.max(0, Math.min(1, 1 - v.castTimer / Math.max(0.05, v.castDuration))) : 0;
@@ -5873,7 +5948,8 @@ export class HybridDungeonRenderer {
           submerged: e.submerged,
           soaked: e.soaked,
           inMoonbeam: e.kind === 'moon_monk' && (f.moonShafts ?? []).some((m) => Math.max(Math.abs(m.x - e.x), Math.abs(m.y - e.y)) <= 1),
-          shell: (e.shellTurns ?? 0) > 0,
+          shell: (e.shellTurns ?? 0) > 0 || !!e.guardUp,
+          leader: !!e.clanRole || (!!e.clan && !!e.dominatedByHero),
           remembered: e.rememberedHit,
           heroGear: e.kind === 'memory_self' ? this.getHeroVisualGear(state) : undefined,
         });
@@ -6377,6 +6453,12 @@ export class HybridDungeonRenderer {
         ctx.closePath(); ctx.stroke();
         ctx.restore();
       }
+      if (e.kind === 'clan_adept' && e.charging && e.aimTargetX !== undefined && e.aimTargetY !== undefined) {
+        const key = -e.id - 0.5, k = Math.min(1, (this.trialEase.get(key) ?? 0) + dt / 0.28);
+        this.trialEase.set(key, k);
+        const [cx, cy] = tileToCss(e.aimTargetX + 0.5, e.aimTargetY + 0.5);
+        drawAimSeal(ctx, cx, cy, this.tileCssPx, t, e.magicElement ?? 'fire', k, e.clanRole === 'leader');
+      } else if (e.kind === 'clan_adept') this.trialEase.delete(-e.id - 0.5);
       // Köz Tazısı: atılacağı kare — üç pençe izi yanar; o kareden çekilen kurtulur
       if (e.kind === 'cinder_hound' && e.aimTargetX !== undefined && e.aimTargetY !== undefined) {
         const [cx, cy] = tileToCss(e.aimTargetX + 0.5, e.aimTargetY + 0.5);

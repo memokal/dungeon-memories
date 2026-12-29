@@ -1825,6 +1825,23 @@
   #tipToast strong { color: var(--gold); }
 
   /* 7.1 Merchant Shop Rows */
+  .clan-sheet { max-width: 332px; --clan: #c2453f; --clan-light: #f2a08a; }
+  .clan-sheet canvas#clanScene { width: 100%; height: auto; display: block; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.08); }
+  .clan-head { display: flex; align-items: baseline; justify-content: space-between; margin-top: 10px; }
+  .clan-head h2 { margin: 0; color: var(--clan-light); }
+  .clan-say { margin: 4px 0 10px; font-size: 12.5px; line-height: 1.45; color: var(--parchment); }
+  .clan-task { border-left: 3px solid var(--clan); padding: 2px 0 2px 10px; font-size: 12px; line-height: 1.45; color: var(--text); }
+  .clan-task b { display: block; font-size: 13px; color: var(--parchment); }
+  .clan-task span { display: block; margin-top: 3px; color: var(--muted); }
+  .clan-ranks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
+  .clan-ranks button { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 4px; padding: 6px 4px 5px; color: var(--muted); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+  .clan-ranks button canvas { width: 38px; height: 38px; display: block; margin: 0 auto 3px; }
+  .clan-ranks button.sel { border-color: var(--clan-light); color: var(--parchment); background: rgba(255, 255, 255, 0.06); }
+  .clan-ranks button.got { color: var(--good, #6ee7a8); }
+  .clan-note { min-height: 34px; margin-top: 7px; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+  .clan-note.warn { color: #ffb4a4; }
+  .clan-btns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 8px; }
+  .clan-btns .ibtn { padding: 11px 8px; }
   .shop-row {
     background: #0c0f17; border: 1.5px solid #3c455e; border-radius: 4px;
     padding: 7px 8px; display: flex; align-items: center; gap: 8px;
@@ -2277,6 +2294,19 @@
         </div>
         <div class="forge-list" id="merchantList" style="max-height:330px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div>
         <button class="menu-btn" id="btnCloseMerchant">Kapat</button>
+      </div>
+    </div>
+
+    <!-- KLAN ELÇİSİ -->
+    <div class="overlay forge-layer" id="clanOverlay">
+      <div class="rpg-sheet clan-sheet">
+        <canvas id="clanScene" width="600" height="264"></canvas>
+        <div class="clan-head"><h2 id="clanName"></h2><div class="hero-stat-line" id="clanKin"></div></div>
+        <p class="clan-say" id="clanSay"></p>
+        <div class="clan-task" id="clanTask"></div>
+        <div class="clan-ranks" id="clanRanks"></div>
+        <div class="clan-note" id="clanNote"></div>
+        <div class="clan-btns" id="clanBtns"></div>
       </div>
     </div>
 
@@ -3922,6 +3952,75 @@
       this.sweep(900, 110, 0.6, 0.2, 0, 0.7, "lowpass");
       for (let i = 0; i < 5; i++) this.sweep(1500 - i * 190, 420, 0.07, 0.08, 0.05 + i * 0.075, 1.6);
     }
+    clanOath() {
+      for (const d of [0, 0.34]) {
+        this.tone("sine", 92, 40, 0.5, 0.3, d);
+        this.sweep(300, 90, 0.3, 0.14, d, 0.7, "lowpass");
+      }
+      [196, 294, 392].forEach((f, i) => this.tone("triangle", f, f, 1.1, 0.07, 0.42 + i * 0.05));
+    }
+    clanLeave() {
+      this.sweep(1500, 220, 0.7, 0.13, 0, 0.8);
+      this.tone("triangle", 220, 131, 0.6, 0.06, 0.06);
+    }
+    clanDone(proper) {
+      (proper ? [294, 392, 494, 587] : [294, 392]).forEach((f, i) => {
+        this.tone("triangle", f, f, 0.5, 0.1, i * 0.11);
+        this.tone("sine", f / 2, f / 2, 0.5, 0.08, i * 0.11);
+      });
+      this.tone("sine", 98, 46, 0.4, 0.2);
+    }
+    bannerPlant() {
+      this.tone("sine", 128, 44, 0.32, 0.32);
+      this.sweep(900, 240, 0.12, 0.18, 0, 1);
+      this.sweep(500, 1500, 0.28, 0.07, 0.16, 0.8);
+    }
+    sealWake(n) {
+      const b = [392, 494, 587][Math.min(2, n - 1)];
+      [b, b * 1.5, b * 2].forEach((f, i) => this.tone("sine", f, f * 1.01, 0.8 - i * 0.12, 0.09 - i * 0.02, i * 0.06));
+      this.tone("sine", 110, 82, 0.4, 0.14);
+    }
+    strongbox() {
+      for (let i = 0; i < 3; i++) this.sweep(2600 - i * 300, 1500, 0.03, 0.12, i * 0.07, 3);
+      this.tone("sawtooth", 130, 210, 0.34, 0.04, 0.2);
+      this.tone("triangle", 180, 90, 0.16, 0.16, 0.5);
+    }
+    clanBlast(el) {
+      this.tone("sine", 150, 46, 0.3, 0.24);
+      if (el === "electric") {
+        this.tone("square", 1700, 210, 0.13, 0.06);
+        this.sweep(4200, 1200, 0.16, 0.13, 0, 1.2);
+      } else if (el === "water") this.sweep(420, 1900, 0.32, 0.16, 0, 0.8);
+      else this.sweep(1100, 190, 0.38, 0.18, 0, 0.7);
+    }
+    clanBlink() {
+      this.tone("sine", 1175, 392, 0.2, 0.07);
+      this.tone("sine", 523, 1397, 0.2, 0.07, 0.24);
+      this.sweep(2400, 900, 0.2, 0.05, 0, 1.4);
+    }
+    clanVeil(show) {
+      if (show) {
+        this.sweep(420, 1500, 0.2, 0.12, 0, 0.9);
+        this.tone("triangle", 330, 196, 0.16, 0.05);
+      } else this.sweep(1300, 260, 0.36, 0.08, 0, 0.8);
+    }
+    shieldClang(hit, broken) {
+      if (!hit) {
+        this.tone("triangle", 240, 180, 0.09, 0.09);
+        this.sweep(1500, 900, 0.05, 0.05, 0, 1.6);
+        return;
+      }
+      this.tone("triangle", broken ? 420 : 620, broken ? 130 : 520, broken ? 0.3 : 0.22, 0.14);
+      this.tone("sine", 1480, 1390, 0.26, 0.05);
+      this.sweep(3200, 1500, 0.06, 0.14, 0, 1.6);
+      if (broken) this.sweep(900, 200, 0.24, 0.14, 0.05, 0.8);
+    }
+    standFast() {
+      this.tone("sine", 82, 82, 0.8, 0.26);
+      this.tone("triangle", 164, 246, 0.5, 0.12, 0.04);
+      this.tone("sine", 1319, 1319, 0.7, 0.05, 0.12);
+      this.sweep(2200, 1100, 0.1, 0.14, 0, 1.4);
+    }
     landHard() {
       this.tone("sine", 104, 36, 0.3, 0.4);
       this.sweep(700, 120, 0.24, 0.26, 0, 0.8, "lowpass");
@@ -4451,6 +4550,44 @@
           else {
             this.blip("sawtooth", 380, 90, 0.36, 0.08);
             this.hiss(1300, 240, 0.5, 0.11, 0.8, 0.12);
+          }
+          return true;
+        case "clan_guard":
+          if (act === "attack") {
+            this.hiss(600, 1900, 0.15, 0.13, 1);
+            this.blip("triangle", 190, 110, 0.12, 0.09);
+          } else if (act === "alert") {
+            this.blip("sawtooth", 98, 131, 0.22, 0.07);
+            this.blip("triangle", 520, 480, 0.08, 0.06, 0.18);
+          } else if (act === "hurt") this.blip("sawtooth", 150, 96, 0.13, 0.08);
+          else {
+            this.blip("sawtooth", 140, 58, 0.4, 0.08);
+            this.blip("triangle", 610, 230, 0.2, 0.09, 0.26);
+            this.hiss(1500, 300, 0.24, 0.12, 0.8, 0.3);
+          }
+          return true;
+        case "clan_adept":
+          if (act === "attack") {
+            this.hiss(800, 1500, 0.1, 0.08, 1);
+            this.blip("triangle", 240, 150, 0.08, 0.08);
+          } else if (act === "alert") {
+            this.blip("sine", 440, 587, 0.2, 0.05);
+            this.blip("sine", 660, 880, 0.24, 0.035, 0.08);
+          } else if (act === "hurt") this.blip("triangle", 330, 208, 0.12, 0.08);
+          else {
+            [660, 494, 330, 220].forEach((f, i) => this.blip("sine", f, f * 0.94, 0.3, 0.045, i * 0.09));
+            this.hiss(900, 240, 0.4, 0.08, 0.8, 0.1);
+          }
+          return true;
+        case "clan_shade":
+          if (act === "attack") {
+            this.hiss(2200, 4200, 0.06, 0.1, 1.6);
+            this.hiss(2600, 4600, 0.06, 0.09, 1.6, 0.08);
+          } else if (act === "alert") this.hiss(1100, 1700, 0.14, 0.05, 1.4);
+          else if (act === "hurt") this.blip("triangle", 260, 170, 0.09, 0.08);
+          else {
+            this.hiss(1800, 220, 0.5, 0.12, 0.8);
+            this.blip("triangle", 220, 82, 0.3, 0.06);
           }
           return true;
         case "moon_moth":
@@ -5610,6 +5747,9 @@
     cistern_mother: { family: "deep", threat: 12, str: 14, int: 10, agi: 5, affinity: { crush: 1 } },
     // --- Köz Ocakları ---
     ember_beetle: { family: "ember", threat: 1.3, str: 4, int: 1, agi: 3, affinity: { crush: 1.5 } },
+    clan_guard: { family: "human", threat: 2.2, str: 8, int: 2, agi: 3, affinity: { slash: 1, crush: 1.5 } },
+    clan_adept: { family: "human", threat: 2, str: 2, int: 9, agi: 4, affinity: { pierce: 1.5 } },
+    clan_shade: { family: "human", threat: 2, str: 4, int: 4, agi: 10, affinity: { slash: 1, light: 1.5 } },
     cinder_hound: { family: "ember", threat: 1.9, str: 6, int: 2, agi: 6, affinity: { slash: 1.5, pierce: 1.5, crush: 0.5 } },
     rune_golem: { family: "construct", threat: 3, str: 11, int: 7, agi: 2 },
     forge_master: { family: "ember", threat: 14, str: 16, int: 11, agi: 5, affinity: { crush: 0.5 } },
@@ -5641,6 +5781,9 @@
     cistern_crab: "Ta\u015Fkabuk Yenge\xE7: yar\u0131 can\u0131nda kabu\u011Funa \xE7ekilir.",
     drowned_bellman: "\xC7an Ta\u015F\u0131y\u0131c\u0131: \xE7an\u0131 uyuyan b\xFCt\xFCn canavarlar\u0131 kald\u0131r\u0131r. \xD6nce onu sustur.",
     spore_sac: "Spor Kesesi: \xF6l\xFCnce \xE7evresine zehir bulutu b\u0131rak\u0131r. Uzaktan bitir.",
+    clan_guard: "Sancak Eri: kalkan\u0131 \xF6ndeyken vuru\u015Flar\u0131n yar\u0131ya iner. O vurduktan hemen sonra vur, ya da ezen silahla kalkan\u0131 a\xE7.",
+    clan_adept: "Meclis B\xFCy\xFCc\xFCs\xFC: durdu\u011Fun kareyi i\u015Faretler, bir tur sonra oras\u0131 patlar. \xC7ekil, sonra dibine gir.",
+    clan_shade: "Gece Eli Fedaisi: 2 kareden uzakta g\xF6r\xFCnmez. Suda ve kutsal \u0131\u015F\u0131kta gizlenemez.",
     cinder_hound: "K\xF6z Taz\u0131s\u0131: gerilir, sonra durdu\u011Fun kareye atlar. \xC7ekilirsen s\u0131rt\u0131 a\xE7\u0131k kal\u0131r.",
     rune_golem: "R\xFCn Golemi: iki turda bir ad\u0131m atar. Ondan ka\xE7abilirsin.",
     moon_monk: "Ay Ke\u015Fi\u015Fi: ay \u0131\u015F\u0131\u011F\u0131nda daha sert vurur. G\xF6lgeye \xE7ek.",
@@ -7727,6 +7870,41 @@
         facing
       };
     }
+    if (kind === "clan_guard" || kind === "clan_adept" || kind === "clan_shade") {
+      const [name, hpBase, dmg, prot] = kind === "clan_guard" ? ["Sancak Eri", 23, 7, 2] : kind === "clan_adept" ? ["Meclis B\xFCy\xFCc\xFCs\xFC", 15, 7, 0] : ["Gece Eli Fedaisi", 17, 7, 1];
+      const hp2 = Math.round(hpBase * scale);
+      return {
+        id,
+        kind,
+        name,
+        x,
+        y,
+        hp: hp2,
+        maxHp: hp2,
+        dmg: Math.round(dmg * scale),
+        dmgType: kind === "clan_guard" ? "slash" : kind === "clan_adept" ? "crush" : "pierce",
+        magicElement: kind === "clan_adept" ? pick(["fire", "electric", "water"]) : void 0,
+        clan: kind === "clan_guard" ? "warrior" : kind === "clan_adept" ? "mage" : "shadow",
+        prot,
+        xpValue: 16,
+        state: "wandering",
+        guardUp: kind === "clan_guard" || void 0,
+        lastSeenX: x,
+        lastSeenY: y,
+        echoX: null,
+        echoY: null,
+        charging: false,
+        hitFlash: 0,
+        sawHeroLastTurn: false,
+        refusesBait: true,
+        visionRange: 6,
+        sleepNoticeDist: 2,
+        hearingRange: 6,
+        lookDx,
+        lookDy,
+        facing
+      };
+    }
     if (kind === "cinder_hound") {
       const hp2 = Math.round(18 * scale);
       return {
@@ -9561,6 +9739,9 @@
     chain_warden: 1,
     crypt_bat: 0.75,
     cistern_crab: 1.25,
+    clan_guard: 1.6,
+    clan_adept: 1.6,
+    clan_shade: 1.6,
     cinder_hound: 1.1,
     moon_moth: 0.95,
     memory_echo: 1.3,
@@ -10746,9 +10927,9 @@
     }
     const feastReserve = rooms.some((r) => r.roomType === "feast_grove") ? Math.min(6, threatLeft * 0.34) : 0;
     threatLeft -= feastReserve;
-    const guard = getExitGuard(depth);
-    if (guard && spawnInRoom(guard, rooms[exitIdx])) {
-      threatLeft -= KIND_SPECS[guard].threat;
+    const guard2 = getExitGuard(depth);
+    if (guard2 && spawnInRoom(guard2, rooms[exitIdx])) {
+      threatLeft -= KIND_SPECS[guard2].threat;
     }
     const combatRooms = rooms.filter((r, i) => i > 0 && r.roomType !== "feast_grove" && ROOM_REGISTRY[r.roomType].allowEnemies);
     const roomLoad = new Map(combatRooms.map((r) => [r.id, r.roomType === "exit" && depth >= 2 ? 1 : 0]));
@@ -11554,17 +11735,17 @@
         const gSpot = reachSpot(sh);
         if (!gSpot) break;
         const gKind = pickWeightedEnemy(profile);
-        const guard2 = createEnemy(gKind, gSpot.x, gSpot.y);
+        const guard3 = createEnemy(gKind, gSpot.x, gSpot.y);
         if (g % 2 === 0) {
-          guard2.magicImmune = true;
-          guard2.name = `B\xFCy\xFCkesen ${guard2.name}`;
+          guard3.magicImmune = true;
+          guard3.name = `B\xFCy\xFCkesen ${guard3.name}`;
         } else {
-          guard2.immuneToSurprise = true;
-          guard2.name = `Tetikte ${guard2.name}`;
+          guard3.immuneToSurprise = true;
+          guard3.name = `Tetikte ${guard3.name}`;
         }
-        guard2.state = "wandering";
-        guard2.allyGroup = `spell_shrine_${sh.id}`;
-        enemies.push(guard2);
+        guard3.state = "wandering";
+        guard3.allyGroup = `spell_shrine_${sh.id}`;
+        enemies.push(guard3);
       }
     }
     let weaponMaster;
@@ -12442,14 +12623,14 @@
         foot.push(at(lead + 0.1 + 0.05 * Math.sin(v * 4 + t * 7)));
         rear.push(at(-1.42 - 0.1 * Math.sin(v * 2.7 + 1)));
       }
-      const poly = (p, q) => {
+      const poly2 = (p, q) => {
         ctx.beginPath();
         p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
         for (let i = q.length - 1; i >= 0; i--) ctx.lineTo(q[i][0], q[i][1]);
         ctx.closePath();
       };
       const face = () => {
-        poly(crest, foot);
+        poly2(crest, foot);
         const g = ctx.createLinearGradient(0, cy - ts * 0.6 + dy * ts * 0.4, 0, cy + ts * 0.4 + dy * ts * 0.4);
         g.addColorStop(0, "rgba(94, 190, 236, 0.92)");
         g.addColorStop(1, "rgba(14, 66, 128, 0.94)");
@@ -12465,7 +12646,7 @@
         }
       };
       const back = () => {
-        poly(crest, rear);
+        poly2(crest, rear);
         const g = ctx.createLinearGradient(cx - dx * ts * 1.4, cy - dy * ts * 1.4, cx + dx * ts * 0.4, cy + dy * ts * 0.4);
         g.addColorStop(0, "rgba(70, 150, 204, 0.10)");
         g.addColorStop(0.45, "rgba(42, 130, 196, 0.62)");
@@ -13096,6 +13277,80 @@
     ctx.restore();
   }
 
+  // src/core/clans.ts
+  var CLAN_IDS = ["warrior", "mage", "shadow"];
+  var HOLD_TURNS = 10;
+  var HOLD_RANGE = 3;
+  var SEAL_TURNS = 60;
+  var FREE_CASTS = 3;
+  var VEIL_EVERY = 8;
+  var CLANS = {
+    warrior: {
+      name: "Demir Sancak",
+      kin: "Sava\u015F\xE7\u0131 klan\u0131",
+      dative: "Demir Sancak'a",
+      color: "#c2453f",
+      light: "#f2a08a",
+      dark: "#5a1d22",
+      kind: "clan_guard",
+      leader: "Sancak Beyi Turgan",
+      hunters: ["Avc\u0131 Kutay", "Avc\u0131 Demirhan", "Avc\u0131 Varol"],
+      greet: "Biz omuz omuza dururuz. Sanca\u011F\u0131n alt\u0131nda sana da yer var.",
+      way: "Son vuru\u015Fu silah\u0131nla indir.",
+      second: {
+        title: "Sanca\u011F\u0131 dik",
+        text: (d) => `${d}. katta eski bir kaide var. Sanca\u011F\u0131m\u0131z\u0131 ona dik, ${HOLD_TURNS} tur ba\u015F\u0131nda dur. Gelen olacak.`,
+        way: `Kaideden ${HOLD_RANGE} kareden fazla uzakla\u015Fma.`
+      },
+      oath: { name: "Son Kale", text: "Seni \xF6ld\xFCrecek darbe 1 can b\u0131rak\u0131r. Her katta bir kez." },
+      friend: "Sancak Eri Boran"
+    },
+    mage: {
+      name: "S\u0131r Meclisi",
+      kin: "B\xFCy\xFCc\xFC klan\u0131",
+      dative: "S\u0131r Meclisi'ne",
+      color: "#7a6be0",
+      light: "#cfc4ff",
+      dark: "#2b2558",
+      kind: "clan_adept",
+      leader: "Ba\u015F S\u0131rda\u015F Merih",
+      hunters: ["Avc\u0131 Elvan", "Avc\u0131 S\u0131rma", "Avc\u0131 Aytun"],
+      greet: "Zindan\u0131n bir dili var. Biz okumay\u0131 \xF6\u011Fretiriz.",
+      way: "Son vuru\u015Fu b\xFCy\xFCyle ya da alevle indir.",
+      second: {
+        title: "\xDC\xE7 m\xFChr\xFC uyand\u0131r",
+        text: (d) => `${d}. katta \xFC\xE7 m\xFCh\xFCr ta\u015F\u0131 uyuyor. \xDC\xE7\xFCne de dokun.`,
+        way: `\u0130lk ta\u015Ftan sonra ${SEAL_TURNS} tur i\xE7inde bitir.`
+      },
+      oath: { name: "A\xE7\u0131k Kanal", text: `Her katta ilk ${FREE_CASTS} b\xFCy\xFCn mana harcamaz.` },
+      friend: "Meclis B\xFCy\xFCc\xFCs\xFC Lamia"
+    },
+    shadow: {
+      name: "Gece Eli",
+      kin: "G\xF6lge klan\u0131",
+      dative: "Gece Eli'ne",
+      color: "#3f9c84",
+      light: "#a5ecd4",
+      dark: "#12302b",
+      kind: "clan_shade",
+      leader: "\xD6rt\xFCl\xFC Usta Karaca",
+      hunters: ["Avc\u0131 \u0130sli", "Avc\u0131 Tuna", "Avc\u0131 Sessiz"],
+      greet: "Kimse bizi g\xF6rmez. Seni ise \xE7oktan g\xF6rd\xFCk.",
+      way: "\u0130lk vuru\u015Fu o seni g\xF6rmeden indir.",
+      second: {
+        title: "Kasay\u0131 bo\u015Falt",
+        text: (d, rival) => `${rival} ${d}. katta bir kasa sakl\u0131yor. \u0130\xE7indekini al.`,
+        way: "N\xF6bet\xE7iler seni g\xF6rmeden al."
+      },
+      oath: { name: "G\xF6lge Ad\u0131m\u0131", text: `\xD6ld\xFCr\xFCnce 2 tur g\xF6r\xFCnmez olursun. ${VEIL_EVERY} turda bir i\u015Fler.` },
+      friend: "Fedai Nehir"
+    }
+  };
+  function rollClanPair() {
+    const out = [...CLAN_IDS].sort(() => Math.random() - 0.5);
+    return [out[0], out[1]];
+  }
+
   // src/core/lore.ts
   var LORE_KEY = "dungeon_memories_lore_v1";
   var DAMAGE_KINDS = ["slash", "pierce", "crush", "fire", "water", "earth", "air", "electric", "light", "dark", "poison"];
@@ -13134,6 +13389,9 @@
     spore_sac: { name: "Spor Kesesi", acc: "Spor Kesesini", text: "Kuru dokusu tutu\u015Fur, g\xF6vdesi kolay kesilir." },
     cistern_mother: { name: "Sarn\u0131\xE7 Anas\u0131", acc: "Sarn\u0131\xE7 Anas\u0131n\u0131", text: "Elektrik ve r\xFCzg\xE2r a\u011F\u0131r i\u015Fler, delen silah derisini ge\xE7er." },
     ember_beetle: { name: "K\xF6z B\xF6ce\u011Fi", acc: "K\xF6z B\xF6ce\u011Fini", text: "Suda s\xF6ner ve zay\u0131flar, ezince kabu\u011Fu \xE7atlar. Ate\u015F ona i\u015Flemez." },
+    clan_guard: { name: "Sancak Eri", acc: "Sancak Erini", text: "Ezen silah kalkan\u0131n\u0131 a\xE7ar. Zehir de i\u015Fler." },
+    clan_adept: { name: "Meclis B\xFCy\xFCc\xFCs\xFC", acc: "Meclis B\xFCy\xFCc\xFCs\xFCn\xFC", text: "Kesen ve delen silah i\u015Fler. Dibine gir, uzakta b\u0131rakma." },
+    clan_shade: { name: "Gece Eli Fedaisi", acc: "Gece Eli Fedaisini", text: "I\u015F\u0131k onu yakar ve gizlili\u011Fini bozar. Zehir de i\u015Fler." },
     cinder_hound: { name: "K\xF6z Taz\u0131s\u0131", acc: "K\xF6z Taz\u0131s\u0131n\u0131", text: "Su k\xF6z\xFCn\xFC s\xF6nd\xFCr\xFCr. Kesen ve delen silah i\u015Fler, ezen az i\u015Fler." },
     rune_golem: { name: "R\xFCn Golemi", acc: "R\xFCn Golemini", text: "Ezen darbe ta\u015F\u0131n\u0131 k\u0131rar, elektrik r\xFCnlerini yakar." },
     forge_master: { name: "Ocak Ustas\u0131", acc: "Ocak Ustas\u0131n\u0131", text: "Su onu so\u011Futur, toprak b\xFCy\xFCs\xFC bast\u0131r\u0131r. Ezen darbeye al\u0131\u015F\u0131kt\u0131r." },
@@ -13154,6 +13412,7 @@
     { title: "K\xF6z Ocaklar\u0131", kinds: ["ember_beetle", "cinder_hound", "rune_golem", "forge_master"] },
     { title: "Ay Tap\u0131na\u011F\u0131", kinds: ["moon_monk", "mirror_wraith", "moon_moth", "eclipsed_priestess"] },
     { title: "Hat\u0131ra Saray\u0131", kinds: ["memory_echo", "memory_self"] },
+    { title: "Klanlar", kinds: ["clan_guard", "clan_adept", "clan_shade"] },
     { title: "\xD6zel odalar", kinds: ["deer", "duelist", "duelist_archer", "statue"] }
   ];
   var SHIFTING = /* @__PURE__ */ new Set(["memory_echo", "eclipsed_priestess"]);
@@ -13497,6 +13756,9 @@
     { kind: "cistern_crab", name: "Ta\u015Fkabuk Yenge\xE7" },
     { kind: "ember_beetle", name: "K\xF6z B\xF6ce\u011Fi" },
     { kind: "cinder_hound", name: "K\xF6z Taz\u0131s\u0131" },
+    { kind: "clan_guard", name: "Sancak Eri" },
+    { kind: "clan_adept", name: "Meclis B\xFCy\xFCc\xFCs\xFC" },
+    { kind: "clan_shade", name: "Gece Eli Fedaisi" },
     { kind: "rune_golem", name: "R\xFCn Golemi" },
     { kind: "moon_monk", name: "Ay Ke\u015Fi\u015Fi" },
     { kind: "mirror_wraith", name: "Ayna Tayf\u0131" },
@@ -14119,6 +14381,7 @@
   var SLAM_DMG = 3;
   var BUMP_DMG = 2;
   var FALL_HURT = 0.22;
+  var CLAN_PATROL = 0.5;
   var SHOVERS = /* @__PURE__ */ new Set(["rune_golem", "statue", "chain_warden"]);
   var MEAT_EATERS = /* @__PURE__ */ new Set(["rat", "crypt_bat", "cinder_hound", "cistern_crab", "cistern_stalker"]);
   var MEAT_CHANCE = { rat: 0.1, cistern_crab: 0.25, cinder_hound: 0.15 };
@@ -15024,7 +15287,7 @@
         });
         return { dmg: 0, killed: false, isCrit: false, blocked: true };
       }
-      this.provokeEnemy(enemy);
+      this.provokeEnemy(enemy, isSurprise);
       enemy.state = "hunting";
       enemy.lastSeenX = h.x;
       enemy.lastSeenY = h.y;
@@ -18355,6 +18618,424 @@
         this.applyRawHpLoss(SLAM_DMG, "\xC7arpma", false);
       } else if (!pit) this.addLog(`${by.name} seni geri savurdu.`, "warn");
     }
+    // =========================================================================
+    // KLANLAR: kamp, yemin, üç rütbe, rakip devriyeler
+    // =========================================================================
+    getRivalClan() {
+      const c = this.state.clans;
+      return c?.sworn ? c.pair.find((id) => id !== c.sworn) : void 0;
+    }
+    /** Yürüyerek varılan kareler (girişten ya da verilen yerden). open: üstüne bir şey konsa yol kesilmez · wide: çevresi de boş */
+    clanGround(from) {
+      const f = this.state.floor, h = this.state.hero, sx = from?.x ?? f.spawnX, sy = from?.y ?? f.spawnY, plain = /* @__PURE__ */ new Set([2 /* Floor */, 9 /* Grass */, 19 /* GrassTrampled */, 27 /* CarpetRed */, 35 /* Meadow */, 37 /* ShrineFloor */, 23 /* ArmoryFloor */]);
+      const dist = /* @__PURE__ */ new Map([[sy * f.width + sx, 0]]), queue = [{ x: sx, y: sy }];
+      for (let q = 0; q < queue.length; q++) {
+        const c = queue[q], d = dist.get(c.y * f.width + c.x);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const x = c.x + dx, y = c.y + dy, k = y * f.width + x;
+          if (dist.has(k) || !isWalkableTile(this.getTile(x, y)) || (f.oneWayDoors ?? []).some((o) => !o.unlocked && o.x === x && o.y === y)) continue;
+          dist.set(k, d + 1);
+          queue.push({ x, y });
+        }
+      }
+      const props = new Set((f.roomProps ?? []).map((p) => p.y * f.width + p.x));
+      const busy = (x, y) => props.has(y * f.width + x) || !!this.getEnemyAt(x, y) || !!this.getItemAt(x, y) || x === h.x && y === h.y || f.merchant?.x === x && f.merchant.y === y || f.weaponMaster?.x === x && f.weaponMaster.y === y || (f.emberVents ?? []).some((v) => v.x === x && v.y === y);
+      return queue.filter((c) => plain.has(this.getTile(c.x, c.y)) && !busy(c.x, c.y)).map((c) => {
+        const ring = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]].map(([dx, dy]) => {
+          const t = this.getTile(c.x + dx, c.y + dy);
+          return isWalkableTile(t) && t !== 7 /* StairsDown */ && t !== 10 /* TrapHidden */ && !props.has((c.y + dy) * f.width + c.x + dx) ? t : -1;
+        });
+        let parts = 0;
+        for (let i = 0; i < 8; i++) if (ring[i] !== -1 && ring[(i + 7) % 8] === -1 && (i % 2 === 0 || ring[(i + 1) % 8] !== -1)) parts++;
+        const away = Math.max(Math.abs(c.x - f.spawnX), Math.abs(c.y - f.spawnY)) > 1, wide = away && ring.every((t) => t !== -1 && t !== 4 /* DoorClosed */ && t !== 5 /* DoorOpen */);
+        return { ...c, d: dist.get(c.y * f.width + c.x), wide, open: away && (wide || parts === 1 && !ring.includes(4 /* DoorClosed */) && !ring.includes(5 /* DoorOpen */)) };
+      });
+    }
+    putClanProp(kind, clan, x, y) {
+      var _a;
+      const p = { id: this.state.nextEntityId++, kind, x, y, roomId: -1, clan, under: this.getTile(x, y) };
+      this.setTile(x, y, 42 /* TrialStone */);
+      ((_a = this.state.floor).roomProps ?? (_a.roomProps = [])).push(p);
+      return p;
+    }
+    dropClanProp(p) {
+      this.setTile(p.x, p.y, p.under ?? 2 /* Floor */);
+      this.state.floor.roomProps = (this.state.floor.roomProps ?? []).filter((q) => q !== p);
+    }
+    spawnClan(clan, x, y, role) {
+      const en = createEnemyForDepth(CLANS[clan].kind, this.state.floor.depth, this.state.nextEntityId++, x, y);
+      if (role) {
+        en.clanRole = role;
+        en.maxHp = Math.round(en.maxHp * (role === "leader" ? 2.4 : 1.7));
+        en.hp = en.maxHp;
+        en.dmg = Math.round(en.dmg * (role === "leader" ? 1.25 : 1.1));
+        en.xpValue = Math.round(en.xpValue * (role === "leader" ? 4 : 2.2));
+        en.post = { x, y };
+      }
+      this.state.enemies.push(en);
+      return en;
+    }
+    /** Kat kurulduktan sonra: bölge başında kamp, görev katında görev, ötekilerde rakip devriye */
+    placeClans() {
+      var _a;
+      const f = this.state.floor, depth = f.depth, step = getFloorStep(depth);
+      if (this.getGameMode() !== "dungeon" || depth < 6 || step === 5) return;
+      const c = (_a = this.state).clans ?? (_a.clans = { pair: rollClanPair(), rank: 0 });
+      c.freeCasts = c.sworn === "mage" && c.rank >= 2 ? FREE_CASTS : 0;
+      if (c.task && c.task.depth < depth) {
+        c.task = void 0;
+        c.missed = true;
+      }
+      if (step === 1) {
+        this.setUpCamp(c);
+        return;
+      }
+      const rival = this.getRivalClan();
+      if (!c.sworn || !rival || c.broken) return;
+      const ground = this.clanGround(), far = Math.max(1, ...ground.map((g) => g.d));
+      const spots = ground.filter((g) => g.open && g.d >= Math.min(14, far * 0.5)).sort((a, b) => Number(b.wide) - Number(a.wide) || Math.random() - 0.5);
+      const near = (x, y, n) => ground.filter((g) => Math.max(Math.abs(g.x - x), Math.abs(g.y - y)) <= 2 && (g.x !== x || g.y !== y) && !this.getEnemyAt(g.x, g.y)).sort(() => Math.random() - 0.5).slice(0, n);
+      const t = c.task;
+      if (t && t.depth === depth && spots.length) {
+        const s = spots[0];
+        if (t.rank === 1) {
+          const en = this.spawnClan(rival, s.x, s.y, "hunter");
+          en.name = t.foe ?? CLANS[rival].hunters[0];
+          if (c.sworn === "shadow") en.state = "sleeping";
+          this.addLog(`${en.name} bu katta.`, "warn");
+        } else if (t.rank === 2 && c.sworn === "warrior") {
+          this.putClanProp("clan_plinth", "warrior", s.x, s.y);
+          this.addLog("Eski sancak kaidesi bu katta.", "memory");
+        } else if (t.rank === 2 && c.sworn === "mage") {
+          const got = [];
+          const pool = ground.filter((g) => g.open && g.d >= 4).sort(() => Math.random() - 0.5);
+          for (let gap = 14; got.length < 3 && gap >= 0; gap -= 2) {
+            for (const g of pool) if (got.length < 3 && got.every((o) => Math.hypot(o.x - g.x, o.y - g.y) >= Math.max(2.5, gap))) got.push(g);
+          }
+          for (const g of got) this.putClanProp("clan_seal", "mage", g.x, g.y);
+          t.lit = 3 - got.length;
+          this.addLog("\xDC\xE7 m\xFCh\xFCr ta\u015F\u0131 bu katta uyuyor.", "memory");
+        } else if (t.rank === 2) {
+          this.putClanProp("clan_box", rival, s.x, s.y);
+          near(s.x, s.y, 2).forEach((g, i) => {
+            const en = this.spawnClan(rival, g.x, g.y);
+            en.post = { x: g.x, y: g.y };
+            if (i === 0) en.state = "sleeping";
+          });
+          this.addLog(`${CLANS[rival].name} kasas\u0131n\u0131 bu katta sakl\u0131yor.`, "memory");
+        } else this.setUpDen(rival, s, near(s.x, s.y, 3));
+      } else if (depth === 24 && spots.length) {
+        this.setUpDen(rival, spots[0], near(spots[0].x, spots[0].y, 3));
+      } else if (Math.random() < CLAN_PATROL) {
+        const at = ground.filter((g) => g.d >= 10).sort(() => Math.random() - 0.5)[0];
+        if (!at) return;
+        this.spawnClan(rival, at.x, at.y);
+        for (const g of near(at.x, at.y, c.rank >= 1 ? 2 : 1)) this.spawnClan(rival, g.x, g.y);
+        this.addLog(`Duvarda taze bir i\u015Faret var: ${CLANS[rival].name} bu katta geziyor.`, "warn");
+      }
+    }
+    setUpDen(rival, s, by) {
+      const en = this.spawnClan(rival, s.x, s.y, "leader");
+      en.name = CLANS[rival].leader;
+      en.allyGroup = "clan_den";
+      by.forEach((g, i) => {
+        if (i === 0) {
+          this.putClanProp("clan_flag", rival, g.x, g.y).used = true;
+          return;
+        }
+        const m = this.spawnClan(rival, g.x, g.y);
+        m.post = { x: g.x, y: g.y };
+        m.allyGroup = "clan_den";
+      });
+      this.addLog(`${en.name} bu katta. ${CLANS[rival].name} sanca\u011F\u0131n\u0131 burada a\xE7m\u0131\u015F.`, "warn");
+    }
+    setUpCamp(c) {
+      const f = this.state.floor, who = c.sworn ? [c.sworn] : [...c.pair];
+      if (c.sworn && c.rank >= 3 || !c.sworn && f.depth > 16) return;
+      const open = this.clanGround().filter((g) => g.open && g.d >= 2).sort((a, b) => a.d - b.d);
+      const is = new Set(open.filter((g) => g.wide).map((g) => g.y * f.width + g.x));
+      const fire = open.find((g) => g.wide && g.d <= 14 && is.has(g.y * f.width + g.x - 1) && is.has(g.y * f.width + g.x + 1));
+      if (fire) {
+        f.roomProps = [...f.roomProps ?? [], { id: this.state.nextEntityId++, kind: "campfire", x: fire.x, y: fire.y, roomId: -1 }];
+        who.forEach((id, i) => this.putClanProp("clan_envoy", id, fire.x + (i ? 1 : -1), fire.y));
+      } else {
+        const got = [];
+        for (const g of open) if (got.length < who.length && got.every((o) => Math.hypot(o.x - g.x, o.y - g.y) >= 2.5)) got.push(g);
+        got.forEach((g, i) => this.putClanProp("clan_envoy", who[i], g.x, g.y));
+      }
+      this.addLog(c.sworn ? `${CLANS[c.sworn].name} el\xE7isi seni bekliyor.` : `${CLANS[c.pair[0]].name} ile ${CLANS[c.pair[1]].name} ayn\u0131 ate\u015Fin ba\u015F\u0131nda. \u0130kisi de seninle konu\u015Fmak istiyor.`, "memory");
+    }
+    /** Elçinin vereceği ya da verdiği görev */
+    getClanOffer(clan) {
+      const c = this.state.clans;
+      if (!c) return null;
+      const rank = c.task?.rank ?? (c.sworn ? c.rank : 0) + 1;
+      if (rank > 3) return null;
+      const me = CLANS[clan], rival = CLANS[c.pair.find((id) => id !== clan)], t = c.sworn === clan ? c.task : void 0;
+      const when = t ? `${t.depth}. katta` : "a\u015Fa\u011F\u0131daki katlardan birinde";
+      if (rank === 2 && t) return { rank, title: me.second.title, text: me.second.text(t.depth, rival.name), way: me.second.way };
+      if (rank === 3) return { rank, title: "Lideri devir", text: `${rival.leader} ${when}. O d\xFC\u015Ferse ${rival.name} da\u011F\u0131l\u0131r.`, way: me.way };
+      return { rank, title: "Avc\u0131y\u0131 devir", text: t ? `${rival.name} pe\u015Fimize ${t.foe} ad\u0131nda birini takt\u0131. ${t.depth}. katta dola\u015F\u0131yor.` : `${rival.name} pe\u015Fimize bir avc\u0131 takt\u0131. Onu devir.`, way: me.way };
+    }
+    swearToClan(clan) {
+      const c = this.state.clans, f = this.state.floor;
+      if (!c || c.sworn || !c.pair.includes(clan)) return false;
+      c.sworn = clan;
+      const rival = this.getRivalClan();
+      const mine = (f.roomProps ?? []).find((p) => p.kind === "clan_envoy" && p.clan === clan), other = (f.roomProps ?? []).find((p) => p.kind === "clan_envoy" && p.clan === rival);
+      this.emit({ type: "clan_oath", phase: "hero", x: mine?.x ?? this.state.hero.x, y: mine?.y ?? this.state.hero.y, targetX: other?.x, targetY: other?.y, clan });
+      if (other) this.dropClanProp(other);
+      this.addLog(`${CLANS[clan].dative} yemin ettin.`, "memory");
+      this.addLog(`${CLANS[rival].name} el\xE7isi ate\u015Fin ba\u015F\u0131ndan kalkt\u0131: "Bir dahaki sefere konu\u015Fmayaca\u011F\u0131z."`, "danger");
+      this.takeClanTask();
+      return true;
+    }
+    takeClanTask() {
+      const c = this.state.clans;
+      if (!c?.sworn || c.task || c.rank >= 3) return false;
+      const rank = c.rank + 1, rival = CLANS[this.getRivalClan()];
+      c.task = { rank, depth: this.state.floor.depth + (rank === 3 ? 2 : randInt2(1, 2)), proper: rank === 2, foe: rank === 1 ? rival.hunters[randInt2(0, 2)] : rank === 3 ? rival.leader : void 0 };
+      c.missed = void 0;
+      const o = this.getClanOffer(c.sworn);
+      this.addLog(`${o.title}: ${o.text}`, "memory");
+      saveGame(this.state);
+      return true;
+    }
+    useClanProp(p) {
+      const c = this.state.clans, t = c?.task;
+      if (!c?.sworn || !t || p.used) return false;
+      if (p.kind === "clan_plinth") {
+        p.used = true;
+        t.hold = HOLD_TURNS;
+        this.emit({ type: "clan_plant", phase: "hero", x: p.x, y: p.y, clan: c.sworn });
+        this.emitNoise(p.x, p.y, 9);
+        this.addLog(`Sancak kaidede. ${HOLD_TURNS} tur ba\u015F\u0131nda dur!`, "warn");
+        this.callRivals(2, p.x, p.y);
+        return true;
+      }
+      if (p.kind === "clan_seal") {
+        p.used = true;
+        t.lit = (t.lit ?? 0) + 1;
+        t.timer ?? (t.timer = 0);
+        this.emit({ type: "clan_seal", phase: "hero", x: p.x, y: p.y, value: t.lit, clan: c.sworn });
+        if (t.lit >= 3) this.finishClanTask(p.x, p.y, t.proper);
+        else {
+          this.addLog(`M\xFCh\xFCr ta\u015F\u0131 uyand\u0131 (${t.lit}/3).`, "memory");
+          if (t.lit === 2) {
+            this.addLog(`${CLANS[this.getRivalClan()].name} ta\u015F\u0131n sesini duydu!`, "danger");
+            this.callRivals(2, p.x, p.y);
+          }
+        }
+        return true;
+      }
+      if (p.kind === "clan_box") {
+        const seen = this.state.enemies.some((o) => o.clan && o.hp > 0 && !this.isHeroAlly(o) && o.state === "hunting");
+        p.used = true;
+        this.emit({ type: "clan_box", phase: "hero", x: p.x, y: p.y, clan: p.clan });
+        this.emitNoise(p.x, p.y, 5);
+        this.finishClanTask(p.x, p.y, !seen);
+        return true;
+      }
+      return false;
+    }
+    /** Rakip klandan n kişi yakından çıkar ve sana koşar */
+    callRivals(n, cx, cy) {
+      const rival = this.getRivalClan();
+      if (!rival) return;
+      const h = this.state.hero;
+      const at = this.clanGround(h).map((g) => ({ ...g, r: Math.hypot(g.x - cx, g.y - cy) })).filter((g) => g.r >= 5 && g.r <= 11).sort((a, b) => Math.abs(a.r - 7) - Math.abs(b.r - 7) + (Math.random() - 0.5) * 3).slice(0, n);
+      for (const g of at) Object.assign(this.spawnClan(rival, g.x, g.y), { state: "hunting", lastSeenX: h.x, lastSeenY: h.y });
+    }
+    tickClans() {
+      const c = this.state.clans, t = c?.task, h = this.state.hero;
+      if (!c?.sworn || !t || t.depth !== this.state.floor.depth) return;
+      if (t.timer !== void 0 && ++t.timer > SEAL_TURNS && t.proper) {
+        t.proper = false;
+        this.addLog("M\xFCh\xFCrlerin yank\u0131s\u0131 s\xF6nd\xFC. G\xF6rev s\xFCr\xFCyor ama usul\xFCnce olmad\u0131.", "warn");
+      }
+      if (!t.hold) return;
+      const p = (this.state.floor.roomProps ?? []).find((q) => q.kind === "clan_plinth");
+      if (!p) return;
+      if (Math.max(Math.abs(p.x - h.x), Math.abs(p.y - h.y)) > HOLD_RANGE) {
+        if (t.proper) this.addLog("Sancaktan uzakla\u015Ft\u0131n! Saya\xE7 durdu, geri d\xF6n.", "danger");
+        t.proper = false;
+        return;
+      }
+      t.hold--;
+      if (t.hold === 5) this.callRivals(c.pair && this.state.floor.depth >= 12 ? 2 : 1, p.x, p.y);
+      if (t.hold <= 0) {
+        t.hold = void 0;
+        this.finishClanTask(p.x, p.y, t.proper);
+      }
+    }
+    finishClanTask(x, y, proper) {
+      const c = this.state.clans;
+      if (!c?.sworn || !c.task) return;
+      const me = CLANS[c.sworn], rank = c.task.rank, options = this.rollClanGifts(c.sworn, rank);
+      c.rank = rank;
+      c.task = void 0;
+      this.emit({ type: "clan_done", phase: "hero", x, y, clan: c.sworn, value: rank, proper });
+      this.addLog(proper ? "G\xF6rev bitti, hem de usul\xFCnce. Arma\u011Fan\u0131n\u0131 kendin se\xE7." : "G\xF6rev bitti. Arma\u011Fan\u0131 bu kez klan se\xE7ti.", "good");
+      if (rank === 2) {
+        if (c.sworn === "mage") c.freeCasts = FREE_CASTS;
+        this.addLog(`${me.oath.name}: ${me.oath.text}`, "memory");
+      }
+      if (rank === 3) {
+        c.broken = true;
+        this.addLog(`${CLANS[this.getRivalClan()].name} da\u011F\u0131ld\u0131. Art\u0131k pe\u015Finde de\u011Filler.`, "good");
+        this.joinClanFriend(c.sworn);
+      }
+      const gifts = proper ? options : [options[randInt2(0, options.length - 1)]];
+      if (this.state.chestChoice) for (const it of gifts.slice(0, 1)) this.addToInventoryOrDrop(it, this.state.hero.x, this.state.hero.y);
+      else this.state.chestChoice = { x, y, tier: "gold", options: gifts, clan: c.sworn };
+      saveGame(this.state);
+    }
+    joinClanFriend(clan) {
+      const h = this.state.hero;
+      for (let r = 1; r <= 3; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const x = h.x + dx, y = h.y + dy;
+        if (!dx && !dy || !isWalkableTile(this.getTile(x, y)) || this.getTile(x, y) === 4 /* DoorClosed */ || this.getEnemyAt(x, y)) continue;
+        const en = this.spawnClan(clan, x, y);
+        Object.assign(en, { name: CLANS[clan].friend, dominatedByHero: true, sealedMana: 0, guardUp: void 0, state: "hunting", xpValue: 0, maxHp: Math.round(en.maxHp * 2.2), dmg: Math.round(en.dmg * 1.2) });
+        en.hp = en.maxHp;
+        this.emit({ type: "clan_join", phase: "hero", x, y, actorId: en.id, clan });
+        this.addLog(`${en.name} yan\u0131nda: "Sonuna kadar beraberiz."`, "good");
+        return;
+      }
+    }
+    rollClanGifts(clan, rank) {
+      const depth = this.state.floor.depth, id = () => this.state.nextEntityId++, minQ = rank >= 2 ? 1 : 0;
+      const gear = (ok) => {
+        for (let i = 0; i < 160; i++) {
+          const it = rollGuaranteedQualityOrArtifact(depth, id(), minQ);
+          if (ok(it)) return it;
+        }
+        return rollQualityEquipmentDrop(depth, id());
+      };
+      const cloth = (names) => {
+        const pool = THEME_ARMOR_CATALOG.filter((a) => names.test(a.name));
+        return { id: id(), ...pool[randInt2(0, pool.length - 1)] };
+      };
+      const trinket = rollRandomTrinket(id(), depth + rank * 2);
+      if (clan === "warrior") return this.cleanOptions([
+        gear((it) => it.kind === "weapon" && !it.ranged && !isDaggerVisual(it.visual)),
+        gear((it) => (it.kind === "body" || it.kind === "head" || it.kind === "boots") && METAL_ARMOR_CATALOG.some((m) => m.visual === it.visual)),
+        trinket
+      ]);
+      if (clan === "shadow") return this.cleanOptions([
+        gear((it) => it.kind === "weapon" && (!!it.ranged || isDaggerVisual(it.visual))),
+        cloth(/^Ge(ce|zgin)/),
+        trinket
+      ]);
+      const tier = rank === 1 ? 2 : 3, known = new Set((this.state.hero.learnedSpells ?? []).map((s) => s.spellId)), elems = ["fire", "water", "earth", "air", "electric", "light", "dark"];
+      const wanted = pickWantedBook(tier);
+      let book = createSpellbookItem(id(), wanted ?? elems[randInt2(0, 6)], tier);
+      for (let i = 0; i < 20 && !wanted && known.has(book.spellId); i++) book = createSpellbookItem(book.id, elems[randInt2(0, 6)], tier);
+      return this.cleanOptions([book, cloth(/^(Yıldız|Kızıl)/), trinket]);
+    }
+    /** Klan üyesi ölünce: avcı ya da liderse görev kapanır */
+    clanKill(en, cause) {
+      const c = this.state.clans;
+      if (!c?.sworn || !en.clanRole) return;
+      const proper = c.sworn === "warrior" ? cause === "physical" : c.sworn === "mage" ? cause === "magic" || cause === "fire" : en.firstBlood === true;
+      if (en.clanRole === "leader") c.task = { rank: 3, depth: this.state.floor.depth, proper };
+      if (c.task?.rank === (en.clanRole === "leader" ? 3 : 1)) this.finishClanTask(en.x, en.y, proper);
+    }
+    /** Kalkan önden gelen vuruşu yarıya indirir; ezen vuruş kalkanı açar. */
+    shieldMul(en, dmgType, surprise) {
+      if (!en.guardUp || surprise || (en.stunTurns ?? 0) > 0 || (en.frozenTurns ?? 0) > 0) return 1;
+      const crush = dmgType === "crush";
+      if (crush) en.guardUp = false;
+      this.emit({ type: "clan_guard", phase: "hero", x: en.x, y: en.y, actorId: en.id, text: crush ? "KALKAN A\xC7ILDI!" : void 0 });
+      return crush ? 1 : 0.5;
+    }
+    /** Klan üyesinin kendine özgü davranışı. true: turunu harcadı */
+    clanMove(en, sees, d) {
+      const h = this.state.hero, lead = en.clanRole === "leader", hidden = h.invisibleTurns > 0;
+      if (en.clanCd) en.clanCd--;
+      if (lead && !en.called && en.hp <= en.maxHp * 0.5) {
+        en.called = true;
+        this.addLog(`${en.name} d\xFCd\xFC\u011F\xFCn\xFC \xE7ald\u0131!`, "danger");
+        this.emit({ type: "telegraph", phase: "enemy", x: en.x, y: en.y, actorId: en.id, text: "TOPLANIN!" });
+        this.callRivals(2, en.x, en.y);
+        return true;
+      }
+      if (en.kind === "clan_guard") {
+        if (!sees || d > 1 || hidden) {
+          en.guardUp = true;
+          return false;
+        }
+        if (h.x !== en.x) en.facing = h.x > en.x ? 1 : -1;
+        if (!en.guardUp) {
+          en.guardUp = true;
+          this.emit({ type: "clan_guard", phase: "enemy", x: en.x, y: en.y, actorId: en.id });
+          return true;
+        }
+        en.guardUp = false;
+        this.applyPhysicalDamageToHero(Math.round(en.dmg * 1.4), en.dmgType, en.name, false, en);
+        return true;
+      }
+      if (en.kind === "clan_adept") {
+        if (en.charging && en.aimTargetX !== void 0 && en.aimTargetY !== void 0) {
+          const x = en.aimTargetX, y = en.aimTargetY, off = Math.abs(h.x - x) + Math.abs(h.y - y);
+          en.charging = false;
+          en.aimTargetX = en.aimTargetY = void 0;
+          this.emit({ type: "clan_blast", phase: "enemy", x, y, fromX: en.x, fromY: en.y, actorId: en.id, element: en.magicElement, value: lead ? 1 : 0 });
+          if (off <= (lead ? 1 : 0) && !hidden) this.applyMagicDamageToHero(Math.round(en.dmg * 1.5), en.magicElement ?? "fire", en.name, en);
+          else if (this.isVisible(x, y)) this.addLog(`${en.name} bo\u015F kareyi patlatt\u0131.`, "good");
+          return true;
+        }
+        en.charging = false;
+        if (!sees || hidden) return false;
+        if (d <= 1 && !en.clanCd) {
+          const spots = this.clanGround(h).filter((g) => {
+            const r = Math.hypot(g.x - h.x, g.y - h.y);
+            return r >= 3 && r <= 4.6 && Math.hypot(g.x - en.x, g.y - en.y) <= 5.5 && hasLineOfSight(this.state.floor, g.x, g.y, h.x, h.y);
+          });
+          const to = spots[randInt2(0, spots.length - 1)];
+          if (to) {
+            this.emit({ type: "clan_blink", phase: "enemy", fromX: en.x, fromY: en.y, x: to.x, y: to.y, actorId: en.id, element: en.magicElement });
+            en.x = to.x;
+            en.y = to.y;
+            en.clanCd = lead ? 4 : 6;
+            return true;
+          }
+        }
+        if (d >= 2 && d <= 5) {
+          en.charging = true;
+          en.aimTargetX = h.x;
+          en.aimTargetY = h.y;
+          if (h.x !== en.x) en.facing = h.x > en.x ? 1 : -1;
+          this.emit({ type: "telegraph", phase: "enemy", x: en.x, y: en.y, actorId: en.id });
+          return true;
+        }
+        return false;
+      }
+      if ((en.clanHp ?? en.hp) > en.hp) en.clanCd = Math.max(en.clanCd ?? 0, 3);
+      en.clanHp = en.hp;
+      const lit = isWaterMaterial(this.getTile(en.x, en.y)) || (this.state.floor.lightZones ?? []).length > 0 && this.isHeroInLightZone();
+      const was = !!en.submerged;
+      if (d <= 1 && sees && !hidden) {
+        en.submerged = void 0;
+        if (was) this.emit({ type: "clan_veil", phase: "enemy", x: en.x, y: en.y, actorId: en.id, value: 1 });
+        if (h.x !== en.x) en.facing = h.x > en.x ? 1 : -1;
+        if (en.clanCd === 1 && Math.random() < 0.7 && this.stepAway(en)) return true;
+        en.clanCd = Math.max(en.clanCd ?? 0, 3);
+        this.applyPhysicalDamageToHero(Math.round(en.dmg * (was ? 1.6 : 1)), en.dmgType, was ? `${en.name} (Pusu)` : en.name, false, en);
+        return true;
+      }
+      en.submerged = d >= 2 && !lit && !en.clanCd && en.state !== "sleeping" ? true : void 0;
+      if (was !== !!en.submerged && this.isVisible(en.x, en.y)) this.emit({ type: "clan_veil", phase: "enemy", x: en.x, y: en.y, actorId: en.id, value: en.submerged ? 0 : 1 });
+      return false;
+    }
+    payMana(cost) {
+      const h = this.state.hero, c = this.state.clans;
+      h.mp = Math.max(0, h.mp - cost);
+      if (cost <= 0 && c?.freeCasts && (h.freeSpellTurns ?? 0) <= 0) {
+        c.freeCasts--;
+        this.addLog(c.freeCasts ? `A\xE7\u0131k Kanal: ${c.freeCasts} bedava b\xFCy\xFCn kald\u0131.` : "A\xE7\u0131k Kanal bu kat i\xE7in kapand\u0131.", "info");
+      }
+    }
     getHazardAt(x, y) {
       return (this.state.floor.hazards ?? []).find((hz) => hz.x === x && hz.y === y);
     }
@@ -18963,6 +19644,13 @@
         if (!opened) return { acted: false, stopAutoWalk: true };
         this.endHeroTurn();
         return { acted: true, stopAutoWalk: true };
+      }
+      const clanProp = (this.state.floor.roomProps ?? []).find((p) => p.clan && p.x === nx && p.y === ny);
+      if (clanProp?.kind === "clan_envoy") return { acted: true, stopAutoWalk: true, openedClan: clanProp.clan };
+      if (clanProp) {
+        const done = this.useClanProp(clanProp);
+        if (done) this.endHeroTurn();
+        return { acted: done, stopAutoWalk: true };
       }
       const propAtTarget = (this.state.floor.roomProps ?? []).find(
         (p) => (!p.used || p.kind === "campfire") && p.kind !== "crumble" && p.kind !== "mirror_panel" && p.kind !== "coat_basin" && p.kind !== "trial_plate" && p.x === nx && p.y === ny
@@ -20029,7 +20717,7 @@
     /** Returns effective MP cost after staff discount (minimum 1 MP). */
     getSpellEffectiveMpCost(spell) {
       const st = this.getHeroStats();
-      if ((this.state.hero.freeSpellTurns ?? 0) > 0) return 0;
+      if ((this.state.hero.freeSpellTurns ?? 0) > 0 || (this.state.clans?.freeCasts ?? 0) > 0) return 0;
       const rawMp = "mpCost" in spell && spell.mpCost !== void 0 ? spell.mpCost : "power" in spell ? spell.power : 4;
       return Math.max(1, rawMp - st.spellMpDiscount) + (st.loadTier > 0 ? OVERLOAD_MP_TAX : 0);
     }
@@ -21410,7 +22098,7 @@
       };
       if (spellTier === 4) {
         if (!this.castMastery(spell.spellId, gx, gy, this.getSpellScaledDmg(learned))) return { cast: false, hitEnemyId: null };
-        h.mp = Math.max(0, h.mp - mpCost);
+        this.payMana(mpCost);
         h.lastCastElement = elem;
         startCooldown();
         this.endHeroTurn(true);
@@ -21424,7 +22112,7 @@
             this.addLog("Su Hapsi i\xE7in su zemini veya \u0131slat\u0131lacak bir rakip se\xE7melisin!", "warn");
             return { cast: false, hitEnemyId: null };
           }
-          h.mp = Math.max(0, h.mp - mpCost);
+          this.payMana(mpCost);
           if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
           h.lastCastElement = "water";
           for (const en of wetTargets) {
@@ -21458,7 +22146,7 @@
         }
       }
       if (spell.spellId === "shock_imbue") {
-        h.mp = Math.max(0, h.mp - mpCost);
+        this.payMana(mpCost);
         h.electricWeaponTurns = 11;
         h.lastCastElement = "electric";
         startCooldown();
@@ -21492,7 +22180,7 @@
           prevX = pt.x;
           prevY = pt.y;
         }
-        h.mp = Math.max(0, h.mp - mpCost);
+        this.payMana(mpCost);
         if (cx !== h.x) h.facing = cx > h.x ? 1 : -1;
         h.lastCastElement = "fire";
         startCooldown();
@@ -21550,7 +22238,7 @@
         }
         const pdx = pushDir && (pushDir.dx !== 0 || pushDir.dy !== 0) ? Math.sign(pushDir.dx) : pushingSelf ? h.facing ?? 1 : Math.sign(gx - h.x) || (h.facing ?? 1);
         const pdy = pushDir && (pushDir.dx !== 0 || pushDir.dy !== 0) ? Math.sign(pushDir.dy) : pushingSelf ? 0 : Math.sign(gy - h.y);
-        h.mp = Math.max(0, h.mp - mpCost);
+        this.payMana(mpCost);
         if (pdx !== 0) h.facing = pdx > 0 ? 1 : -1;
         h.lastCastElement = "air";
         startCooldown();
@@ -21714,7 +22402,7 @@
       if (spell.spellId === "chain_lightning") {
         const f = this.state.floor;
         const primary = this.getEnemiesAt(gx, gy).find((e) => !this.isHeroAlly(e));
-        h.mp = Math.max(0, h.mp - mpCost);
+        this.payMana(mpCost);
         if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
         h.lastCastElement = "electric";
         const baseDmg = this.getSpellScaledDmg(learned ?? this.getItemById(spellIdOrItemId));
@@ -21754,7 +22442,7 @@
         return { cast: true, hitEnemyId: survivorId };
       }
       if (spell.castTurns > 0) {
-        h.mp = Math.max(0, h.mp - mpCost);
+        this.payMana(mpCost);
         if (gx !== h.x) h.facing = gx > h.x ? 1 : -1;
         startCooldown();
         const previewTiles = this.getSpellPreviewTiles(spell.spellId, gx, gy);
@@ -21844,7 +22532,7 @@
           }
         }
       }
-      h.mp = Math.max(0, h.mp - mpCost);
+      this.payMana(mpCost);
       if (landX !== h.x) h.facing = landX > h.x ? 1 : -1;
       let dmg = hitEnemy ? this.getSpellScaledDmg(learned ?? this.getItemById(spellIdOrItemId)) : 0;
       let extraNote = "";
@@ -22610,7 +23298,7 @@
         this.state.hero.gold += it.power;
         this.addLog(`Sand\u0131ktan ${it.power} alt\u0131n ald\u0131n.`, "good");
       } else {
-        this.addLog(`Sand\u0131ktan ${this.getItemDisplayName(it)} ald\u0131n.`, "good");
+        this.addLog(`${choice.clan ? "Klandan" : "Sand\u0131ktan"} ${this.getItemDisplayName(it)} ald\u0131n.`, "good");
         this.addToInventoryOrDrop(it, this.state.hero.x, this.state.hero.y);
       }
       this.emit({ type: "pickup", phase: "hero", x: choice.x, y: choice.y, itemVisual: it.visual, isGold: it.kind === "gold", text: it.kind === "gold" ? `+${it.power}g` : it.name });
@@ -22851,6 +23539,7 @@
           }
         }
       }
+      this.placeClans();
       if (nextDepth === 25) {
         const mirror = this.state.enemies.find((e) => e.kind === "memory_self");
         if (mirror) {
@@ -22988,8 +23677,9 @@
     isInMoonbeam(x, y) {
       return (this.state.floor.moonShafts ?? []).some((m) => Math.max(Math.abs(m.x - x), Math.abs(m.y - y)) <= 1);
     }
-    provokeEnemy(enemy) {
+    provokeEnemy(enemy, surprise = this.isSurpriseAttack(enemy)) {
       const h = this.state.hero;
+      if (enemy.clanRole && enemy.firstBlood === void 0) enemy.firstBlood = surprise;
       if (enemy.passiveUntilHit) {
         enemy.passiveUntilHit = false;
         enemy.angryTurns = 0;
@@ -23100,7 +23790,7 @@
         this.addLog(`${enemy.name} fiziksel sald\u0131r\u0131y\u0131 durdurdu! S\xFCrpriz sald\u0131r\u0131 veya b\xFCy\xFC kullan!`, "warn");
         return;
       }
-      this.provokeEnemy(enemy);
+      this.provokeEnemy(enemy, isSurprise);
       const hitX = enemy.x;
       const hitY = enemy.y;
       enemy.state = "hunting";
@@ -23130,7 +23820,7 @@
       this.recordDiscoveredAffinity(enemy.kind, st.dmgType, aff);
       const lensMul = enemy.lensMarked ? 1.5 : 1;
       if (enemy.lensMarked) enemy.lensMarked = false;
-      raw = Math.round(raw * aff * lensMul);
+      raw = Math.round(raw * aff * lensMul * this.shieldMul(enemy, st.dmgType, isSurprise));
       const inMoon = enemy.kind === "moon_monk" && this.isInMoonbeam(enemy.x, enemy.y);
       const baseProt = enemy.prot + (inMoon ? 1 : 0);
       const enemyDef = w?.weaponTrait === "pierce_armor" ? 0 : Math.max(0, baseProt - Math.round(baseProt * (st.armorPenPct / 100)));
@@ -23454,6 +24144,12 @@
       const xp = (enemy.isBoss ? enemy.xpValue : Math.round(enemy.xpValue / FLOOR_SCALE)) * (this.state.floor.awakened ? 2 : 1);
       this.addLog(`${enemy.name} yenildi (+${xp} TP).`, "good");
       this.gainXp(xp);
+      this.clanKill(enemy, cause);
+      if (this.state.clans?.sworn === "shadow" && this.state.clans.rank >= 2 && enemy.kind !== "dummy" && enemy.kind !== "deer" && this.state.turn - (this.state.clans.veiledAt ?? -99) >= VEIL_EVERY) {
+        this.state.clans.veiledAt = this.state.turn;
+        h.invisibleTurns = Math.max(h.invisibleTurns, 3);
+        this.emit({ type: "clan_veil", phase: "hero", target: "hero", x: h.x, y: h.y, value: 0 });
+      }
       if (enemy.kind !== "dummy") {
         this.rechargeArtifacts(1);
         const fam = KIND_SPECS[enemy.kind]?.family;
@@ -23851,6 +24547,13 @@
       if (emitDirect) {
         this.emit({ type: "damage", phase: "enemy", target: "hero", x: h.x, y: h.y, fromX: this.hurtOrigin?.x, fromY: this.hurtOrigin?.y, value: amount, text: `-${amount}` });
       }
+      const cl = this.state.clans;
+      if (!god && h.hp <= 0 && cl?.sworn === "warrior" && cl.rank >= 2 && cl.stoodAt !== this.state.floor.depth) {
+        cl.stoodAt = this.state.floor.depth;
+        h.hp = 1;
+        this.emit({ type: "clan_stand", phase: "enemy", x: h.x, y: h.y, clan: "warrior" });
+        this.addLog("Son Kale: ayakta kald\u0131n! Bu katta bir daha i\u015Flemez.", "memory");
+      }
       if (!god && h.hp <= 0) {
         h.casting = void 0;
         this.state.alive = false;
@@ -24006,6 +24709,7 @@
       h.recentDmgLog.unshift(0);
       if (h.recentDmgLog.length > 5) h.recentDmgLog.length = 5;
       this.closeEmptyOpenDoors();
+      this.tickClans();
       this.refreshVisionAndEchoes();
       this.processEnemies();
       if (this.state.alive && this.fallIfOverChasm()) return;
@@ -25172,6 +25876,7 @@
           this.tryMoveEnemy(enemy, enemy.x + randInt2(-1, 1), enemy.y + randInt2(-1, 1));
           continue;
         }
+        if (enemy.clan && this.clanMove(enemy, seesHero, distCheb)) continue;
         if (enemy.kind === "warden" && enemy.charging) {
           enemy.charging = false;
           if (distCheb <= 1 && h.invisibleTurns <= 0) {
@@ -25188,6 +25893,14 @@
           const spellDmg = enemy.dmg + 1;
           const spellLanded = this.applyMagicDamageToHero(spellDmg, enemy.magicElement, enemy.name, enemy);
           if (spellLanded && this.state.alive && enemy.kind === "moon_moth") this.drainHeroMana(enemy);
+          continue;
+        }
+        if (enemy.post && !seesHero && enemy.state === "wandering") {
+          if (Math.hypot(enemy.x - enemy.post.x, enemy.y - enemy.post.y) > 1.5) this.moveEnemyOneStepToward(enemy, enemy.post.x, enemy.post.y);
+          else if (Math.random() < 0.3) {
+            [enemy.lookDx, enemy.lookDy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][randInt2(0, 3)];
+            if (enemy.lookDx) enemy.facing = enemy.lookDx > 0 ? 1 : -1;
+          }
           continue;
         }
         if (enemy.kind === "duelist_archer" && seesHero && distEuclid <= 2.15 && Math.random() < 0.6 && this.stepAway(enemy)) continue;
@@ -25554,6 +26267,853 @@
       return true;
     }
   };
+
+  // src/render/clanfx.ts
+  var TINT = {
+    fire: ["#ff8a3d", "#ffe0a0"],
+    water: ["#58b4f0", "#e2f6ff"],
+    earth: ["#b98a4c", "#f0dcb0"],
+    air: ["#8ff0cf", "#f2fff9"],
+    electric: ["#ffd84a", "#fffbe0"],
+    light: ["#ffe9a0", "#ffffff"],
+    dark: ["#9a5fe0", "#e6d0ff"]
+  };
+  function unit2(ctx, x, y, s, box, draw) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s / box, s / box);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.strokeStyle = INK;
+    draw();
+    ctx.restore();
+  }
+  function poly(ctx, pts, fill2, w = 3.4) {
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.closePath();
+    ctx.fillStyle = fill2;
+    ctx.fill();
+    if (w) {
+      ctx.lineWidth = w;
+      ctx.stroke();
+    }
+  }
+  function vg(ctx, y0, y1, a, b) {
+    const g = ctx.createLinearGradient(0, y0, 0, y1);
+    g.addColorStop(0, a);
+    g.addColorStop(1, b);
+    return g;
+  }
+  function limb(ctx, pts, w, col) {
+    for (const [c, lw] of [[INK, w + 4.6], [col, w]]) {
+      ctx.strokeStyle = c;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      ctx.stroke();
+    }
+    ctx.strokeStyle = INK;
+  }
+  function drawClanEmblem(ctx, clan, x, y, s, col) {
+    unit2(ctx, x, y, s, 24, () => {
+      const c = col ?? CLANS[clan].light;
+      ctx.fillStyle = c;
+      ctx.strokeStyle = c;
+      if (clan === "warrior") {
+        ctx.beginPath();
+        ctx.moveTo(12, 1.5);
+        ctx.lineTo(14, 5);
+        ctx.lineTo(14, 15);
+        ctx.lineTo(10, 15);
+        ctx.lineTo(10, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(6.5, 15.6, 11, 2.4);
+        ctx.fillRect(10.8, 18, 2.4, 4.4);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(7.6, 4);
+        ctx.lineTo(3, 5.4);
+        ctx.quadraticCurveTo(2.6, 12, 6.6, 13.4);
+        ctx.moveTo(16.4, 4);
+        ctx.lineTo(21, 5.4);
+        ctx.quadraticCurveTo(21.4, 12, 17.4, 13.4);
+        ctx.stroke();
+      } else if (clan === "mage") {
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        for (let i = 0; i < 16; i++) {
+          const a = -TAU / 4 + i * TAU / 16, r = i % 2 ? 7.4 : i % 4 ? 9 : 11;
+          ctx[i ? "lineTo" : "moveTo"](12 + Math.cos(a) * r, 12 + Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(6.6, 12);
+        ctx.quadraticCurveTo(12, 6.8, 17.4, 12);
+        ctx.quadraticCurveTo(12, 17.2, 6.6, 12);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(12, 12, 2.2, 0, TAU);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(11, 12, 9.4, TAU * 0.13, TAU * 0.87);
+        ctx.arc(14.6, 12, 7, TAU * 0.82, TAU * 0.18, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(15.4, 3.4);
+        ctx.lineTo(17, 8);
+        ctx.lineTo(17, 14.4);
+        ctx.lineTo(13.8, 14.4);
+        ctx.lineTo(13.8, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(12, 15, 6.8, 1.7);
+        ctx.fillRect(14.5, 16.7, 1.8, 4);
+      }
+    });
+  }
+  function drawClanBanner(ctx, clan, t, k = 1, h = 84) {
+    const c = CLANS[clan], top = 90 - h, w = 34, len = (h - 26) * Math.max(0.1, k);
+    limb(ctx, [[50, 90], [50, top]], 3.6, "#7a5a38");
+    limb(ctx, [[50 - w / 2 - 3, top + 5], [50 + w / 2 + 3, top + 5]], 3, "#8d6a42");
+    poly(ctx, [[50, top - 8], [54, top - 1], [50, top + 3], [46, top - 1]], "#d8b45a", 2.4);
+    const sway = (u) => Math.sin(t * 1.9 + u * 2.6) * 3 * u * k;
+    ctx.beginPath();
+    ctx.moveTo(50 - w / 2, top + 6);
+    ctx.lineTo(50 + w / 2, top + 6);
+    for (let i = 1; i <= 4; i++) ctx.lineTo(50 + w / 2 + sway(i / 4), top + 6 + len * i / 4);
+    ctx.lineTo(50 + sway(1), top + 6 + len - 9 * k);
+    for (let i = 4; i >= 1; i--) ctx.lineTo(50 - w / 2 + sway(i / 4), top + 6 + len * i / 4);
+    ctx.closePath();
+    ctx.fillStyle = vg(ctx, top, top + len, c.color, c.dark);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    if (k > 0.45) {
+      ctx.save();
+      ctx.globalAlpha *= c01((k - 0.45) / 0.4);
+      drawClanEmblem(ctx, clan, 38 + sway(0.45), top + 12, 24);
+      ctx.restore();
+    }
+  }
+  var CALM = { wp: 0, coil: 0, atk: 0, cast: 0, sleeping: false, poised: false, guard: false, lead: false, envoy: false };
+  var KINDS = { clan_guard: "warrior", clan_adept: "mage", clan_shade: "shadow" };
+  var clanOfKind = (k) => KINDS[k];
+  function drawClanFigure(ctx, clan, t, p) {
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.strokeStyle = INK;
+    if (p.sleeping) {
+      ctx.translate(0, 8);
+      ctx.translate(50, 88);
+      ctx.scale(1.04, 0.86 + 0.012 * Math.sin(t * 1.8));
+      ctx.translate(-50, -88);
+    }
+    if (clan === "warrior") guard(ctx, t, p);
+    else if (clan === "mage") adept(ctx, t, p);
+    else shade(ctx, t, p);
+    ctx.restore();
+  }
+  function legs(ctx, p, hip, x0, x1, col, boot, w) {
+    const s = p.wp > 0 ? Math.sin(p.wp * TAU) : 0, wide = Math.max(0, p.coil) * 5;
+    for (const [x, d] of [[x0, -1], [x1, 1]]) {
+      const fx = x + s * 8 * d + wide * d, fy = 88 - Math.max(0, s * d) * 5;
+      limb(ctx, [[x, hip], [(x + fx) / 2 + 1.5, (hip + fy) / 2], [fx, fy]], w, col);
+      limb(ctx, [[fx, fy], [fx + 5, fy + 0.6]], w - 1, boot);
+    }
+  }
+  function guard(ctx, t, p) {
+    const br = Math.sin(t * 2.4) * 0.9, hit = Math.max(0, p.coil), back = Math.max(0, -p.coil), x = hit * 6 - back * 3, red = CLANS.warrior;
+    if (p.lead) poly(ctx, [[36 + x, 40 + br], [22 + x - hit * 6, 62], [20 + x - hit * 8 + Math.sin(t * 2) * 2, 86], [40 + x, 82], [50 + x, 44 + br]], vg(ctx, 40, 86, red.color, red.dark));
+    legs(ctx, p, 68, 42, 57, "#5b6478", "#2c313f", 8);
+    ctx.save();
+    ctx.translate(x, 0);
+    ctx.translate(50, 74);
+    ctx.rotate(hit * 0.14 - back * 0.1);
+    ctx.translate(-50, -74);
+    const a = p.envoy ? 1.35 : -0.9 - back * 1.1 + hit * 2.7 + (p.sleeping ? 1.6 : 0), hx = 36 + Math.cos(a) * 13, hy = 48 + br + Math.sin(a) * 13;
+    if (!p.envoy) {
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(a + 0.35);
+      poly(ctx, [[2, -3], [30, -3.4], [36, 0], [30, 3.4], [2, 3]], "#cfd8e6", 2.8);
+      ctx.fillStyle = "#8f9cb4";
+      ctx.fillRect(4, -0.7, 26, 1.6);
+      poly(ctx, [[-1, -7], [3, -7], [3, 7], [-1, 7]], "#c79a44", 2.4);
+      ctx.restore();
+    }
+    poly(ctx, [[32, 42 + br], [68, 42 + br], [70, 72], [30, 72]], vg(ctx, 42, 72, "#8e99ae", "#4a5266"));
+    poly(ctx, [[39, 43 + br], [61, 43 + br], [63, 78], [50, 82], [37, 78]], vg(ctx, 42, 82, red.color, red.dark), 2.8);
+    drawClanEmblem(ctx, "warrior", 43, 49 + br, 15, "#f7d9a8");
+    ctx.fillStyle = "#3a2718";
+    ctx.fillRect(33, 64, 34, 4.6);
+    limb(ctx, [[36, 46 + br], [hx, hy]], 7.4, "#7d889e");
+    poly(ctx, [[38, 40 + br], [38, 26 + br], [62, 26 + br], [62, 40 + br], [50, 44 + br]], "#d9a888", 3);
+    ctx.fillStyle = "#1b1d2b";
+    ctx.fillRect(52, 31 + br, 4.4, p.sleeping ? 1.6 : 4);
+    ctx.fillRect(43, 31 + br, 4.4, p.sleeping ? 1.6 : 4);
+    poly(ctx, [[40, 38 + br], [60, 38 + br], [56, 46 + br], [44, 46 + br]], "#5b3a22", 2.4);
+    ctx.beginPath();
+    ctx.moveTo(34, 27 + br);
+    ctx.quadraticCurveTo(36, 10 + br, 50, 9 + br);
+    ctx.quadraticCurveTo(64, 10 + br, 66, 27 + br);
+    ctx.closePath();
+    ctx.fillStyle = vg(ctx, 9, 28, "#b9c4d8", "#66718a");
+    ctx.fill();
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+    poly(ctx, [[29, 25 + br], [71, 25 + br], [69, 30 + br], [31, 30 + br]], "#7f8aa2", 2.8);
+    poly(ctx, [[48.4, 28 + br], [51.6, 28 + br], [51.6, 37 + br], [48.4, 37 + br]], "#8d98b0", 2);
+    if (p.lead) {
+      const f = Math.sin(t * 2.2) * 2;
+      ctx.beginPath();
+      ctx.moveTo(50, 10 + br);
+      ctx.quadraticCurveTo(42, -6 + br, 26 + f, 0 + br);
+      ctx.quadraticCurveTo(36, 4 + br, 44, 14 + br);
+      ctx.closePath();
+      ctx.fillStyle = red.color;
+      ctx.fill();
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+    }
+    const g = p.guard ? 1 : 0, sx = 62 + g * 8 + hit * 3, sy = 58 - g * 5 + (p.sleeping ? 8 : 0);
+    if (p.envoy) limb(ctx, [[64, 47 + br], [71, 57], [66, 66]], 7.4, "#7d889e");
+    else {
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(g ? 0 : 0.5);
+      ctx.beginPath();
+      ctx.moveTo(-10, -20);
+      ctx.quadraticCurveTo(1, -24, 12, -20);
+      ctx.lineTo(12, 8);
+      ctx.quadraticCurveTo(10, 20, 1, 25);
+      ctx.quadraticCurveTo(-8, 20, -10, 8);
+      ctx.closePath();
+      ctx.fillStyle = vg(ctx, -22, 25, "#d2574c", "#6e2026");
+      ctx.fill();
+      ctx.lineWidth = 5.6;
+      ctx.stroke();
+      ctx.strokeStyle = "#c9d2e2";
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.strokeStyle = INK;
+      drawClanEmblem(ctx, "warrior", -8, -12, 18, "#f7d9a8");
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  function adept(ctx, t, p) {
+    const m = CLANS.mage, hov = p.sleeping ? 0 : Math.sin(t * 2.1) * 1.6, cast = p.poised ? 1 : Math.max(0, p.coil, Math.sin(p.cast * Math.PI)), sw = p.wp > 0 ? Math.sin(p.wp * TAU) * 3 : 0;
+    ctx.save();
+    ctx.translate(0, hov * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(38, 42);
+    ctx.quadraticCurveTo(28, 66, 24 - sw, 89);
+    ctx.quadraticCurveTo(38, 93, 50 + sw, 89);
+    ctx.quadraticCurveTo(64, 93, 77 - sw, 88);
+    ctx.quadraticCurveTo(70, 64, 62, 42);
+    ctx.closePath();
+    ctx.fillStyle = vg(ctx, 40, 92, p.lead ? "#8d7cf2" : m.color, m.dark);
+    ctx.fill();
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+    poly(ctx, [[46, 44], [55, 44], [58, 90], [43, 90]], "#ddd6f8", 2.4);
+    ctx.fillStyle = "#d8b45a";
+    for (const y of [54, 64, 74]) {
+      ctx.beginPath();
+      ctx.arc(50.5, y, 1.8, 0, TAU);
+      ctx.fill();
+    }
+    poly(ctx, [[34, 60], [67, 60], [68, 65], [33, 65]], "#d8b45a", 2.2);
+    ctx.beginPath();
+    ctx.moveTo(30, 50);
+    ctx.quadraticCurveTo(50, 34, 70, 50);
+    ctx.quadraticCurveTo(60, 56, 50, 54);
+    ctx.quadraticCurveTo(40, 56, 30, 50);
+    ctx.closePath();
+    ctx.fillStyle = p.lead ? "#d8b45a" : "#4a3fa0";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(34, 42);
+    ctx.quadraticCurveTo(32, 22, 44, 13);
+    ctx.quadraticCurveTo(50, 6, 40 - cast * 3, -1);
+    ctx.quadraticCurveTo(58, 1, 64, 17);
+    ctx.quadraticCurveTo(70, 30, 66, 42);
+    ctx.quadraticCurveTo(50, 49, 34, 42);
+    ctx.closePath();
+    ctx.fillStyle = vg(ctx, 0, 46, p.lead ? "#9b8cf6" : "#8474e6", "#352c78");
+    ctx.fill();
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+    oval(ctx, 53, 31, 10, 10.4, "#17132e");
+    ctx.fillStyle = "#e9e2ff";
+    if (p.sleeping) {
+      ctx.fillRect(48, 32, 4, 1.4);
+      ctx.fillRect(56, 32, 4, 1.4);
+    } else {
+      ctx.beginPath();
+      ctx.arc(50, 31, 1.9 + cast * 0.5, 0, TAU);
+      ctx.arc(58, 31, 1.9 + cast * 0.5, 0, TAU);
+      ctx.fill();
+    }
+    if (p.lead) for (let i = 0; i < 5; i++) {
+      const a = t * 0.9 + i * TAU / 5;
+      ctx.fillStyle = "#ffe9a0";
+      ctx.beginPath();
+      ctx.arc(50 + Math.cos(a) * 26, 12 + Math.sin(a) * 7, 2, 0, TAU);
+      ctx.fill();
+    }
+    const up = cast * 22;
+    limb(ctx, [[34, 50], [25, 62 - up * 0.6], [24 - cast * 3, 68 - up * 1.7]], 7, "#5f52c2");
+    oval(ctx, 24 - cast * 3, 68 - up * 1.7, 3.6, 3.6, "#e4bfa4", true);
+    if (cast > 0.02) {
+      const r = 5 + cast * 3 + Math.sin(t * 16), gx = 21, gy = 60 - up * 1.75;
+      const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, r * 2.6);
+      g.addColorStop(0, `rgba(226, 212, 255, ${(0.9 * cast).toFixed(2)})`);
+      g.addColorStop(1, "rgba(160, 130, 255, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(gx, gy, r * 2.6, 0, TAU);
+      ctx.fill();
+    }
+    limb(ctx, [[66, 50], [73, 60], [77, 62]], 7, "#5f52c2");
+    const by = 57 + hov;
+    poly(ctx, [[70, by], [80, by + 3], [80, by + 14], [70, by + 10]], "#f3ecd6", 2.6);
+    poly(ctx, [[80, by + 3], [91, by - 1], [91, by + 10], [80, by + 14]], "#e2d8ba", 2.6);
+    ctx.strokeStyle = "#7a6be0";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      ctx.moveTo(72, by + 3.4 + i * 2.6);
+      ctx.lineTo(78, by + 5.2 + i * 2.6);
+      ctx.moveTo(82.4, by + 5 + i * 2.6);
+      ctx.lineTo(89, by + 2.6 + i * 2.6);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    ctx.restore();
+  }
+  function shade(ctx, t, p) {
+    const g = CLANS.shadow, hit = Math.max(0, p.coil), back = Math.max(0, -p.coil), x = hit * 11 - back * 5, low = p.envoy ? 0 : 5 + back * 4, br = Math.sin(t * 2.8) * 0.8;
+    const f = Math.sin(t * 3.1) * 3;
+    ctx.beginPath();
+    ctx.moveTo(40 + x, 40 + low);
+    ctx.quadraticCurveTo(24 + x - hit * 8, 38 + low + f, 10 + x - hit * 12, 48 + low - f);
+    ctx.quadraticCurveTo(24 + x, 48 + low + f, 40 + x, 47 + low);
+    ctx.closePath();
+    ctx.fillStyle = p.lead ? "#b9f5e0" : g.color;
+    ctx.fill();
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+    legs(ctx, p, 66 + low * 0.5, 44 + x * 0.4, 56 + x * 0.6, "#24363a", "#10191c", 6.6);
+    ctx.save();
+    ctx.translate(x, low);
+    ctx.translate(50, 70);
+    ctx.rotate((p.envoy ? 0 : 0.14) + hit * 0.18 - back * 0.12);
+    ctx.translate(-50, -70);
+    const arm = (sx, sy, a, near) => {
+      const hx = sx + Math.cos(a) * 17, hy = sy + Math.sin(a) * 17;
+      limb(ctx, [[sx, sy], [(sx + hx) / 2 - 2, (sy + hy) / 2 + 3], [hx, hy]], 5.6, near ? "#2f464b" : "#1c2b2f");
+      if (p.envoy) {
+        oval(ctx, hx, hy, 3.2, 3.2, "#c9a58c", true);
+        return;
+      }
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(a - 0.25);
+      poly(ctx, [[1, -2.4], [15, -2], [20, 0.6], [15, 2.6], [1, 2.4]], "#dfe9ee", 2.4);
+      poly(ctx, [[-1, -4.6], [2, -4.6], [2, 4.6], [-1, 4.6]], g.color, 1.8);
+      ctx.restore();
+    };
+    const rest = p.envoy ? 1.3 : 0.75;
+    arm(42, 50 + br, rest + 0.5 - hit * 0.9 + back * 1.2, false);
+    poly(ctx, [[37, 43 + br], [62, 43 + br], [60, 70], [40, 70]], vg(ctx, 42, 72, "#36525a", "#172327"));
+    ctx.strokeStyle = g.color;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(39, 46 + br);
+    ctx.lineTo(60, 65);
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    poly(ctx, [[39, 64], [61, 64], [61, 68.6], [39, 68.6]], "#0f181b", 1.6);
+    ctx.beginPath();
+    ctx.moveTo(35, 43 + br);
+    ctx.quadraticCurveTo(32, 20 + br, 48, 15 + br);
+    ctx.quadraticCurveTo(66, 16 + br, 67, 33 + br);
+    ctx.quadraticCurveTo(67, 41 + br, 60, 46 + br);
+    ctx.quadraticCurveTo(46, 50 + br, 35, 43 + br);
+    ctx.closePath();
+    ctx.fillStyle = vg(ctx, 14, 48, p.lead ? "#2f7a68" : "#31494f", "#141f22");
+    ctx.fill();
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+    poly(ctx, [[46, 28 + br], [65, 28 + br], [65, 34 + br], [46, 35 + br]], "#0b1113", 0);
+    poly(ctx, [[45, 35 + br], [65, 34 + br], [61, 44 + br], [48, 44 + br]], p.lead ? "#b9f5e0" : "#4c6a70", 2.2);
+    ctx.fillStyle = "#c4ffe9";
+    if (p.sleeping) {
+      ctx.fillRect(50, 31 + br, 4, 1.2);
+      ctx.fillRect(58, 31 + br, 4, 1.2);
+    } else {
+      poly(ctx, [[49, 29.6 + br], [54.6, 31.4 + br], [50, 33.4 + br]], "#c4ffe9", 0);
+      poly(ctx, [[63.4, 29.6 + br], [58, 31.4 + br], [62.6, 33.4 + br]], "#c4ffe9", 0);
+    }
+    if (p.lead) drawClanEmblem(ctx, "shadow", 44, 16 + br, 12, "#d8fff0");
+    arm(59, 50 + br, rest - 0.45 - hit * 0.55 + back * 1.5, true);
+    ctx.restore();
+  }
+  function drawClanDeath(ctx, kind, p, facing, body) {
+    const a = p > 0.72 ? 1 - (p - 0.72) / 0.28 : 1, u = sm(p / 0.55);
+    ctx.save();
+    if (kind === "clan_adept") {
+      ctx.globalAlpha *= a;
+      ctx.translate(50, 90);
+      ctx.scale(1 + u * 0.28, 1 - u * 0.74);
+      ctx.translate(-50, -90);
+      body();
+    } else if (kind === "clan_shade") {
+      ctx.globalAlpha *= 1 - sm((p - 0.25) / 0.55);
+      ctx.translate(50, 90);
+      ctx.rotate(-facing * u * 0.5);
+      ctx.scale(1, 1 - u * 0.35);
+      ctx.translate(-50, -90);
+      body();
+      ctx.restore();
+      ctx.save();
+      for (let i = 0; i < 9; i++) {
+        const v = c01((p - 0.12 - i * 0.03) / 0.7);
+        if (v > 0 && v < 1) oval(ctx, 50 + (rnd(3, i) - 0.5) * 56 * (0.5 + v), 84 - 46 * eo(v) * rnd(7, i), 6 + 9 * v, 5 + 7 * v, `rgba(34, 58, 58, ${(0.75 * (1 - v)).toFixed(2)})`);
+      }
+    } else {
+      const kneel = sm(p / 0.3), fall = sm((p - 0.3) / 0.35);
+      ctx.globalAlpha *= a;
+      ctx.translate(50, 90 + kneel * 3);
+      ctx.rotate(-facing * fall * 1.42);
+      ctx.scale(1, 1 - kneel * 0.14);
+      ctx.translate(-50, -90);
+      body();
+    }
+    ctx.restore();
+  }
+  function drawClanRemnant(ctx, kind, burned) {
+    const c = CLANS[KINDS[kind]];
+    ctx.fillStyle = burned ? "#1f1816" : c.dark;
+    ctx.strokeStyle = "rgba(10, 12, 20, 0.8)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-13, 4);
+    ctx.quadraticCurveTo(-6, -4, 2, -1);
+    ctx.quadraticCurveTo(10, -3, 13, 5);
+    ctx.quadraticCurveTo(0, 9, -13, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (!burned) drawClanEmblem(ctx, KINDS[kind], -6, -3, 11, c.color);
+  }
+  function drawEnvoy(ctx, x, y, ts, clan, t, face) {
+    unit2(ctx, x, y, ts, 100, () => {
+      oval(ctx, 50, 90, 27, 7, "rgba(3, 4, 10, 0.55)");
+      ctx.save();
+      ctx.translate(-face * 27, -7);
+      drawClanBanner(ctx, clan, t, 1, 92);
+      ctx.restore();
+      if (face < 0) {
+        ctx.translate(100, 0);
+        ctx.scale(-1, 1);
+      }
+      drawClanFigure(ctx, clan, t, { ...CALM, envoy: true, lead: true });
+    });
+  }
+  function drawPlinth(ctx, x, y, ts, clan, t, k, left) {
+    unit2(ctx, x, y, ts, 100, () => {
+      oval(ctx, 50, 86, 36, 11, "rgba(3, 4, 10, 0.5)");
+      if (k > 0) {
+        ctx.strokeStyle = "rgba(242, 160, 138, 0.22)";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.ellipse(50, 84, 44, 15, 0, 0, TAU);
+        ctx.stroke();
+        if (left > 0) {
+          ctx.strokeStyle = `rgba(255, 178, 140, ${(0.7 + 0.2 * Math.sin(t * 5)).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.ellipse(50, 84, 44, 15, 0, -TAU / 4, -TAU / 4 + TAU * left);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = INK;
+        ctx.save();
+        ctx.translate(0, -16 - (1 - eo(k)) * 40);
+        ctx.globalAlpha *= c01(k * 3);
+        drawClanBanner(ctx, clan, t, sm((k - 0.35) / 0.65), 88);
+        ctx.restore();
+      }
+      poly(ctx, [[24, 88], [28, 78], [72, 78], [76, 88]], vg(ctx, 78, 88, "#7d879e", "#454d61"));
+      poly(ctx, [[32, 78], [35, 66], [65, 66], [68, 78]], vg(ctx, 66, 78, "#949fb6", "#5b657c"));
+      oval(ctx, 50, 67, 8, 3.2, k > 0 ? "#3a2718" : "#0b0d14", true);
+      ctx.strokeStyle = "rgba(20, 24, 36, 0.6)";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(39, 70);
+      ctx.lineTo(43, 75);
+      ctx.lineTo(41, 78);
+      ctx.stroke();
+    });
+  }
+  function drawSealStone(ctx, x, y, ts, t, k, seed) {
+    unit2(ctx, x, y, ts, 100, () => {
+      oval(ctx, 50, 87, 28, 9, "rgba(3, 4, 10, 0.5)");
+      if (k > 0) {
+        const g = ctx.createRadialGradient(50, 50, 4, 50, 50, 52);
+        g.addColorStop(0, `rgba(150, 128, 255, ${(0.34 * k).toFixed(2)})`);
+        g.addColorStop(1, "rgba(150, 128, 255, 0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(-4, -4, 108, 108);
+      }
+      poly(ctx, [[30, 88], [33, 34], [43, 17], [58, 15], [68, 32], [71, 88]], vg(ctx, 15, 88, "#6f7994", "#383f55"), 4);
+      poly(ctx, [[33, 34], [43, 17], [47, 34], [42, 86], [31, 86]], "rgba(190, 202, 230, 0.16)", 0);
+      ctx.save();
+      ctx.globalAlpha *= 0.55 + 0.45 * k;
+      drawClanEmblem(ctx, "mage", 36, 34, 30, k > 0.05 ? "#d9ceff" : "#20253a");
+      ctx.restore();
+      for (let i = 0; i < 4; i++) {
+        const u = (t * 0.35 + rnd(seed, i)) % 1;
+        if (k > 0.3) {
+          ctx.fillStyle = `rgba(217, 206, 255, ${(k * 0.8 * Math.sin(u * Math.PI)).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(30 + 40 * rnd(seed + 4, i), 80 - 62 * u, 1.9, 0, TAU);
+          ctx.fill();
+        }
+      }
+    });
+  }
+  function drawClanBox(ctx, x, y, ts, clan, k) {
+    const c = CLANS[clan];
+    unit2(ctx, x, y, ts, 100, () => {
+      oval(ctx, 50, 86, 36, 10, "rgba(3, 4, 10, 0.5)");
+      ctx.save();
+      ctx.translate(50, 54);
+      ctx.scale(1, 1 - 1.7 * k);
+      ctx.translate(-50, -54);
+      ctx.beginPath();
+      ctx.moveTo(20, 54);
+      ctx.quadraticCurveTo(22, 32, 50, 31);
+      ctx.quadraticCurveTo(78, 32, 80, 54);
+      ctx.closePath();
+      ctx.fillStyle = vg(ctx, 30, 54, "#565f76", "#2d3344");
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.restore();
+      if (k > 0.4) oval(ctx, 50, 54, 28, 6, "#0b0d14", true);
+      poly(ctx, [[19, 54], [81, 54], [78, 86], [22, 86]], vg(ctx, 54, 86, "#4b546a", "#242938"), 4);
+      for (const bx of [29, 65]) {
+        ctx.fillStyle = c.color;
+        ctx.fillRect(bx, 54, 6, 32);
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, 54, 6, 32);
+      }
+      ctx.beginPath();
+      ctx.roundRect(39, 57, 22, 23, 4);
+      ctx.fillStyle = c.dark;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      drawClanEmblem(ctx, clan, 42, 60, 16);
+    });
+  }
+  function fxClanMark(x, y, clan, big) {
+    const c = CLANS[clan];
+    return {
+      age: 0,
+      dur: big ? 1.7 : 1.2,
+      layer: "top",
+      draw: (ctx, css, ts, p) => {
+        const [cx, cy] = css(x + 0.5, y + 0.5), k = eo(p / 0.24), out = 1 - sm((p - 0.7) / 0.3), s = ts * (big ? 1.2 : 0.95) * (1.5 - 0.5 * k);
+        ctx.globalAlpha *= Math.min(1, p / 0.12) * out;
+        ctx.strokeStyle = c.light;
+        ctx.lineWidth = Math.max(1.5, ts * 0.05);
+        ctx.beginPath();
+        ctx.arc(cx, cy - ts * 0.9, s * 0.72, -TAU / 4, -TAU / 4 + TAU * sm(p / 0.4));
+        ctx.stroke();
+        ctx.fillStyle = c.dark;
+        ctx.globalAlpha *= 0.82;
+        ctx.beginPath();
+        ctx.arc(cx, cy - ts * 0.9, s * 0.66, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha /= 0.82;
+        drawClanEmblem(ctx, clan, cx - s / 2, cy - ts * 0.9 - s / 2, s);
+        for (let i = 0; i < 10; i++) {
+          const u = c01((p - 0.2 - 0.02 * i) / 0.6), a = i * TAU / 10 + 0.3;
+          if (u <= 0 || u >= 1) continue;
+          ctx.fillStyle = i % 2 ? c.color : c.light;
+          ctx.globalAlpha = (1 - u) * out;
+          ctx.fillRect(cx + Math.cos(a) * s * (0.7 + 0.5 * eo(u)) - 1.5, cy - ts * 0.9 + Math.sin(a) * s * (0.7 + 0.5 * eo(u)) + ts * 0.3 * u * u, 3, 3);
+        }
+      }
+    };
+  }
+  function fxEnvoyLeave(x, y, clan, face) {
+    const c = CLANS[clan];
+    return {
+      // İlk an yerinde durur: nesnesi kalktığında boşluk görünmesin
+      age: 0,
+      dur: 1.9,
+      layer: "top",
+      draw: (ctx, css, ts, q, _a, t) => {
+        const p = c01((q - 0.28) / 0.72), [px, py] = css(x, y), away = sm((p - 0.3) / 0.45);
+        ctx.save();
+        ctx.globalAlpha *= 1 - away;
+        drawEnvoy(ctx, px + face * -ts * 0.25 * away, py, ts, clan, t, p > 0.2 ? -face : face);
+        ctx.restore();
+        for (let i = 0; i < 12; i++) {
+          const u = c01((p - 0.24 - 0.025 * i) / 0.45);
+          if (u <= 0 || u >= 1) continue;
+          ctx.globalAlpha = 0.62 * (1 - u);
+          oval(ctx, px + ts * (0.1 + 0.8 * rnd(x, i)), py + ts * (0.95 - 0.95 * eo(u) * rnd(y + 2, i)), ts * (0.09 + 0.15 * u), ts * (0.08 + 0.12 * u), i % 3 ? c.dark : c.color);
+        }
+      }
+    };
+  }
+  function fxSealWake(x, y) {
+    return {
+      age: 0,
+      dur: 0.8,
+      layer: "top",
+      draw: (ctx, css, ts, p) => {
+        const [cx, cy] = css(x + 0.5, y + 0.5), a = 1 - sm((p - 0.35) / 0.65), up = eo(p / 0.4);
+        const g = ctx.createLinearGradient(0, cy - ts * 1.9 * up, 0, cy + ts * 0.3);
+        g.addColorStop(0, "rgba(200, 186, 255, 0)");
+        g.addColorStop(1, `rgba(200, 186, 255, ${(0.62 * a).toFixed(2)})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(cx - ts * 0.13, cy - ts * 1.9 * up, ts * 0.26, ts * (1.9 * up + 0.3));
+        ctx.strokeStyle = `rgba(217, 206, 255, ${(0.85 * a).toFixed(2)})`;
+        ctx.lineWidth = Math.max(1.2, ts * 0.05 * a);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + ts * 0.34, ts * (0.3 + 0.75 * eo(p)), ts * (0.12 + 0.3 * eo(p)), 0, 0, TAU);
+        ctx.stroke();
+      }
+    };
+  }
+  function fxClanBlast(x, y, element, wide) {
+    const [mid, hi] = TINT[element];
+    return {
+      age: 0,
+      dur: 0.55,
+      layer: "top",
+      draw: (ctx, css, ts, p) => {
+        const tiles = wide ? [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] : [[0, 0]];
+        tiles.forEach(([dx, dy], n) => {
+          const u = c01((p - (n ? 0.12 : 0)) / 0.88), [cx, cy] = css(x + dx + 0.5, y + dy + 0.5);
+          if (u <= 0) return;
+          ctx.globalAlpha = 1 - sm((u - 0.4) / 0.6);
+          ctx.fillStyle = mid;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + ts * 0.25, ts * 0.46 * eo(u * 1.6), ts * 0.2 * eo(u * 1.6), 0, 0, TAU);
+          ctx.fill();
+          for (let i = 0; i < 7; i++) {
+            const a = -TAU / 4 + (i - 3) * 0.38, r = ts * (0.25 + 0.55 * rnd(x + y, i + n)) * Math.sin(Math.min(1, u * 1.5) * Math.PI * 0.62), bx = cx + (i - 3) * ts * 0.09;
+            ctx.fillStyle = i % 2 ? mid : hi;
+            ctx.strokeStyle = INK;
+            ctx.lineWidth = Math.max(0.8, ts * 0.025);
+            ctx.beginPath();
+            ctx.moveTo(bx - ts * 0.07, cy + ts * 0.27);
+            ctx.lineTo(bx + Math.cos(a) * r, cy + ts * 0.27 + Math.sin(a) * r * 1.35);
+            ctx.lineTo(bx + ts * 0.07, cy + ts * 0.27);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        });
+      }
+    };
+  }
+  function drawAimSeal(ctx, cx, cy, ts, t, element, k, wide) {
+    const [mid, hi] = TINT[element];
+    ctx.save();
+    for (const [dx, dy] of wide ? [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] : [[0, 0]]) {
+      const x = cx + dx * ts, y = cy + dy * ts, main = !dx && !dy;
+      ctx.globalAlpha = k * (main ? 0.26 : 0.16) * (0.8 + 0.2 * Math.sin(t * 9));
+      ctx.fillStyle = mid;
+      ctx.fillRect(x - ts / 2 + 2, y - ts / 2 + 2, ts - 4, ts - 4);
+      ctx.globalAlpha = k * (main ? 0.95 : 0.5);
+      ctx.strokeStyle = hi;
+      ctx.lineWidth = Math.max(1.3, ts * 0.045);
+      ctx.beginPath();
+      ctx.arc(x, y, ts * 0.36, t * 1.7, t * 1.7 + TAU * 0.8 * k);
+      ctx.stroke();
+      if (main) {
+        ctx.beginPath();
+        for (let i = 0; i < 4; i++) {
+          const a = -t * 1.3 + i * TAU / 4;
+          ctx.moveTo(x + Math.cos(a) * ts * 0.12, y + Math.sin(a) * ts * 0.12);
+          ctx.lineTo(x + Math.cos(a) * ts * 0.28, y + Math.sin(a) * ts * 0.28);
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  function fxClanBlink(x, y, opening) {
+    return {
+      age: 0,
+      dur: 0.42,
+      layer: "top",
+      draw: (ctx, css, ts, p) => {
+        const [cx, cy] = css(x + 0.5, y + 0.4), u = opening ? eo(p) : 1 - sm(p), a = opening ? 1 - sm((p - 0.3) / 0.7) : 1 - p * 0.6;
+        ctx.globalAlpha *= a;
+        ctx.strokeStyle = "#d9ceff";
+        ctx.lineWidth = Math.max(1.2, ts * 0.05);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, ts * 0.42 * u, ts * 0.52 * u, 0, 0, TAU);
+        ctx.stroke();
+        ctx.fillStyle = "#b3a2ff";
+        for (let i = 0; i < 8; i++) {
+          const q = i * TAU / 8 + p * 2;
+          ctx.beginPath();
+          ctx.arc(cx + Math.cos(q) * ts * 0.55 * u, cy + Math.sin(q) * ts * 0.6 * u, ts * 0.035, 0, TAU);
+          ctx.fill();
+        }
+      }
+    };
+  }
+  function fxVeil(x, y, appear) {
+    return {
+      age: 0,
+      dur: 0.55,
+      layer: "top",
+      draw: (ctx, css, ts, p) => {
+        const [px, py] = css(x, y);
+        for (let i = 0; i < 9; i++) {
+          const u = c01((p - 0.03 * i) / 0.75);
+          if (u <= 0 || u >= 1) continue;
+          const a = i * TAU / 9, r = appear ? 0.12 + 0.42 * eo(u) : 0.5 - 0.36 * sm(u);
+          oval(ctx, px + ts * (0.5 + Math.cos(a) * r), py + ts * (0.62 + Math.sin(a) * r * 0.7 - 0.2 * u), ts * (0.09 + 0.09 * u), ts * (0.08 + 0.07 * u), `rgba(38, 74, 70, ${(0.7 * Math.sin(u * Math.PI)).toFixed(2)})`);
+        }
+      }
+    };
+  }
+  function drawVeilRipple(ctx, x, y, ts, t, near) {
+    ctx.save();
+    ctx.strokeStyle = "#8fe6cc";
+    ctx.lineWidth = Math.max(1, ts * 0.03);
+    for (let i = 0; i < 2; i++) {
+      const u = (t * 0.55 + i * 0.5) % 1;
+      ctx.globalAlpha = near * 0.5 * Math.sin(u * Math.PI);
+      ctx.beginPath();
+      ctx.ellipse(x + ts * 0.5, y + ts * 0.84, ts * (0.1 + 0.26 * u), ts * (0.04 + 0.09 * u), 0, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function fxStandFast(x, y) {
+    return {
+      age: 0,
+      dur: 0.95,
+      layer: "top",
+      draw: (ctx, css, ts, p) => {
+        const [cx, cy] = css(x + 0.5, y + 0.45), shut = eo(p / 0.22), go = sm((p - 0.6) / 0.4);
+        ctx.globalAlpha *= Math.min(1, p / 0.08) * (1 - go);
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          const d = ts * (0.7 * (1 - shut) + 0.25 * go);
+          unit2(ctx, cx + sx * d - ts * 0.75, cy + sy * d * 0.6 - ts * 0.75, ts * 1.5, 100, () => {
+            ctx.beginPath();
+            ctx.moveTo(50, 50);
+            ctx.lineTo(50, sy < 0 ? 10 : 94);
+            if (sy < 0) {
+              ctx.quadraticCurveTo(50 + sx * 20, 12, 50 + sx * 34, 18);
+              ctx.lineTo(50 + sx * 34, 50);
+            } else {
+              ctx.quadraticCurveTo(50 + sx * 30, 80, 50 + sx * 34, 50);
+            }
+            ctx.closePath();
+            ctx.fillStyle = "rgba(194, 69, 63, 0.34)";
+            ctx.fill();
+            ctx.strokeStyle = "#f7d9a8";
+            ctx.lineWidth = 4;
+            ctx.stroke();
+          });
+        }
+      }
+    };
+  }
+  function fxShieldClang(x, y, dx) {
+    return {
+      age: 0,
+      dur: 0.26,
+      layer: "top",
+      draw: (ctx, css, ts, p) => {
+        const [cx, cy] = css(x + 0.5 - dx * 0.32, y + 0.48);
+        ctx.strokeStyle = "#ffe9c0";
+        ctx.lineWidth = Math.max(1.2, ts * 0.05 * (1 - p));
+        ctx.globalAlpha *= 1 - p;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 5 - 0.5) * 2.4 + (dx > 0 ? Math.PI : 0), r0 = ts * (0.08 + 0.2 * p), r1 = ts * (0.18 + 0.36 * eo(p));
+          ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+          ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+        }
+        ctx.stroke();
+      }
+    };
+  }
+  function drawClanScene(ctx, clan, t) {
+    const c = CLANS[clan];
+    ctx.save();
+    ctx.fillStyle = vg(ctx, 0, 264, "#10131f", "#1a1f30");
+    ctx.fillRect(0, 0, 600, 264);
+    ctx.strokeStyle = "rgba(120, 134, 170, 0.10)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let r = 0; r < 5; r++) {
+      ctx.moveTo(0, r * 40);
+      ctx.lineTo(600, r * 40);
+      for (let i = 0; i < 9; i++) {
+        const x = i * 80 + r % 2 * 40;
+        ctx.moveTo(x, r * 40);
+        ctx.lineTo(x, r * 40 + 40);
+      }
+    }
+    ctx.stroke();
+    ctx.fillStyle = vg(ctx, 196, 264, "#262d42", "#141826");
+    ctx.fillRect(0, 196, 600, 68);
+    const fl = 0.86 + 0.08 * Math.sin(t * 7.3) + 0.06 * Math.sin(t * 12.1);
+    const g = ctx.createRadialGradient(300, 250, 10, 300, 230, 330);
+    g.addColorStop(0, `rgba(255, 164, 82, ${(0.42 * fl).toFixed(3)})`);
+    g.addColorStop(1, "rgba(255, 140, 60, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 600, 264);
+    for (const x of [72, 380]) {
+      ctx.save();
+      ctx.translate(x, 36);
+      ctx.scale(1.6, 1.9);
+      ctx.lineJoin = ctx.lineCap = "round";
+      ctx.strokeStyle = INK;
+      drawClanBanner(ctx, clan, t + x, 1, 86);
+      ctx.restore();
+    }
+    oval(ctx, 300, 246, 74, 13, "rgba(3, 4, 10, 0.55)");
+    ctx.save();
+    ctx.translate(184, 20);
+    ctx.scale(2.32, 2.5);
+    drawClanFigure(ctx, clan, t, { ...CALM, envoy: true, lead: true });
+    ctx.restore();
+    for (let i = 0; i < 14; i++) {
+      const u = (t * (0.1 + 0.08 * rnd(i, 1)) + rnd(i, 2)) % 1;
+      ctx.fillStyle = `rgba(255, ${170 + Math.round(60 * rnd(i, 3))}, 110, ${(0.75 * Math.sin(u * Math.PI)).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(600 * rnd(i, 4) + Math.sin(t + i) * 9, 262 - 230 * u, 1.6 + rnd(i, 5) * 1.4, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = c.color;
+    ctx.fillRect(0, 260, 600, 4);
+    ctx.restore();
+  }
 
   // src/render/coatfx.ts
   var heartbeat = (t) => {
@@ -29174,7 +30734,7 @@
       ctx.lineTo(pts[1][0] * 0.86 + pts[0][0] * 0.14, pts[1][1] + 2.2);
       ctx.stroke();
     };
-    const limb = (x1, y1, x2, y2, w1, w2, hi, lo) => {
+    const limb2 = (x1, y1, x2, y2, w1, w2, hi, lo) => {
       const an = Math.atan2(y2 - y1, x2 - x1), nx = -Math.sin(an), ny = Math.cos(an), ex = Math.cos(an), ey = Math.sin(an);
       stone([
         [x1 + nx * w1 - ex, y1 + ny * w1 - ey],
@@ -29207,7 +30767,7 @@
     const leg = (hx2, fx, fy, up, hi, lo) => {
       const kx = (hx2 + fx) / 2 + 2.5 + up * 0.35, ky = (hipY + fy) / 2 - 1 - up * 0.25;
       joint(hx2, hipY + 1, 7, 0.7);
-      limb(hx2, hipY, kx, ky + 1, 7.4, 6.6, hi, lo);
+      limb2(hx2, hipY, kx, ky + 1, 7.4, 6.6, hi, lo);
       ctx.save();
       ctx.translate(fx, fy);
       ctx.rotate(-up * 0.022);
@@ -29226,7 +30786,7 @@
     const hang = slam * 3.2;
     const fEx = 21 + farSw * 0.45 - smash * 6, fEy = 56 + hang * 0.5;
     const fFx = 19 + farSw + wind * 9 - smash * 9, fFy = 73 + hang - Math.abs(farSw) * 0.25 - wind * 8 - smash * 4;
-    limb(27, 44, fEx, fEy, 6, 5.4, "#75695a", "#3a332a");
+    limb2(27, 44, fEx, fEy, 6, 5.4, "#75695a", "#3a332a");
     joint(fEx, fEy + 2, 5.5, 0.7);
     stone([[fFx - 8, fFy - 11], [fFx + 7, fFy - 11.5], [fFx + 9.5, fFy - 2], [fFx + 6, fFy + 8], [fFx - 6, fFy + 8.5], [fFx - 10, fFy]], "#7d7161", "#38312a");
     joint(50, 71, 12, 0.7);
@@ -29322,7 +30882,7 @@
       nEy = mix3(42, nFy, 0.5) - (a < 0.4 ? 2 : 0);
     }
     joint(74, 44, 8, 0.6);
-    limb(74, 43, nEx, nEy, 6.8, 6, "#948774", "#463d34");
+    limb2(74, 43, nEx, nEy, 6.8, 6, "#948774", "#463d34");
     joint(nEx, nEy + 2, 6, 0.75);
     shoulder(75 + looseJ, 38 + sJ * 0.9 - breath * 0.6 * (1 - amp), 11.5, "#bbaf9b", "#574d42");
     ctx.save();
@@ -33098,10 +34658,10 @@
                 ctx.fill();
               }
             } else if (weapon === "fist_titan") {
-              const vg = ctx.createLinearGradient(-6, 4, 6, 12);
-              vg.addColorStop(0, wMat.mid);
-              vg.addColorStop(1, wMat.dk);
-              ctx.fillStyle = vg;
+              const vg2 = ctx.createLinearGradient(-6, 4, 6, 12);
+              vg2.addColorStop(0, wMat.mid);
+              vg2.addColorStop(1, wMat.dk);
+              ctx.fillStyle = vg2;
               ctx.beginPath();
               ctx.moveTo(-5.6, 4.2);
               ctx.lineTo(5.6, 4.2);
@@ -33976,7 +35536,7 @@
       ctx.ellipse(50, 90, 28, 7, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (opts?.charging && !opts?.echo && kind !== "cinder_hound") {
+    if (opts?.charging && !opts?.echo && kind !== "cinder_hound" && !clanOfKind(kind)) {
       const pulse = 0.5 + 0.5 * Math.sin(t * 14);
       const cg = ctx.createRadialGradient(50, 52, 8, 50, 52, 48);
       cg.addColorStop(0, `rgba(255, 42, 90, ${(0.35 + pulse * 0.25).toFixed(2)})`);
@@ -35661,6 +37221,18 @@
       }
       ctx.restore();
       ctx.restore();
+    } else if (clanOfKind(kind)) {
+      drawClanFigure(ctx, clanOfKind(kind), t, {
+        wp,
+        coil: mCoil,
+        atk: opts?.echo ? 0 : mAtk,
+        cast: castP,
+        sleeping: !!opts?.sleeping && !opts?.echo,
+        poised: !!opts?.charging && !opts?.echo,
+        guard: !!opts?.shell && !opts?.echo && !stunned,
+        lead: !!opts?.leader,
+        envoy: false
+      });
     } else if (isBiomeMonster(kind)) {
       drawBiomeMonster(ctx, kind, t, {
         wp,
@@ -37658,10 +39230,10 @@
         break;
       }
       case "fist_titan": {
-        const vg = ctx.createLinearGradient(9, 28, 39, 43);
-        vg.addColorStop(0, steelMid);
-        vg.addColorStop(1, steelDk);
-        ctx.fillStyle = vg;
+        const vg2 = ctx.createLinearGradient(9, 28, 39, 43);
+        vg2.addColorStop(0, steelMid);
+        vg2.addColorStop(1, steelDk);
+        ctx.fillStyle = vg2;
         ctx.beginPath();
         ctx.moveTo(12, 28);
         ctx.lineTo(36, 28);
@@ -41005,9 +42577,9 @@
         [[34, 15], [48, 22], [32, 38]]
       ];
       ctx.fillStyle = "rgba(218, 255, 238, 0.32)";
-      for (const poly of brightFacets) {
+      for (const poly2 of brightFacets) {
         ctx.beginPath();
-        poly.forEach(([x, y], idx) => idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+        poly2.forEach(([x, y], idx) => idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
         ctx.closePath();
         ctx.fill();
       }
@@ -41018,9 +42590,9 @@
         [[32, 38], [48, 22], [48, 48], [24, 48]]
       ];
       ctx.fillStyle = "rgba(4, 62, 38, 0.34)";
-      for (const poly of darkFacets) {
+      for (const poly2 of darkFacets) {
         ctx.beginPath();
-        poly.forEach(([x, y], idx) => idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+        poly2.forEach(([x, y], idx) => idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
         ctx.closePath();
         ctx.fill();
       }
@@ -42098,6 +43670,8 @@
       ctx.translate(-50, -86);
       bodyDraw(ctx);
       ctx.restore();
+    } else if (clanOfKind(kind)) {
+      drawClanDeath(ctx, kind, p, facing, () => bodyDraw(ctx));
     } else if (isBiomeMonster(kind)) {
       drawBiomeMonsterDeath(ctx, kind, p, facing, () => bodyDraw(ctx));
     } else if (isLegacyNormalMonster(kind)) {
@@ -42128,7 +43702,9 @@
     ctx.save();
     ctx.globalAlpha = alpha * 0.78;
     ctx.lineCap = "round";
-    if (isBiomeMonster(kind)) {
+    if (clanOfKind(kind)) {
+      drawClanRemnant(ctx, kind, burned);
+    } else if (isBiomeMonster(kind)) {
       drawBiomeRemnant(ctx, kind, burned);
     } else if (isLegacyNormalMonster(kind)) {
       drawLegacyNormalRemnant(ctx, kind, burned);
@@ -44715,7 +46291,7 @@
   }
 
   // src/render/trialfx.ts
-  function unit2(ctx, x, y, ts, draw) {
+  function unit3(ctx, x, y, ts, draw) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(ts / 48, ts / 48);
@@ -44765,7 +46341,7 @@
     }
   }
   function drawWoodDoor(ctx, x, y, ts, hit = 0) {
-    unit2(ctx, x, y, ts, () => {
+    unit3(ctx, x, y, ts, () => {
       ctx.fillStyle = "#1a100a";
       ctx.beginPath();
       ctx.roundRect(2, 1, 44, 46, 2);
@@ -44923,7 +46499,7 @@
     ctx.fill();
   }
   function drawCampfire(ctx, x, y, ts, t, k = 1) {
-    unit2(ctx, x, y, ts, () => {
+    unit3(ctx, x, y, ts, () => {
       ctx.fillStyle = "rgba(12, 10, 12, 0.55)";
       ctx.beginPath();
       ctx.ellipse(24, 36, 19, 8.6, 0, 0, TAU);
@@ -44988,7 +46564,7 @@
     });
   }
   function drawFlameGate(ctx, x, y, ts, t, k = 1) {
-    unit2(ctx, x, y, ts, () => {
+    unit3(ctx, x, y, ts, () => {
       ctx.fillStyle = "#1a1c26";
       ctx.beginPath();
       ctx.roundRect(3, 34, 42, 11, 3);
@@ -45009,7 +46585,7 @@
     });
   }
   function drawIronGate(ctx, x, y, ts, up = 0) {
-    unit2(ctx, x, y, ts, () => {
+    unit3(ctx, x, y, ts, () => {
       ctx.fillStyle = "#10131c";
       ctx.fillRect(2, 41, 44, 4);
       ctx.save();
@@ -45081,7 +46657,7 @@
   }
   var RUNE_LIT = "#8fe9ff";
   function drawRuneStone(ctx, x, y, ts, rune, lit, shake = 0) {
-    unit2(ctx, x + shake * ts * 0.05, y, ts, () => {
+    unit3(ctx, x + shake * ts * 0.05, y, ts, () => {
       oval(ctx, 24, 43, 15, 4, "rgba(4, 6, 10, 0.55)");
       const g = ctx.createLinearGradient(10, 0, 38, 0);
       g.addColorStop(0, "#7d88a2");
@@ -45113,7 +46689,7 @@
     });
   }
   function drawTablet(ctx, x, y, ts, order) {
-    unit2(ctx, x, y, ts, () => {
+    unit3(ctx, x, y, ts, () => {
       oval(ctx, 24, 44, 17, 4, "rgba(4, 6, 10, 0.55)");
       const g = ctx.createLinearGradient(0, 2, 0, 44);
       g.addColorStop(0, "#9a917c");
@@ -45137,7 +46713,7 @@
     });
   }
   function drawLever(ctx, x, y, ts, pull) {
-    unit2(ctx, x, y, ts, () => {
+    unit3(ctx, x, y, ts, () => {
       oval(ctx, 24, 43, 15, 4, "rgba(4, 6, 10, 0.55)");
       ctx.fillStyle = "#4a546c";
       ctx.beginPath();
@@ -45177,7 +46753,7 @@
     });
   }
   function drawSarcophagus(ctx, x, y, ts, open, glow) {
-    unit2(ctx, x, y, ts, () => {
+    unit3(ctx, x, y, ts, () => {
       ctx.fillStyle = "#4a5469";
       ctx.beginPath();
       ctx.roundRect(8, 5, 32, 39, 3.5);
@@ -45229,7 +46805,7 @@
     });
   }
   function drawPlate(ctx, x, y, ts, down) {
-    unit2(ctx, x, y, ts, () => {
+    unit3(ctx, x, y, ts, () => {
       ctx.fillStyle = "#12151e";
       ctx.beginPath();
       ctx.roundRect(5, 11, 38, 31, 4);
@@ -45292,7 +46868,7 @@
     }
   }
   function drawEyeGate(ctx, x, y, ts, up, lid, lx, ly, t) {
-    unit2(ctx, x, y, ts, () => {
+    unit3(ctx, x, y, ts, () => {
       ctx.fillStyle = "#10131c";
       ctx.fillRect(1, 41, 46, 5);
       ctx.save();
@@ -45375,7 +46951,7 @@
     });
   }
   function drawCrystal(ctx, x, y, ts, lit, t) {
-    unit2(ctx, x, y, ts, () => {
+    unit3(ctx, x, y, ts, () => {
       const gem = () => {
         ctx.beginPath();
         ctx.moveTo(24, -9);
@@ -45424,7 +47000,7 @@
     });
   }
   function drawLamp(ctx, x, y, ts, dx, dy, t) {
-    unit2(ctx, x, y, ts, () => {
+    unit3(ctx, x, y, ts, () => {
       oval(ctx, 24, 43, 15, 4, "rgba(4, 6, 10, 0.55)");
       ctx.fillStyle = "#4a546c";
       ctx.beginPath();
@@ -45458,7 +47034,7 @@
     });
   }
   function drawMirror(ctx, x, y, ts, turn, lit) {
-    unit2(ctx, x, y, ts, () => {
+    unit3(ctx, x, y, ts, () => {
       oval(ctx, 24, 42, 17, 5, "rgba(4, 6, 10, 0.55)");
       ctx.fillStyle = "#3f485d";
       ctx.beginPath();
@@ -45531,7 +47107,7 @@
     ctx.restore();
   }
   function meltBars(ctx, x, y, ts, p) {
-    unit2(ctx, x, y, ts, () => {
+    unit3(ctx, x, y, ts, () => {
       ctx.fillStyle = "#10131c";
       ctx.fillRect(2, 41, 44, 4);
       ctx.fillStyle = `rgba(150, 190, 50, ${(0.8 * sm(p / 0.3) * (1 - sm((p - 0.75) / 0.25))).toFixed(2)})`;
@@ -45581,6 +47157,15 @@
     else {
       const p = (f.roomProps ?? []).find((q) => q.x === gx && q.y === gy);
       if (p?.kind === "campfire") drawCampfire(ctx, x, y, ts, 0.5, p.used ? 0 : 1);
+      else if (p?.clan && p.kind === "clan_envoy") {
+        ctx.fillStyle = CLANS[p.clan].dark;
+        ctx.beginPath();
+        ctx.arc(x + ts / 2, y + ts / 2, ts * 0.5, 0, TAU);
+        ctx.fill();
+        drawClanEmblem(ctx, p.clan, x + ts * 0.12, y + ts * 0.12, ts * 0.76);
+      } else if (p?.kind === "clan_plinth") drawPlinth(ctx, x, y, ts, p.clan, 0.5, p.used ? 1 : 0, 0);
+      else if (p?.kind === "clan_seal") drawSealStone(ctx, x, y, ts, 0.5, p.used ? 1 : 0, p.id);
+      else if (p?.kind === "clan_box") drawClanBox(ctx, x, y, ts, p.clan, p.used ? 1 : 0);
       else if (p?.kind === "trial_lever") drawLever(ctx, x, y, ts, p.used ? 1 : 0);
       else if (p?.kind === "trial_rune") drawRuneStone(ctx, x, y, ts, p.rune ?? 0, p.used ? 1 : 0);
       else if (p?.kind === "trial_tablet") drawTablet(ctx, x, y, ts, f.trials?.[p.trial ?? -1]?.order ?? []);
@@ -45700,7 +47285,7 @@
         if (id === "barricade") {
           ctx.save();
           ctx.globalAlpha = 1 - sm((p - 0.6) / 0.4);
-          unit2(ctx, px, py, ts, () => {
+          unit3(ctx, px, py, ts, () => {
             for (let i = 0; i < 5; i++) {
               const f = broken ? eo((p - 0.02 * i) / 0.6) : eo((p - 0.42 - i * 0.04) / 0.4);
               const far = (rnd(seed, i) - 0.5) * (broken ? 44 : 12);
@@ -45710,7 +47295,7 @@
           ctx.restore();
           if (broken) return;
           const heat = sm(p / 0.18) * (1 - sm((p - 0.72) / 0.28));
-          if (heat > 0.02) unit2(ctx, px, py, ts, () => {
+          if (heat > 0.02) unit3(ctx, px, py, ts, () => {
             for (let i = 0; i < 6; i++) {
               const w = Math.sin(age * (9 + rnd(seed, i) * 4) + i * 2.2);
               flame(ctx, 6 + i * 7.4, 45, (30 + 12 * rnd(seed, i + 4) + 5 * w) * heat, 6, w * 3, "#d2461c");
@@ -47140,7 +48725,11 @@
         case "memory_echo":
           return 0.74;
         case "warden":
+        case "clan_guard":
           return 0.86;
+        case "clan_adept":
+        case "clan_shade":
+          return 0.78;
         case "statue":
           return 0.82;
         case "grave_priest":
@@ -47603,6 +49192,65 @@
             sfx.floorCollapse();
             this.triggerShake(0, 1, 1.8, 0.3);
           });
+        } else if (ev.type === "clan_oath" && ev.clan) {
+          sfx.clanOath();
+          this.addFx(fxClanMark(ev.x, ev.y - 0.6, ev.clan, true));
+          const rival = state.clans?.pair.find((id) => id !== ev.clan);
+          if (rival && ev.targetX !== void 0 && ev.targetY !== void 0) {
+            this.addFx(fxEnvoyLeave(ev.targetX, ev.targetY, rival, ev.targetX > ev.x ? -1 : 1));
+            this.schedule(0.75, () => sfx.clanLeave());
+          }
+        } else if (ev.type === "clan_done" && ev.clan) {
+          const at = mainEv ? mainImpact + 0.25 : 0.2;
+          this.addFx(fxClanMark(ev.x, ev.y - 0.4, ev.clan, false), at);
+          this.schedule(at, () => sfx.clanDone(!!ev.proper));
+        } else if (ev.type === "clan_plant") {
+          this.schedule(0.18, () => {
+            sfx.bannerPlant();
+            this.triggerShake(0, 1, 1.4, 0.18);
+            this.addFx(fxDust(ev.x + 0.5, ev.y + 0.9, 0, -1, 6));
+          });
+        } else if (ev.type === "clan_seal") {
+          this.addFx(fxSealWake(ev.x, ev.y), 0.08);
+          this.schedule(0.08, () => sfx.sealWake(ev.value ?? 1));
+        } else if (ev.type === "clan_box") {
+          this.schedule(0.05, () => sfx.strongbox());
+        } else if (ev.type === "clan_blast") {
+          const at = enemyAt(ev) + 0.2, bv = this.enemyVis.get(ev.actorId ?? -1);
+          if (bv) this.schedule(at - 0.2, () => {
+            bv.castDuration = bv.castTimer = 0.34;
+          });
+          this.addFx(fxClanBlast(ev.x, ev.y, ev.element ?? "fire", !!ev.value), at);
+          this.schedule(at, () => sfx.clanBlast(ev.element ?? "fire"));
+        } else if (ev.type === "clan_blink") {
+          const at = enemyAt(ev);
+          this.addFx(fxClanBlink(ev.fromX ?? ev.x, ev.fromY ?? ev.y, false), at);
+          this.addFx(fxClanBlink(ev.x, ev.y, true), at + 0.24);
+          this.schedule(at, () => sfx.clanBlink());
+          const bv = this.enemyVis.get(ev.actorId ?? -1);
+          if (bv) {
+            bv.holdPosTimer = Math.max(bv.holdPosTimer, at + 0.24);
+            this.schedule(at + 0.24, () => {
+              bv.x = ev.x;
+              bv.y = ev.y;
+            });
+          }
+        } else if (ev.type === "clan_veil") {
+          const at = ev.target === "hero" ? mainImpact + 0.12 : enemyAt(ev);
+          this.addFx(fxVeil(ev.x, ev.y, !!ev.value), at);
+          this.schedule(at, () => sfx.clanVeil(!!ev.value));
+        } else if (ev.type === "clan_guard") {
+          const at = ev.phase === "enemy" ? enemyAt(ev) : heroHitAt(ev);
+          if (ev.phase === "hero") this.addFx(fxShieldClang(ev.x, ev.y, Math.sign(ev.x - state.hero.x) || 1), at);
+          this.schedule(at, () => sfx.shieldClang(ev.phase === "hero", !!ev.text));
+          if (ev.text) this.schedule(at, () => this.pushFloat({ x: ev.x + 0.5, y: ev.y + 0.1, text: ev.text, color: "#ffe082", age: 0, duration: 0.9 }));
+        } else if (ev.type === "clan_stand") {
+          const at = enemyPhaseDelay + lastSlot + 0.18;
+          this.addFx(fxStandFast(ev.x, ev.y), at);
+          this.schedule(at, () => sfx.standFast());
+        } else if (ev.type === "clan_join" && ev.clan) {
+          this.addFx(fxClanMark(ev.x, ev.y - 0.4, ev.clan, false), 0.5);
+          this.addFx(fxVeil(ev.x, ev.y, true), 0.4);
         } else if (ev.type === "pit_leap") {
           const x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y;
           this.heroPath = { delay: 0, age: 0, dur: 0.3, x0, y0, mx: (x0 + ev.x) / 2, my: (y0 + ev.y) / 2 - 0.85, x1: ev.x, y1: ev.y, facing: ev.x === x0 ? state.hero.facing ?? 1 : ev.x > x0 ? 1 : -1, ghosts: false };
@@ -48371,7 +50019,7 @@
           };
           const pal = elemColors[elem] ?? elemColors.dark;
           const windupDur = 0.2;
-          const projDur = 0.15;
+          const blast = events.some((q) => q.type === "clan_blast" && q.actorId === ev.actorId), projDur = blast ? 0.04 : 0.15;
           this.schedule(enemyAt(ev), () => {
             sfx.enemyCastWindup(elem === "fire" ? "fire" : "dark");
             if (ev.actorId !== void 0) {
@@ -48381,10 +50029,10 @@
                 evis.castTimer = windupDur;
               }
             }
-            this.rings.push({ x: fx + 0.5, y: fy + 0.5, age: 0, duration: windupDur, color: pal.rgb });
+            if (!blast) this.rings.push({ x: fx + 0.5, y: fy + 0.5, age: 0, duration: windupDur, color: pal.rgb });
             this.schedule(windupDur, () => {
-              sfx.castSpell(elem);
-              this.projectiles.push({
+              if (!blast) sfx.castSpell(elem);
+              if (!blast) this.projectiles.push({
                 x1: fx + 0.5,
                 y1: fy + 0.45,
                 x2: ev.x + 0.5,
@@ -48436,6 +50084,9 @@
             spore_sac: { dur: 0.34, imp: 0.17 },
             grave_priest: { dur: 0.34, imp: 0.16 },
             chain_warden: { dur: 0.44, imp: 0.22 },
+            clan_guard: { dur: 0.42, imp: 0.21 },
+            clan_adept: { dur: 0.34, imp: 0.17 },
+            clan_shade: { dur: 0.32, imp: 0.13 },
             crypt_bat: { dur: 0.32, imp: 0.17 },
             cistern_crab: { dur: 0.42, imp: 0.23 },
             cinder_hound: { dur: 0.36, imp: 0.18 },
@@ -51226,6 +52877,22 @@
           const k = was + Math.max(-dt / 0.8, Math.min(dt / 0.6, goal - was));
           this.trialEase.set(prop.id, k);
           drawCampfire(ctx, px, py, ts, t, k);
+        } else if (prop.clan) {
+          const goal = prop.used ? 1 : 0, was = this.trialEase.get(prop.id) ?? goal, k = was + Math.min(dt / 0.55, goal - was);
+          this.trialEase.set(prop.id, k);
+          if (prop.kind === "clan_envoy") {
+            const fire = (f.roomProps ?? []).find((q) => q.kind === "campfire" && Math.abs(q.x - prop.x) === 1 && q.y === prop.y);
+            drawEnvoy(ctx, px, py, ts, prop.clan, t + prop.id, Math.abs(state.hero.x - prop.x) <= 3 && state.hero.x !== prop.x ? state.hero.x > prop.x ? 1 : -1 : fire && fire.x < prop.x ? -1 : 1);
+          } else if (prop.kind === "clan_plinth") drawPlinth(ctx, px, py, ts, prop.clan, t, k, (state.clans?.task?.hold ?? 0) / HOLD_TURNS);
+          else if (prop.kind === "clan_seal") drawSealStone(ctx, px, py, ts, t, k, prop.id);
+          else if (prop.kind === "clan_box") drawClanBox(ctx, px, py, ts, prop.clan, k);
+          else {
+            ctx.translate(px, py - ts * 0.18);
+            ctx.scale(ts / 100, ts / 100);
+            ctx.lineJoin = "round";
+            ctx.strokeStyle = "#0b0d14";
+            drawClanBanner(ctx, prop.clan, t, 1, 92);
+          }
         } else if (prop.kind.startsWith("trial_")) {
           const goal = prop.kind === "trial_plate" ? f.trials?.[prop.trial ?? -1]?.open ? 1 : 0 : prop.kind === "trial_mirror" ? prop.rune ?? 0 : prop.used ? 1 : 0;
           const was = this.trialEase.get(prop.id) ?? goal;
@@ -52011,6 +53678,14 @@
         if (e.hp <= 0 || f.visible[e.y * f.width + e.x] !== 1) continue;
         const v = this.enemyVis.get(e.id) ?? this.makeEnemyVis(e);
         v.remembered = e.rememberedHit;
+        if (e.kind === "clan_shade") {
+          const key = -e.id - 0.75, was = this.trialEase.get(key) ?? (e.submerged ? 1 : 0), k = e.submerged ? Math.min(1, was + dt / 0.22) : 0;
+          this.trialEase.set(key, k);
+          if (k >= 1) {
+            drawVeilRipple(ctx, ...tileToCss(e.x, e.y), this.tileCssPx, t, Math.hypot(e.x - state.hero.x, e.y - state.hero.y) <= 3.2 ? 1 : 0.28);
+            continue;
+          }
+        }
         const mAtkPhase = v.lunge ? Math.min(1, v.lunge.age / v.lunge.duration) : 0;
         const mWalkPhase = v.walkTimer > 0 ? Math.max(0, Math.min(1, 1 - v.walkTimer / Math.max(0.05, v.walkDuration))) : 0;
         const mCastPhase = v.castTimer > 0 ? Math.max(0, Math.min(1, 1 - v.castTimer / Math.max(0.05, v.castDuration))) : 0;
@@ -52103,7 +53778,8 @@
             submerged: e.submerged,
             soaked: e.soaked,
             inMoonbeam: e.kind === "moon_monk" && (f.moonShafts ?? []).some((m) => Math.max(Math.abs(m.x - e.x), Math.abs(m.y - e.y)) <= 1),
-            shell: (e.shellTurns ?? 0) > 0,
+            shell: (e.shellTurns ?? 0) > 0 || !!e.guardUp,
+            leader: !!e.clanRole || !!e.clan && !!e.dominatedByHero,
             remembered: e.rememberedHit,
             heroGear: e.kind === "memory_self" ? this.getHeroVisualGear(state) : void 0
           });
@@ -52607,6 +54283,12 @@
           ctx.stroke();
           ctx.restore();
         }
+        if (e.kind === "clan_adept" && e.charging && e.aimTargetX !== void 0 && e.aimTargetY !== void 0) {
+          const key = -e.id - 0.5, k = Math.min(1, (this.trialEase.get(key) ?? 0) + dt / 0.28);
+          this.trialEase.set(key, k);
+          const [cx, cy] = tileToCss(e.aimTargetX + 0.5, e.aimTargetY + 0.5);
+          drawAimSeal(ctx, cx, cy, this.tileCssPx, t, e.magicElement ?? "fire", k, e.clanRole === "leader");
+        } else if (e.kind === "clan_adept") this.trialEase.delete(-e.id - 0.5);
         if (e.kind === "cinder_hound" && e.aimTargetX !== void 0 && e.aimTargetY !== void 0) {
           const [cx, cy] = tileToCss(e.aimTargetX + 0.5, e.aimTargetY + 0.5);
           const s = this.tileCssPx;
@@ -53015,7 +54697,7 @@
             const pM = [bx + hw * 0.12 + lx * 0.9, top + fh * 0.27];
             const mL = [bx - hw * 1.02 + lx * 0.4, by - fh * 0.42];
             const mR = [bx + hw * 0.96 + lx * 0.4, by - fh * 0.5];
-            const poly = (pts, col) => {
+            const poly2 = (pts, col) => {
               ctx.fillStyle = col;
               ctx.beginPath();
               pts.forEach(([x, y], n) => n ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
@@ -53024,9 +54706,9 @@
             };
             const foot = [bx + hw * 0.05, by + hw * 0.28];
             ctx.globalAlpha = Math.min(1, left / 0.08);
-            poly([pL, pT, pR, mR, [bx + hw, by], foot, [bx - hw, by], mL], "#6f675d");
-            poly([pM, pR, mR, [bx + hw, by], foot], "#4b453f");
-            poly([pL, pT, pR, pM], "#a39a8a");
+            poly2([pL, pT, pR, mR, [bx + hw, by], foot, [bx - hw, by], mL], "#6f675d");
+            poly2([pM, pR, mR, [bx + hw, by], foot], "#4b453f");
+            poly2([pL, pT, pR, pM], "#a39a8a");
             ctx.strokeStyle = "#1d1a17";
             ctx.lineWidth = Math.max(1.4, ts * 0.036);
             ctx.lineJoin = "round";
@@ -53918,7 +55600,7 @@
           ctx.fillRect(0, 0, this.cssW, this.cssH);
         }
       }
-      const vg = ctx.createRadialGradient(
+      const vg2 = ctx.createRadialGradient(
         this.cssW / 2,
         this.cssH / 2,
         Math.min(this.cssW, this.cssH) * 0.34,
@@ -53926,9 +55608,9 @@
         this.cssH / 2,
         Math.max(this.cssW, this.cssH) * 0.74
       );
-      vg.addColorStop(0, "rgba(0,0,0,0)");
-      vg.addColorStop(1, "rgba(3, 4, 10, 0.45)");
-      ctx.fillStyle = vg;
+      vg2.addColorStop(0, "rgba(0,0,0,0)");
+      vg2.addColorStop(1, "rgba(3, 4, 10, 0.45)");
+      ctx.fillStyle = vg2;
       ctx.fillRect(0, 0, this.cssW, this.cssH);
       if (this.damageVignette > 0) {
         const innerR = Math.min(this.cssW, this.cssH) * 0.42;
@@ -55465,7 +57147,7 @@
     poison: "Zehir"
   };
   var ALL = LORE_REGIONS.flatMap((r) => r.kinds);
-  function portrait(kind, px, shade2 = false) {
+  function portrait(kind, px, shade3 = false) {
     const cv = document.createElement("canvas");
     cv.width = cv.height = px;
     const c = cv.getContext("2d");
@@ -55473,7 +57155,7 @@
     c.scale(px / 100, px / 100);
     drawMonsterCraft(c, kind, 0.4, { facing: 1 });
     c.restore();
-    if (shade2) {
+    if (shade3) {
       c.globalCompositeOperation = "source-atop";
       c.fillStyle = "#222a3e";
       c.fillRect(0, 0, px, px);
@@ -55572,12 +57254,12 @@
   }
 
   // src/ui/cook.ts
-  function foodIcon(v, px, shade2 = false) {
+  function foodIcon(v, px, shade3 = false) {
     const cv = document.createElement("canvas");
     cv.width = cv.height = px;
     const c = cv.getContext("2d");
     drawItemIcon(c, v, px);
-    if (shade2) {
+    if (shade3) {
       c.globalCompositeOperation = "source-atop";
       c.fillStyle = "#2a3248";
       c.fillRect(0, 0, px, px);
@@ -55728,7 +57410,7 @@
     eye: (c, s) => drawEyeGate(c, 0, 0, s, 0, 0, 0, 0.3, 0),
     mirror: (c, s) => drawMirror(c, 0, 0, s, 0, true)
   };
-  var shade = (p) => (c, s) => {
+  var shade2 = (p) => (c, s) => {
     p(c, s);
     c.save();
     c.globalCompositeOperation = "source-atop";
@@ -55783,6 +57465,14 @@
       { pic: item("food_raw_meat"), title: "Et at", text: "Hayvanlar ete gider ve yer. Yerken sana s\u0131rtlar\u0131 d\xF6n\xFCkt\xFCr." },
       { pic: item("leather"), title: "Ses \xE7\u0131kar", text: "F\u0131rlatt\u0131\u011F\u0131n her \u015Fey d\xFC\u015Ft\xFC\u011F\xFC yerde ses yapar. Duyan oraya bakmaya gider." }
     ] },
+    { id: "klan", title: "Klanlar", rows: [
+      { pic: (c, s) => drawClanEmblem(c, "warrior", s * 0.14, s * 0.14, s * 0.72), title: "Yemin", text: "\u0130lk patrondan sonra iki klan kamp kurar. Birine yemin edersen \xF6teki d\xFC\u015Fman\u0131n olur. Hi\xE7birine kat\u0131lmayabilirsin." },
+      { pic: (c, s) => drawClanEmblem(c, "mage", s * 0.14, s * 0.14, s * 0.72), title: "Usul", text: "G\xF6revi klan\u0131n usul\xFCnce bitirirsen arma\u011Fan\u0131n\u0131 kendin se\xE7ersin. Yoksa klan se\xE7er." },
+      { pic: (c, s) => drawPlinth(c, 0, 0, s, "warrior", 0.4, 1, 0), title: "\xDC\xE7 g\xF6rev", text: "\u0130lki arma\u011Fan, ikincisi kal\u0131c\u0131 bir ant, \xFC\xE7\xFCnc\xFCs\xFC yan\u0131nda sava\u015Fan bir yolda\u015F getirir." },
+      { pic: foe("clan_guard"), title: CLANS.warrior.name, text: "Kalkan\u0131 \xF6ndeyken az hasar al\u0131r. Vurduktan hemen sonra vur ya da ezen silah kullan." },
+      { pic: foe("clan_adept"), title: CLANS.mage.name, text: "Durdu\u011Fun kareyi i\u015Faretler. \xC7ekilirsen bo\u015Fa gider." },
+      { pic: foe("clan_shade"), title: CLANS.shadow.name, text: "Uzakta g\xF6r\xFCnmez, yerdeki hafif halkadan anlars\u0131n. Suda gizlenemez." }
+    ] },
     { id: "sinav", title: "S\u0131navlar", rows: [
       { pic: item("chest"), title: "Sand\u0131klar", text: "Her katta iki sand\u0131k, hepsi bir s\u0131nav\u0131n arkas\u0131nda. \xC7\xF6z\xFCm\xFC ayn\u0131 katta. Merdivene giden yol s\u0131nav istemez." },
       { pic: gate.barricade, title: "Av Kul\xFCbesi", text: "Av Korusu'nda. Kap\u0131y\u0131 ate\u015F yakar, korudaki balta k\u0131rar. Yang\u0131n i\xE7erideki k\xE2\u011F\u0131da da s\u0131\xE7rar, balta sesi canavar \xE7eker." },
@@ -55826,7 +57516,7 @@
       { pic: camp, title: "Kamp ate\u015Fi", text: "Her a\u015Famada bir katta yanar, Av Korusu'nda hep vard\u0131r. Alevin ya da lav\u0131n yan\u0131nda da pi\u015Firebilirsin." },
       ...INGREDIENT_ORDER.map((k) => ({ pic: item(INGREDIENTS[k].visual), title: INGREDIENTS[k].name, text: INGREDIENTS[k].from })),
       { pic: sign("star"), title: "Tek etki", text: "Yeme\u011Fin etkisi 100 tur s\xFCrer. Yeni yemek eskisinin yerini al\u0131r." },
-      ...MEAL_ORDER.map((id) => recipes.includes(id) ? { pic: item(MEALS[id].visual), title: MEALS[id].name, text: `${MEALS[id].needs.map((n) => INGREDIENTS[n].name).join(" + ")}. ${mealLines(MEALS[id]).join(", ")}.` } : { pic: shade(item(MEALS[id].visual)), title: "Bilinmeyen tarif", text: "Pi\u015Firince burada yazar." })
+      ...MEAL_ORDER.map((id) => recipes.includes(id) ? { pic: item(MEALS[id].visual), title: MEALS[id].name, text: `${MEALS[id].needs.map((n) => INGREDIENTS[n].name).join(" + ")}. ${mealLines(MEALS[id]).join(", ")}.` } : { pic: shade2(item(MEALS[id].visual)), title: "Bilinmeyen tarif", text: "Pi\u015Firince burada yazar." })
     ] },
     { id: "buyu", title: "B\xFCy\xFC", rows: [
       { pic: item("tome_fire"), title: "Kitap", text: "Yeterli Zekan varsa okursun, b\xFCy\xFCy\xFC kal\u0131c\u0131 \xF6\u011Frenirsin." },
@@ -55895,6 +57585,19 @@
       const sk = WEAPON_SKILL_CATALOG[h.guard.skillId];
       add(1, "guard", "buff", `${sk.name} ${h.guard.turnsRemaining}T`, sk.name, `${sk.desc}<br><strong>Bekle</strong> tu\u015Fu duru\u015Fu korur, y\xFCr\xFCmek bozar.`);
     }
+    const cl = engine2.state.clans, task = cl?.sworn ? cl.task : void 0;
+    if (cl?.sworn && task) {
+      const o = engine2.getClanOffer(cl.sworn), here = task.depth === engine2.state.floor.depth;
+      add(
+        1,
+        "clan",
+        here ? "light" : "buff",
+        !here ? `G\xF6rev ${task.depth}. katta` : task.hold ? `Sancak ${task.hold}T` : task.rank === 2 && cl.sworn === "mage" ? `M\xFCh\xFCr ${task.lit ?? 0}/3` : "G\xF6rev burada",
+        o.title,
+        `${o.text}<br><strong>Usul\xFC:</strong> ${o.way}${task.hold ? `<br>Kaideye ${HOLD_RANGE} kareden yak\u0131n dur.` : task.timer !== void 0 && task.proper ? `<br><strong>${Math.max(0, SEAL_TURNS - task.timer)} tur</strong> kald\u0131.` : ""}`
+      );
+    }
+    add((cl?.freeCasts ?? 0) > 0, "open", "light", `Bedava b\xFCy\xFC ${cl?.freeCasts}`, CLANS.mage.oath.name, `Bu katta <strong>${cl?.freeCasts}</strong> b\xFCy\xFCn daha mana harcamaz.`);
     const free = h.freeSpellTurns ?? 0, lock = h.spellLockTurns ?? 0, elec = h.electricWeaponTurns ?? 0;
     add(free > 0, "free", "light", `Bedava b\xFCy\xFC ${free}T`, "Ta\u015Fma", `S\u0131radaki b\xFCy\xFCn mana harcamaz, ${left(free)}<br>Kullan\u0131nca 2 tur b\xFCy\xFC yapamazs\u0131n.`);
     add(lock > 0, "lock", "burn", `B\xFCy\xFC yok ${lock}T`, "B\xFCy\xFC kapal\u0131", `Asan so\u011Fuyor, ${left(lock)}<br>O zamana dek b\xFCy\xFC yapamazs\u0131n.`);
@@ -55906,7 +57609,7 @@
     add(wall > 0, "wall", "light", `R\xFCzg\xE2r ${wall}T`, "R\xFCzg\xE2r Kalkan\u0131", `Oklar ve b\xFCy\xFCler atana d\xF6ner, dibine gelen savrulur, ${left(wall)}`);
     add(engine2.isHeroInLightZone(), "holy", "light", "Kutsal \u0131\u015F\u0131k", "Kutsal \u0131\u015F\u0131k", "I\u015F\u0131\u011F\u0131n i\xE7inde durdu\u011Fun s\xFCrece her vuru\u015F 2-4 ayd\u0131nl\u0131k hasar\u0131 ekler. \xC7\u0131k\u0131nca biter.");
     const allies = engine2.state.enemies.filter((e) => e.hp > 0 && engine2.isHeroAlly(e)).length;
-    add(allies > 0, "ally", "buff", `Dost ${allies}`, "Dostlar\u0131n", `Yan\u0131nda sava\u015Fan <strong>${allies}</strong> yarat\u0131k var. Her biri ya\u015Fad\u0131\u011F\u0131 s\xFCrece manan\u0131n bir k\u0131sm\u0131n\u0131 m\xFCh\xFCrler.`);
+    add(allies > 0, "ally", "buff", `Dost ${allies}`, "Dostlar\u0131n", `Yan\u0131nda sava\u015Fan <strong>${allies}</strong> dost var.${engine2.state.enemies.some((e) => e.hp > 0 && engine2.isHeroAlly(e) && (e.sealedMana ?? 0) > 0) ? " B\xFCy\xFCyle ba\u011Flad\u0131klar\u0131n manan\u0131n bir k\u0131sm\u0131n\u0131 m\xFCh\xFCrler." : ""}`);
     add(h.invisibleTurns > 0, "hide", "cloak", `G\xF6r\xFCnmez ${h.invisibleTurns}T`, "G\xF6r\xFCnmezlik", `D\xFC\u015Fmanlar seni g\xF6rmez, ${left(h.invisibleTurns)}<br>Vurunca biter ve ilk vuru\u015F kritik olur.`);
     add(h.hidden, "grass", "cloak", "Sakland\u0131n", "Sakland\u0131n", "\xC7imenlerin aras\u0131ndas\u0131n. Bekledi\u011Fin s\xFCrece 2 kareden uzaktaki d\xFC\u015Fmanlar seni g\xF6remez.<br>Y\xFCr\xFCmek ya da vurmak yerini belli eder.");
     const seekers = engine2.state.enemies.filter((e) => e.hp > 0 && (e.searchTurns ?? 0) > 0 && Math.hypot(e.x - h.x, e.y - h.y) <= 12);
@@ -56223,6 +57926,7 @@
   var masterOverlay = document.getElementById("masterOverlay");
   var masterSub = document.getElementById("masterSub");
   var masterBody = document.getElementById("masterBody");
+  var clanOverlay = document.getElementById("clanOverlay");
   var btnCloseMaster = document.getElementById("btnCloseMaster");
   var devMenuOverlay = document.getElementById("devMenuOverlay");
   var btnOpenDevMenu = document.getElementById("btnOpenDevMenu");
@@ -56511,7 +58215,7 @@
   var bestiaryOverlay = document.getElementById("bestiaryOverlay");
   var cookOverlay = document.getElementById("cookOverlay");
   function hasOpenModal() {
-    return bagOverlay.classList.contains("show") || slotPickerOverlay.classList.contains("show") || itemPopupOverlay.classList.contains("show") || forgeOverlay.classList.contains("show") || merchantOverlay.classList.contains("show") || masterOverlay.classList.contains("show") || chestOverlay.classList.contains("show") || enemyInfoOverlay.classList.contains("show") || mapOverlay.classList.contains("show") || starterPickerOverlay.classList.contains("show") || devMenuOverlay.classList.contains("show") || victoryOverlay.classList.contains("show") || testOverlay.classList.contains("show") || statsOverlay.classList.contains("show") || statInfoOverlay.classList.contains("show") || journalOverlay.classList.contains("show") || menuOverlay.classList.contains("show") || document.getElementById("handbookOverlay").classList.contains("show") || bestiaryOverlay.classList.contains("show") || cookOverlay.classList.contains("show") || mainMenuScreen.classList.contains("show") || exitScreen.classList.contains("show");
+    return bagOverlay.classList.contains("show") || slotPickerOverlay.classList.contains("show") || itemPopupOverlay.classList.contains("show") || forgeOverlay.classList.contains("show") || merchantOverlay.classList.contains("show") || masterOverlay.classList.contains("show") || clanOverlay.classList.contains("show") || chestOverlay.classList.contains("show") || enemyInfoOverlay.classList.contains("show") || mapOverlay.classList.contains("show") || starterPickerOverlay.classList.contains("show") || devMenuOverlay.classList.contains("show") || victoryOverlay.classList.contains("show") || testOverlay.classList.contains("show") || statsOverlay.classList.contains("show") || statInfoOverlay.classList.contains("show") || journalOverlay.classList.contains("show") || menuOverlay.classList.contains("show") || document.getElementById("handbookOverlay").classList.contains("show") || bestiaryOverlay.classList.contains("show") || cookOverlay.classList.contains("show") || mainMenuScreen.classList.contains("show") || exitScreen.classList.contains("show");
   }
   var pendingInteractTarget = null;
   function cancelWalk() {
@@ -56634,7 +58338,7 @@
       }
       renderer.pushEvents(evs, engine.state, () => syncHUD());
     }
-    if (engine.state.chestChoice) window.setTimeout(openChestChoice, evs.some((e) => e.type === "chest") ? 620 : 60);
+    if (engine.state.chestChoice) window.setTimeout(openChestChoice, evs.some((e) => e.type === "clan_done") ? 1250 : evs.some((e) => e.type === "chest") ? 620 : 60);
     if (!hasCombatBeats || engine.state.alive) {
       syncHUD();
     }
@@ -56993,6 +58697,7 @@
       forgeOverlay.classList.remove("show");
       merchantOverlay.classList.remove("show");
       masterOverlay.classList.remove("show");
+      clanOverlay.classList.remove("show");
       testOverlay.classList.remove("show");
       statsOverlay.classList.remove("show");
       statInfoOverlay.classList.remove("show");
@@ -59097,6 +60802,7 @@
       mapCtx.restore();
     }
     for (const en of engine.state.enemies) {
+      if (en.kind === "clan_shade" && en.submerged) continue;
       if (en.hp <= 0) continue;
       const isVis = f.visible[en.y * f.width + en.x] === 1;
       if (isVis) {
@@ -59645,8 +61351,8 @@
     if (!choice) return;
     btnLeaveChest.style.display = choice.prices ? "" : "none";
     btnTakeChest.textContent = choice.prices ? "Bedeli \xF6de" : "Bunu Al";
-    chestSub.textContent = choice.prices ? "A\xE7\u0131lmak i\xE7in birini istiyor" : "Birini se\xE7, \xF6tekiler kaybolur";
-    chestTitle.textContent = choice.prices ? "KAN M\xDCH\xDCRL\xDC SANDIK" : choice.tier === "diamond" ? "ELMAS SANDIK" : choice.tier === "gold" ? "ALTIN SANDIK" : "SANDIK";
+    chestSub.textContent = choice.prices ? "A\xE7\u0131lmak i\xE7in birini istiyor" : choice.clan ? choice.options.length > 1 ? "Usul\xFCnce bitirdin. Birini se\xE7" : "Bunu senin i\xE7in klan se\xE7ti" : "Birini se\xE7, \xF6tekiler kaybolur";
+    chestTitle.textContent = choice.clan ? `${CLANS[choice.clan].name.toLocaleUpperCase("tr")} ARMA\u011EANI` : choice.prices ? "KAN M\xDCH\xDCRL\xDC SANDIK" : choice.tier === "diamond" ? "ELMAS SANDIK" : choice.tier === "gold" ? "ALTIN SANDIK" : "SANDIK";
     chestList.innerHTML = "";
     choice.prices?.forEach((p, idx) => {
       const card = document.createElement("button");
@@ -59894,6 +61600,109 @@
     }
     merchantOverlay.classList.add("show");
   }
+  var clanOpen = null;
+  var clanPick = 0;
+  var clanAsk = false;
+  var clanRaf = 0;
+  function openClanModal(id) {
+    if (!engine.state.clans || !engine.state.alive) return;
+    cancelWalk();
+    setBeltAssignMode(null);
+    setThrowMode(null);
+    clanOpen = id;
+    clanPick = Math.min(2, engine.state.clans.sworn === id ? engine.state.clans.rank : 0);
+    clanAsk = false;
+    renderClanModal();
+    clanOverlay.classList.add("show");
+    cancelAnimationFrame(clanRaf);
+    const cv = document.getElementById("clanScene"), c = cv.getContext("2d");
+    const draw = (ms) => {
+      if (!clanOverlay.classList.contains("show") || !clanOpen) return;
+      drawClanScene(c, clanOpen, ms / 1e3);
+      clanRaf = requestAnimationFrame(draw);
+    };
+    drawClanScene(c, id, 0);
+    clanRaf = requestAnimationFrame(draw);
+  }
+  function closeClanModal() {
+    clanOverlay.classList.remove("show");
+    clanOpen = null;
+  }
+  function renderClanModal() {
+    const st = engine.state.clans, id = clanOpen;
+    if (!st || !id) return;
+    const me = CLANS[id], rival = CLANS[st.pair.find((q) => q !== id)], mine = st.sworn === id, offer = engine.getClanOffer(id);
+    const el = (n) => document.getElementById(n);
+    const sheet = clanOverlay.querySelector(".clan-sheet");
+    sheet.style.setProperty("--clan", me.color);
+    sheet.style.setProperty("--clan-light", me.light);
+    el("clanName").textContent = me.name;
+    el("clanKin").textContent = me.kin;
+    el("clanSay").textContent = !mine ? me.greet : st.missed ? "Bu kez olmad\u0131. Hesap duruyor, bir daha dene." : st.task ? "Yolun a\xE7\u0131k olsun." : "\u0130yi i\u015F \xE7\u0131kard\u0131n. S\u0131rada ba\u015Fka bir \u015Fey var.";
+    const task = el("clanTask");
+    task.innerHTML = "";
+    if (offer) {
+      const b = document.createElement("b"), w = document.createElement("span");
+      b.textContent = offer.title;
+      w.textContent = `Usul\xFC: ${offer.way}`;
+      task.append(b, offer.text, w);
+    }
+    const ranks = el("clanRanks");
+    ranks.innerHTML = "";
+    const notes = ["Usul\xFCnce bitirirsen \xFC\xE7 arma\u011Fandan birini se\xE7ersin.", `${me.oath.name}: ${me.oath.text}`, `${me.friend} zindan\u0131n sonuna dek yan\u0131nda sava\u015F\u0131r.`];
+    ["Arma\u011Fan", me.oath.name, "Yolda\u015F"].forEach((label, i) => {
+      const btn = document.createElement("button"), cv = document.createElement("canvas"), got = mine && st.rank > i;
+      cv.width = cv.height = 76;
+      const c = cv.getContext("2d");
+      if (i === 0) drawItemIcon(c, id === "warrior" ? "sword_special" : id === "mage" ? "robe" : "shadow", 76, 1);
+      else if (i === 1) drawClanEmblem(c, id, 9, 9, 58);
+      else {
+        c.scale(0.76, 0.76);
+        drawClanFigure(c, id, 0.4, { ...CALM, lead: true, guard: true });
+      }
+      btn.className = `${i === clanPick ? "sel" : ""}${got ? " got" : ""}`;
+      btn.append(cv, got ? `${label} \u2713` : label);
+      btn.addEventListener("click", () => {
+        clanPick = i;
+        clanAsk = false;
+        renderClanModal();
+      });
+      ranks.appendChild(btn);
+    });
+    const note = el("clanNote");
+    note.classList.toggle("warn", clanAsk);
+    note.textContent = clanAsk ? `Bu yemin geri al\u0131nmaz. ${rival.name} d\xFC\u015Fman\u0131n olur, katlarda pe\u015Fine d\xFC\u015Fer.` : notes[clanPick];
+    const btns = el("clanBtns");
+    btns.innerHTML = "";
+    const add = (label, gold, on) => {
+      const b = document.createElement("button");
+      b.className = `ibtn${gold ? " gold" : ""}`;
+      b.textContent = label;
+      b.addEventListener("click", on);
+      btns.appendChild(b);
+    };
+    add(clanAsk ? "Vazge\xE7" : "Kapat", false, () => {
+      if (clanAsk) {
+        clanAsk = false;
+        renderClanModal();
+      } else closeClanModal();
+    });
+    if (!st.sworn) add(clanAsk ? "Yemin ediyorum" : "Yemin et", true, () => {
+      if (!clanAsk) {
+        clanAsk = true;
+        renderClanModal();
+        return;
+      }
+      closeClanModal();
+      if (engine.swearToClan(id)) flushEventsAndSyncUI();
+    });
+    else if (mine && !st.task && offer) add("G\xF6revi al", true, () => {
+      if (engine.takeClanTask()) {
+        flushEventsAndSyncUI();
+        renderClanModal();
+      }
+    });
+  }
   function openMasterModal() {
     const wm = engine.state.floor.weaponMaster;
     if (!wm || !engine.state.alive) return;
@@ -60006,6 +61815,8 @@
         openMerchantModal();
       } else if (res.openedMaster) {
         openMasterModal();
+      } else if (res.openedClan) {
+        openClanModal(res.openedClan);
       }
     } else {
       flushEventsAndSyncUI();
@@ -60051,8 +61862,8 @@
       if (spObj?.spellId === "gale_force") {
         if (galePushOrigin === null) {
           const isSelf = tile2.x === h0.x && tile2.y === h0.y;
-          const unit3 = isSelf ? null : engine.getEnemiesAt(tile2.x, tile2.y)[0];
-          if (!isSelf && (!unit3 || !engine.isVisible(tile2.x, tile2.y) || Math.hypot(tile2.x - h0.x, tile2.y - h0.y) > (spObj.range ?? 7) + 0.5)) {
+          const unit4 = isSelf ? null : engine.getEnemiesAt(tile2.x, tile2.y)[0];
+          if (!isSelf && (!unit4 || !engine.isVisible(tile2.x, tile2.y) || Math.hypot(tile2.x - h0.x, tile2.y - h0.y) > (spObj.range ?? 7) + 0.5)) {
             engine.addLog("G\xFC\xE7l\xFC \u0130ttirme i\xE7in g\xF6r\xFCn\xFCr bir d\xFC\u015Fman, dostun veya kendini se\xE7!", "warn");
             syncHUD();
             return;
@@ -60060,7 +61871,7 @@
           galePushOrigin = { x: tile2.x, y: tile2.y };
           if (renderer.aimPreview) renderer.aimPreview.pushOrigin = galePushOrigin;
           sfx.searchPing();
-          const tgtName = isSelf ? "Kendin" : unit3.name;
+          const tgtName = isSelf ? "Kendin" : unit4.name;
           rangedAimText.textContent = `G\xFC\xE7l\xFC \u0130ttirme (${tgtName}): \u0130tmek istedi\u011Fin y\xF6ne dokun!`;
           return;
         } else {
@@ -60484,6 +62295,9 @@
     if (e.target === merchantOverlay) merchantOverlay.classList.remove("show");
   });
   btnCloseMerchant.addEventListener("click", () => merchantOverlay.classList.remove("show"));
+  clanOverlay.addEventListener("click", (e) => {
+    if (e.target === clanOverlay) closeClanModal();
+  });
   masterOverlay.addEventListener("click", (e) => {
     if (e.target === masterOverlay) masterOverlay.classList.remove("show");
   });

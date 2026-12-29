@@ -1,4 +1,6 @@
+import { CLANS } from '../core/clans';
 import { DungeonFloor, Tile, TrialId } from '../core/types';
+import { drawClanBox, drawClanEmblem, drawPlinth, drawSealStone } from './clanfx';
 import { DIRS } from '../core/trials';
 import { drawItemIcon } from './art';
 import { fxBridge } from './filmfx';
@@ -488,6 +490,10 @@ export function drawTrialMarker(ctx: Ctx, f: DungeonFloor, gx: number, gy: numbe
   else {
     const p = (f.roomProps ?? []).find((q) => q.x === gx && q.y === gy);
     if (p?.kind === 'campfire') drawCampfire(ctx, x, y, ts, 0.5, p.used ? 0 : 1);
+    else if (p?.clan && p.kind === 'clan_envoy') { ctx.fillStyle = CLANS[p.clan].dark; ctx.beginPath(); ctx.arc(x + ts / 2, y + ts / 2, ts * 0.5, 0, TAU); ctx.fill(); drawClanEmblem(ctx, p.clan, x + ts * 0.12, y + ts * 0.12, ts * 0.76); }
+    else if (p?.kind === 'clan_plinth') drawPlinth(ctx, x, y, ts, p.clan!, 0.5, p.used ? 1 : 0, 0);
+    else if (p?.kind === 'clan_seal') drawSealStone(ctx, x, y, ts, 0.5, p.used ? 1 : 0, p.id);
+    else if (p?.kind === 'clan_box') drawClanBox(ctx, x, y, ts, p.clan!, p.used ? 1 : 0);
     else if (p?.kind === 'trial_lever') drawLever(ctx, x, y, ts, p.used ? 1 : 0);
     else if (p?.kind === 'trial_rune') drawRuneStone(ctx, x, y, ts, p.rune ?? 0, p.used ? 1 : 0);
     else if (p?.kind === 'trial_tablet') drawTablet(ctx, x, y, ts, f.trials?.[p.trial ?? -1]?.order ?? []);

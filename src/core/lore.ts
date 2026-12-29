@@ -64,6 +64,9 @@ export const KIND_LORE: Partial<Record<EnemyKind, KindLore>> = {
   spore_sac: { name: 'Spor Kesesi', acc: 'Spor Kesesini', text: 'Kuru dokusu tutuşur, gövdesi kolay kesilir.' },
   cistern_mother: { name: 'Sarnıç Anası', acc: 'Sarnıç Anasını', text: 'Elektrik ve rüzgâr ağır işler, delen silah derisini geçer.' },
   ember_beetle: { name: 'Köz Böceği', acc: 'Köz Böceğini', text: 'Suda söner ve zayıflar, ezince kabuğu çatlar. Ateş ona işlemez.' },
+  clan_guard: { name: 'Sancak Eri', acc: 'Sancak Erini', text: 'Ezen silah kalkanını açar. Zehir de işler.' },
+  clan_adept: { name: 'Meclis Büyücüsü', acc: 'Meclis Büyücüsünü', text: 'Kesen ve delen silah işler. Dibine gir, uzakta bırakma.' },
+  clan_shade: { name: 'Gece Eli Fedaisi', acc: 'Gece Eli Fedaisini', text: 'Işık onu yakar ve gizliliğini bozar. Zehir de işler.' },
   cinder_hound: { name: 'Köz Tazısı', acc: 'Köz Tazısını', text: 'Su közünü söndürür. Kesen ve delen silah işler, ezen az işler.' },
   rune_golem: { name: 'Rün Golemi', acc: 'Rün Golemini', text: 'Ezen darbe taşını kırar, elektrik rünlerini yakar.' },
   forge_master: { name: 'Ocak Ustası', acc: 'Ocak Ustasını', text: 'Su onu soğutur, toprak büyüsü bastırır. Ezen darbeye alışıktır.' },
@@ -86,6 +89,7 @@ export const LORE_REGIONS: Array<{ title: string; kinds: EnemyKind[] }> = [
   { title: 'Köz Ocakları', kinds: ['ember_beetle', 'cinder_hound', 'rune_golem', 'forge_master'] },
   { title: 'Ay Tapınağı', kinds: ['moon_monk', 'mirror_wraith', 'moon_moth', 'eclipsed_priestess'] },
   { title: 'Hatıra Sarayı', kinds: ['memory_echo', 'memory_self'] },
+  { title: 'Klanlar', kinds: ['clan_guard', 'clan_adept', 'clan_shade'] },
   { title: 'Özel odalar', kinds: ['deer', 'duelist', 'duelist_archer', 'statue'] },
 ];
 

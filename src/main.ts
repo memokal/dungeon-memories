@@ -11,10 +11,12 @@ import { getBiome } from './core/biomes';
 import { getRegionInfo, ROOM_REGISTRY } from './core/rooms';
 import { WEAPON_OILS } from './core/oils';
 import { WEAPON_SKILL_CATALOG, WEAPON_SKILL_IDS } from './core/weaponSkills';
+import { CLANS } from './core/clans';
+import { CALM, drawClanEmblem, drawClanFigure, drawClanScene } from './render/clanfx';
 import { drawCoatBasin } from './render/coatfx';
 import { hasSavedGame, loadRecords, saveGame } from './core/save';
 import { ALL_ENEMY_KINDS } from './core/testArena';
-import { GameEvent,
+import { ClanId, GameEvent,
   AdjustableStatKey,
   INFO_MARK,
   Enemy,
@@ -192,6 +194,7 @@ const btnCloseMerchant = document.getElementById('btnCloseMerchant')!;
 const masterOverlay = document.getElementById('masterOverlay')!;
 const masterSub = document.getElementById('masterSub')!;
 const masterBody = document.getElementById('masterBody')!;
+const clanOverlay = document.getElementById('clanOverlay')!;
 const btnCloseMaster = document.getElementById('btnCloseMaster')!;
 const devMenuOverlay = document.getElementById('devMenuOverlay')!;
 const btnOpenDevMenu = document.getElementById('btnOpenDevMenu')!;
@@ -548,6 +551,7 @@ function hasOpenModal(): boolean {
     forgeOverlay.classList.contains('show') ||
     merchantOverlay.classList.contains('show') ||
     masterOverlay.classList.contains('show') ||
+    clanOverlay.classList.contains('show') ||
     chestOverlay.classList.contains('show') ||
     enemyInfoOverlay.classList.contains('show') ||
     mapOverlay.classList.contains('show') ||
@@ -690,7 +694,7 @@ function flushEventsAndSyncUI(): void {
     }
     renderer.pushEvents(evs, engine.state, () => syncHUD());
   }
-  if (engine.state.chestChoice) window.setTimeout(openChestChoice, evs.some((e) => e.type === 'chest') ? 620 : 60);
+  if (engine.state.chestChoice) window.setTimeout(openChestChoice, evs.some((e) => e.type === 'clan_done') ? 1250 : evs.some((e) => e.type === 'chest') ? 620 : 60);
   if (!hasCombatBeats || engine.state.alive) {
     syncHUD();
   }
@@ -1080,6 +1084,7 @@ function syncHUD(): void {
     forgeOverlay.classList.remove('show');
     merchantOverlay.classList.remove('show');
     masterOverlay.classList.remove('show');
+    clanOverlay.classList.remove('show');
     testOverlay.classList.remove('show');
     statsOverlay.classList.remove('show');
     statInfoOverlay.classList.remove('show');
@@ -3356,6 +3361,7 @@ function renderDungeonMap(): void {
 
   // 5. Visible Enemies & Memory Echoes (REAL Monster Sprites!)
   for (const en of engine.state.enemies) {
+    if (en.kind === 'clan_shade' && en.submerged) continue;
     if (en.hp <= 0) continue;
     const isVis = f.visible[en.y * f.width + en.x] === 1;
     if (isVis) {
@@ -3941,8 +3947,8 @@ function renderChestChoice(): void {
   if (!choice) return;
   btnLeaveChest.style.display = choice.prices ? '' : 'none';
   btnTakeChest.textContent = choice.prices ? 'Bedeli öde' : 'Bunu Al';
-  chestSub.textContent = choice.prices ? 'Açılmak için birini istiyor' : 'Birini seç, ötekiler kaybolur';
-  chestTitle.textContent = choice.prices ? 'KAN MÜHÜRLÜ SANDIK' : choice.tier === 'diamond' ? 'ELMAS SANDIK' : choice.tier === 'gold' ? 'ALTIN SANDIK' : 'SANDIK';
+  chestSub.textContent = choice.prices ? 'Açılmak için birini istiyor' : choice.clan ? (choice.options.length > 1 ? 'Usulünce bitirdin. Birini seç' : 'Bunu senin için klan seçti') : 'Birini seç, ötekiler kaybolur';
+  chestTitle.textContent = choice.clan ? `${CLANS[choice.clan].name.toLocaleUpperCase('tr')} ARMAĞANI` : choice.prices ? 'KAN MÜHÜRLÜ SANDIK' : choice.tier === 'diamond' ? 'ELMAS SANDIK' : choice.tier === 'gold' ? 'ALTIN SANDIK' : 'SANDIK';
   chestList.innerHTML = '';
   choice.prices?.forEach((p, idx) => {
     const card = document.createElement('button');
@@ -4178,6 +4184,77 @@ function openMerchantModal(): void {
   merchantOverlay.classList.add('show');
 }
 
+let clanOpen: ClanId | null = null, clanPick = 0, clanAsk = false, clanRaf = 0;
+/** Elçinin penceresi: kim, ne istiyor, ne veriyor */
+function openClanModal(id: ClanId): void {
+  if (!engine.state.clans || !engine.state.alive) return;
+  cancelWalk();
+  setBeltAssignMode(null);
+  setThrowMode(null);
+  clanOpen = id; clanPick = Math.min(2, engine.state.clans.sworn === id ? engine.state.clans.rank : 0); clanAsk = false;
+  renderClanModal();
+  clanOverlay.classList.add('show');
+  cancelAnimationFrame(clanRaf);
+  const cv = document.getElementById('clanScene') as HTMLCanvasElement, c = cv.getContext('2d')!;
+  const draw = (ms: number) => {
+    if (!clanOverlay.classList.contains('show') || !clanOpen) return;
+    drawClanScene(c, clanOpen, ms / 1000);
+    clanRaf = requestAnimationFrame(draw);
+  };
+  drawClanScene(c, id, 0);
+  clanRaf = requestAnimationFrame(draw);
+}
+function closeClanModal(): void {
+  clanOverlay.classList.remove('show');
+  clanOpen = null;
+}
+function renderClanModal(): void {
+  const st = engine.state.clans, id = clanOpen;
+  if (!st || !id) return;
+  const me = CLANS[id], rival = CLANS[st.pair.find((q) => q !== id)!], mine = st.sworn === id, offer = engine.getClanOffer(id);
+  const el = (n: string) => document.getElementById(n)!;
+  const sheet = clanOverlay.querySelector('.clan-sheet') as HTMLElement;
+  sheet.style.setProperty('--clan', me.color); sheet.style.setProperty('--clan-light', me.light);
+  el('clanName').textContent = me.name;
+  el('clanKin').textContent = me.kin;
+  el('clanSay').textContent = !mine ? me.greet : st.missed ? 'Bu kez olmadı. Hesap duruyor, bir daha dene.' : st.task ? 'Yolun açık olsun.' : 'İyi iş çıkardın. Sırada başka bir şey var.';
+  const task = el('clanTask');
+  task.innerHTML = '';
+  if (offer) {
+    const b = document.createElement('b'), w = document.createElement('span');
+    b.textContent = offer.title; w.textContent = `Usulü: ${offer.way}`;
+    task.append(b, offer.text, w);
+  }
+  const ranks = el('clanRanks');
+  ranks.innerHTML = '';
+  const notes = ['Usulünce bitirirsen üç armağandan birini seçersin.', `${me.oath.name}: ${me.oath.text}`, `${me.friend} zindanın sonuna dek yanında savaşır.`];
+  ['Armağan', me.oath.name, 'Yoldaş'].forEach((label, i) => {
+    const btn = document.createElement('button'), cv = document.createElement('canvas'), got = mine && st.rank > i;
+    cv.width = cv.height = 76;
+    const c = cv.getContext('2d')!;
+    if (i === 0) drawItemIcon(c, id === 'warrior' ? 'sword_special' : id === 'mage' ? 'robe' : 'shadow', 76, 1);
+    else if (i === 1) drawClanEmblem(c, id, 9, 9, 58);
+    else { c.scale(0.76, 0.76); drawClanFigure(c, id, 0.4, { ...CALM, lead: true, guard: true }); }
+    btn.className = `${i === clanPick ? 'sel' : ''}${got ? ' got' : ''}`;
+    btn.append(cv, got ? `${label} ✓` : label);
+    btn.addEventListener('click', () => { clanPick = i; clanAsk = false; renderClanModal(); });
+    ranks.appendChild(btn);
+  });
+  const note = el('clanNote');
+  note.classList.toggle('warn', clanAsk);
+  note.textContent = clanAsk ? `Bu yemin geri alınmaz. ${rival.name} düşmanın olur, katlarda peşine düşer.` : notes[clanPick];
+  const btns = el('clanBtns');
+  btns.innerHTML = '';
+  const add = (label: string, gold: boolean, on: () => void) => { const b = document.createElement('button'); b.className = `ibtn${gold ? ' gold' : ''}`; b.textContent = label; b.addEventListener('click', on); btns.appendChild(b); };
+  add(clanAsk ? 'Vazgeç' : 'Kapat', false, () => { if (clanAsk) { clanAsk = false; renderClanModal(); } else closeClanModal(); });
+  if (!st.sworn) add(clanAsk ? 'Yemin ediyorum' : 'Yemin et', true, () => {
+    if (!clanAsk) { clanAsk = true; renderClanModal(); return; }
+    closeClanModal();
+    if (engine.swearToClan(id)) flushEventsAndSyncUI();
+  });
+  else if (mine && !st.task && offer) add('Görevi al', true, () => { if (engine.takeClanTask()) { flushEventsAndSyncUI(); renderClanModal(); } });
+}
+
 function openMasterModal(): void {
   const wm = engine.state.floor.weaponMaster;
   if (!wm || !engine.state.alive) return;
@@ -4301,6 +4378,8 @@ function executeStep(tx: number, ty: number, useSpeedStep: boolean): { acted: bo
       openMerchantModal();
     } else if (res.openedMaster) {
       openMasterModal();
+    } else if (res.openedClan) {
+      openClanModal(res.openedClan);
     }
   } else {
     // Flush non-turn feedback events (e.g. locked shortcut door rattle + 'Tıkanmış olmalı...' popup) immediately!
@@ -4791,6 +4870,7 @@ itemPopupOverlay.addEventListener('click', (e) => {
 forgeOverlay.addEventListener('click', (e) => { if (e.target === forgeOverlay) forgeOverlay.classList.remove('show'); });
 merchantOverlay.addEventListener('click', (e) => { if (e.target === merchantOverlay) merchantOverlay.classList.remove('show'); });
 btnCloseMerchant.addEventListener('click', () => merchantOverlay.classList.remove('show'));
+clanOverlay.addEventListener('click', (e) => { if (e.target === clanOverlay) closeClanModal(); });
 masterOverlay.addEventListener('click', (e) => { if (e.target === masterOverlay) masterOverlay.classList.remove('show'); });
 btnCloseMaster.addEventListener('click', () => masterOverlay.classList.remove('show'));
 devMenuOverlay.addEventListener('click', (e) => { if (e.target === devMenuOverlay) devMenuOverlay.classList.remove('show'); });

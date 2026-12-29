@@ -1,5 +1,6 @@
 import { getItemMaterialSpec, ROBE_ELEMENT_STYLES } from '../core/materials';
 import { drawBiomeBoss, drawBiomeBossDeath, drawBiomeBossRemnant, isBiomeBoss } from './biomeBosses';
+import { clanOfKind, drawClanDeath, drawClanFigure, drawClanRemnant } from './clanfx';
 import { drawBiomeMonster, drawBiomeMonsterDeath, drawBiomeRemnant, isBiomeMonster } from './biomeMonsters';
 import { drawLegacyNormalDeath, drawLegacyNormalMonster, drawLegacyNormalRemnant, isLegacyNormalMonster } from './legacyMonsters';
 import { computeCastPose, computeSkillPose, SkillAnimId } from './skillpose';
@@ -3267,8 +3268,10 @@ export function drawMonsterCraft(
     soaked?: boolean;
     /** Ay Keşişi ay huzmesi içinde güçlenmiş */
     inMoonbeam?: boolean;
-    /** Taşkabuk Yengeç kabuğunda */
+    /** Taşkabuk Yengeç kabuğunda, Sancak Eri kalkanının arkasında */
     shell?: boolean;
+    /** Klan avcısı ya da lideri */
+    leader?: boolean;
     /** Unutulmuş Yankı'nın hatırladığı hasar türü */
     remembered?: string;
     /** Kendi Hatıran (son patron) için oyuncunun gerçek ekipmanı */
@@ -3383,7 +3386,7 @@ export function drawMonsterCraft(
   }
 
   // Crimson charge telegraph aura for Void Warden!
-  if (opts?.charging && !opts?.echo && kind !== 'cinder_hound') {
+  if (opts?.charging && !opts?.echo && kind !== 'cinder_hound' && !clanOfKind(kind)) {
     const pulse = 0.5 + 0.5 * Math.sin(t * 14);
     const cg = ctx.createRadialGradient(50, 52, 8, 50, 52, 48);
     cg.addColorStop(0, `rgba(255, 42, 90, ${(0.35 + pulse * 0.25).toFixed(2)})`);
@@ -4619,6 +4622,11 @@ export function drawMonsterCraft(
 
     ctx.restore();
     ctx.restore();
+  } else if (clanOfKind(kind)) {
+    drawClanFigure(ctx, clanOfKind(kind)!, t, {
+      wp, coil: mCoil, atk: opts?.echo ? 0 : mAtk, cast: castP, sleeping: !!opts?.sleeping && !opts?.echo, poised: !!opts?.charging && !opts?.echo,
+      guard: !!opts?.shell && !opts?.echo && !stunned, lead: !!opts?.leader, envoy: false,
+    });
   } else if (isBiomeMonster(kind)) {
     drawBiomeMonster(ctx, kind, t, {
       wp, coil: mCoil, atk: opts?.echo ? 0 : mAtk, cast: castP,
@@ -8557,6 +8565,8 @@ export function drawMonsterDeath(
     ctx.translate(-50, -86);
     bodyDraw(ctx);
     ctx.restore();
+  } else if (clanOfKind(kind)) {
+    drawClanDeath(ctx, kind, p, facing, () => bodyDraw(ctx));
   } else if (isBiomeMonster(kind)) {
     drawBiomeMonsterDeath(ctx, kind, p, facing, () => bodyDraw(ctx));
   } else if (isLegacyNormalMonster(kind)) {
@@ -8601,7 +8611,9 @@ export function drawDeathRemnant(
   ctx.globalAlpha = alpha * 0.78;
   ctx.lineCap = 'round';
 
-  if (isBiomeMonster(kind)) {
+  if (clanOfKind(kind)) {
+    drawClanRemnant(ctx, kind, burned);
+  } else if (isBiomeMonster(kind)) {
     drawBiomeRemnant(ctx, kind, burned);
   } else if (isLegacyNormalMonster(kind)) {
     drawLegacyNormalRemnant(ctx, kind, burned);

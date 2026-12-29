@@ -1,10 +1,12 @@
 /** Kitapçık: oyunun kuralları, her satırda bir resim ve bir cümle. Resimler oyunun kendi çizimleridir. */
+import { CLANS } from '../core/clans';
 import { INGREDIENT_ORDER, INGREDIENTS, MEAL_ORDER, mealLines, MEALS } from '../core/cooking';
 import { getItemMaterialSpec, MATERIAL_TIERS } from '../core/materials';
 import { EnemyKind, ItemQuality, MealId, TrialId, VisualStyleId, WeaponOilId } from '../core/types';
 import { drawHeroModular, drawHudIcon, drawItemIcon, drawMonsterCraft, HudIconKind } from '../render/art';
 import { drawCoatBasin } from '../render/coatfx';
 import { drawFloatIcon, FloatIcon } from '../render/floatfx';
+import { drawClanEmblem, drawPlinth } from '../render/clanfx';
 import { drawRubble, drawSearchMark } from '../render/escapefx';
 import { drawCampfire, drawEyeGate, drawFlameGate, drawIronGate, drawLever, drawMirror, drawPlate, drawRuneStone, drawWoodDoor, paintChasm } from '../render/trialfx';
 
@@ -94,6 +96,14 @@ const pages = (recipes: readonly MealId[]): Page[] => [
     { pic: (c, s) => paintChasm(c, 0, 0, s, { n: false, s: false, w: false, e: false }), title: 'Boşluk', text: 'İttiğin düşman alt kata düşer. Ölmezse yaralı hâlde orada bekler. İki kez dokunursan sen de atlarsın, canın yanar.' },
     { pic: item('food_raw_meat'), title: 'Et at', text: 'Hayvanlar ete gider ve yer. Yerken sana sırtları dönüktür.' },
     { pic: item('leather'), title: 'Ses çıkar', text: 'Fırlattığın her şey düştüğü yerde ses yapar. Duyan oraya bakmaya gider.' },
+  ] },
+  { id: 'klan', title: 'Klanlar', rows: [
+    { pic: (c, s) => drawClanEmblem(c, 'warrior', s * 0.14, s * 0.14, s * 0.72), title: 'Yemin', text: 'İlk patrondan sonra iki klan kamp kurar. Birine yemin edersen öteki düşmanın olur. Hiçbirine katılmayabilirsin.' },
+    { pic: (c, s) => drawClanEmblem(c, 'mage', s * 0.14, s * 0.14, s * 0.72), title: 'Usul', text: 'Görevi klanın usulünce bitirirsen armağanını kendin seçersin. Yoksa klan seçer.' },
+    { pic: (c, s) => drawPlinth(c, 0, 0, s, 'warrior', 0.4, 1, 0), title: 'Üç görev', text: 'İlki armağan, ikincisi kalıcı bir ant, üçüncüsü yanında savaşan bir yoldaş getirir.' },
+    { pic: foe('clan_guard'), title: CLANS.warrior.name, text: 'Kalkanı öndeyken az hasar alır. Vurduktan hemen sonra vur ya da ezen silah kullan.' },
+    { pic: foe('clan_adept'), title: CLANS.mage.name, text: 'Durduğun kareyi işaretler. Çekilirsen boşa gider.' },
+    { pic: foe('clan_shade'), title: CLANS.shadow.name, text: 'Uzakta görünmez, yerdeki hafif halkadan anlarsın. Suda gizlenemez.' },
   ] },
   { id: 'sinav', title: 'Sınavlar', rows: [
     { pic: item('chest'), title: 'Sandıklar', text: 'Her katta iki sandık, hepsi bir sınavın arkasında. Çözümü aynı katta. Merdivene giden yol sınav istemez.' },

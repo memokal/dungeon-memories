@@ -476,6 +476,18 @@ function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: numbe
       visionRange: 5, sleepNoticeDist: 2, hearingRange: 4, lookDx, lookDy, facing,
     };
   }
+  if (kind === 'clan_guard' || kind === 'clan_adept' || kind === 'clan_shade') {
+    const [name, hpBase, dmg, prot] = kind === 'clan_guard' ? ['Sancak Eri', 23, 7, 2] as const : kind === 'clan_adept' ? ['Meclis Büyücüsü', 15, 7, 0] as const : ['Gece Eli Fedaisi', 17, 7, 1] as const;
+    const hp = Math.round(hpBase * scale);
+    return {
+      id, kind, name, x, y, hp, maxHp: hp, dmg: Math.round(dmg * scale), dmgType: kind === 'clan_guard' ? 'slash' : kind === 'clan_adept' ? 'crush' : 'pierce',
+      magicElement: kind === 'clan_adept' ? pick(['fire', 'electric', 'water'] as MagicElement[]) : undefined,
+      clan: kind === 'clan_guard' ? 'warrior' : kind === 'clan_adept' ? 'mage' : 'shadow',
+      prot, xpValue: 16, state: 'wandering', guardUp: kind === 'clan_guard' || undefined,
+      lastSeenX: x, lastSeenY: y, echoX: null, echoY: null, charging: false, hitFlash: 0, sawHeroLastTurn: false,
+      refusesBait: true, visionRange: 6, sleepNoticeDist: 2, hearingRange: 6, lookDx, lookDy, facing,
+    };
+  }
   if (kind === 'cinder_hound') {
     // Köz Tazısı: bir tur gerilir, sonra durduğun kareye atılır. Yer değiştirirsen boşa düşer ve sırtı açık kalır.
     const hp = Math.round(18 * scale);
@@ -1883,6 +1895,9 @@ export const ENEMY_DROP_MULTIPLIER: Record<EnemyKind, number> = {
   chain_warden: 1.0,
   crypt_bat: 0.75,
   cistern_crab: 1.25,
+  clan_guard: 1.6,
+  clan_adept: 1.6,
+  clan_shade: 1.6,
   cinder_hound: 1.10,
   moon_moth: 0.95,
   memory_echo: 1.30,

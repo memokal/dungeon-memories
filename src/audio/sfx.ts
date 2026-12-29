@@ -2,7 +2,7 @@
  * Offline procedural Web Audio API sound effects for Dungeon Memories.
  * Zero external audio files needed — works offline in desktop browsers & Android WebView.
  */
-import type { TrialId } from '../core/types';
+import type { MagicElement, TrialId } from '../core/types';
 
 const SOUND_STORAGE_KEY = 'dungeon_memories_sound_v1';
 const AUDIO_MIX_KEY = 'dungeon_memories_audio_mix_v1';
@@ -1553,6 +1553,21 @@ class SoundEngine {
   }
   floorCrack(): void { for (let i = 0; i < 4; i++) this.sweep(2100 - i * 330, 800, 0.045, 0.10, i * 0.055, 2.0); this.tone('triangle', 150, 96, 0.16, 0.07, 0.02); }
   floorCollapse(): void { this.tone('sine', 120, 38, 0.55, 0.24); this.sweep(900, 110, 0.60, 0.20, 0, 0.7, 'lowpass'); for (let i = 0; i < 5; i++) this.sweep(1500 - i * 190, 420, 0.07, 0.08, 0.05 + i * 0.075, 1.6); }
+  clanOath(): void { for (const d of [0, 0.34]) { this.tone('sine', 92, 40, 0.5, 0.30, d); this.sweep(300, 90, 0.3, 0.14, d, 0.7, 'lowpass'); } [196, 294, 392].forEach((f, i) => this.tone('triangle', f, f, 1.1, 0.07, 0.42 + i * 0.05)); }
+  clanLeave(): void { this.sweep(1500, 220, 0.7, 0.13, 0, 0.8); this.tone('triangle', 220, 131, 0.6, 0.06, 0.06); }
+  clanDone(proper: boolean): void { (proper ? [294, 392, 494, 587] : [294, 392]).forEach((f, i) => { this.tone('triangle', f, f, 0.5, 0.10, i * 0.11); this.tone('sine', f / 2, f / 2, 0.5, 0.08, i * 0.11); }); this.tone('sine', 98, 46, 0.4, 0.2); }
+  bannerPlant(): void { this.tone('sine', 128, 44, 0.32, 0.32); this.sweep(900, 240, 0.12, 0.18, 0, 1); this.sweep(500, 1500, 0.28, 0.07, 0.16, 0.8); }
+  sealWake(n: number): void { const b = [392, 494, 587][Math.min(2, n - 1)]; [b, b * 1.5, b * 2].forEach((f, i) => this.tone('sine', f, f * 1.01, 0.8 - i * 0.12, 0.09 - i * 0.02, i * 0.06)); this.tone('sine', 110, 82, 0.4, 0.14); }
+  strongbox(): void { for (let i = 0; i < 3; i++) this.sweep(2600 - i * 300, 1500, 0.03, 0.12, i * 0.07, 3); this.tone('sawtooth', 130, 210, 0.34, 0.04, 0.2); this.tone('triangle', 180, 90, 0.16, 0.16, 0.5); }
+  clanBlast(el: MagicElement): void { this.tone('sine', 150, 46, 0.3, 0.24); if (el === 'electric') { this.tone('square', 1700, 210, 0.13, 0.06); this.sweep(4200, 1200, 0.16, 0.13, 0, 1.2); } else if (el === 'water') this.sweep(420, 1900, 0.32, 0.16, 0, 0.8); else this.sweep(1100, 190, 0.38, 0.18, 0, 0.7); }
+  clanBlink(): void { this.tone('sine', 1175, 392, 0.2, 0.07); this.tone('sine', 523, 1397, 0.2, 0.07, 0.24); this.sweep(2400, 900, 0.2, 0.05, 0, 1.4); }
+  clanVeil(show: boolean): void { if (show) { this.sweep(420, 1500, 0.2, 0.12, 0, 0.9); this.tone('triangle', 330, 196, 0.16, 0.05); } else this.sweep(1300, 260, 0.36, 0.08, 0, 0.8); }
+  shieldClang(hit: boolean, broken: boolean): void {
+    if (!hit) { this.tone('triangle', 240, 180, 0.09, 0.09); this.sweep(1500, 900, 0.05, 0.05, 0, 1.6); return; }
+    this.tone('triangle', broken ? 420 : 620, broken ? 130 : 520, broken ? 0.3 : 0.22, 0.14); this.tone('sine', 1480, 1390, 0.26, 0.05); this.sweep(3200, 1500, 0.06, 0.14, 0, 1.6);
+    if (broken) this.sweep(900, 200, 0.24, 0.14, 0.05, 0.8);
+  }
+  standFast(): void { this.tone('sine', 82, 82, 0.8, 0.26); this.tone('triangle', 164, 246, 0.5, 0.12, 0.04); this.tone('sine', 1319, 1319, 0.7, 0.05, 0.12); this.sweep(2200, 1100, 0.1, 0.14, 0, 1.4); }
   landHard(): void { this.tone('sine', 104, 36, 0.30, 0.40); this.sweep(700, 120, 0.24, 0.26, 0, 0.8, 'lowpass'); for (let i = 0; i < 3; i++) this.sweep(1500 - i * 240, 700, 0.05, 0.06, 0.12 + i * 0.07, 1.8); }
   flashScroll(): void { this.sweep(1200, 6400, 0.10, 0.16, 0, 0.7); this.tone('sine', 1760, 1700, 0.70, 0.07, 0.02); this.sweep(5200, 1800, 0.50, 0.06, 0.08, 0.7); }
   awakenHorn(): void { this.tone('sawtooth', 87, 92, 1.0, 0.09); this.tone('triangle', 131, 139, 1.0, 0.13, 0.03); this.sweep(200, 420, 0.90, 0.10, 0, 0.9, 'lowpass'); }
@@ -1992,6 +2007,24 @@ class SoundEngine {
         else if (act === 'alert') { this.blip('sawtooth', 84, 122, 0.3, 0.1); this.hiss(260, 420, 0.28, 0.05); }
         else if (act === 'hurt') this.blip('sawtooth', 620, 330, 0.13, 0.07);
         else { this.blip('sawtooth', 380, 90, 0.36, 0.08); this.hiss(1300, 240, 0.5, 0.11, 0.8, 0.12); }
+        return true;
+      case 'clan_guard':
+        if (act === 'attack') { this.hiss(600, 1900, 0.15, 0.13, 1); this.blip('triangle', 190, 110, 0.12, 0.09); }
+        else if (act === 'alert') { this.blip('sawtooth', 98, 131, 0.22, 0.07); this.blip('triangle', 520, 480, 0.08, 0.06, 0.18); }
+        else if (act === 'hurt') this.blip('sawtooth', 150, 96, 0.13, 0.08);
+        else { this.blip('sawtooth', 140, 58, 0.4, 0.08); this.blip('triangle', 610, 230, 0.2, 0.09, 0.26); this.hiss(1500, 300, 0.24, 0.12, 0.8, 0.3); }
+        return true;
+      case 'clan_adept':
+        if (act === 'attack') { this.hiss(800, 1500, 0.1, 0.08, 1); this.blip('triangle', 240, 150, 0.08, 0.08); }
+        else if (act === 'alert') { this.blip('sine', 440, 587, 0.2, 0.05); this.blip('sine', 660, 880, 0.24, 0.035, 0.08); }
+        else if (act === 'hurt') this.blip('triangle', 330, 208, 0.12, 0.08);
+        else { [660, 494, 330, 220].forEach((f, i) => this.blip('sine', f, f * 0.94, 0.3, 0.045, i * 0.09)); this.hiss(900, 240, 0.4, 0.08, 0.8, 0.1); }
+        return true;
+      case 'clan_shade':
+        if (act === 'attack') { this.hiss(2200, 4200, 0.06, 0.1, 1.6); this.hiss(2600, 4600, 0.06, 0.09, 1.6, 0.08); }
+        else if (act === 'alert') this.hiss(1100, 1700, 0.14, 0.05, 1.4);
+        else if (act === 'hurt') this.blip('triangle', 260, 170, 0.09, 0.08);
+        else { this.hiss(1800, 220, 0.5, 0.12, 0.8); this.blip('triangle', 220, 82, 0.3, 0.06); }
         return true;
       case 'moon_moth':
         if (act === 'attack') { this.hiss(500, 1500, 0.14, 0.1, 1); [1568, 2093, 2637].forEach((f, i) => this.blip('sine', f, f * 0.98, 0.3, 0.035, 0.08 + i * 0.03)); }

@@ -1,6 +1,7 @@
 /** Sol üstteki durum şeritleri: üstünde ne yazar, dokununca ne anlatır. */
 import type { GameEngine } from '../core/game';
 import { MEAL_BUFF_TEXT, MEALS } from '../core/cooking';
+import { CLANS, HOLD_RANGE, SEAL_TURNS } from '../core/clans';
 import { WEAPON_SKILL_CATALOG } from '../core/weaponSkills';
 
 export interface StatusChip { id: string; cls: string; label: string; title: string; body: string }
@@ -20,6 +21,13 @@ export function getStatusChips(engine: GameEngine): StatusChip[] {
     const sk = WEAPON_SKILL_CATALOG[h.guard.skillId];
     add(1, 'guard', 'buff', `${sk.name} ${h.guard.turnsRemaining}T`, sk.name, `${sk.desc}<br><strong>Bekle</strong> tuşu duruşu korur, yürümek bozar.`);
   }
+  const cl = engine.state.clans, task = cl?.sworn ? cl.task : undefined;
+  if (cl?.sworn && task) {
+    const o = engine.getClanOffer(cl.sworn)!, here = task.depth === engine.state.floor.depth;
+    add(1, 'clan', here ? 'light' : 'buff', !here ? `Görev ${task.depth}. katta` : task.hold ? `Sancak ${task.hold}T` : task.rank === 2 && cl.sworn === 'mage' ? `Mühür ${task.lit ?? 0}/3` : 'Görev burada', o.title,
+      `${o.text}<br><strong>Usulü:</strong> ${o.way}${task.hold ? `<br>Kaideye ${HOLD_RANGE} kareden yakın dur.` : task.timer !== undefined && task.proper ? `<br><strong>${Math.max(0, SEAL_TURNS - task.timer)} tur</strong> kaldı.` : ''}`);
+  }
+  add((cl?.freeCasts ?? 0) > 0, 'open', 'light', `Bedava büyü ${cl?.freeCasts}`, CLANS.mage.oath.name, `Bu katta <strong>${cl?.freeCasts}</strong> büyün daha mana harcamaz.`);
   const free = h.freeSpellTurns ?? 0, lock = h.spellLockTurns ?? 0, elec = h.electricWeaponTurns ?? 0;
   add(free > 0, 'free', 'light', `Bedava büyü ${free}T`, 'Taşma', `Sıradaki büyün mana harcamaz, ${left(free)}<br>Kullanınca 2 tur büyü yapamazsın.`);
   add(lock > 0, 'lock', 'burn', `Büyü yok ${lock}T`, 'Büyü kapalı', `Asan soğuyor, ${left(lock)}<br>O zamana dek büyü yapamazsın.`);
@@ -31,7 +39,7 @@ export function getStatusChips(engine: GameEngine): StatusChip[] {
   add(wall > 0, 'wall', 'light', `Rüzgâr ${wall}T`, 'Rüzgâr Kalkanı', `Oklar ve büyüler atana döner, dibine gelen savrulur, ${left(wall)}`);
   add(engine.isHeroInLightZone(), 'holy', 'light', 'Kutsal ışık', 'Kutsal ışık', 'Işığın içinde durduğun sürece her vuruş 2-4 aydınlık hasarı ekler. Çıkınca biter.');
   const allies = engine.state.enemies.filter((e) => e.hp > 0 && engine.isHeroAlly(e)).length;
-  add(allies > 0, 'ally', 'buff', `Dost ${allies}`, 'Dostların', `Yanında savaşan <strong>${allies}</strong> yaratık var. Her biri yaşadığı sürece mananın bir kısmını mühürler.`);
+  add(allies > 0, 'ally', 'buff', `Dost ${allies}`, 'Dostların', `Yanında savaşan <strong>${allies}</strong> dost var.${engine.state.enemies.some((e) => e.hp > 0 && engine.isHeroAlly(e) && (e.sealedMana ?? 0) > 0) ? ' Büyüyle bağladıkların mananın bir kısmını mühürler.' : ''}`);
   add(h.invisibleTurns > 0, 'hide', 'cloak', `Görünmez ${h.invisibleTurns}T`, 'Görünmezlik', `Düşmanlar seni görmez, ${left(h.invisibleTurns)}<br>Vurunca biter ve ilk vuruş kritik olur.`);
   add(h.hidden, 'grass', 'cloak', 'Saklandın', 'Saklandın', 'Çimenlerin arasındasın. Beklediğin sürece 2 kareden uzaktaki düşmanlar seni göremez.<br>Yürümek ya da vurmak yerini belli eder.');
   const seekers = engine.state.enemies.filter((e) => e.hp > 0 && (e.searchTurns ?? 0) > 0 && Math.hypot(e.x - h.x, e.y - h.y) <= 12);
