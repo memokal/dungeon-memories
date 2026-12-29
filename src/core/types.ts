@@ -161,6 +161,8 @@ export interface FloorRoomProp {
   /** Sınav nesnesi: kattaki kaçıncı sınava ait, hangi rün (lambada yön, aynada eğim) */
   trial?: number;
   rune?: number;
+  /** Levha: son uyarı hangi yığın içindi */
+  lightPile?: number;
 }
 
 export interface RoomPlacementMeta {
@@ -1114,6 +1116,8 @@ export interface GameEvent {
     | 'item_fling'
     | 'gate_open'
     | 'gate_close'
+    | 'plate_light'
+    | 'sarc_open'
     | 'door_lock'
     | 'door_bash'
     | 'door_break'
@@ -1237,6 +1241,10 @@ export interface GameEvent {
   trial?: TrialId;
   /** Kapı kırıldı, yanmadı */
   broken?: boolean;
+  /** Fırlatılan eşyanın yükü */
+  weight?: number;
+  /** Bu düşman, üstüne itilen şu düşmanın çarpmasıyla vuruldu */
+  bumpBy?: number;
   rune?: number;
   runes?: number[];
   good?: boolean;

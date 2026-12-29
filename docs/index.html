@@ -1856,60 +1856,24 @@
   .map-legend canvas { width: 15px; height: 15px; display: block; flex-shrink: 0; }
 
   /* Starter Item Picker Modal */
-  .starter-scroll {
-    max-height: 318px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding-right: 2px;
+  #starterList { display: flex; flex-direction: column; gap: 10px; }
+  .starter-strip {
+    display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+    background: #0c0f17; border: 1.5px solid #3c4660; border-radius: 4px;
   }
-  .starter-row {
-    background: #0c0f17;
-    border: 1.5px solid #3c4660;
-    border-radius: 4px;
-    padding: 6px 8px;
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    cursor: pointer;
-    text-align: left;
-    color: var(--text);
+  .starter-strip canvas { width: 44px; height: 44px; flex-shrink: 0; }
+  .starter-strip strong { display: block; font-size: 15px; color: #eef3fc; }
+  .starter-strip small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .starter-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .starter-cell {
+    aspect-ratio: 1; padding: 0; display: grid; place-items: center; cursor: pointer;
+    background: #0c0f17; border: 1.5px solid #3c4660; border-radius: 4px;
     transition: border-color 0.12s, background 0.12s;
   }
-  .starter-row:hover { border-color: #8290b5; background: #131826; }
-  .starter-row.selected {
-    border-color: var(--gold);
-    background: linear-gradient(180deg, #2d2415 0%, #17130c 100%);
-    box-shadow: 0 0 10px rgba(242, 190, 84, 0.28);
-  }
-  .starter-row canvas { width: 40px; height: 40px; flex-shrink: 0; }
-  .starter-elem-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 5px;
-    margin-top: 2px;
-  }
-  .starter-elem-btn {
-    background: #0c0f17;
-    border: 1.5px solid #3c4660;
-    border-radius: 4px;
-    padding: 6px 4px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    cursor: pointer;
-    color: #d6e0f5;
-    font-size: 10px;
-    font-weight: 800;
-  }
-  .starter-elem-btn canvas { width: 32px; height: 32px; display: block; }
-  .starter-elem-btn.selected {
-    border-color: var(--gold);
-    background: #2b2214;
-    color: #ffe599;
-  }
+  .starter-cell canvas { width: 78%; height: 78%; display: block; }
+  .starter-cell:hover { border-color: #8290b5; }
+  .starter-cell:focus-visible { outline: 2px solid #ffe599; outline-offset: 1px; }
+  .starter-cell.selected { border-color: var(--gold); background: #2b2214; }
 
   /* DEATH & VICTORY CARDS */
   .death-card { text-align: center; align-items: center; padding: 20px 16px; --frame-outer: #a83c52; --frame-inner: #e0607a; }
@@ -2227,12 +2191,9 @@
     <div class="overlay" id="starterPickerOverlay" style="z-index:42;">
       <div class="rpg-sheet" style="max-width:328px;">
         <div class="sheet-head">
-          <div>
-            <h2>BAŞLANGIÇ EŞYASI SEÇ</h2>
-            <div class="hero-stat-line">Zindana yalnızca seçtiğin bu tek eşyayla girersin</div>
-          </div>
+          <h2>BAŞLANGIÇ EŞYASI SEÇ</h2>
         </div>
-        <div class="starter-scroll" id="starterList"></div>
+        <div id="starterList"></div>
         <div class="act-grid" style="margin-top:2px;">
           <button class="ibtn" id="btnCancelStarter">Geri</button>
           <button class="ibtn gold" id="btnConfirmStarter">Zindana Gir</button>
@@ -3875,6 +3836,11 @@
     stoneGrind() {
       this.sweep(260, 420, 0.3, 0.2, 0, 1.2, "lowpass");
       this.sweep(1500, 800, 0.22, 0.05, 0.04, 2);
+    }
+    /** Levha kıpırdar ama çökmez */
+    plateTick() {
+      this.tone("triangle", 260, 170, 0.06, 0.12);
+      this.tone("triangle", 200, 230, 0.05, 0.08, 0.2);
     }
     rubbleHit() {
       this.tone("triangle", 210, 90, 0.1, 0.16);
@@ -6877,18 +6843,19 @@
     eye: 46 /* EyeGate */,
     mirror: 41 /* IronGate */
   };
-  var PLATE_WEIGHT = 6;
+  var plateNeed = (t) => t.need ?? 6;
   var RUNE_NAMES = ["Ay", "G\xF6z", "Alev", "Dal", "Dalga"];
   var TRIAL_INFO = {
     barricade: { name: "Av Kul\xFCbesi", hint: "Av Kul\xFCbesi: Kap\u0131s\u0131 odun. Ate\u015F yakar, balta k\u0131rar. Korudaki k\xFCt\xFCkte bir balta, kat\u0131n ba\u015Fka bir yerinde bir Ate\u015F \u0130ksiri var.", solved: "Kul\xFCbenin kap\u0131s\u0131 yand\u0131." },
     flame: { name: "S\xF6nmez Alev", hint: "S\xF6nmez Alev: Buz ya da su s\xF6nd\xFCr\xFCr. Bu katta bir Buz \u0130ksiri var.", solved: "Alev s\xF6nd\xFC, yol a\xE7\u0131k." },
-    plate: { name: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131", hint: `A\u011F\u0131rl\u0131k Kap\u0131s\u0131: Yerdeki levhaya bas\u0131nca kalkar, inince kapan\u0131r. Levhaya en az ${PLATE_WEIGHT} y\xFCkl\xFCk e\u015Fya b\u0131rak. Bu katta bir A\u011F\u0131rl\u0131k Ta\u015F\u0131 var.`, solved: "Levha bas\u0131l\u0131 kald\u0131, kap\u0131 a\xE7\u0131k." },
+    plate: { name: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131", hint: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131: Yerdeki levhaya bas\u0131nca kalkar, inince kapan\u0131r. \xDCst\xFCne a\u011F\u0131r bir silah ya da z\u0131rh b\u0131rak.", solved: "Levha bas\u0131l\u0131 kald\u0131, kap\u0131 a\xE7\u0131k." },
     lever: { name: "Kollu Kap\u0131", hint: "Kollu Kap\u0131: Bu kap\u0131y\u0131 a\xE7an kol kat\u0131n ba\u015Fka bir odas\u0131nda.", solved: "Uzakta bir kap\u0131 g\u0131c\u0131rdayarak kalkt\u0131." },
     runes: { name: "R\xFCn Kap\u0131s\u0131", hint: "R\xFCn Kap\u0131s\u0131: \xDC\xE7 r\xFCn ta\u015F\u0131na do\u011Fru s\u0131rayla dokun. S\u0131ra bu kattaki bir kitabede yaz\u0131l\u0131.", solved: "R\xFCnler s\u0131rayla yand\u0131, kap\u0131 a\xE7\u0131k." },
     chasm: { name: "U\xE7urum", hint: "U\xE7urum: Yaln\u0131z s\xFCz\xFClerek ge\xE7ilir. Kar\u015F\u0131ya var\u0131nca bir k\xF6pr\xFC y\xFCkselir. Bu katta bir S\xFCz\xFClme \u0130ksiri var.", solved: "Derinden bir ta\u015F k\xF6pr\xFC y\xFCkseldi." },
     eye: { name: "G\xF6zc\xFC Kap\u0131", hint: "G\xF6zc\xFC Kap\u0131: G\xF6z seni g\xF6rd\xFCk\xE7e kapan\u0131r, g\xF6rmeyince a\xE7\u0131l\u0131r. Bu katta bir Duman \u0130ksiri var.", solved: "G\xF6z seni kaybetti, kap\u0131 araland\u0131." },
     mirror: { name: "Ayna Odas\u0131", hint: "Ayna Odas\u0131: Dokununca ayna d\xF6ner. I\u015F\u0131\u011F\u0131 kap\u0131n\u0131n \xFCst\xFCndeki kristale d\xFC\u015F\xFCr.", solved: "Kristal parlad\u0131, kap\u0131 a\xE7\u0131ld\u0131." }
   };
+  var trialHint = (t) => t.id === "plate" ? `${TRIAL_INFO.plate.hint} En az ${plateNeed(t)} y\xFCk ister. Bu katta o a\u011F\u0131rl\u0131kta bir ta\u015F da var.` : TRIAL_INFO[t.id].hint;
   var CHESTS_PER_FLOOR = 2;
   var GOLD_PER_STAGE = [1, 2, 2, 3, 3];
   var DIAMOND_CHANCE = [0.1, 0.25, 0.5, 0.75, 1];
@@ -8383,6 +8350,9 @@
   function getMaterialWeightBonus(quality) {
     return Math.max(0, quality);
   }
+  function getWeaponEffectiveWeight(baseWeight, quality) {
+    return baseWeight + getMaterialWeightBonus(quality);
+  }
   function applyQualityToItem(item2, q) {
     const usesMetalChain = item2.kind === "weapon" || METAL_ARMOR_VISUALS.has(item2.visual);
     if (!usesMetalChain) {
@@ -8863,6 +8833,14 @@
     { setId: "bastion", kind: "body", visual: "body_bastion", name: "Kale Bur\xE7 Z\u0131rh\u0131", desc: "A\u015F\u0131lmaz kale duvar\u0131 kal\u0131nl\u0131\u011F\u0131nda a\u011F\u0131r g\xF6vde z\u0131rh\u0131.", prot: 4, weight: 9, minQuality: 1, isSpecial: true, rarity: "memory" },
     { setId: "bastion", kind: "boots", visual: "boots_bastion", name: "Kale Muhaf\u0131z\u0131 \xC7izmesi", desc: "A\u011F\u0131r z\u0131rhl\u0131 kale muhaf\u0131z\u0131 \xE7izmesi.", prot: 2, weight: 6, minQuality: 1, isSpecial: true, rarity: "memory" }
   ];
+  function plateWeightFor(depth) {
+    const mats = getDepthLootBand(depth).materialWeights;
+    const top = Math.max(...[-3, -2, -1, 0, 1, 2, 3].filter((q) => mats[q] >= 10));
+    return [
+      ...WEAPON_CATALOG.filter((w) => w.minQuality <= top).map((w) => getWeaponEffectiveWeight(w.weight, top)),
+      ...METAL_ARMOR_CATALOG.filter((a) => a.minQuality <= top).map((a) => a.weight)
+    ].sort((a, b) => b - a)[3];
+  }
   var THEME_ARMOR_CATALOG = [
     // Gezgin Seti (12 Yük · 5 Koruma · +%15 Kaçınma — Koruma gövdede, Kaçınma ayakkabıda yoğun!)
     { kind: "head", visual: "hood", name: "Gezgin Kap\xFC\u015Fonu", desc: "Hafif ke\u015Fif\xE7i ba\u015Fl\u0131\u011F\u0131.", power: 1, prot: 1, weight: 3, bonusEvade: 4, rarity: "common" },
@@ -9204,16 +9182,22 @@
   }
   var STARTER_OPTIONS = [
     // Silahlar (Bronz -3)
-    { id: "sword", category: "weapon", label: "K\u0131sa K\u0131l\u0131\xE7", sub: "3\u20136 Kesme \xB7 4 Y\xFCk", visual: "runeblade", quality: -3 },
-    { id: "spear", category: "weapon", label: "Avc\u0131 M\u0131zra\u011F\u0131", sub: "1\u20135 Delme \xB7 Menzil 2 \xB7 3 Y\xFCk", visual: "spear", quality: -3 },
-    { id: "axe", category: "weapon", label: "Sava\u015F Baltas\u0131", sub: "1\u20139 Kesme \xB7 Savurma \xB7 6 Y\xFCk", visual: "axe", quality: -3 },
-    { id: "mace", category: "weapon", label: "Sava\u015F Topuzu", sub: "3\u20135 Ezme \xB7 Geri \u0130tme \xB7 5 Y\xFCk", visual: "mace", quality: -3 },
-    { id: "dagger", category: "weapon", label: "Avc\u0131 Han\xE7eri", sub: "1\u20136 Delme \xB7 -1 G\xFCr\xFClt\xFC \xB7 2 Y\xFCk", visual: "dagger", quality: -3 },
-    { id: "fist", category: "weapon", label: "Sava\u015F Mu\u015Ftas\u0131", sub: "3\u20135 Ezme \xB7 Z\u0131rh Delme \xB7 4 Y\xFCk", visual: "fist_knuckle", quality: -3 },
-    { id: "bow", category: "weapon", label: "Avc\u0131 Yay\u0131", sub: "1\u20133 Delme \xB7 Menzil 4 \xB7 3 Y\xFCk", visual: "bow", quality: -3 },
-    { id: "staff", category: "weapon", label: "\xC7\u0131rak Asas\u0131", sub: "2\u20135 Ezme \xB7 +1 Zeka \xB7 +1 MP/vuru\u015F", visual: "staff", quality: -3 },
-    // Büyü Kitabı (Element seçilebilir!)
-    { id: "spellbook", category: "magic", label: "Element B\xFCy\xFC Kitab\u0131", sub: "7 elementten birini se\xE7erek ba\u015Fla", visual: "tome_fire", quality: -1 }
+    { id: "sword", label: "K\u0131sa K\u0131l\u0131\xE7", sub: "Dengeli, her i\u015Fe yarar", visual: "runeblade", quality: -3 },
+    { id: "spear", label: "Avc\u0131 M\u0131zra\u011F\u0131", sub: "\u0130ki kare \xF6teden deler", visual: "spear", quality: -3 },
+    { id: "axe", label: "Sava\u015F Baltas\u0131", sub: "Yandakilere de de\u011Fer", visual: "axe", quality: -3 },
+    { id: "mace", label: "Sava\u015F Topuzu", sub: "Ezer ve geri iter", visual: "mace", quality: -3 },
+    { id: "dagger", label: "Avc\u0131 Han\xE7eri", sub: "Sessiz, uyuyana \xF6l\xFCmc\xFCl", visual: "dagger", quality: -3 },
+    { id: "fist", label: "Sava\u015F Mu\u015Ftas\u0131", sub: "Z\u0131rh\u0131 hi\xE7e sayar", visual: "fist_knuckle", quality: -3 },
+    { id: "bow", label: "Avc\u0131 Yay\u0131", sub: "Uzaktan vurur", visual: "bow", quality: -3 },
+    { id: "staff", label: "\xC7\u0131rak Asas\u0131", sub: "B\xFCy\xFCy\xFC g\xFC\xE7lendirir", visual: "staff", quality: -3 },
+    // Büyü kitapları
+    { id: "spellbook", element: "fire", label: "Ate\u015F Kitab\u0131", sub: "Yakar, \xE7imeni tutu\u015Fturur", visual: "tome_fire", quality: -1 },
+    { id: "spellbook", element: "water", label: "Su Kitab\u0131", sub: "\xDC\u015F\xFCt\xFCr ve dondurur", visual: "tome_water", quality: -1 },
+    { id: "spellbook", element: "earth", label: "Toprak Kitab\u0131", sub: "Oldu\u011Fu yere m\u0131hlar", visual: "tome_earth", quality: -1 },
+    { id: "spellbook", element: "air", label: "Hava Kitab\u0131", sub: "D\xFC\u015Fman\u0131 savurur", visual: "tome_air", quality: -1 },
+    { id: "spellbook", element: "electric", label: "Elektrik Kitab\u0131", sub: "D\xFC\u015Fmandan d\xFC\u015Fmana s\u0131\xE7rar", visual: "tome_electric", quality: -1 },
+    { id: "spellbook", element: "light", label: "Ayd\u0131nl\u0131k Kitab\u0131", sub: "Gizleneni g\xF6sterir", visual: "tome_light", quality: -1 },
+    { id: "spellbook", element: "dark", label: "Karanl\u0131k Kitab\u0131", sub: "Vurduk\xE7a can emer", visual: "tome_dark", quality: -1 }
   ];
   function createStarterItem(choice, id) {
     if (choice.id === "spellbook") {
@@ -10392,6 +10376,7 @@
       if (t.id === "plate") {
         const sp = host && stoneSpot(host, front);
         if (sp) add("trial_plate", sp);
+        t.need = plateWeightFor(depth);
         return !!sp;
       }
       if (t.id === "runes") {
@@ -10558,9 +10543,9 @@
           name: "A\u011F\u0131rl\u0131k Ta\u015F\u0131",
           x: sp.x,
           y: sp.y,
-          desc: `Kulplu bir ta\u015F. Bir levhay\u0131 bas\u0131l\u0131 tutacak kadar a\u011F\u0131r (${PLATE_WEIGHT + 2} y\xFCk).`,
+          desc: "Kulplu bir ta\u015F. Bu kattaki levhay\u0131 bas\u0131l\u0131 tutacak kadar a\u011F\u0131r.",
           power: 0,
-          weight: PLATE_WEIGHT + 2,
+          weight: plateNeed(t),
           rarity: "common"
         } : createPotionItem(nextId++, { barricade: plan.fireColor, flame: plan.frostColor, chasm: plan.floatColor, eye: plan.smokeColor }[t.id] ?? activePotionColors[0], 1, sp.x, sp.y);
         clue.trialClue = true;
@@ -13898,6 +13883,8 @@
   var DOOR_HP = 24;
   var RUBBLE_HP = 18;
   var PILLAR_DMG = 12;
+  var SLAM_DMG = 3;
+  var BUMP_DMG = 2;
   var MEAT_EATERS = /* @__PURE__ */ new Set(["rat", "crypt_bat", "cinder_hound", "cistern_crab", "cistern_stalker"]);
   var MEAT_CHANCE = { rat: 0.1, cistern_crab: 0.25, cinder_hound: 0.15 };
   var SPORE_MUSHROOM_CHANCE = 0.25;
@@ -15145,18 +15132,17 @@
         const ty0 = target.y;
         const res = this.rollWeaponSkillHit(target, { flatDmgBonus: 1, dmgLabel: "SARSICI", skipAttackEvent: true });
         let pushed = false;
+        let slammed = false;
         let confused = false;
         if (!res.killed && target.hp > 0 && target.kind !== "dummy" && !target.isBoss) {
-          const pdx = Math.sign(target.x - h.x);
-          const pdy = Math.sign(target.y - h.y);
-          const nx = target.x + pdx;
-          const ny = target.y + pdy;
-          if (this.canPassStep(target.x, target.y, nx, ny) && !this.getEnemyAt(nx, ny) && !(nx === h.x && ny === h.y)) {
-            target.x = nx;
-            target.y = ny;
-            pushed = true;
+          const { hit } = this.shove(target, Math.sign(target.x - h.x), Math.sign(target.y - h.y), 1);
+          pushed = !hit;
+          slammed = hit === "wall" || hit === "enemy";
+          if (slammed) {
+            target.hp -= SLAM_DMG;
+            if (target.hp <= 0) this.onEnemyKilled(target, "wall");
           }
-          if (Math.random() < 0.1) {
+          if (target.hp > 0 && Math.random() < 0.1) {
             target.confusedTurns = Math.max(target.confusedTurns ?? 0, 2);
             confused = true;
           }
@@ -15176,10 +15162,10 @@
           value: res.dmg,
           crit: res.isCrit,
           killed: res.killed,
-          text: res.killed ? `-${res.dmg}` : confused ? `-${res.dmg} \xB7 \u015EA\u015EIRDI!` : pushed ? `-${res.dmg} \xB7 \u0130T\u0130LD\u0130!` : `-${res.dmg}`
+          text: res.killed ? `-${res.dmg}` : `-${res.dmg}${slammed ? ` \xB7 \xC7ARPMA -${SLAM_DMG}` : ""}${confused ? " \xB7 \u015EA\u015EIRDI!" : pushed ? " \xB7 \u0130T\u0130LD\u0130!" : ""}`
         });
         this.addLog(
-          res.killed ? `Sars\u0131c\u0131 Darbe ${target.name} d\xFC\u015Fman\u0131n\u0131 geriye u\xE7urdu (-${res.dmg})!` : `Sars\u0131c\u0131 Darbe ${target.name} hedefine -${res.dmg} vurdu${pushed ? ", 1 kare geri itti" : ""}${confused ? " ve 2 tur \u015Fa\u015F\u0131rtt\u0131" : ""}!`,
+          res.killed ? `Sars\u0131c\u0131 Darbe ${target.name} d\xFC\u015Fman\u0131n\u0131 geriye u\xE7urdu (-${res.dmg})!` : `Sars\u0131c\u0131 Darbe ${target.name} hedefine -${res.dmg} vurdu${pushed ? ", 1 kare geri itti" : slammed ? `, \xE7arp\u0131nca -${SLAM_DMG} daha ald\u0131` : ""}${confused ? " ve 2 tur \u015Fa\u015F\u0131rtt\u0131" : ""}!`,
           "good"
         );
         this.emitNoise(tx0, ty0, res.killed ? 7 : 5);
@@ -15540,15 +15526,23 @@
           return true;
         }
       }
-      this.addLog(INFO_MARK + TRIAL_INFO[t.id].hint, "memory");
+      this.addLog(INFO_MARK + trialHint(t), "memory");
       this.emit({ type: "door_locked", phase: "hero", x: h.x, y: h.y, targetX: x, targetY: y });
       return false;
     }
     /** Levha ağırlığı: üstündeki canlı ya da yeterince ağır eşya */
-    isPlatePressed(p) {
+    isPlatePressed(p, need) {
       const h = this.state.hero;
       if (h.x === p.x && h.y === p.y && !this.isFloating() || this.getEnemyAt(p.x, p.y)) return true;
-      return this.state.groundItems.reduce((s, i) => i.x === p.x && i.y === p.y ? s + (i.weight ?? 0) : s, 0) >= PLATE_WEIGHT;
+      const pile = this.state.groundItems.filter((i) => i.x === p.x && i.y === p.y);
+      if (pile.reduce((s, i) => s + (i.weight ?? 0), 0) >= need) return true;
+      const key = pile.reduce((s, i) => s + i.id, 0);
+      if (key && key !== p.lightPile && this.isVisible(p.x, p.y)) {
+        this.emit({ type: "plate_light", phase: "hero", x: p.x, y: p.y, propId: p.id, text: "\xC7OK HAF\u0130F!" });
+        this.addLog(`Levha k\u0131p\u0131rdad\u0131 ama \xE7\xF6kmedi. En az ${need} y\xFCk ister.`, "warn");
+      }
+      p.lightPile = key;
+      return false;
     }
     updateTrials() {
       const f = this.state.floor;
@@ -15557,7 +15551,7 @@
         if (!t.seen && t.open) t.seen = true;
         if (!t.seen && this.isVisible(t.x, t.y)) {
           t.seen = true;
-          const hint = TRIAL_INFO[t.id].hint;
+          const hint = trialHint(t);
           this.addLog(INFO_MARK + hint, "memory");
           const key = `trial_${t.id}`;
           if (this.getGameMode() === "dungeon" && !hasSeenTip(key)) {
@@ -15578,7 +15572,7 @@
         if (t.id !== "plate" || t.solved) return;
         const plate = (f.roomProps ?? []).find((p) => p.kind === "trial_plate" && p.trial === i);
         if (!plate) return;
-        const pressed = this.isPlatePressed(plate);
+        const pressed = this.isPlatePressed(plate, plateNeed(t));
         if (pressed && !t.open) {
           const byHero = h.x === plate.x && h.y === plate.y;
           this.openTrialGate(t, byHero ? "Levha \xE7\xF6kt\xFC, demir kap\u0131 kalkt\u0131. \u0130nersen kapanacak." : TRIAL_INFO.plate.solved);
@@ -17364,6 +17358,14 @@
       }
       return false;
     }
+    /** Atış menzili: Güç + 3 yüke kadar 7 kare, üstündeki her yük 2 kare kısaltır. 0: kaldıramaz. */
+    getThrowRange(item2) {
+      return Math.max(0, 7 - 2 * Math.max(0, (item2.weight ?? 0) - this.getHeroStats().str - 3));
+    }
+    /** Eşyayı bir kare olsun fırlatmak için gereken Güç */
+    getThrowStrNeed(item2) {
+      return (item2.weight ?? 0) - 6;
+    }
     /**
      * Throws ANY inventory item toward (gx, gy).
      *  - Potions shatter on impact (shatter SFX + delayed effect SFX) and trigger their tile/area effect!
@@ -17388,9 +17390,13 @@
         saveGame(this.state);
         return false;
       }
-      const dist = Math.hypot(gx - h.x, gy - h.y);
-      if (dist > 7.5) {
-        this.addLog("O kadar uza\u011Fa f\u0131rlatamazs\u0131n (en fazla 7 kare).", "warn");
+      const reach = this.getThrowRange(orig);
+      if (reach < 1) {
+        this.addLog(`${this.getItemDisplayName(orig)} f\u0131rlatmak i\xE7in \xE7ok a\u011F\u0131r. ${this.getThrowStrNeed(orig)} G\xFC\xE7 ister.`, "warn");
+        return false;
+      }
+      if (Math.hypot(gx - h.x, gy - h.y) > reach + 0.5) {
+        this.addLog(`O kadar uza\u011Fa f\u0131rlatamazs\u0131n (en fazla ${reach} kare).`, "warn");
         return false;
       }
       let impactX = h.x;
@@ -17454,6 +17460,7 @@
         y: impactY,
         itemVisual: thrown.visual,
         itemQuality: thrown.quality,
+        weight: thrown.weight,
         potionEffect: thrown.kind === "potion" ? this.getIdentifiedPotionEffect(thrown) ?? void 0 : void 0
       });
       if (thrown.kind === "potion" && thrown.potionColor) {
@@ -17473,10 +17480,7 @@
           this.emit({ type: "damage", phase: "hero", target: "enemy", actorId: hitEnemy.id, enemyKind: hitEnemy.kind, x: hitEnemy.x, y: hitEnemy.y, value: 0, zeroReason: "stopped", text: "DURDURULDU!" });
           this.addLog(`F\u0131rlatt\u0131\u011F\u0131n ${thrown.name} ${hitEnemy.name} i\xE7inden ge\xE7ti!`, "warn");
         } else {
-          let baseRaw = 1;
-          if (thrown.kind === "weapon" && thrown.dmg !== void 0) {
-            baseRaw = Math.max(1, Math.round(thrown.dmg * 0.6));
-          }
+          const baseRaw = Math.max(1, Math.round((thrown.kind === "weapon" ? (thrown.dmg ?? 0) * 0.45 : 0) + (thrown.weight ?? 0) * 0.6));
           const throwType = (thrown.kind === "weapon" ? thrown.dmgType : void 0) ?? "crush";
           if (throwType === "crush" && thrown.kind === "weapon") this.crackShell(hitEnemy);
           const tAff = getAffinity(hitEnemy, throwType);
@@ -17885,6 +17889,59 @@
       this.addLog(`Alt kata \xE7ak\u0131ld\u0131n (-${dmg} Can).`, "danger");
       this.applyRawHpLoss(dmg, "D\xFC\u015F\xFC\u015F", false);
       saveGame(this.state);
+    }
+    /** İtilen düşmanın tosladığı düşman da az hasar alır. Kahramanın dostu incinmez. */
+    bump(mover, o) {
+      if (this.isHeroAlly(o) || o.hp <= 0) return;
+      const h = this.state.hero;
+      this.crackShell(o);
+      const aff = getAffinity(o, "crush");
+      this.recordDiscoveredAffinity(o.kind, "crush", aff);
+      this.provokeEnemy(o);
+      o.state = "hunting";
+      o.lastSeenX = h.x;
+      o.lastSeenY = h.y;
+      const dmg = Math.max(1, Math.round(BUMP_DMG * aff));
+      o.hp -= dmg;
+      o.hitFlash = 1;
+      this.emit({
+        type: "damage",
+        phase: "hero",
+        target: "enemy",
+        fromX: mover.x,
+        fromY: mover.y,
+        x: o.x,
+        y: o.y,
+        actorId: o.id,
+        enemyKind: o.kind,
+        value: dmg,
+        dmgType: "crush",
+        affinity: aff,
+        bumpBy: mover.id,
+        text: `-${dmg}`
+      });
+      if (o.kind === "dummy") {
+        if (o.hp <= 100) o.hp = o.maxHp;
+      } else if (o.hp <= 0) this.onEnemyKilled(o, "wall");
+    }
+    /** Düz itiş: önü açıksa kayar, uçurumsa düşer, duvara ya da başka bir düşmana gelirse çarpar. */
+    shove(en, dx, dy, steps) {
+      const h = this.state.hero;
+      for (let i = 0; i < steps; i++) {
+        const x = en.x + dx, y = en.y + dy;
+        if (this.pushIntoChasm(en, x, y)) return { hit: "chasm" };
+        const into = this.getEnemyAt(x, y);
+        if (into) {
+          this.bump(en, into);
+          return { hit: "enemy", into };
+        }
+        if (!this.canPassStep(en.x, en.y, x, y) || x === h.x && y === h.y) return { hit: "wall" };
+        en.x = x;
+        en.y = y;
+        en.charging = false;
+        if (this.getTile(x, y) === 9 /* Grass */) this.setTile(x, y, 19 /* GrassTrampled */);
+      }
+      return {};
     }
     /** İtilen düşman uçuruma mı gitti? */
     pushIntoChasm(en, x, y) {
@@ -19256,7 +19313,7 @@
       for (const t of f.trials ?? []) {
         if (t.seen) continue;
         t.seen = true;
-        this.addLog(INFO_MARK + TRIAL_INFO[t.id].hint, "memory");
+        this.addLog(INFO_MARK + trialHint(t), "memory");
       }
     }
     canTransmute(it) {
@@ -19948,22 +20005,12 @@
           const fromX = hitEnemy.x;
           const fromY = hitEnemy.y;
           if (!res.killed && hitEnemy.kind !== "dummy" && !hitEnemy.isBoss) {
-            const kdx = Math.sign(hitEnemy.x - h.x) || (h.facing ?? 1);
-            const kdy = Math.sign(hitEnemy.y - h.y);
-            for (let step = 0; step < 2; step++) {
-              const nx = hitEnemy.x + kdx;
-              const ny = hitEnemy.y + kdy;
-              const nt = this.getTile(nx, ny);
-              const blocked = !isWalkableTile(nt) || nt === 4 /* DoorClosed */ || nt === 22 /* DoorFrozen */ || !!this.getEnemyAt(nx, ny) || nx === h.x && ny === h.y;
-              if (blocked) {
-                kbWallBonus = 4;
-                hitEnemy.hp -= kbWallBonus;
-                break;
-              }
-              hitEnemy.x = nx;
-              hitEnemy.y = ny;
+            const { hit } = this.shove(hitEnemy, Math.sign(hitEnemy.x - h.x) || (h.facing ?? 1), Math.sign(hitEnemy.y - h.y), 2);
+            if (hit === "wall" || hit === "enemy") {
+              kbWallBonus = 4;
+              hitEnemy.hp -= kbWallBonus;
+              if (hitEnemy.hp <= 0) this.onEnemyKilled(hitEnemy, "wall");
             }
-            if (hitEnemy.hp <= 0) this.onEnemyKilled(hitEnemy, "wall");
           }
           this.emit({
             type: "boulder_kick",
@@ -21280,9 +21327,11 @@
             }
             const blocked = !isWalkableTile(nt) || nt === 4 /* DoorClosed */ || !!this.getEnemyAt(nx, ny) || nx === h.x && ny === h.y;
             if (blocked) {
-              kbWallBonus = 3;
+              const into = this.getEnemyAt(nx, ny);
+              if (into) this.bump(hitEnemy, into);
+              kbWallBonus = SLAM_DMG;
               hitEnemy.hp -= kbWallBonus;
-              extraNote = ` (Duvara \xE7arpt\u0131 +${kbWallBonus}!)`;
+              extraNote = ` (${into ? `${into.name} ile \xE7arp\u0131\u015Ft\u0131` : "Duvara \xE7arpt\u0131"} +${kbWallBonus}!)`;
               break;
             }
             hitEnemy.x = nx;
@@ -21459,7 +21508,7 @@
           loot.x = prop.x;
           loot.y = prop.y;
           this.state.groundItems.push(loot);
-          this.emit({ type: "chest", phase: "hero", x: prop.x, y: prop.y, fromX: h.x, fromY: h.y, chestTier: "normal", itemVisual: loot.visual, itemQuality: loot.quality });
+          this.emit({ type: "sarc_open", phase: "hero", x: prop.x, y: prop.y, droppedItemId: loot.id, itemVisual: loot.visual, itemQuality: loot.quality });
           this.addLog(`Lahiti a\xE7t\u0131n \u2014 i\xE7inden ${this.getItemDisplayName(loot)} \xE7\u0131kt\u0131!`, "good");
         } else {
           const sk = createEnemyForDepth("skeleton", depth, this.state.nextEntityId++, prop.x, prop.y);
@@ -21467,6 +21516,7 @@
           sk.lastSeenX = h.x;
           sk.lastSeenY = h.y;
           this.state.enemies.push(sk);
+          this.emit({ type: "sarc_open", phase: "hero", x: prop.x, y: prop.y });
           this.emit({ type: "spark", phase: "enemy", x: prop.x, y: prop.y, text: "\u0130SKELET UYANDI!" });
           this.addLog("Lahit kapa\u011F\u0131 g\u0131c\u0131rdad\u0131 \u2014 i\xE7inden bir Kalkanl\u0131 \u0130skelet f\u0131rlad\u0131!", "danger");
         }
@@ -22544,35 +22594,20 @@
         );
         const kbSteps = (!isRangedShot && w?.weaponTrait === "knockback" ? 1 : 0) + st.onHitKnockback;
         if (kbSteps > 0 && enemy.hp > 0 && enemy.kind !== "dummy" && !enemy.isBoss) {
-          const kdx = Math.sign(enemy.x - h.x);
-          const kdy = Math.sign(enemy.y - h.y);
           const startX = enemy.x;
           const startY = enemy.y;
-          let slammed = false;
-          for (let step = 0; step < kbSteps; step++) {
-            const kx = enemy.x + kdx;
-            const ky = enemy.y + kdy;
-            const kt = this.getTile(kx, ky);
-            const blocked = !isWalkableTile(kt) || kt === 4 /* DoorClosed */ || kt === 22 /* DoorFrozen */ || !!this.getEnemyAt(kx, ky);
-            if (!blocked) {
-              enemy.x = kx;
-              enemy.y = ky;
-              enemy.charging = false;
-            } else {
-              slammed = true;
-              const slamDmg = 3;
-              enemy.hp -= slamDmg;
-              enemy.stunTurns = Math.max(enemy.stunTurns ?? 0, 1);
-              enemy.charging = false;
-              this.emit({ type: "stun", phase: "hero", x: enemy.x, y: enemy.y, actorId: enemy.id, value: slamDmg, text: `DUVAR -${slamDmg} \xB7 SERSEM!` });
-              this.addLog(`${enemy.name} duvara \xE7arpt\u0131 (-${slamDmg} & 1 tur Sersemledi)!`, "memory");
-              if (enemy.hp <= 0) this.onEnemyKilled(enemy, "wall");
-              break;
-            }
+          const { hit, into } = this.shove(enemy, Math.sign(enemy.x - h.x), Math.sign(enemy.y - h.y), kbSteps);
+          if (hit === "wall" || hit === "enemy") {
+            enemy.hp -= SLAM_DMG;
+            enemy.stunTurns = Math.max(enemy.stunTurns ?? 0, 1);
+            enemy.charging = false;
+            this.emit({ type: "stun", phase: "hero", x: enemy.x, y: enemy.y, actorId: enemy.id, value: SLAM_DMG, text: `\xC7ARPMA -${SLAM_DMG} \xB7 SERSEM!` });
+            this.addLog(`${enemy.name} ${into ? `${into.name} ile \xE7arp\u0131\u015Ft\u0131` : "duvara \xE7arpt\u0131"} (-${SLAM_DMG} ve 1 tur Sersem)!`, "memory");
+            if (enemy.hp <= 0) this.onEnemyKilled(enemy, "wall");
           }
-          if (enemy.x !== startX || enemy.y !== startY) {
+          if (hit !== "chasm" && (enemy.x !== startX || enemy.y !== startY)) {
             this.emit({ type: "knockback", phase: "hero", fromX: startX, fromY: startY, x: enemy.x, y: enemy.y, actorId: enemy.id, text: "GER\u0130 \u0130T\u0130LD\u0130!" });
-            if (!slammed) this.addLog(`${enemy.name} geriye savruldu!`, "memory");
+            if (!hit) this.addLog(`${enemy.name} geriye savruldu!`, "memory");
           }
         }
       }
@@ -32481,13 +32516,15 @@
         } else if (isSpearVisual2 && opts?.spearThrust && opts.spearThrust.phase > 0) {
           const sp = opts.spearThrust;
           const p = Math.max(0, Math.min(1, sp.phase));
-          const localDx = sp.dx * facing;
-          const localDy = sp.dy;
-          const dist = Math.max(1, Math.hypot(localDx, localDy));
-          const localAng = Math.atan2(localDy, localDx);
+          const basePivotX = isHeavy2H ? 52 : 76;
+          const basePivotY = isHeavy2H ? 65 + br : 58 + br;
+          const wx = 84.7 * sp.dx * facing - torsoDriveX, wy = 84.7 * sp.dy - 20 - stanceDropY;
+          const aimX = 50 + wx * Math.cos(leanAngle) + wy * Math.sin(leanAngle) - basePivotX;
+          const aimY = 76 - wx * Math.sin(leanAngle) + wy * Math.cos(leanAngle) - basePivotY;
+          const localAng = Math.atan2(aimY, aimX);
           const targetRot = localAng + Math.PI / 2;
           const restAng = isHeavy2H ? 1.44 : 0;
-          const maxReach = Math.min(2.1, dist) * 62;
+          const maxReach = Math.hypot(aimX, aimY) + 12 - 60 * wScale;
           const pullBack = isHeavy2H ? 22 : 13;
           let rot = restAng;
           let thrustDist = 0;
@@ -32512,10 +32549,11 @@
             rot = targetRot + (restAng - targetRot) * s;
             thrustDist = 0;
           }
-          const basePivotX = isHeavy2H ? 52 : 76;
-          const basePivotY = isHeavy2H ? 65 + br : 58 + br;
-          const ox = Math.cos(localAng) * thrustDist;
-          const oy = Math.sin(localAng) * thrustDist;
+          const handOut = Math.min(thrustDist, isHeavy2H ? 22 : 16);
+          const headFwd = (thrustDist - handOut) / wScale;
+          const buttFwd = Math.min(headFwd, 16);
+          const ox = Math.cos(localAng) * handOut;
+          const oy = Math.sin(localAng) * handOut;
           const spearWorldPt = (ly) => {
             const sx = -Math.sin(rot) * ly * wScale;
             const sy = Math.cos(rot) * ly * wScale;
@@ -32557,9 +32595,10 @@
           ctx.lineWidth = 3.6 / Math.sqrt(wScale);
           ctx.fillStyle = wMat.hilt;
           ctx.beginPath();
-          ctx.roundRect(-2.6, -38, 5.2, 68, 2);
+          ctx.roundRect(-2.6, -38 - headFwd, 5.2, 68 + headFwd - buttFwd, 2);
           ctx.fill();
           ctx.stroke();
+          ctx.translate(0, -headFwd);
           ctx.fillStyle = wMat.tassel;
           ctx.fillRect(-3.4, -32, 6.8, 5);
           const sg = ctx.createLinearGradient(-6, -56, 6, -34);
@@ -44091,6 +44130,58 @@
       ctx.fill();
     });
   }
+  function drawSarcophagus(ctx, x, y, ts, open, glow) {
+    unit2(ctx, x, y, ts, () => {
+      ctx.fillStyle = "#4a5469";
+      ctx.beginPath();
+      ctx.roundRect(8, 5, 32, 39, 3.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#67738f";
+      ctx.fillRect(10, 6.2, 28, 2.6);
+      ctx.fillStyle = "#0b0d15";
+      ctx.beginPath();
+      ctx.roundRect(12.5, 10.5, 23, 28.5, 2);
+      ctx.fill();
+      ctx.fillStyle = "#1b2030";
+      ctx.fillRect(12.5, 10.5, 23, 4.5);
+      const s = sm(open);
+      ctx.save();
+      ctx.translate(24 + 19 * s, 24 + 4 * s);
+      ctx.rotate(0.2 * s);
+      ctx.fillStyle = "#7a86a3";
+      ctx.beginPath();
+      ctx.roundRect(-14, -17, 28, 33, 3.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#8f9bb8";
+      ctx.beginPath();
+      ctx.roundRect(-10.5, -13.5, 21, 26, 2.5);
+      ctx.fill();
+      ctx.strokeStyle = "#56617c";
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.arc(0, -7, 3.6, 0, TAU);
+      ctx.moveTo(-6, 9.5);
+      ctx.lineTo(-5, -1);
+      ctx.quadraticCurveTo(0, -4, 5, -1);
+      ctx.lineTo(6, 9.5);
+      ctx.moveTo(-4.6, 1.6);
+      ctx.lineTo(3.4, 5.6);
+      ctx.moveTo(4.6, 1.6);
+      ctx.lineTo(-3.4, 5.6);
+      ctx.stroke();
+      if (glow && s < 1) {
+        ctx.globalAlpha *= 1 - s;
+        ctx.strokeStyle = glow;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-12.4, -15.4, 24.8, 29.8, 3);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+  }
   function drawPlate(ctx, x, y, ts, down) {
     unit2(ctx, x, y, ts, () => {
       ctx.fillStyle = "#12151e";
@@ -44802,6 +44893,7 @@
   var SKILL_HOLD = { boulder_kick: 0.06, thunder_dash: 0.08 };
   var HIT_ICON = { slash: "slash", pierce: "pierce", crush: "crush" };
   var MARK_CAP = 80;
+  var SARC_OPEN = 0.45;
   var shoveTime = (dx, dy) => Math.max(0.11, Math.min(0.24, Math.max(Math.abs(dx), Math.abs(dy)) * 0.05));
   function affinityColor(ev, fallback) {
     const a = ev.affinity ?? 1;
@@ -44927,6 +45019,8 @@
       __publicField(this, "chestBeams", []);
       __publicField(this, "itemPops", []);
       __publicField(this, "thrownItems", []);
+      /** Üstüne hafif eşya konan levhanın kıpırdayışı */
+      __publicField(this, "plateDip", /* @__PURE__ */ new Map());
       __publicField(this, "dyingHazards", []);
       __publicField(this, "prevHazardMap", /* @__PURE__ */ new Map());
       __publicField(this, "chainWhips", []);
@@ -45014,6 +45108,7 @@
       this.deathRemnants = [];
       this.hiddenDrops.clear();
       this.itemFlights.clear();
+      this.plateDip.clear();
       this.heroDeathAnim = null;
       this.hitstopTimer = 0;
       this.shakeTimer = 0;
@@ -45555,10 +45650,11 @@
           if (mainSkill && mainSkill !== "whirl" && mainSkill !== "dash" && ev.actorId !== void 0) registerImpact(ev.actorId, mainImpact);
           else if (ev.actorId !== void 0) registerImpact(ev.actorId, ev.type === "gale_push" && (ev.value ?? 0) > 0 ? mainImpact + shoveTime(ev.x - (ev.fromX ?? ev.x), ev.y - (ev.fromY ?? ev.y)) * 0.85 : mainImpact + (mainSpell === "dominate" ? 0.34 : 0));
           else if (mainImpact > maxHeroImpactDelay) maxHeroImpactDelay = mainImpact;
-        } else if (ev.type === "damage" && ev.stage !== "world" && (ev.target === "enemy" || ev.target !== "hero" && ev.actorId !== void 0)) {
+        } else if (ev.type === "damage" && ev.bumpBy === void 0 && ev.stage !== "world" && (ev.target === "enemy" || ev.target !== "hero" && ev.actorId !== void 0)) {
           registerImpact(ev.actorId, hasThrow ? shatterBaseDelay : mainEv ? areaHitAt(ev) : maxHeroImpactDelay > 0 ? maxHeroImpactDelay : 0.12);
         }
       }
+      for (const ev of events) if (ev.bumpBy !== void 0) registerImpact(ev.actorId, (impactDelayByActor.get(ev.bumpBy) ?? maxHeroImpactDelay) + 0.1);
       const heroBusy = castResult || !mainEv ? 0 : mainSkill ? SKILL_TIMING[mainSkill].busy : mainSpell === "shock_imbue" ? 0.42 : maxHeroImpactDelay + 0.1;
       const enemyPhaseDelay = castResult ? 0.04 : hasHeroCombat ? Math.max(0.24, maxHeroImpactDelay + 0.08, heroBusy) : 0;
       const enemyAt = (ev) => enemyPhaseDelay + (slotByActor.get(ev.actorId ?? -1) ?? 0);
@@ -45624,7 +45720,15 @@
           const fx = ev.fromX ?? state.hero.x;
           const fy = ev.fromY ?? state.hero.y;
           sfx.throwWhoosh();
+          this.heroInteractTimer = 0.24;
+          const load = ev.weight ?? 0;
+          if (load >= 6) this.schedule(shatterBaseDelay, () => {
+            sfx.knockbackThud();
+            this.addFx(fxDust(ev.x + 0.5, ev.y + 0.85, ev.x - fx, ev.y - fy, 5, 0.6 + load * 0.05));
+            this.triggerShake(ev.x - fx, ev.y - fy, Math.min(4.5, load * 0.3), 0.12);
+          });
           this.thrownItems.push({
+            spin: load >= 6 ? 1 : 2.5,
             x1: fx + 0.5,
             y1: fy + 0.45,
             x2: ev.x + 0.5,
@@ -45637,7 +45741,7 @@
           });
         } else if (ev.type === "gate_open" && ev.trial) {
           const id = ev.trial;
-          const at = ev.stage === "world" ? id === "plate" ? 0.1 : worldAt : events.some((q) => q.type === "throw") ? shatterBaseDelay : id === "lever" ? 0.2 : id === "mirror" ? 0.34 : mainEv ? mainImpact : 0.06;
+          const at = ev.stage === "world" ? id === "plate" ? Math.max(0.1, shatterBaseDelay) : worldAt : events.some((q) => q.type === "throw") ? shatterBaseDelay : id === "lever" ? 0.2 : id === "mirror" ? 0.34 : mainEv ? mainImpact : 0.06;
           const tr = (state.floor.trials ?? []).find((q) => q.x === ev.x && q.y === ev.y);
           const fx = fxGate(ev.x, ev.y, id, at, ev.broken, tr?.dx, tr?.dy);
           if (id === "chasm") fx.layer = "floor";
@@ -45722,6 +45826,21 @@
           this.bendGrassAround(state, ev.x, ev.y, 1);
         } else if (ev.type === "gate_close") {
           sfx.gateClose();
+        } else if (ev.type === "plate_light") {
+          this.schedule(Math.max(0.12, shatterBaseDelay), () => {
+            this.plateDip.set(ev.propId ?? -1, 0);
+            sfx.plateTick();
+            this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.1, text: ev.text ?? "", color: "#cbd5e8", age: 0, duration: 1.1 });
+          });
+        } else if (ev.type === "sarc_open") {
+          this.heroInteractTimer = 0.24;
+          sfx.stoneGrind();
+          this.addFx(fxDust(ev.x + 0.8, ev.y + 0.85, 1, 0, 4, 0.8), SARC_OPEN * 0.7);
+          this.schedule(SARC_OPEN * 0.8, () => sfx.stoneSet());
+          if (ev.droppedItemId !== void 0) this.hiddenDrops.set(ev.droppedItemId, { delay: SARC_OPEN * 0.7, fadeAge: 0 });
+          if (ev.itemVisual) this.schedule(SARC_OPEN * 0.7, () => {
+            this.itemPops.push({ x: ev.x + 0.5, y: ev.y + 0.35, visual: ev.itemVisual, quality: ev.itemQuality, age: 0, duration: 0.72 });
+          });
         } else if (ev.type === "mirror_turn") {
           this.heroInteractTimer = 0.24;
           sfx.mirrorTurn();
@@ -46696,6 +46815,18 @@
           }
           const inSweep = (mainSkill === "whirl" || mainSkill === "quake" || mainSkill === "volley") && ev.stage === void 0 && isEnemyTarget;
           const inSpell = mainSpell !== void 0 && ev.stage !== "world" && isEnemyTarget;
+          if (ev.bumpBy !== void 0) {
+            const dx = ev.x - (ev.fromX ?? ev.x), dy = ev.y - (ev.fromY ?? ev.y);
+            this.schedule(delay - 0.08, () => {
+              const v = this.enemyVis.get(ev.bumpBy);
+              if (v) v.lunge = { dx: dx * 0.36, dy: dy * 0.36, age: 0, duration: 0.24 };
+            });
+            this.schedule(delay, () => {
+              sfx.knockbackThud();
+              this.landBlow(ev, state, { dx, dy, react: "crush", hitstop: 0.03, color: "#ffd085" });
+            });
+            continue;
+          }
           if (isEnemyTarget && (inSweep || inSpell) && (ev.value ?? 0) > 0) {
             this.schedule(delay, () => {
               const ox = ev.x - (inSweep ? state.hero.x : (mainEv?.x ?? ev.x) === ev.x && (mainEv?.y ?? ev.y) === ev.y ? heroPos.x : mainEv?.x ?? ev.x);
@@ -48971,6 +49102,179 @@
         drawDeathRemnant(ctx, rem.kind, alpha, rem.burned);
         ctx.restore();
       }
+      for (const prop of f.roomProps ?? []) {
+        const idx = prop.y * f.width + prop.x;
+        if (f.explored[idx] !== 1) continue;
+        const vis = f.visible[idx] === 1;
+        const [px, py] = tileToCss(prop.x, prop.y);
+        const ts = this.tileCssPx;
+        ctx.save();
+        if (!vis) ctx.globalAlpha = 0.42;
+        if (prop.kind === "crumble") {
+          if (prop.crumbleTimer === -1) {
+            ctx.fillStyle = "#070910";
+            ctx.beginPath();
+            ctx.ellipse(px + ts * 0.5, py + ts * 0.56, ts * 0.38, ts * 0.28, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#384159";
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          } else {
+            const warn = (prop.crumbleTimer ?? 0) > 0;
+            ctx.strokeStyle = warn ? "#ff8a3d" : "#1b2030";
+            ctx.lineWidth = warn ? 2.2 : 1.5;
+            ctx.beginPath();
+            ctx.moveTo(px + ts * 0.18, py + ts * 0.28);
+            ctx.lineTo(px + ts * 0.48, py + ts * 0.52);
+            ctx.lineTo(px + ts * 0.82, py + ts * 0.36);
+            ctx.moveTo(px + ts * 0.48, py + ts * 0.52);
+            ctx.lineTo(px + ts * 0.34, py + ts * 0.8);
+            ctx.stroke();
+            if (warn) {
+              ctx.fillStyle = "#ffe082";
+              ctx.font = "800 10px sans-serif";
+              ctx.textAlign = "center";
+              ctx.fillText(String(prop.crumbleTimer), px + ts * 0.5, py + ts * 0.45);
+            }
+          }
+        } else if (prop.kind === "sarcophagus") {
+          const goal = prop.used ? 1 : 0, was = this.trialEase.get(prop.id) ?? goal;
+          const k = Math.min(goal, was + dt / SARC_OPEN);
+          this.trialEase.set(prop.id, k);
+          drawSarcophagus(ctx, px, py, ts, k, prop.revealed ? prop.hasReward ? "#ffe066" : "#c77dff" : void 0);
+        } else if (prop.kind === "valve") {
+          ctx.strokeStyle = prop.used ? "#5c6678" : "#d9a443";
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(px + ts * 0.5, py + ts * 0.5, ts * 0.28, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(px + ts * 0.24, py + ts * 0.5);
+          ctx.lineTo(px + ts * 0.76, py + ts * 0.5);
+          ctx.moveTo(px + ts * 0.5, py + ts * 0.24);
+          ctx.lineTo(px + ts * 0.5, py + ts * 0.76);
+          ctx.stroke();
+        } else if (prop.kind === "smelter") {
+          ctx.fillStyle = "#2d2428";
+          ctx.strokeStyle = "#090b12";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.roundRect(px + ts * 0.14, py + ts * 0.2, ts * 0.72, ts * 0.64, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = prop.used ? "#4d464a" : "#ff7b24";
+          ctx.beginPath();
+          ctx.ellipse(px + ts * 0.5, py + ts * 0.46, ts * 0.24, ts * 0.14, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (prop.kind === "mirror_panel") {
+          ctx.strokeStyle = "#9cf5ff";
+          ctx.lineWidth = 3.4;
+          ctx.beginPath();
+          ctx.moveTo(px + ts * 0.2, py + ts * 0.78);
+          ctx.lineTo(px + ts * 0.8, py + ts * 0.22);
+          ctx.stroke();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(px + ts * 0.24, py + ts * 0.72);
+          ctx.lineTo(px + ts * 0.74, py + ts * 0.22);
+          ctx.stroke();
+        } else if (prop.kind === "memory_altar") {
+          ctx.fillStyle = "#2b3959";
+          ctx.strokeStyle = prop.used ? "#526080" : "#7ef4ff";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(px + ts * 0.5, py + ts * 0.52, ts * 0.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          if (!prop.used) {
+            ctx.fillStyle = "#ffe89c";
+            ctx.beginPath();
+            ctx.arc(px + ts * 0.5, py + ts * 0.52, ts * 0.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (prop.kind === "lectern") {
+          ctx.fillStyle = "#5c3c20";
+          ctx.strokeStyle = "#090b12";
+          ctx.lineWidth = 2;
+          ctx.fillRect(px + ts * 0.36, py + ts * 0.46, ts * 0.28, ts * 0.38);
+          ctx.fillStyle = prop.used ? "#424757" : "#d9a443";
+          ctx.fillRect(px + ts * 0.22, py + ts * 0.28, ts * 0.56, ts * 0.22);
+          ctx.strokeRect(px + ts * 0.22, py + ts * 0.28, ts * 0.56, ts * 0.22);
+        } else if (prop.kind === "prisoner") {
+          if (!prop.used) {
+            ctx.fillStyle = "#6b7896";
+            ctx.strokeStyle = "#090b12";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(px + ts * 0.5, py + ts * 0.38, ts * 0.15, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.roundRect(px + ts * 0.32, py + ts * 0.52, ts * 0.36, ts * 0.32, 4);
+            ctx.fill();
+            ctx.stroke();
+            ctx.strokeStyle = "#9aa8bf";
+            ctx.lineWidth = 2;
+            for (const bx of [0.25, 0.5, 0.75]) {
+              ctx.beginPath();
+              ctx.moveTo(px + ts * bx, py + ts * 0.18);
+              ctx.lineTo(px + ts * bx, py + ts * 0.86);
+              ctx.stroke();
+            }
+          }
+        } else if (prop.kind === "scales") {
+          ctx.strokeStyle = prop.used ? "#5c6678" : "#f2be54";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(px + ts * 0.5, py + ts * 0.24);
+          ctx.lineTo(px + ts * 0.5, py + ts * 0.8);
+          ctx.moveTo(px + ts * 0.2, py + ts * 0.34);
+          ctx.lineTo(px + ts * 0.8, py + ts * 0.34);
+          ctx.stroke();
+          ctx.fillStyle = prop.used ? "#475063" : "#ffe285";
+          ctx.beginPath();
+          ctx.arc(px + ts * 0.22, py + ts * 0.52, ts * 0.11, 0, Math.PI);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(px + ts * 0.78, py + ts * 0.52, ts * 0.11, 0, Math.PI);
+          ctx.fill();
+        } else if (prop.kind === "coat_basin" && prop.oil) {
+          const age = this.basinDrain.get(prop.id);
+          const { level, stir } = this.basinState(prop.id, !!prop.used);
+          if (age !== void 0) {
+            if (age > 0.8) this.basinDrain.delete(prop.id);
+            else this.basinDrain.set(prop.id, age + dt);
+          }
+          drawCoatBasin(ctx, px, py, ts, prop.oil, level, stir, t);
+        } else if (prop.kind === "campfire") {
+          const goal = prop.used ? 0 : 1, was = this.trialEase.get(prop.id) ?? goal;
+          const k = was + Math.max(-dt / 0.8, Math.min(dt / 0.6, goal - was));
+          this.trialEase.set(prop.id, k);
+          drawCampfire(ctx, px, py, ts, t, k);
+        } else if (prop.kind.startsWith("trial_")) {
+          const goal = prop.kind === "trial_plate" ? f.trials?.[prop.trial ?? -1]?.open ? 1 : 0 : prop.kind === "trial_mirror" ? prop.rune ?? 0 : prop.used ? 1 : 0;
+          const was = this.trialEase.get(prop.id) ?? goal;
+          const k = was + Math.max(-dt / 0.22, Math.min(dt / 0.22, goal - was));
+          this.trialEase.set(prop.id, k);
+          if (prop.kind === "trial_lever") drawLever(ctx, px, py, ts, k);
+          else if (prop.kind === "trial_plate") {
+            const dip = this.plateDip.get(prop.id);
+            if (dip !== void 0) {
+              if (dip > 0.4) this.plateDip.delete(prop.id);
+              else this.plateDip.set(prop.id, dip + dt);
+            }
+            drawPlate(ctx, px, py, ts, Math.max(k, dip === void 0 ? 0 : 0.4 * Math.sin(Math.min(1, dip / 0.4) * Math.PI)));
+          } else if (prop.kind === "trial_tablet") drawTablet(ctx, px, py, ts, f.trials?.[prop.trial ?? -1]?.order ?? []);
+          else if (prop.kind === "trial_lamp") drawLamp(ctx, px, py, ts, ...DIRS[prop.rune ?? 0], t);
+          else if (prop.kind === "trial_mirror") drawMirror(ctx, px, py, ts, k, !!this.beams.get(prop.trial ?? -1)?.pts.some((p, i) => i > 0 && p.x === prop.x && p.y === prop.y));
+          else {
+            const sh = this.runeShake > 0 ? Math.sin(this.runeShake * 62) * this.runeShake / 0.35 : 0;
+            drawRuneStone(ctx, px, py, ts, prop.rune ?? 0, k, sh);
+          }
+        }
+        ctx.restore();
+      }
       for (const item2 of state.groundItems) {
         if (item2.x === void 0 || item2.y === void 0) continue;
         const idx = item2.y * f.width + item2.x;
@@ -49260,188 +49564,6 @@
           ctx.beginPath();
           ctx.arc(ax, ay, ts * 0.65, 0, Math.PI * 2);
           ctx.stroke();
-        }
-        ctx.restore();
-      }
-      for (const prop of f.roomProps ?? []) {
-        const idx = prop.y * f.width + prop.x;
-        if (f.explored[idx] !== 1) continue;
-        const vis = f.visible[idx] === 1;
-        const [px, py] = tileToCss(prop.x, prop.y);
-        const ts = this.tileCssPx;
-        ctx.save();
-        if (!vis) ctx.globalAlpha = 0.42;
-        if (prop.kind === "crumble") {
-          if (prop.crumbleTimer === -1) {
-            ctx.fillStyle = "#070910";
-            ctx.beginPath();
-            ctx.ellipse(px + ts * 0.5, py + ts * 0.56, ts * 0.38, ts * 0.28, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = "#384159";
-            ctx.lineWidth = 1.6;
-            ctx.stroke();
-          } else {
-            const warn = (prop.crumbleTimer ?? 0) > 0;
-            ctx.strokeStyle = warn ? "#ff8a3d" : "#1b2030";
-            ctx.lineWidth = warn ? 2.2 : 1.5;
-            ctx.beginPath();
-            ctx.moveTo(px + ts * 0.18, py + ts * 0.28);
-            ctx.lineTo(px + ts * 0.48, py + ts * 0.52);
-            ctx.lineTo(px + ts * 0.82, py + ts * 0.36);
-            ctx.moveTo(px + ts * 0.48, py + ts * 0.52);
-            ctx.lineTo(px + ts * 0.34, py + ts * 0.8);
-            ctx.stroke();
-            if (warn) {
-              ctx.fillStyle = "#ffe082";
-              ctx.font = "800 10px sans-serif";
-              ctx.textAlign = "center";
-              ctx.fillText(String(prop.crumbleTimer), px + ts * 0.5, py + ts * 0.45);
-            }
-          }
-        } else if (prop.kind === "sarcophagus") {
-          ctx.fillStyle = prop.used ? "#252a38" : "#58627a";
-          ctx.strokeStyle = "#090b12";
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.roundRect(px + ts * 0.16, py + ts * 0.14, ts * 0.68, ts * 0.72, 4);
-          ctx.fill();
-          ctx.stroke();
-          if (!prop.used) {
-            ctx.fillStyle = "#7582a0";
-            ctx.fillRect(px + ts * 0.24, py + ts * 0.22, ts * 0.52, ts * 0.56);
-            if (prop.revealed) {
-              ctx.strokeStyle = prop.hasReward ? "#ffe066" : "#c77dff";
-              ctx.lineWidth = 2.2;
-              ctx.strokeRect(px + ts * 0.22, py + ts * 0.2, ts * 0.56, ts * 0.6);
-            }
-          } else {
-            ctx.fillStyle = "#0c0e16";
-            ctx.fillRect(px + ts * 0.26, py + ts * 0.24, ts * 0.48, ts * 0.52);
-          }
-        } else if (prop.kind === "valve") {
-          ctx.strokeStyle = prop.used ? "#5c6678" : "#d9a443";
-          ctx.lineWidth = 3.2;
-          ctx.beginPath();
-          ctx.arc(px + ts * 0.5, py + ts * 0.5, ts * 0.28, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(px + ts * 0.24, py + ts * 0.5);
-          ctx.lineTo(px + ts * 0.76, py + ts * 0.5);
-          ctx.moveTo(px + ts * 0.5, py + ts * 0.24);
-          ctx.lineTo(px + ts * 0.5, py + ts * 0.76);
-          ctx.stroke();
-        } else if (prop.kind === "smelter") {
-          ctx.fillStyle = "#2d2428";
-          ctx.strokeStyle = "#090b12";
-          ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.roundRect(px + ts * 0.14, py + ts * 0.2, ts * 0.72, ts * 0.64, 6);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = prop.used ? "#4d464a" : "#ff7b24";
-          ctx.beginPath();
-          ctx.ellipse(px + ts * 0.5, py + ts * 0.46, ts * 0.24, ts * 0.14, 0, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (prop.kind === "mirror_panel") {
-          ctx.strokeStyle = "#9cf5ff";
-          ctx.lineWidth = 3.4;
-          ctx.beginPath();
-          ctx.moveTo(px + ts * 0.2, py + ts * 0.78);
-          ctx.lineTo(px + ts * 0.8, py + ts * 0.22);
-          ctx.stroke();
-          ctx.strokeStyle = "#ffffff";
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.moveTo(px + ts * 0.24, py + ts * 0.72);
-          ctx.lineTo(px + ts * 0.74, py + ts * 0.22);
-          ctx.stroke();
-        } else if (prop.kind === "memory_altar") {
-          ctx.fillStyle = "#2b3959";
-          ctx.strokeStyle = prop.used ? "#526080" : "#7ef4ff";
-          ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.arc(px + ts * 0.5, py + ts * 0.52, ts * 0.3, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          if (!prop.used) {
-            ctx.fillStyle = "#ffe89c";
-            ctx.beginPath();
-            ctx.arc(px + ts * 0.5, py + ts * 0.52, ts * 0.1, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        } else if (prop.kind === "lectern") {
-          ctx.fillStyle = "#5c3c20";
-          ctx.strokeStyle = "#090b12";
-          ctx.lineWidth = 2;
-          ctx.fillRect(px + ts * 0.36, py + ts * 0.46, ts * 0.28, ts * 0.38);
-          ctx.fillStyle = prop.used ? "#424757" : "#d9a443";
-          ctx.fillRect(px + ts * 0.22, py + ts * 0.28, ts * 0.56, ts * 0.22);
-          ctx.strokeRect(px + ts * 0.22, py + ts * 0.28, ts * 0.56, ts * 0.22);
-        } else if (prop.kind === "prisoner") {
-          if (!prop.used) {
-            ctx.fillStyle = "#6b7896";
-            ctx.strokeStyle = "#090b12";
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(px + ts * 0.5, py + ts * 0.38, ts * 0.15, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.roundRect(px + ts * 0.32, py + ts * 0.52, ts * 0.36, ts * 0.32, 4);
-            ctx.fill();
-            ctx.stroke();
-            ctx.strokeStyle = "#9aa8bf";
-            ctx.lineWidth = 2;
-            for (const bx of [0.25, 0.5, 0.75]) {
-              ctx.beginPath();
-              ctx.moveTo(px + ts * bx, py + ts * 0.18);
-              ctx.lineTo(px + ts * bx, py + ts * 0.86);
-              ctx.stroke();
-            }
-          }
-        } else if (prop.kind === "scales") {
-          ctx.strokeStyle = prop.used ? "#5c6678" : "#f2be54";
-          ctx.lineWidth = 2.4;
-          ctx.beginPath();
-          ctx.moveTo(px + ts * 0.5, py + ts * 0.24);
-          ctx.lineTo(px + ts * 0.5, py + ts * 0.8);
-          ctx.moveTo(px + ts * 0.2, py + ts * 0.34);
-          ctx.lineTo(px + ts * 0.8, py + ts * 0.34);
-          ctx.stroke();
-          ctx.fillStyle = prop.used ? "#475063" : "#ffe285";
-          ctx.beginPath();
-          ctx.arc(px + ts * 0.22, py + ts * 0.52, ts * 0.11, 0, Math.PI);
-          ctx.fill();
-          ctx.beginPath();
-          ctx.arc(px + ts * 0.78, py + ts * 0.52, ts * 0.11, 0, Math.PI);
-          ctx.fill();
-        } else if (prop.kind === "coat_basin" && prop.oil) {
-          const age = this.basinDrain.get(prop.id);
-          const { level, stir } = this.basinState(prop.id, !!prop.used);
-          if (age !== void 0) {
-            if (age > 0.8) this.basinDrain.delete(prop.id);
-            else this.basinDrain.set(prop.id, age + dt);
-          }
-          drawCoatBasin(ctx, px, py, ts, prop.oil, level, stir, t);
-        } else if (prop.kind === "campfire") {
-          const goal = prop.used ? 0 : 1, was = this.trialEase.get(prop.id) ?? goal;
-          const k = was + Math.max(-dt / 0.8, Math.min(dt / 0.6, goal - was));
-          this.trialEase.set(prop.id, k);
-          drawCampfire(ctx, px, py, ts, t, k);
-        } else if (prop.kind.startsWith("trial_")) {
-          const goal = prop.kind === "trial_plate" ? f.trials?.[prop.trial ?? -1]?.open ? 1 : 0 : prop.kind === "trial_mirror" ? prop.rune ?? 0 : prop.used ? 1 : 0;
-          const was = this.trialEase.get(prop.id) ?? goal;
-          const k = was + Math.max(-dt / 0.22, Math.min(dt / 0.22, goal - was));
-          this.trialEase.set(prop.id, k);
-          if (prop.kind === "trial_lever") drawLever(ctx, px, py, ts, k);
-          else if (prop.kind === "trial_plate") drawPlate(ctx, px, py, ts, k);
-          else if (prop.kind === "trial_tablet") drawTablet(ctx, px, py, ts, f.trials?.[prop.trial ?? -1]?.order ?? []);
-          else if (prop.kind === "trial_lamp") drawLamp(ctx, px, py, ts, ...DIRS[prop.rune ?? 0], t);
-          else if (prop.kind === "trial_mirror") drawMirror(ctx, px, py, ts, k, !!this.beams.get(prop.trial ?? -1)?.pts.some((p, i) => i > 0 && p.x === prop.x && p.y === prop.y));
-          else {
-            const sh = this.runeShake > 0 ? Math.sin(this.runeShake * 62) * this.runeShake / 0.35 : 0;
-            drawRuneStone(ctx, px, py, ts, prop.rune ?? 0, k, sh);
-          }
         }
         ctx.restore();
       }
@@ -51299,7 +51421,7 @@
         const sz = this.tileCssPx * 0.92;
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate(p * Math.PI * 2.5);
+        ctx.rotate(p * Math.PI * (ti.spin ?? 2.5));
         ctx.translate(-sz / 2, -sz / 2);
         drawItemIcon(ctx, ti.visual, sz, ti.quality ?? -1, ti.potionEffect);
         ctx.restore();
@@ -53651,6 +53773,8 @@
       { pic: sign("crush"), title: "Ezme", text: "Topuz ve yumruk ezer. Her t\xFCr bir hasara zay\u0131f, birine dayan\u0131kl\u0131d\u0131r." },
       { pic: foe("rat", true), title: "S\xFCrpriz", text: "Uyuyan ya da seni g\xF6rmeyen d\xFC\u015Fmana ilk vuru\u015F kritiktir." },
       { pic: water, title: "Kaygan zemin", text: "Suda ve buzda duran d\xFC\u015Fmana her vuru\u015F kritiktir." },
+      { pic: item("axe"), title: "F\u0131rlat", text: "A\u011F\u0131r e\u015Fya daha sert vurur ama G\xFC\xE7 ister. G\xFCc\xFCn yetmezse k\u0131sa gider ya da hi\xE7 kalkmaz." },
+      { pic: item("mace"), title: "\xC7arpma", text: "\u0130tti\u011Fin d\xFC\u015Fman duvara ya da arkas\u0131ndakine \xE7arparsa hasar al\u0131r. Arkas\u0131ndaki de biraz al\u0131r." },
       { pic: sign("spike"), title: "K\u0131rm\u0131z\u0131 uyar\u0131", text: "A\u011F\u0131r darbe bir sonraki tur iner. Geri \xE7ekil." }
     ] },
     { id: "canavar", title: "Canavarlar", rows: [
@@ -53671,13 +53795,13 @@
       { pic: item("key_rusty"), title: "Kap\u0131y\u0131 kilitle", text: "Her anahtar kap\u0131 da kilitler ve kilitte kal\u0131r. Kap\u0131ya dokununca geri al\u0131rs\u0131n. Canavar kap\u0131y\u0131 k\u0131rarsa anahtar da gider." },
       { pic: (c, s) => drawRubble(c, 0, 0, s, 1, 1, 4), title: "S\xFCtunu devir", text: "Yan\u0131ndaki s\xFCtuna dokun, iki kez it. Alt\u0131nda kalan ezilir, moloz yolu kapat\u0131r." },
       { pic: item("food_raw_meat"), title: "Et at", text: "Hayvanlar ete gider ve yer. Yerken sana s\u0131rtlar\u0131 d\xF6n\xFCkt\xFCr." },
-      { pic: item("weight_stone"), title: "Ses \xE7\u0131kar", text: "F\u0131rlatt\u0131\u011F\u0131n her \u015Fey d\xFC\u015Ft\xFC\u011F\xFC yerde ses yapar. Duyan oraya bakmaya gider." }
+      { pic: item("leather"), title: "Ses \xE7\u0131kar", text: "F\u0131rlatt\u0131\u011F\u0131n her \u015Fey d\xFC\u015Ft\xFC\u011F\xFC yerde ses yapar. Duyan oraya bakmaya gider." }
     ] },
     { id: "sinav", title: "S\u0131navlar", rows: [
       { pic: item("chest"), title: "Sand\u0131klar", text: "Her katta iki sand\u0131k, hepsi bir s\u0131nav\u0131n arkas\u0131nda. \xC7\xF6z\xFCm\xFC ayn\u0131 katta. Merdivene giden yol s\u0131nav istemez." },
       { pic: gate.barricade, title: "Av Kul\xFCbesi", text: "Av Korusu'nda. Kap\u0131y\u0131 ate\u015F yakar, korudaki balta k\u0131rar. Yang\u0131n i\xE7erideki k\xE2\u011F\u0131da da s\u0131\xE7rar, balta sesi canavar \xE7eker." },
       { pic: gate.flame, title: "S\xF6nmez Alev", text: "Buz ya da su s\xF6nd\xFCr\xFCr." },
-      { pic: gate.plate, title: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131", text: "Levhaya en az 6 y\xFCkl\xFCk e\u015Fya b\u0131rak, kap\u0131 a\xE7\u0131k kals\u0131n." },
+      { pic: gate.plate, title: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131", text: "Levhaya a\u011F\u0131r bir silah ya da z\u0131rh b\u0131rak, kap\u0131 a\xE7\u0131k kals\u0131n. Derin katlar daha a\u011F\u0131r\u0131n\u0131 ister." },
       { pic: gate.lever, title: "Kollu Kap\u0131", text: "Kolu kat\u0131n ba\u015Fka bir odas\u0131nda bul ve \xE7ek." },
       { pic: gate.runes, title: "R\xFCn Kap\u0131s\u0131", text: "Kitabedeki s\u0131ray\u0131 bul, ta\u015Flara o s\u0131rayla dokun." },
       { pic: gate.chasm, title: "U\xE7urum", text: "S\xFCz\xFClerek ge\xE7ilir. \xDCst\xFCnde s\xFCz\xFClme biterse alt kata d\xFC\u015Fersin. \u0130tilen d\xFC\u015Fman da d\xFC\u015Fer." },
@@ -54428,7 +54552,7 @@
       clearRangedLock();
       const it = engine.getItemById(itemId);
       throwBannerText.textContent = `F\u0131rlat: ${it ? engine.getItemDisplayName(it) : "E\u015Fya"} \u2014 Haritada bir kare se\xE7`;
-      renderer.aimPreview = { range: 7, color: "#f2be54", allowSelf: it?.kind === "potion" };
+      renderer.aimPreview = { range: it ? engine.getThrowRange(it) : 7, color: "#f2be54", allowSelf: it?.kind === "potion" };
     } else if (rangedAimWeaponId === null && spellAimItemId === null) {
       renderer.aimPreview = null;
     }
@@ -56411,7 +56535,9 @@
       closeBagOverlay();
       if (engine.lockDoor(lockable.x, lockable.y, item2.id)) flushEventsAndSyncUI();
     });
-    addBtn("F\u0131rlat", "", () => {
+    const heavy = engine.getThrowRange(item2) < 1;
+    addBtn(heavy ? `F\u0131rlat \xB7 ${engine.getThrowStrNeed(item2)} G\xFC\xE7` : "F\u0131rlat", heavy ? "off" : "", () => {
+      if (heavy) return;
       closeItemPopup();
       closeSlotPicker();
       closeBagOverlay();
@@ -56661,78 +56787,40 @@
       }, 1750);
     }
   }
-  var selectedStarterId = "sword";
-  var selectedStarterElem = "fire";
-  var STARTER_ELEMENTS = [
-    { el: "fire", label: "Ate\u015F", spell: "Alev Oku", visual: "tome_fire" },
-    { el: "water", label: "Su / Buz", spell: "Ayaz \u0130\u011Fnesi", visual: "tome_water" },
-    { el: "earth", label: "Toprak", spell: "Ta\u015F Kapan\u0131", visual: "tome_earth" },
-    { el: "air", label: "Hava", spell: "Hava Darbesi", visual: "tome_air" },
-    { el: "electric", label: "Elektrik", spell: "Zincir Y\u0131ld\u0131r\u0131m", visual: "tome_electric" },
-    { el: "light", label: "Ayd\u0131nl\u0131k", spell: "\u015Eafak M\xFChr\xFC", visual: "tome_light" },
-    { el: "dark", label: "Karanl\u0131k", spell: "Ruh S\xF6m\xFCr\xFCs\xFC", visual: "tome_dark" }
-  ];
+  var selectedStarter = STARTER_OPTIONS[0];
   function renderStarterPicker() {
-    starterList.innerHTML = "";
-    const groups = [
-      { cat: "weapon", title: "Silahlar (Bronz)" },
-      { cat: "magic", title: "Element B\xFCy\xFC Kitab\u0131" }
-    ];
-    for (const g of groups) {
-      const lbl = document.createElement("div");
-      lbl.className = "test-sec-lbl";
-      lbl.textContent = g.title;
-      starterList.appendChild(lbl);
-      for (const opt of STARTER_OPTIONS.filter((o) => o.category === g.cat)) {
-        const row = document.createElement("button");
-        row.className = `starter-row${selectedStarterId === opt.id ? " selected" : ""}`;
-        const cv = document.createElement("canvas");
-        cv.width = 64;
-        cv.height = 64;
-        const vis = opt.id === "spellbook" ? `tome_${selectedStarterElem}` : opt.visual;
-        drawItemIcon(cv.getContext("2d"), vis, 64, opt.quality);
-        const info = document.createElement("div");
-        info.className = "shop-info";
-        const elemMeta = ELEMENT_META[selectedStarterElem];
-        const subText = opt.id === "spellbook" ? `Se\xE7ili Element: ${elemMeta.label} (Do\u011Frudan \xF6\u011Frenilmi\u015F ba\u015Flar)` : opt.sub;
-        info.innerHTML = `<div class="shop-name">${opt.label}</div><div class="shop-sub">${subText}</div>`;
-        row.appendChild(cv);
-        row.appendChild(info);
-        row.addEventListener("click", () => {
-          selectedStarterId = opt.id;
-          renderStarterPicker();
-        });
-        starterList.appendChild(row);
-        if (opt.id === "spellbook" && selectedStarterId === "spellbook") {
-          const eg = document.createElement("div");
-          eg.className = "starter-elem-grid";
-          for (const se of STARTER_ELEMENTS) {
-            const eb = document.createElement("button");
-            eb.className = `starter-elem-btn${selectedStarterElem === se.el ? " selected" : ""}`;
-            const ecv = document.createElement("canvas");
-            ecv.width = 48;
-            ecv.height = 48;
-            drawItemIcon(ecv.getContext("2d"), se.visual, 48, -1);
-            const span = document.createElement("span");
-            span.textContent = `${se.label}`;
-            const spSub = document.createElement("small");
-            spSub.style.fontSize = "8.5px";
-            spSub.style.opacity = "0.78";
-            spSub.textContent = se.spell;
-            eb.appendChild(ecv);
-            eb.appendChild(span);
-            eb.appendChild(spSub);
-            eb.addEventListener("click", (ev) => {
-              ev.stopPropagation();
-              selectedStarterElem = se.el;
-              renderStarterPicker();
-            });
-            eg.appendChild(eb);
-          }
-          starterList.appendChild(eg);
-        }
-      }
-    }
+    const icon = (visual, quality, size) => {
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = size;
+      drawItemIcon(cv.getContext("2d"), visual, size, quality);
+      return cv;
+    };
+    const strip = document.createElement("div");
+    strip.className = "starter-strip";
+    strip.setAttribute("aria-live", "polite");
+    const grid = document.createElement("div");
+    grid.className = "starter-grid";
+    const cells = STARTER_OPTIONS.map((opt) => {
+      const b = document.createElement("button");
+      b.className = "starter-cell";
+      b.setAttribute("aria-label", opt.label);
+      b.appendChild(icon(opt.visual, opt.quality, 96));
+      b.addEventListener("click", () => select(opt));
+      grid.appendChild(b);
+      return b;
+    });
+    const select = (opt) => {
+      selectedStarter = opt;
+      STARTER_OPTIONS.forEach((o, i) => {
+        cells[i].classList.toggle("selected", o === opt);
+        cells[i].setAttribute("aria-pressed", String(o === opt));
+      });
+      const text = document.createElement("div");
+      text.innerHTML = `<strong>${opt.label}</strong><small>${opt.sub}</small>`;
+      strip.replaceChildren(icon(opt.visual, opt.quality, 96), text);
+    };
+    select(selectedStarter);
+    starterList.replaceChildren(strip, grid);
   }
   function openStarterPicker() {
     renderStarterPicker();
@@ -58354,7 +58442,7 @@
   });
   btnConfirmStarter.addEventListener("click", () => {
     sfx.unlock();
-    startFreshMode("dungeon", 1, { id: selectedStarterId, element: selectedStarterElem });
+    startFreshMode("dungeon", 1, { id: selectedStarter.id, element: selectedStarter.element });
   });
   btnMenu.addEventListener("click", openMenu);
   btnBagCleanseHero.addEventListener("click", (e) => {

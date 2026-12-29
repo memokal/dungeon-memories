@@ -1519,6 +1519,8 @@ class SoundEngine {
     this.sweep(2400, 1200, 0.06, 0.05, 0.05, 4);
   }
   stoneGrind(): void { this.sweep(260, 420, 0.30, 0.20, 0, 1.2, 'lowpass'); this.sweep(1500, 800, 0.22, 0.05, 0.04, 2); }
+  /** Levha kıpırdar ama çökmez */
+  plateTick(): void { this.tone('triangle', 260, 170, 0.06, 0.12); this.tone('triangle', 200, 230, 0.05, 0.08, 0.2); }
   rubbleHit(): void { this.tone('triangle', 210, 90, 0.10, 0.16); for (let i = 0; i < 3; i++) this.sweep(1700 - i * 260, 700, 0.05, 0.10, i * 0.05, 1.8); }
   grassRustle(): void { this.sweep(3600, 5200, 0.16, 0.05, 0, 0.8); this.sweep(4200, 2800, 0.18, 0.045, 0.11, 0.8); }
   gateClose(): void {

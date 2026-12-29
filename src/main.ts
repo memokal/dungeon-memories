@@ -1,5 +1,5 @@
 import { sfx } from './audio/sfx';
-import { BOOK_TIER_LABELS, computeWeaponGrip, CURSE_INFO, isEquippableCurseable, POTION_EFFECT_INFO, SCROLL_EFFECT_INFO, STARTER_OPTIONS } from './core/dungeon';
+import { BOOK_TIER_LABELS, computeWeaponGrip, CURSE_INFO, isEquippableCurseable, POTION_EFFECT_INFO, SCROLL_EFFECT_INFO, STARTER_OPTIONS, StarterOptionSpec } from './core/dungeon';
 import { Point } from './core/fov';
 import { MILESTONES, StatKey } from './core/milestones';
 import { drawRubble } from './render/escapefx';
@@ -28,7 +28,7 @@ import { GameEvent,
   PhysDamageType,
   QuickBeltPageIndex,
   StarterChoice,
-  StarterItemId,
+  VisualStyleId,
   Tile,
   WeaponTraitId,
 } from './core/types';
@@ -599,7 +599,7 @@ function setThrowMode(itemId: number | null): void {
     clearRangedLock();
     const it = engine.getItemById(itemId);
     throwBannerText.textContent = `Fırlat: ${it ? engine.getItemDisplayName(it) : 'Eşya'} — Haritada bir kare seç`;
-    renderer.aimPreview = { range: 7, color: '#f2be54', allowSelf: it?.kind === 'potion' };
+    renderer.aimPreview = { range: it ? engine.getThrowRange(it) : 7, color: '#f2be54', allowSelf: it?.kind === 'potion' };
   } else if (rangedAimWeaponId === null && spellAimItemId === null) {
     renderer.aimPreview = null;
   }
@@ -2742,7 +2742,9 @@ function renderItemPopup(): void {
     if (engine.lockDoor(lockable.x, lockable.y, item.id)) flushEventsAndSyncUI();
   });
 
-  addBtn('Fırlat', '', () => {
+  const heavy = engine.getThrowRange(item) < 1;
+  addBtn(heavy ? `Fırlat · ${engine.getThrowStrNeed(item)} Güç` : 'Fırlat', heavy ? 'off' : '', () => {
+    if (heavy) return;
     closeItemPopup();
     closeSlotPicker();
     closeBagOverlay();
@@ -3024,82 +3026,41 @@ function startFreshMode(mode: GameMode, depth = 1, starter?: StarterChoice): voi
 // =========================================================================
 // STARTER ITEM PICKER (CHOOSE 1 SINGLE STARTING ITEM + ELEMENT FOR SPELLBOOK)
 // =========================================================================
-let selectedStarterId: StarterItemId = 'sword';
-let selectedStarterElem: MagicElement = 'fire';
-
-const STARTER_ELEMENTS: Array<{ el: MagicElement; label: string; spell: string; visual: 'tome_fire' | 'tome_water' | 'tome_earth' | 'tome_air' | 'tome_electric' | 'tome_light' | 'tome_dark' }> = [
-  { el: 'fire',     label: 'Ateş',     spell: 'Alev Oku',       visual: 'tome_fire' },
-  { el: 'water',    label: 'Su / Buz', spell: 'Ayaz İğnesi',    visual: 'tome_water' },
-  { el: 'earth',    label: 'Toprak',   spell: 'Taş Kapanı',     visual: 'tome_earth' },
-  { el: 'air',      label: 'Hava',     spell: 'Hava Darbesi',   visual: 'tome_air' },
-  { el: 'electric', label: 'Elektrik', spell: 'Zincir Yıldırım', visual: 'tome_electric' },
-  { el: 'light',    label: 'Aydınlık', spell: 'Şafak Mührü',    visual: 'tome_light' },
-  { el: 'dark',     label: 'Karanlık', spell: 'Ruh Sömürüsü',   visual: 'tome_dark' },
-];
+let selectedStarter = STARTER_OPTIONS[0];
 
 function renderStarterPicker(): void {
-  starterList.innerHTML = '';
-  const groups: Array<{ cat: 'weapon' | 'magic'; title: string }> = [
-    { cat: 'weapon', title: 'Silahlar (Bronz)' },
-    { cat: 'magic',  title: 'Element Büyü Kitabı' },
-  ];
-  for (const g of groups) {
-    const lbl = document.createElement('div');
-    lbl.className = 'test-sec-lbl';
-    lbl.textContent = g.title;
-    starterList.appendChild(lbl);
-
-    for (const opt of STARTER_OPTIONS.filter((o) => o.category === g.cat)) {
-      const row = document.createElement('button');
-      row.className = `starter-row${selectedStarterId === opt.id ? ' selected' : ''}`;
-      const cv = document.createElement('canvas');
-      cv.width = 64; cv.height = 64;
-      const vis = opt.id === 'spellbook' ? (`tome_${selectedStarterElem}` as typeof opt.visual) : opt.visual;
-      drawItemIcon(cv.getContext('2d')!, vis, 64, opt.quality);
-      const info = document.createElement('div');
-      info.className = 'shop-info';
-      const elemMeta = ELEMENT_META[selectedStarterElem];
-      const subText = opt.id === 'spellbook'
-        ? `Seçili Element: ${elemMeta.label} (Doğrudan öğrenilmiş başlar)`
-        : opt.sub;
-      info.innerHTML = `<div class="shop-name">${opt.label}</div><div class="shop-sub">${subText}</div>`;
-      row.appendChild(cv);
-      row.appendChild(info);
-      row.addEventListener('click', () => {
-        selectedStarterId = opt.id;
-        renderStarterPicker();
-      });
-      starterList.appendChild(row);
-
-      if (opt.id === 'spellbook' && selectedStarterId === 'spellbook') {
-        const eg = document.createElement('div');
-        eg.className = 'starter-elem-grid';
-        for (const se of STARTER_ELEMENTS) {
-          const eb = document.createElement('button');
-          eb.className = `starter-elem-btn${selectedStarterElem === se.el ? ' selected' : ''}`;
-          const ecv = document.createElement('canvas');
-          ecv.width = 48; ecv.height = 48;
-          drawItemIcon(ecv.getContext('2d')!, se.visual, 48, -1);
-          const span = document.createElement('span');
-          span.textContent = `${se.label}`;
-          const spSub = document.createElement('small');
-          spSub.style.fontSize = '8.5px';
-          spSub.style.opacity = '0.78';
-          spSub.textContent = se.spell;
-          eb.appendChild(ecv);
-          eb.appendChild(span);
-          eb.appendChild(spSub);
-          eb.addEventListener('click', (ev) => {
-            ev.stopPropagation();
-            selectedStarterElem = se.el;
-            renderStarterPicker();
-          });
-          eg.appendChild(eb);
-        }
-        starterList.appendChild(eg);
-      }
-    }
-  }
+  const icon = (visual: VisualStyleId, quality: ItemQuality, size: number): HTMLCanvasElement => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    drawItemIcon(cv.getContext('2d')!, visual, size, quality);
+    return cv;
+  };
+  const strip = document.createElement('div');
+  strip.className = 'starter-strip';
+  strip.setAttribute('aria-live', 'polite');
+  const grid = document.createElement('div');
+  grid.className = 'starter-grid';
+  const cells = STARTER_OPTIONS.map((opt) => {
+    const b = document.createElement('button');
+    b.className = 'starter-cell';
+    b.setAttribute('aria-label', opt.label);
+    b.appendChild(icon(opt.visual, opt.quality, 96));
+    b.addEventListener('click', () => select(opt));
+    grid.appendChild(b);
+    return b;
+  });
+  const select = (opt: StarterOptionSpec) => {
+    selectedStarter = opt;
+    STARTER_OPTIONS.forEach((o, i) => {
+      cells[i].classList.toggle('selected', o === opt);
+      cells[i].setAttribute('aria-pressed', String(o === opt));
+    });
+    const text = document.createElement('div');
+    text.innerHTML = `<strong>${opt.label}</strong><small>${opt.sub}</small>`;
+    strip.replaceChildren(icon(opt.visual, opt.quality, 96), text);
+  };
+  select(selectedStarter);
+  starterList.replaceChildren(strip, grid);
 }
 
 function openStarterPicker(): void {
@@ -4782,7 +4743,7 @@ btnCancelStarter.addEventListener('click', () => starterPickerOverlay.classList.
 starterPickerOverlay.addEventListener('click', (e) => { if (e.target === starterPickerOverlay) starterPickerOverlay.classList.remove('show'); });
 btnConfirmStarter.addEventListener('click', () => {
   sfx.unlock();
-  startFreshMode('dungeon', 1, { id: selectedStarterId, element: selectedStarterElem });
+  startFreshMode('dungeon', 1, { id: selectedStarter.id, element: selectedStarter.element });
 });
 btnMenu.addEventListener('click', openMenu);
 

@@ -1856,60 +1856,24 @@
   .map-legend canvas { width: 15px; height: 15px; display: block; flex-shrink: 0; }
 
   /* Starter Item Picker Modal */
-  .starter-scroll {
-    max-height: 318px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding-right: 2px;
+  #starterList { display: flex; flex-direction: column; gap: 10px; }
+  .starter-strip {
+    display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+    background: #0c0f17; border: 1.5px solid #3c4660; border-radius: 4px;
   }
-  .starter-row {
-    background: #0c0f17;
-    border: 1.5px solid #3c4660;
-    border-radius: 4px;
-    padding: 6px 8px;
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    cursor: pointer;
-    text-align: left;
-    color: var(--text);
+  .starter-strip canvas { width: 44px; height: 44px; flex-shrink: 0; }
+  .starter-strip strong { display: block; font-size: 15px; color: #eef3fc; }
+  .starter-strip small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .starter-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .starter-cell {
+    aspect-ratio: 1; padding: 0; display: grid; place-items: center; cursor: pointer;
+    background: #0c0f17; border: 1.5px solid #3c4660; border-radius: 4px;
     transition: border-color 0.12s, background 0.12s;
   }
-  .starter-row:hover { border-color: #8290b5; background: #131826; }
-  .starter-row.selected {
-    border-color: var(--gold);
-    background: linear-gradient(180deg, #2d2415 0%, #17130c 100%);
-    box-shadow: 0 0 10px rgba(242, 190, 84, 0.28);
-  }
-  .starter-row canvas { width: 40px; height: 40px; flex-shrink: 0; }
-  .starter-elem-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 5px;
-    margin-top: 2px;
-  }
-  .starter-elem-btn {
-    background: #0c0f17;
-    border: 1.5px solid #3c4660;
-    border-radius: 4px;
-    padding: 6px 4px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    cursor: pointer;
-    color: #d6e0f5;
-    font-size: 10px;
-    font-weight: 800;
-  }
-  .starter-elem-btn canvas { width: 32px; height: 32px; display: block; }
-  .starter-elem-btn.selected {
-    border-color: var(--gold);
-    background: #2b2214;
-    color: #ffe599;
-  }
+  .starter-cell canvas { width: 78%; height: 78%; display: block; }
+  .starter-cell:hover { border-color: #8290b5; }
+  .starter-cell:focus-visible { outline: 2px solid #ffe599; outline-offset: 1px; }
+  .starter-cell.selected { border-color: var(--gold); background: #2b2214; }
 
   /* DEATH & VICTORY CARDS */
   .death-card { text-align: center; align-items: center; padding: 20px 16px; --frame-outer: #a83c52; --frame-inner: #e0607a; }
@@ -2227,12 +2191,9 @@
     <div class="overlay" id="starterPickerOverlay" style="z-index:42;">
       <div class="rpg-sheet" style="max-width:328px;">
         <div class="sheet-head">
-          <div>
-            <h2>BAŞLANGIÇ EŞYASI SEÇ</h2>
-            <div class="hero-stat-line">Zindana yalnızca seçtiğin bu tek eşyayla girersin</div>
-          </div>
+          <h2>BAŞLANGIÇ EŞYASI SEÇ</h2>
         </div>
-        <div class="starter-scroll" id="starterList"></div>
+        <div id="starterList"></div>
         <div class="act-grid" style="margin-top:2px;">
           <button class="ibtn" id="btnCancelStarter">Geri</button>
           <button class="ibtn gold" id="btnConfirmStarter">Zindana Gir</button>

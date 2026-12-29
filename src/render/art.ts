@@ -2719,13 +2719,16 @@ export function drawHeroModular(
         //  - 1H (< 4 yük): Snappy upright -> horizontal quick poke -> fast return upright!
         const sp = opts.spearThrust;
         const p = Math.max(0, Math.min(1, sp.phase));
-        const localDx = sp.dx * facing;
-        const localDy = sp.dy;
-        const dist = Math.max(1, Math.hypot(localDx, localDy));
-        const localAng = Math.atan2(localDy, localDx);
+        const basePivotX = isHeavy2H ? 52 : 76;
+        const basePivotY = isHeavy2H ? 65 + br : 58 + br;
+        // Hedef karenin ortası, öne eğilmiş gövdenin ekseninde (bir kare = 84,7 birim): uç eğilmeden etkilenmez.
+        const wx = 84.7 * sp.dx * facing - torsoDriveX, wy = 84.7 * sp.dy - 20 - stanceDropY;
+        const aimX = 50 + wx * Math.cos(leanAngle) + wy * Math.sin(leanAngle) - basePivotX;
+        const aimY = 76 - wx * Math.sin(leanAngle) + wy * Math.cos(leanAngle) - basePivotY;
+        const localAng = Math.atan2(aimY, aimX);
         const targetRot = localAng + Math.PI / 2;
         const restAng = isHeavy2H ? 1.44 : 0;
-        const maxReach = Math.min(2.1, dist) * 62;
+        const maxReach = Math.hypot(aimX, aimY) + 12 - 60 * wScale;
         const pullBack = isHeavy2H ? 22 : 13;
 
         let rot = restAng;
@@ -2752,10 +2755,11 @@ export function drawHeroModular(
           thrustDist = 0;
         }
 
-        const basePivotX = isHeavy2H ? 52 : 76;
-        const basePivotY = isHeavy2H ? 65 + br : 58 + br;
-        const ox = Math.cos(localAng) * thrustDist;
-        const oy = Math.sin(localAng) * thrustDist;
+        const handOut = Math.min(thrustDist, isHeavy2H ? 22 : 16);
+        const headFwd = (thrustDist - handOut) / wScale;
+        const buttFwd = Math.min(headFwd, 16);
+        const ox = Math.cos(localAng) * handOut;
+        const oy = Math.sin(localAng) * handOut;
         const spearWorldPt = (ly: number) => {
           const sx = -Math.sin(rot) * ly * wScale;
           const sy = Math.cos(rot) * ly * wScale;
@@ -2788,7 +2792,8 @@ export function drawHeroModular(
         ctx.scale(wScale, wScale);
         ctx.strokeStyle = INK; ctx.lineWidth = 3.6 / Math.sqrt(wScale);
         ctx.fillStyle = wMat.hilt;
-        ctx.beginPath(); ctx.roundRect(-2.6, -38, 5.2, 68, 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(-2.6, -38 - headFwd, 5.2, 68 + headFwd - buttFwd, 2); ctx.fill(); ctx.stroke();
+        ctx.translate(0, -headFwd);
         ctx.fillStyle = wMat.tassel;
         ctx.fillRect(-3.4, -32, 6.8, 5);
         const sg = ctx.createLinearGradient(-6, -56, 6, -34);

@@ -14,7 +14,7 @@ import {
   COAT_ROOMS,
 } from './rooms';
 import { WEAPON_OIL_IDS, WEAPON_OILS } from './oils';
-import { bounceDir, carveTrialVault, DIRS, FloorChestPlan, FloorTrial, PLATE_WEIGHT, rollStagePlan, RUNE_NAMES, TRIAL_GATE, TRIAL_POTION } from './trials';
+import { bounceDir, carveTrialVault, DIRS, FloorChestPlan, FloorTrial, plateNeed, rollStagePlan, RUNE_NAMES, TRIAL_GATE, TRIAL_POTION } from './trials';
 import {
   ChestTier,
   DungeonFloor,
@@ -1357,6 +1357,16 @@ export const METAL_ARMOR_CATALOG: MetalArmorBlueprint[] = [
   { setId: 'bastion', kind: 'boots', visual: 'boots_bastion', name: 'Kale Muhafızı Çizmesi', desc: 'Ağır zırhlı kale muhafızı çizmesi.', prot: 2, weight: 6, minQuality: 1, isSpecial: true, rarity: 'memory' },
 ];
 
+/** Ağırlık Kapısı'nın istediği yük: bu katta sık çıkan malzemeden yapılabilen en ağır dört eşyanın en hafifi */
+export function plateWeightFor(depth: number): number {
+  const mats = getDepthLootBand(depth).materialWeights;
+  const top = Math.max(...([-3, -2, -1, 0, 1, 2, 3] as ItemQuality[]).filter((q) => mats[q] >= 10)) as ItemQuality;
+  return [
+    ...WEAPON_CATALOG.filter((w) => w.minQuality <= top).map((w) => getWeaponEffectiveWeight(w.weight, top)),
+    ...METAL_ARMOR_CATALOG.filter((a) => a.minQuality <= top).map((a) => a.weight),
+  ].sort((a, b) => b - a)[3];
+}
+
 export const THEME_ARMOR_CATALOG: Array<Omit<Item, 'id'>> = [
   // Gezgin Seti (12 Yük · 5 Koruma · +%15 Kaçınma — Koruma gövdede, Kaçınma ayakkabıda yoğun!)
   { kind: 'head', visual: 'hood', name: 'Gezgin Kapüşonu', desc: 'Hafif keşifçi başlığı.', power: 1, prot: 1, weight: 3, bonusEvade: 4, rarity: 'common' },
@@ -1614,7 +1624,7 @@ export function applyElementToRobe(item: Item, elem: MagicElement): Item {
 
 export interface StarterOptionSpec {
   id: StarterItemId;
-  category: 'weapon' | 'armor' | 'magic';
+  element?: MagicElement;
   label: string;
   sub: string;
   visual: VisualStyleId;
@@ -1623,16 +1633,22 @@ export interface StarterOptionSpec {
 
 export const STARTER_OPTIONS: StarterOptionSpec[] = [
   // Silahlar (Bronz -3)
-  { id: 'sword',          category: 'weapon', label: 'Kısa Kılıç',     sub: '3–6 Kesme · 4 Yük',                 visual: 'runeblade',    quality: -3 },
-  { id: 'spear',          category: 'weapon', label: 'Avcı Mızrağı',   sub: '1–5 Delme · Menzil 2 · 3 Yük',      visual: 'spear',        quality: -3 },
-  { id: 'axe',            category: 'weapon', label: 'Savaş Baltası',  sub: '1–9 Kesme · Savurma · 6 Yük',       visual: 'axe',          quality: -3 },
-  { id: 'mace',           category: 'weapon', label: 'Savaş Topuzu',   sub: '3–5 Ezme · Geri İtme · 5 Yük',      visual: 'mace',         quality: -3 },
-  { id: 'dagger',         category: 'weapon', label: 'Avcı Hançeri',   sub: '1–6 Delme · -1 Gürültü · 2 Yük',    visual: 'dagger',       quality: -3 },
-  { id: 'fist',           category: 'weapon', label: 'Savaş Muştası',  sub: '3–5 Ezme · Zırh Delme · 4 Yük',     visual: 'fist_knuckle', quality: -3 },
-  { id: 'bow',            category: 'weapon', label: 'Avcı Yayı',      sub: '1–3 Delme · Menzil 4 · 3 Yük',      visual: 'bow',          quality: -3 },
-  { id: 'staff',          category: 'weapon', label: 'Çırak Asası',    sub: '2–5 Ezme · +1 Zeka · +1 MP/vuruş',  visual: 'staff',        quality: -3 },
-  // Büyü Kitabı (Element seçilebilir!)
-  { id: 'spellbook',      category: 'magic',  label: 'Element Büyü Kitabı', sub: '7 elementten birini seçerek başla', visual: 'tome_fire', quality: -1 },
+  { id: 'sword',          label: 'Kısa Kılıç',     sub: 'Dengeli, her işe yarar',                 visual: 'runeblade',    quality: -3 },
+  { id: 'spear',          label: 'Avcı Mızrağı',   sub: 'İki kare öteden deler',      visual: 'spear',        quality: -3 },
+  { id: 'axe',            label: 'Savaş Baltası',  sub: 'Yandakilere de değer',       visual: 'axe',          quality: -3 },
+  { id: 'mace',           label: 'Savaş Topuzu',   sub: 'Ezer ve geri iter',      visual: 'mace',         quality: -3 },
+  { id: 'dagger',         label: 'Avcı Hançeri',   sub: 'Sessiz, uyuyana ölümcül',    visual: 'dagger',       quality: -3 },
+  { id: 'fist',           label: 'Savaş Muştası',  sub: 'Zırhı hiçe sayar',     visual: 'fist_knuckle', quality: -3 },
+  { id: 'bow',            label: 'Avcı Yayı',      sub: 'Uzaktan vurur',      visual: 'bow',          quality: -3 },
+  { id: 'staff',          label: 'Çırak Asası',    sub: 'Büyüyü güçlendirir',  visual: 'staff',        quality: -3 },
+  // Büyü kitapları
+  { id: 'spellbook', element: 'fire', label: 'Ateş Kitabı', sub: 'Yakar, çimeni tutuşturur', visual: 'tome_fire', quality: -1 },
+  { id: 'spellbook', element: 'water', label: 'Su Kitabı', sub: 'Üşütür ve dondurur', visual: 'tome_water', quality: -1 },
+  { id: 'spellbook', element: 'earth', label: 'Toprak Kitabı', sub: 'Olduğu yere mıhlar', visual: 'tome_earth', quality: -1 },
+  { id: 'spellbook', element: 'air', label: 'Hava Kitabı', sub: 'Düşmanı savurur', visual: 'tome_air', quality: -1 },
+  { id: 'spellbook', element: 'electric', label: 'Elektrik Kitabı', sub: 'Düşmandan düşmana sıçrar', visual: 'tome_electric', quality: -1 },
+  { id: 'spellbook', element: 'light', label: 'Aydınlık Kitabı', sub: 'Gizleneni gösterir', visual: 'tome_light', quality: -1 },
+  { id: 'spellbook', element: 'dark', label: 'Karanlık Kitabı', sub: 'Vurdukça can emer', visual: 'tome_dark', quality: -1 },
 ];
 
 export function createStarterItem(choice: StarterChoice, id: number): Item {
@@ -2870,6 +2886,7 @@ export function generateFloor(
     if (t.id === 'plate') {
       const sp = host && stoneSpot(host, front);
       if (sp) add('trial_plate', sp);
+      t.need = plateWeightFor(depth);
       return !!sp;
     }
     if (t.id === 'runes') {
@@ -3046,7 +3063,7 @@ export function generateFloor(
       const clue: Item = t.id === 'plate'
         ? {
             id: nextId++, kind: 'stone', visual: 'weight_stone', name: 'Ağırlık Taşı', x: sp.x, y: sp.y,
-            desc: `Kulplu bir taş. Bir levhayı basılı tutacak kadar ağır (${PLATE_WEIGHT + 2} yük).`, power: 0, weight: PLATE_WEIGHT + 2, rarity: 'common',
+            desc: 'Kulplu bir taş. Bu kattaki levhayı basılı tutacak kadar ağır.', power: 0, weight: plateNeed(t), rarity: 'common',
           }
         : createPotionItem(nextId++, { barricade: plan.fireColor, flame: plan.frostColor, chasm: plan.floatColor, eye: plan.smokeColor }[t.id as string] ?? activePotionColors[0], 1, sp.x, sp.y);
       clue.trialClue = true;

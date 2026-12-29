@@ -40,7 +40,7 @@ import { affinityText, DamageKind, getAffinity, getDominationRestriction, isFlyi
 import { FLOOR_SCALE, getBiome, getFloorStep } from './biomes';
 import { ingredientOf, IngredientId, MEAL_LAST, MEALS, mealFrom, mealLines, mealOf } from './cooking';
 import { fullAffinity, KIND_LORE, loadLore, Lore, saveLore, SHIFTING } from './lore';
-import { FloorTrial, isInsideVault, PLATE_WEIGHT, rollStagePlan, RUNE_NAMES, StagePlan, traceBeam, TRIAL_GATE, TRIAL_INFO } from './trials';
+import { FloorTrial, isInsideVault, plateNeed, rollStagePlan, RUNE_NAMES, StagePlan, traceBeam, TRIAL_GATE, TRIAL_INFO, trialHint } from './trials';
 import { COAT_ROOMS, getFloorProfile, getRegionInfo, pickWeightedEnemy, rollCoatRooms, ROOM_REGISTRY, rollRunRooms, RunFloorPlan } from './rooms';
 import {
   FLURRY_POWER, frontArc, getWeaponClassFromVisual, OVERFLOW_LOCK, OVERFLOW_TURNS, sideStep, SUNDER_PROT, WEAPON_SKILL_CATALOG,
@@ -104,6 +104,9 @@ import { hasMilestone, MILESTONES, MilestoneId, STAT_NAMES, StatKey } from './mi
 const DOOR_HP = 24;
 const RUBBLE_HP = 18;
 const PILLAR_DMG = 12;
+/** İtilip çarpanın ve tosladığı düşmanın aldığı hasar */
+const SLAM_DMG = 3;
+const BUMP_DMG = 2;
 /** Bırakılan ete giden canavarlar */
 const MEAT_EATERS: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['rat', 'crypt_bat', 'cinder_hound', 'cistern_crab', 'cistern_stalker']);
 /** Eti yenen hayvanlar: başka bir şey düşmezse bu ihtimalle et bırakır (geyik her zaman) */
@@ -1359,18 +1362,17 @@ export class GameEngine {
       const ty0 = target.y;
       const res = this.rollWeaponSkillHit(target, { flatDmgBonus: 1, dmgLabel: 'SARSICI', skipAttackEvent: true });
       let pushed = false;
+      let slammed = false;
       let confused = false;
       if (!res.killed && target.hp > 0 && target.kind !== 'dummy' && !target.isBoss) {
-        const pdx = Math.sign(target.x - h.x);
-        const pdy = Math.sign(target.y - h.y);
-        const nx = target.x + pdx;
-        const ny = target.y + pdy;
-        if (this.canPassStep(target.x, target.y, nx, ny) && !this.getEnemyAt(nx, ny) && !(nx === h.x && ny === h.y)) {
-          target.x = nx;
-          target.y = ny;
-          pushed = true;
+        const { hit } = this.shove(target, Math.sign(target.x - h.x), Math.sign(target.y - h.y), 1);
+        pushed = !hit;
+        slammed = hit === 'wall' || hit === 'enemy';
+        if (slammed) {
+          target.hp -= SLAM_DMG;
+          if (target.hp <= 0) this.onEnemyKilled(target, 'wall');
         }
-        if (Math.random() < 0.10) {
+        if (target.hp > 0 && Math.random() < 0.10) {
           target.confusedTurns = Math.max(target.confusedTurns ?? 0, 2);
           confused = true;
         }
@@ -1383,12 +1385,12 @@ export class GameEngine {
         value: res.dmg, crit: res.isCrit, killed: res.killed,
         text: res.killed
           ? `-${res.dmg}`
-          : (confused ? `-${res.dmg} · ŞAŞIRDI!` : (pushed ? `-${res.dmg} · İTİLDİ!` : `-${res.dmg}`)),
+          : `-${res.dmg}${slammed ? ` · ÇARPMA -${SLAM_DMG}` : ''}${confused ? ' · ŞAŞIRDI!' : pushed ? ' · İTİLDİ!' : ''}`,
       });
       this.addLog(
         res.killed
           ? `Sarsıcı Darbe ${target.name} düşmanını geriye uçurdu (-${res.dmg})!`
-          : `Sarsıcı Darbe ${target.name} hedefine -${res.dmg} vurdu${pushed ? ', 1 kare geri itti' : ''}${confused ? ' ve 2 tur şaşırttı' : ''}!`,
+          : `Sarsıcı Darbe ${target.name} hedefine -${res.dmg} vurdu${pushed ? ', 1 kare geri itti' : slammed ? `, çarpınca -${SLAM_DMG} daha aldı` : ''}${confused ? ' ve 2 tur şaşırttı' : ''}!`,
         'good'
       );
       this.emitNoise(tx0, ty0, res.killed ? 7 : 5);
@@ -1742,16 +1744,25 @@ export class GameEngine {
         return true;
       }
     }
-    this.addLog(INFO_MARK + TRIAL_INFO[t.id].hint, 'memory');
+    this.addLog(INFO_MARK + trialHint(t), 'memory');
     this.emit({ type: 'door_locked', phase: 'hero', x: h.x, y: h.y, targetX: x, targetY: y });
     return false;
   }
 
   /** Levha ağırlığı: üstündeki canlı ya da yeterince ağır eşya */
-  private isPlatePressed(p: FloorRoomProp): boolean {
+  private isPlatePressed(p: FloorRoomProp, need: number): boolean {
     const h = this.state.hero;
     if ((h.x === p.x && h.y === p.y && !this.isFloating()) || this.getEnemyAt(p.x, p.y)) return true;
-    return this.state.groundItems.reduce((s, i) => (i.x === p.x && i.y === p.y ? s + (i.weight ?? 0) : s), 0) >= PLATE_WEIGHT;
+    const pile = this.state.groundItems.filter((i) => i.x === p.x && i.y === p.y);
+    if (pile.reduce((s, i) => s + (i.weight ?? 0), 0) >= need) return true;
+    // Yetmeyen yığın bir kez uyarır; üstüne bir şey konup alınınca yeniden.
+    const key = pile.reduce((s, i) => s + i.id, 0);
+    if (key && key !== p.lightPile && this.isVisible(p.x, p.y)) {
+      this.emit({ type: 'plate_light', phase: 'hero', x: p.x, y: p.y, propId: p.id, text: 'ÇOK HAFİF!' });
+      this.addLog(`Levha kıpırdadı ama çökmedi. En az ${need} yük ister.`, 'warn');
+    }
+    p.lightPile = key;
+    return false;
   }
 
   private updateTrials(): void {
@@ -1761,7 +1772,7 @@ export class GameEngine {
       if (!t.seen && t.open) t.seen = true;
       if (!t.seen && this.isVisible(t.x, t.y)) {
         t.seen = true;
-        const hint = TRIAL_INFO[t.id].hint;
+        const hint = trialHint(t);
         this.addLog(INFO_MARK + hint, 'memory');
         const key = `trial_${t.id}` as const;
         if (this.getGameMode() === 'dungeon' && !hasSeenTip(key)) {
@@ -1782,7 +1793,7 @@ export class GameEngine {
       if (t.id !== 'plate' || t.solved) return;
       const plate = (f.roomProps ?? []).find((p) => p.kind === 'trial_plate' && p.trial === i);
       if (!plate) return;
-      const pressed = this.isPlatePressed(plate);
+      const pressed = this.isPlatePressed(plate, plateNeed(t));
       if (pressed && !t.open) {
         const byHero = h.x === plate.x && h.y === plate.y;
         this.openTrialGate(t, byHero ? 'Levha çöktü, demir kapı kalktı. İnersen kapanacak.' : TRIAL_INFO.plate.solved);
@@ -3709,6 +3720,16 @@ export class GameEngine {
     return false;
   }
 
+  /** Atış menzili: Güç + 3 yüke kadar 7 kare, üstündeki her yük 2 kare kısaltır. 0: kaldıramaz. */
+  getThrowRange(item: Item): number {
+    return Math.max(0, 7 - 2 * Math.max(0, (item.weight ?? 0) - this.getHeroStats().str - 3));
+  }
+
+  /** Eşyayı bir kare olsun fırlatmak için gereken Güç */
+  getThrowStrNeed(item: Item): number {
+    return (item.weight ?? 0) - 6;
+  }
+
   /**
    * Throws ANY inventory item toward (gx, gy).
    *  - Potions shatter on impact (shatter SFX + delayed effect SFX) and trigger their tile/area effect!
@@ -3735,9 +3756,13 @@ export class GameEngine {
       return false;
     }
 
-    const dist = Math.hypot(gx - h.x, gy - h.y);
-    if (dist > 7.5) {
-      this.addLog('O kadar uzağa fırlatamazsın (en fazla 7 kare).', 'warn');
+    const reach = this.getThrowRange(orig);
+    if (reach < 1) {
+      this.addLog(`${this.getItemDisplayName(orig)} fırlatmak için çok ağır. ${this.getThrowStrNeed(orig)} Güç ister.`, 'warn');
+      return false;
+    }
+    if (Math.hypot(gx - h.x, gy - h.y) > reach + 0.5) {
+      this.addLog(`O kadar uzağa fırlatamazsın (en fazla ${reach} kare).`, 'warn');
       return false;
     }
 
@@ -3805,6 +3830,7 @@ export class GameEngine {
       fromX: h.x, fromY: h.y, x: impactX, y: impactY,
       itemVisual: thrown.visual,
       itemQuality: thrown.quality,
+      weight: thrown.weight,
       potionEffect: thrown.kind === 'potion' ? (this.getIdentifiedPotionEffect(thrown) ?? undefined) : undefined,
     });
 
@@ -3829,10 +3855,8 @@ export class GameEngine {
         this.emit({ type: 'damage', phase: 'hero', target: 'enemy', actorId: hitEnemy.id, enemyKind: hitEnemy.kind, x: hitEnemy.x, y: hitEnemy.y, value: 0, zeroReason: 'stopped', text: 'DURDURULDU!' });
         this.addLog(`Fırlattığın ${thrown.name} ${hitEnemy.name} içinden geçti!`, 'warn');
       } else {
-        let baseRaw = 1;
-        if (thrown.kind === 'weapon' && thrown.dmg !== undefined) {
-          baseRaw = Math.max(1, Math.round(thrown.dmg * 0.6));
-        }
+        // Darbenin yarısı silahın keskinliğinden, yarısı ağırlıktan gelir.
+        const baseRaw = Math.max(1, Math.round((thrown.kind === 'weapon' ? (thrown.dmg ?? 0) * 0.45 : 0) + (thrown.weight ?? 0) * 0.6));
         // Silah kendi hasar türüyle çarpar; silah olmayan eşya ezer.
         const throwType = (thrown.kind === 'weapon' ? thrown.dmgType : undefined) ?? 'crush';
         if (throwType === 'crush' && thrown.kind === 'weapon') this.crackShell(hitEnemy);
@@ -4294,6 +4318,48 @@ export class GameEngine {
     this.addLog(`Alt kata çakıldın (-${dmg} Can).`, 'danger');
     this.applyRawHpLoss(dmg, 'Düşüş', false);
     saveGame(this.state);
+  }
+
+  /** İtilen düşmanın tosladığı düşman da az hasar alır. Kahramanın dostu incinmez. */
+  private bump(mover: Enemy, o: Enemy): void {
+    if (this.isHeroAlly(o) || o.hp <= 0) return;
+    const h = this.state.hero;
+    this.crackShell(o);
+    const aff = getAffinity(o, 'crush');
+    this.recordDiscoveredAffinity(o.kind, 'crush', aff);
+    this.provokeEnemy(o);
+    o.state = 'hunting';
+    o.lastSeenX = h.x;
+    o.lastSeenY = h.y;
+    const dmg = Math.max(1, Math.round(BUMP_DMG * aff));
+    o.hp -= dmg;
+    o.hitFlash = 1;
+    this.emit({
+      type: 'damage', phase: 'hero', target: 'enemy', fromX: mover.x, fromY: mover.y, x: o.x, y: o.y, actorId: o.id, enemyKind: o.kind,
+      value: dmg, dmgType: 'crush', affinity: aff, bumpBy: mover.id, text: `-${dmg}`,
+    });
+    if (o.kind === 'dummy') { if (o.hp <= 100) o.hp = o.maxHp; }
+    else if (o.hp <= 0) this.onEnemyKilled(o, 'wall');
+  }
+
+  /** Düz itiş: önü açıksa kayar, uçurumsa düşer, duvara ya da başka bir düşmana gelirse çarpar. */
+  private shove(en: Enemy, dx: number, dy: number, steps: number): { hit?: 'wall' | 'enemy' | 'chasm'; into?: Enemy } {
+    const h = this.state.hero;
+    for (let i = 0; i < steps; i++) {
+      const x = en.x + dx, y = en.y + dy;
+      if (this.pushIntoChasm(en, x, y)) return { hit: 'chasm' };
+      const into = this.getEnemyAt(x, y);
+      if (into) {
+        this.bump(en, into);
+        return { hit: 'enemy', into };
+      }
+      if (!this.canPassStep(en.x, en.y, x, y) || (x === h.x && y === h.y)) return { hit: 'wall' };
+      en.x = x;
+      en.y = y;
+      en.charging = false;
+      if (this.getTile(x, y) === Tile.Grass) this.setTile(x, y, Tile.GrassTrampled);
+    }
+    return {};
   }
 
   /** İtilen düşman uçuruma mı gitti? */
@@ -5749,7 +5815,7 @@ export class GameEngine {
     for (const t of f.trials ?? []) {
       if (t.seen) continue;
       t.seen = true;
-      this.addLog(INFO_MARK + TRIAL_INFO[t.id].hint, 'memory');
+      this.addLog(INFO_MARK + trialHint(t), 'memory');
     }
   }
 
@@ -6425,22 +6491,12 @@ export class GameEngine {
         const fromX = hitEnemy.x;
         const fromY = hitEnemy.y;
         if (!res.killed && hitEnemy.kind !== 'dummy' && !hitEnemy.isBoss) {
-          const kdx = Math.sign(hitEnemy.x - h.x) || (h.facing ?? 1);
-          const kdy = Math.sign(hitEnemy.y - h.y);
-          for (let step = 0; step < 2; step++) {
-            const nx = hitEnemy.x + kdx;
-            const ny = hitEnemy.y + kdy;
-            const nt = this.getTile(nx, ny);
-            const blocked = !isWalkableTile(nt) || nt === Tile.DoorClosed || nt === Tile.DoorFrozen || !!this.getEnemyAt(nx, ny) || (nx === h.x && ny === h.y);
-            if (blocked) {
-              kbWallBonus = 4;
-              hitEnemy.hp -= kbWallBonus;
-              break;
-            }
-            hitEnemy.x = nx;
-            hitEnemy.y = ny;
+          const { hit } = this.shove(hitEnemy, Math.sign(hitEnemy.x - h.x) || (h.facing ?? 1), Math.sign(hitEnemy.y - h.y), 2);
+          if (hit === 'wall' || hit === 'enemy') {
+            kbWallBonus = 4;
+            hitEnemy.hp -= kbWallBonus;
+            if (hitEnemy.hp <= 0) this.onEnemyKilled(hitEnemy, 'wall');
           }
-          if (hitEnemy.hp <= 0) this.onEnemyKilled(hitEnemy, 'wall');
         }
         this.emit({
           type: 'boulder_kick', phase: 'hero',
@@ -7830,9 +7886,11 @@ export class GameEngine {
             !isWalkableTile(nt) || nt === Tile.DoorClosed ||
             !!this.getEnemyAt(nx, ny) || (nx === h.x && ny === h.y);
           if (blocked) {
-            kbWallBonus = 3;
+            const into = this.getEnemyAt(nx, ny);
+            if (into) this.bump(hitEnemy, into);
+            kbWallBonus = SLAM_DMG;
             hitEnemy.hp -= kbWallBonus;
-            extraNote = ` (Duvara çarptı +${kbWallBonus}!)`;
+            extraNote = ` (${into ? `${into.name} ile çarpıştı` : 'Duvara çarptı'} +${kbWallBonus}!)`;
             break;
           }
           hitEnemy.x = nx;
@@ -8010,12 +8068,13 @@ export class GameEngine {
         const loot = rollQualityEquipmentDrop(depth, this.state.nextEntityId++);
         loot.x = prop.x; loot.y = prop.y;
         this.state.groundItems.push(loot);
-        this.emit({ type: 'chest', phase: 'hero', x: prop.x, y: prop.y, fromX: h.x, fromY: h.y, chestTier: 'normal', itemVisual: loot.visual, itemQuality: loot.quality });
+        this.emit({ type: 'sarc_open', phase: 'hero', x: prop.x, y: prop.y, droppedItemId: loot.id, itemVisual: loot.visual, itemQuality: loot.quality });
         this.addLog(`Lahiti açtın — içinden ${this.getItemDisplayName(loot)} çıktı!`, 'good');
       } else {
         const sk = createEnemyForDepth('skeleton', depth, this.state.nextEntityId++, prop.x, prop.y);
         sk.state = 'hunting'; sk.lastSeenX = h.x; sk.lastSeenY = h.y;
         this.state.enemies.push(sk);
+        this.emit({ type: 'sarc_open', phase: 'hero', x: prop.x, y: prop.y });
         this.emit({ type: 'spark', phase: 'enemy', x: prop.x, y: prop.y, text: 'İSKELET UYANDI!' });
         this.addLog('Lahit kapağı gıcırdadı — içinden bir Kalkanlı İskelet fırladı!', 'danger');
       }
@@ -9155,35 +9214,20 @@ export class GameEngine {
       // Weapon Trait KNOCKBACK + Niche Necklace İttirme (pushes target 1..N tiles; wall slam = +3 dmg & 1t STUN!)
       const kbSteps = (!isRangedShot && w?.weaponTrait === 'knockback' ? 1 : 0) + st.onHitKnockback;
       if (kbSteps > 0 && enemy.hp > 0 && enemy.kind !== 'dummy' && !enemy.isBoss) {
-        const kdx = Math.sign(enemy.x - h.x);
-        const kdy = Math.sign(enemy.y - h.y);
         const startX = enemy.x;
         const startY = enemy.y;
-        let slammed = false;
-        for (let step = 0; step < kbSteps; step++) {
-          const kx = enemy.x + kdx;
-          const ky = enemy.y + kdy;
-          const kt = this.getTile(kx, ky);
-          const blocked = !isWalkableTile(kt) || kt === Tile.DoorClosed || kt === Tile.DoorFrozen || !!this.getEnemyAt(kx, ky);
-          if (!blocked) {
-            enemy.x = kx;
-            enemy.y = ky;
-            enemy.charging = false;
-          } else {
-            slammed = true;
-            const slamDmg = 3;
-            enemy.hp -= slamDmg;
-            enemy.stunTurns = Math.max(enemy.stunTurns ?? 0, 1);
-            enemy.charging = false;
-            this.emit({ type: 'stun', phase: 'hero', x: enemy.x, y: enemy.y, actorId: enemy.id, value: slamDmg, text: `DUVAR -${slamDmg} · SERSEM!` });
-            this.addLog(`${enemy.name} duvara çarptı (-${slamDmg} & 1 tur Sersemledi)!`, 'memory');
-            if (enemy.hp <= 0) this.onEnemyKilled(enemy, 'wall');
-            break;
-          }
+        const { hit, into } = this.shove(enemy, Math.sign(enemy.x - h.x), Math.sign(enemy.y - h.y), kbSteps);
+        if (hit === 'wall' || hit === 'enemy') {
+          enemy.hp -= SLAM_DMG;
+          enemy.stunTurns = Math.max(enemy.stunTurns ?? 0, 1);
+          enemy.charging = false;
+          this.emit({ type: 'stun', phase: 'hero', x: enemy.x, y: enemy.y, actorId: enemy.id, value: SLAM_DMG, text: `ÇARPMA -${SLAM_DMG} · SERSEM!` });
+          this.addLog(`${enemy.name} ${into ? `${into.name} ile çarpıştı` : 'duvara çarptı'} (-${SLAM_DMG} ve 1 tur Sersem)!`, 'memory');
+          if (enemy.hp <= 0) this.onEnemyKilled(enemy, 'wall');
         }
-        if (enemy.x !== startX || enemy.y !== startY) {
+        if (hit !== 'chasm' && (enemy.x !== startX || enemy.y !== startY)) {
           this.emit({ type: 'knockback', phase: 'hero', fromX: startX, fromY: startY, x: enemy.x, y: enemy.y, actorId: enemy.id, text: 'GERİ İTİLDİ!' });
-          if (!slammed) this.addLog(`${enemy.name} geriye savruldu!`, 'memory');
+          if (!hit) this.addLog(`${enemy.name} geriye savruldu!`, 'memory');
         }
       }
     }

@@ -12,7 +12,7 @@ import { INGREDIENTS, MEALS } from '../core/cooking';
 import { BASIN_GLOW, drawCoatBasin, drawPoisonOverlay, fxDrawIn, fxOilHit } from './coatfx';
 import { WEAPON_OILS } from '../core/oils';
 import { drawDoorCracks, drawHideGrass, drawLockKey, drawPillarCrack, drawRubble, drawSearchMark, drawStump, fxPillarFall, fxRubbleBurst, PILLAR_FALL_HIT } from './escapefx';
-import { drawBeam, drawBloodSeal, drawCampfire, drawCrystal, drawEyeGate, drawFlameGate, drawHutRoof, drawIronGate, drawLamp, drawLever, drawMirror, drawPlate, drawRuneStone, drawTablet, drawWoodDoor, fxBloodPrice, fxGate, fxShardJoin, paintChasm, paintLogWall } from './trialfx';
+import { drawBeam, drawBloodSeal, drawCampfire, drawCrystal, drawEyeGate, drawFlameGate, drawHutRoof, drawIronGate, drawLamp, drawLever, drawMirror, drawPlate, drawRuneStone, drawSarcophagus, drawTablet, drawWoodDoor, fxBloodPrice, fxGate, fxShardJoin, paintChasm, paintLogWall } from './trialfx';
 import {
   drawCorrosion, drawDrips, drawUpdraft, FilmLayer, fxAwaken, fxCook, fxCorrode, fxFlashBurst, fxLiftOff, fxLightBounce, fxMapReveal, fxMorph, fxSpray, fxWindSweep, liftOffset,
 } from './filmfx';
@@ -85,6 +85,8 @@ const SKILL_HOLD: Record<string, number> = { boulder_kick: 0.06, thunder_dash: 0
 const HIT_ICON: Record<string, FloatIcon> = { slash: 'slash', pierce: 'pierce', crush: 'crush' };
 const MARK_CAP = 80;
 /** İtilen birinin yolu ne kadar sürer (sn) */
+/** Lahit kapağının kayma süresi */
+const SARC_OPEN = 0.45;
 const shoveTime = (dx: number, dy: number): number => Math.max(0.11, Math.min(0.24, Math.max(Math.abs(dx), Math.abs(dy)) * 0.05));
 
 /** Zaaf turuncu, direnç soluk gri-mavi; ikisi de değilse olayın kendi rengi. */
@@ -204,6 +206,8 @@ interface ItemPopVfx {
 interface ThrownItemVfx {
   /** Yay çizmeden, düz uçar */
   flat?: boolean;
+  /** Yol boyunca kaç yarım tur döner */
+  spin?: number;
   x1: number;
   y1: number;
   x2: number;
@@ -556,6 +560,8 @@ export class HybridDungeonRenderer {
   private chestBeams: ChestOpenBeamVfx[] = [];
   private itemPops: ItemPopVfx[] = [];
   private thrownItems: ThrownItemVfx[] = [];
+  /** Üstüne hafif eşya konan levhanın kıpırdayışı */
+  private plateDip = new Map<number, number>();
   private dyingHazards: DyingHazardVfx[] = [];
   private prevHazardMap = new Map<string, { x: number; y: number; kind: 'fire' | 'frost' | 'heal' | 'mana' | 'poison' }>();
   private chainWhips: ChainWhipVfx[] = [];
@@ -657,6 +663,7 @@ export class HybridDungeonRenderer {
     this.deathRemnants = [];
     this.hiddenDrops.clear();
     this.itemFlights.clear();
+    this.plateDip.clear();
     this.heroDeathAnim = null;
     this.hitstopTimer = 0;
     this.shakeTimer = 0;
@@ -1209,10 +1216,12 @@ export class HybridDungeonRenderer {
         if (mainSkill && mainSkill !== 'whirl' && mainSkill !== 'dash' && ev.actorId !== undefined) registerImpact(ev.actorId, mainImpact);
         else if (ev.actorId !== undefined) registerImpact(ev.actorId, ev.type === 'gale_push' && (ev.value ?? 0) > 0 ? mainImpact + shoveTime(ev.x - (ev.fromX ?? ev.x), ev.y - (ev.fromY ?? ev.y)) * 0.85 : mainImpact + (mainSpell === 'dominate' ? 0.34 : 0));
         else if (mainImpact > maxHeroImpactDelay) maxHeroImpactDelay = mainImpact;
-      } else if (ev.type === 'damage' && ev.stage !== 'world' && (ev.target === 'enemy' || (ev.target !== 'hero' && ev.actorId !== undefined))) {
+      } else if (ev.type === 'damage' && ev.bumpBy === undefined && ev.stage !== 'world' && (ev.target === 'enemy' || (ev.target !== 'hero' && ev.actorId !== undefined))) {
         registerImpact(ev.actorId, hasThrow ? shatterBaseDelay : mainEv ? areaHitAt(ev) : maxHeroImpactDelay > 0 ? maxHeroImpactDelay : 0.12);
       }
     }
+
+    for (const ev of events) if (ev.bumpBy !== undefined) registerImpact(ev.actorId, (impactDelayByActor.get(ev.bumpBy) ?? maxHeroImpactDelay) + 0.10);
 
     const heroBusy = castResult || !mainEv ? 0
       : mainSkill ? SKILL_TIMING[mainSkill].busy
@@ -1290,7 +1299,15 @@ export class HybridDungeonRenderer {
         const fx = ev.fromX ?? state.hero.x;
         const fy = ev.fromY ?? state.hero.y;
         sfx.throwWhoosh();
+        this.heroInteractTimer = 0.24;
+        const load = ev.weight ?? 0;
+        if (load >= 6) this.schedule(shatterBaseDelay, () => {
+          sfx.knockbackThud();
+          this.addFx(fxDust(ev.x + 0.5, ev.y + 0.85, ev.x - fx, ev.y - fy, 5, 0.6 + load * 0.05));
+          this.triggerShake(ev.x - fx, ev.y - fy, Math.min(4.5, load * 0.3), 0.12);
+        });
         this.thrownItems.push({
+          spin: load >= 6 ? 1 : 2.5,
           x1: fx + 0.5, y1: fy + 0.45,
           x2: ev.x + 0.5, y2: ev.y + 0.45,
           visual: ev.itemVisual,
@@ -1301,7 +1318,7 @@ export class HybridDungeonRenderer {
         });
       } else if (ev.type === 'gate_open' && ev.trial) {
         const id = ev.trial;
-        const at = ev.stage === 'world' ? (id === 'plate' ? 0.10 : worldAt) : events.some((q) => q.type === 'throw') ? shatterBaseDelay : id === 'lever' ? 0.20 : id === 'mirror' ? 0.34 : mainEv ? mainImpact : 0.06;
+        const at = ev.stage === 'world' ? (id === 'plate' ? Math.max(0.10, shatterBaseDelay) : worldAt) : events.some((q) => q.type === 'throw') ? shatterBaseDelay : id === 'lever' ? 0.20 : id === 'mirror' ? 0.34 : mainEv ? mainImpact : 0.06;
         const tr = (state.floor.trials ?? []).find((q) => q.x === ev.x && q.y === ev.y);
         const fx = fxGate(ev.x, ev.y, id, at, ev.broken, tr?.dx, tr?.dy);
         if (id === 'chasm') fx.layer = 'floor';
@@ -1376,6 +1393,21 @@ export class HybridDungeonRenderer {
         this.bendGrassAround(state, ev.x, ev.y, 1);
       } else if (ev.type === 'gate_close') {
         sfx.gateClose();
+      } else if (ev.type === 'plate_light') {
+        this.schedule(Math.max(0.12, shatterBaseDelay), () => {
+          this.plateDip.set(ev.propId ?? -1, 0);
+          sfx.plateTick();
+          this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.1, text: ev.text ?? '', color: '#cbd5e8', age: 0, duration: 1.1 });
+        });
+      } else if (ev.type === 'sarc_open') {
+        this.heroInteractTimer = 0.24;
+        sfx.stoneGrind();
+        this.addFx(fxDust(ev.x + 0.8, ev.y + 0.85, 1, 0, 4, 0.8), SARC_OPEN * 0.7);
+        this.schedule(SARC_OPEN * 0.8, () => sfx.stoneSet());
+        if (ev.droppedItemId !== undefined) this.hiddenDrops.set(ev.droppedItemId, { delay: SARC_OPEN * 0.7, fadeAge: 0 });
+        if (ev.itemVisual) this.schedule(SARC_OPEN * 0.7, () => {
+          this.itemPops.push({ x: ev.x + 0.5, y: ev.y + 0.35, visual: ev.itemVisual!, quality: ev.itemQuality, age: 0, duration: 0.72 });
+        });
       } else if (ev.type === 'mirror_turn') {
         this.heroInteractTimer = 0.24;
         sfx.mirrorTurn();
@@ -2321,6 +2353,18 @@ export class HybridDungeonRenderer {
         }
         const inSweep = (mainSkill === 'whirl' || mainSkill === 'quake' || mainSkill === 'volley') && ev.stage === undefined && isEnemyTarget;
         const inSpell = mainSpell !== undefined && ev.stage !== 'world' && isEnemyTarget;
+        if (ev.bumpBy !== undefined) {
+          const dx = ev.x - (ev.fromX ?? ev.x), dy = ev.y - (ev.fromY ?? ev.y);
+          this.schedule(delay - 0.08, () => {
+            const v = this.enemyVis.get(ev.bumpBy!);
+            if (v) v.lunge = { dx: dx * 0.36, dy: dy * 0.36, age: 0, duration: 0.24 };
+          });
+          this.schedule(delay, () => {
+            sfx.knockbackThud();
+            this.landBlow(ev, state, { dx, dy, react: 'crush', hitstop: 0.03, color: '#ffd085' });
+          });
+          continue;
+        }
         if (isEnemyTarget && (inSweep || inSpell) && (ev.value ?? 0) > 0) {
           this.schedule(delay, () => {
             const ox = ev.x - (inSweep ? state.hero.x : (mainEv?.x ?? ev.x) === ev.x && (mainEv?.y ?? ev.y) === ev.y ? heroPos.x : mainEv?.x ?? ev.x);
@@ -4584,6 +4628,124 @@ export class HybridDungeonRenderer {
       ctx.restore();
     }
 
+    // 10. Aşama: 9 Yeni Oda Türü Etkileşimli Nesne Çizimleri (Lahit, Vana, Eritme Ocağı, Ayna, Anı Sunağı, Kürsü, Esir, Terazi, Çöken Zemin!)
+    for (const prop of f.roomProps ?? []) {
+      const idx = prop.y * f.width + prop.x;
+      if (f.explored[idx] !== 1) continue;
+      const vis = f.visible[idx] === 1;
+      const [px, py] = tileToCss(prop.x, prop.y);
+      const ts = this.tileCssPx;
+      ctx.save();
+      if (!vis) ctx.globalAlpha = 0.42;
+      if (prop.kind === 'crumble') {
+        if (prop.crumbleTimer === -1) {
+          // Collapsed dark chasm rubble
+          ctx.fillStyle = '#070910';
+          ctx.beginPath(); ctx.ellipse(px + ts * 0.5, py + ts * 0.56, ts * 0.38, ts * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#384159'; ctx.lineWidth = 1.6; ctx.stroke();
+        } else {
+          const warn = (prop.crumbleTimer ?? 0) > 0;
+          ctx.strokeStyle = warn ? '#ff8a3d' : '#1b2030';
+          ctx.lineWidth = warn ? 2.2 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(px + ts * 0.18, py + ts * 0.28); ctx.lineTo(px + ts * 0.48, py + ts * 0.52); ctx.lineTo(px + ts * 0.82, py + ts * 0.36);
+          ctx.moveTo(px + ts * 0.48, py + ts * 0.52); ctx.lineTo(px + ts * 0.34, py + ts * 0.80);
+          ctx.stroke();
+          if (warn) {
+            ctx.fillStyle = '#ffe082'; ctx.font = '800 10px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(String(prop.crumbleTimer), px + ts * 0.5, py + ts * 0.45);
+          }
+        }
+      } else if (prop.kind === 'sarcophagus') {
+        const goal = prop.used ? 1 : 0, was = this.trialEase.get(prop.id) ?? goal;
+        const k = Math.min(goal, was + dt / SARC_OPEN);
+        this.trialEase.set(prop.id, k);
+        drawSarcophagus(ctx, px, py, ts, k, prop.revealed ? (prop.hasReward ? '#ffe066' : '#c77dff') : undefined);
+      } else if (prop.kind === 'valve') {
+        ctx.strokeStyle = prop.used ? '#5c6678' : '#d9a443'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.5, ts * 0.28, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(px + ts * 0.24, py + ts * 0.5); ctx.lineTo(px + ts * 0.76, py + ts * 0.5);
+        ctx.moveTo(px + ts * 0.5, py + ts * 0.24); ctx.lineTo(px + ts * 0.5, py + ts * 0.76);
+        ctx.stroke();
+      } else if (prop.kind === 'smelter') {
+        ctx.fillStyle = '#2d2428'; ctx.strokeStyle = '#090b12'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.roundRect(px + ts * 0.14, py + ts * 0.20, ts * 0.72, ts * 0.64, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = prop.used ? '#4d464a' : '#ff7b24';
+        ctx.beginPath(); ctx.ellipse(px + ts * 0.5, py + ts * 0.46, ts * 0.24, ts * 0.14, 0, 0, Math.PI * 2); ctx.fill();
+      } else if (prop.kind === 'mirror_panel') {
+        ctx.strokeStyle = '#9cf5ff'; ctx.lineWidth = 3.4;
+        ctx.beginPath(); ctx.moveTo(px + ts * 0.2, py + ts * 0.78); ctx.lineTo(px + ts * 0.8, py + ts * 0.22); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(px + ts * 0.24, py + ts * 0.72); ctx.lineTo(px + ts * 0.74, py + ts * 0.22); ctx.stroke();
+      } else if (prop.kind === 'memory_altar') {
+        ctx.fillStyle = '#2b3959'; ctx.strokeStyle = prop.used ? '#526080' : '#7ef4ff'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.52, ts * 0.30, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        if (!prop.used) {
+          ctx.fillStyle = '#ffe89c';
+          ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.52, ts * 0.10, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (prop.kind === 'lectern') {
+        ctx.fillStyle = '#5c3c20'; ctx.strokeStyle = '#090b12'; ctx.lineWidth = 2;
+        ctx.fillRect(px + ts * 0.36, py + ts * 0.46, ts * 0.28, ts * 0.38);
+        ctx.fillStyle = prop.used ? '#424757' : '#d9a443';
+        ctx.fillRect(px + ts * 0.22, py + ts * 0.28, ts * 0.56, ts * 0.22); ctx.strokeRect(px + ts * 0.22, py + ts * 0.28, ts * 0.56, ts * 0.22);
+      } else if (prop.kind === 'prisoner') {
+        if (!prop.used) {
+          ctx.fillStyle = '#6b7896'; ctx.strokeStyle = '#090b12'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.38, ts * 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.roundRect(px + ts * 0.32, py + ts * 0.52, ts * 0.36, ts * 0.32, 4); ctx.fill(); ctx.stroke();
+          // Iron cell bars across front!
+          ctx.strokeStyle = '#9aa8bf'; ctx.lineWidth = 2;
+          for (const bx of [0.25, 0.50, 0.75]) {
+            ctx.beginPath(); ctx.moveTo(px + ts * bx, py + ts * 0.18); ctx.lineTo(px + ts * bx, py + ts * 0.86); ctx.stroke();
+          }
+        }
+      } else if (prop.kind === 'scales') {
+        ctx.strokeStyle = prop.used ? '#5c6678' : '#f2be54'; ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(px + ts * 0.5, py + ts * 0.24); ctx.lineTo(px + ts * 0.5, py + ts * 0.80);
+        ctx.moveTo(px + ts * 0.20, py + ts * 0.34); ctx.lineTo(px + ts * 0.80, py + ts * 0.34);
+        ctx.stroke();
+        ctx.fillStyle = prop.used ? '#475063' : '#ffe285';
+        ctx.beginPath(); ctx.arc(px + ts * 0.22, py + ts * 0.52, ts * 0.11, 0, Math.PI); ctx.fill();
+        ctx.beginPath(); ctx.arc(px + ts * 0.78, py + ts * 0.52, ts * 0.11, 0, Math.PI); ctx.fill();
+      } else if (prop.kind === 'coat_basin' && prop.oil) {
+        const age = this.basinDrain.get(prop.id);
+        const { level, stir } = this.basinState(prop.id, !!prop.used);
+        if (age !== undefined) {
+          if (age > 0.8) this.basinDrain.delete(prop.id);
+          else this.basinDrain.set(prop.id, age + dt);
+        }
+        drawCoatBasin(ctx, px, py, ts, prop.oil, level, stir, t);
+      } else if (prop.kind === 'campfire') {
+        const goal = prop.used ? 0 : 1, was = this.trialEase.get(prop.id) ?? goal;
+        const k = was + Math.max(-dt / 0.8, Math.min(dt / 0.6, goal - was));
+        this.trialEase.set(prop.id, k);
+        drawCampfire(ctx, px, py, ts, t, k);
+      } else if (prop.kind.startsWith('trial_')) {
+        // Kol, levha ve rünler bir hâlden ötekine yumuşak geçer.
+        const goal = prop.kind === 'trial_plate' ? (f.trials?.[prop.trial ?? -1]?.open ? 1 : 0) : prop.kind === 'trial_mirror' ? prop.rune ?? 0 : prop.used ? 1 : 0;
+        const was = this.trialEase.get(prop.id) ?? goal;
+        const k = was + Math.max(-dt / 0.22, Math.min(dt / 0.22, goal - was));
+        this.trialEase.set(prop.id, k);
+        if (prop.kind === 'trial_lever') drawLever(ctx, px, py, ts, k);
+        else if (prop.kind === 'trial_plate') {
+          const dip = this.plateDip.get(prop.id);
+          if (dip !== undefined) { if (dip > 0.4) this.plateDip.delete(prop.id); else this.plateDip.set(prop.id, dip + dt); }
+          drawPlate(ctx, px, py, ts, Math.max(k, dip === undefined ? 0 : 0.4 * Math.sin(Math.min(1, dip / 0.4) * Math.PI)));
+        }
+        else if (prop.kind === 'trial_tablet') drawTablet(ctx, px, py, ts, f.trials?.[prop.trial ?? -1]?.order ?? []);
+        else if (prop.kind === 'trial_lamp') drawLamp(ctx, px, py, ts, ...DIRS[prop.rune ?? 0], t);
+        else if (prop.kind === 'trial_mirror') drawMirror(ctx, px, py, ts, k, !!this.beams.get(prop.trial ?? -1)?.pts.some((p, i) => i > 0 && p.x === prop.x && p.y === prop.y));
+        else {
+          const sh = this.runeShake > 0 ? Math.sin(this.runeShake * 62) * this.runeShake / 0.35 : 0;
+          drawRuneStone(ctx, px, py, ts, prop.rune ?? 0, k, sh);
+        }
+      }
+      ctx.restore();
+    }
+
     // Ground items
     for (const item of state.groundItems) {
       if (item.x === undefined || item.y === undefined) continue;
@@ -4850,129 +5012,6 @@ export class HybridDungeonRenderer {
       ctx.restore();
     }
 
-    // 10. Aşama: 9 Yeni Oda Türü Etkileşimli Nesne Çizimleri (Lahit, Vana, Eritme Ocağı, Ayna, Anı Sunağı, Kürsü, Esir, Terazi, Çöken Zemin!)
-    for (const prop of f.roomProps ?? []) {
-      const idx = prop.y * f.width + prop.x;
-      if (f.explored[idx] !== 1) continue;
-      const vis = f.visible[idx] === 1;
-      const [px, py] = tileToCss(prop.x, prop.y);
-      const ts = this.tileCssPx;
-      ctx.save();
-      if (!vis) ctx.globalAlpha = 0.42;
-      if (prop.kind === 'crumble') {
-        if (prop.crumbleTimer === -1) {
-          // Collapsed dark chasm rubble
-          ctx.fillStyle = '#070910';
-          ctx.beginPath(); ctx.ellipse(px + ts * 0.5, py + ts * 0.56, ts * 0.38, ts * 0.28, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = '#384159'; ctx.lineWidth = 1.6; ctx.stroke();
-        } else {
-          const warn = (prop.crumbleTimer ?? 0) > 0;
-          ctx.strokeStyle = warn ? '#ff8a3d' : '#1b2030';
-          ctx.lineWidth = warn ? 2.2 : 1.5;
-          ctx.beginPath();
-          ctx.moveTo(px + ts * 0.18, py + ts * 0.28); ctx.lineTo(px + ts * 0.48, py + ts * 0.52); ctx.lineTo(px + ts * 0.82, py + ts * 0.36);
-          ctx.moveTo(px + ts * 0.48, py + ts * 0.52); ctx.lineTo(px + ts * 0.34, py + ts * 0.80);
-          ctx.stroke();
-          if (warn) {
-            ctx.fillStyle = '#ffe082'; ctx.font = '800 10px sans-serif'; ctx.textAlign = 'center';
-            ctx.fillText(String(prop.crumbleTimer), px + ts * 0.5, py + ts * 0.45);
-          }
-        }
-      } else if (prop.kind === 'sarcophagus') {
-        ctx.fillStyle = prop.used ? '#252a38' : '#58627a';
-        ctx.strokeStyle = '#090b12'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.roundRect(px + ts * 0.16, py + ts * 0.14, ts * 0.68, ts * 0.72, 4); ctx.fill(); ctx.stroke();
-        if (!prop.used) {
-          ctx.fillStyle = '#7582a0';
-          ctx.fillRect(px + ts * 0.24, py + ts * 0.22, ts * 0.52, ts * 0.56);
-          if (prop.revealed) {
-            ctx.strokeStyle = prop.hasReward ? '#ffe066' : '#c77dff';
-            ctx.lineWidth = 2.2;
-            ctx.strokeRect(px + ts * 0.22, py + ts * 0.20, ts * 0.56, ts * 0.60);
-          }
-        } else {
-          ctx.fillStyle = '#0c0e16'; ctx.fillRect(px + ts * 0.26, py + ts * 0.24, ts * 0.48, ts * 0.52);
-        }
-      } else if (prop.kind === 'valve') {
-        ctx.strokeStyle = prop.used ? '#5c6678' : '#d9a443'; ctx.lineWidth = 3.2;
-        ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.5, ts * 0.28, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(px + ts * 0.24, py + ts * 0.5); ctx.lineTo(px + ts * 0.76, py + ts * 0.5);
-        ctx.moveTo(px + ts * 0.5, py + ts * 0.24); ctx.lineTo(px + ts * 0.5, py + ts * 0.76);
-        ctx.stroke();
-      } else if (prop.kind === 'smelter') {
-        ctx.fillStyle = '#2d2428'; ctx.strokeStyle = '#090b12'; ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.roundRect(px + ts * 0.14, py + ts * 0.20, ts * 0.72, ts * 0.64, 6); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = prop.used ? '#4d464a' : '#ff7b24';
-        ctx.beginPath(); ctx.ellipse(px + ts * 0.5, py + ts * 0.46, ts * 0.24, ts * 0.14, 0, 0, Math.PI * 2); ctx.fill();
-      } else if (prop.kind === 'mirror_panel') {
-        ctx.strokeStyle = '#9cf5ff'; ctx.lineWidth = 3.4;
-        ctx.beginPath(); ctx.moveTo(px + ts * 0.2, py + ts * 0.78); ctx.lineTo(px + ts * 0.8, py + ts * 0.22); ctx.stroke();
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.moveTo(px + ts * 0.24, py + ts * 0.72); ctx.lineTo(px + ts * 0.74, py + ts * 0.22); ctx.stroke();
-      } else if (prop.kind === 'memory_altar') {
-        ctx.fillStyle = '#2b3959'; ctx.strokeStyle = prop.used ? '#526080' : '#7ef4ff'; ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.52, ts * 0.30, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        if (!prop.used) {
-          ctx.fillStyle = '#ffe89c';
-          ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.52, ts * 0.10, 0, Math.PI * 2); ctx.fill();
-        }
-      } else if (prop.kind === 'lectern') {
-        ctx.fillStyle = '#5c3c20'; ctx.strokeStyle = '#090b12'; ctx.lineWidth = 2;
-        ctx.fillRect(px + ts * 0.36, py + ts * 0.46, ts * 0.28, ts * 0.38);
-        ctx.fillStyle = prop.used ? '#424757' : '#d9a443';
-        ctx.fillRect(px + ts * 0.22, py + ts * 0.28, ts * 0.56, ts * 0.22); ctx.strokeRect(px + ts * 0.22, py + ts * 0.28, ts * 0.56, ts * 0.22);
-      } else if (prop.kind === 'prisoner') {
-        if (!prop.used) {
-          ctx.fillStyle = '#6b7896'; ctx.strokeStyle = '#090b12'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.38, ts * 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.roundRect(px + ts * 0.32, py + ts * 0.52, ts * 0.36, ts * 0.32, 4); ctx.fill(); ctx.stroke();
-          // Iron cell bars across front!
-          ctx.strokeStyle = '#9aa8bf'; ctx.lineWidth = 2;
-          for (const bx of [0.25, 0.50, 0.75]) {
-            ctx.beginPath(); ctx.moveTo(px + ts * bx, py + ts * 0.18); ctx.lineTo(px + ts * bx, py + ts * 0.86); ctx.stroke();
-          }
-        }
-      } else if (prop.kind === 'scales') {
-        ctx.strokeStyle = prop.used ? '#5c6678' : '#f2be54'; ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(px + ts * 0.5, py + ts * 0.24); ctx.lineTo(px + ts * 0.5, py + ts * 0.80);
-        ctx.moveTo(px + ts * 0.20, py + ts * 0.34); ctx.lineTo(px + ts * 0.80, py + ts * 0.34);
-        ctx.stroke();
-        ctx.fillStyle = prop.used ? '#475063' : '#ffe285';
-        ctx.beginPath(); ctx.arc(px + ts * 0.22, py + ts * 0.52, ts * 0.11, 0, Math.PI); ctx.fill();
-        ctx.beginPath(); ctx.arc(px + ts * 0.78, py + ts * 0.52, ts * 0.11, 0, Math.PI); ctx.fill();
-      } else if (prop.kind === 'coat_basin' && prop.oil) {
-        const age = this.basinDrain.get(prop.id);
-        const { level, stir } = this.basinState(prop.id, !!prop.used);
-        if (age !== undefined) {
-          if (age > 0.8) this.basinDrain.delete(prop.id);
-          else this.basinDrain.set(prop.id, age + dt);
-        }
-        drawCoatBasin(ctx, px, py, ts, prop.oil, level, stir, t);
-      } else if (prop.kind === 'campfire') {
-        const goal = prop.used ? 0 : 1, was = this.trialEase.get(prop.id) ?? goal;
-        const k = was + Math.max(-dt / 0.8, Math.min(dt / 0.6, goal - was));
-        this.trialEase.set(prop.id, k);
-        drawCampfire(ctx, px, py, ts, t, k);
-      } else if (prop.kind.startsWith('trial_')) {
-        // Kol, levha ve rünler bir hâlden ötekine yumuşak geçer.
-        const goal = prop.kind === 'trial_plate' ? (f.trials?.[prop.trial ?? -1]?.open ? 1 : 0) : prop.kind === 'trial_mirror' ? prop.rune ?? 0 : prop.used ? 1 : 0;
-        const was = this.trialEase.get(prop.id) ?? goal;
-        const k = was + Math.max(-dt / 0.22, Math.min(dt / 0.22, goal - was));
-        this.trialEase.set(prop.id, k);
-        if (prop.kind === 'trial_lever') drawLever(ctx, px, py, ts, k);
-        else if (prop.kind === 'trial_plate') drawPlate(ctx, px, py, ts, k);
-        else if (prop.kind === 'trial_tablet') drawTablet(ctx, px, py, ts, f.trials?.[prop.trial ?? -1]?.order ?? []);
-        else if (prop.kind === 'trial_lamp') drawLamp(ctx, px, py, ts, ...DIRS[prop.rune ?? 0], t);
-        else if (prop.kind === 'trial_mirror') drawMirror(ctx, px, py, ts, k, !!this.beams.get(prop.trial ?? -1)?.pts.some((p, i) => i > 0 && p.x === prop.x && p.y === prop.y));
-        else {
-          const sh = this.runeShake > 0 ? Math.sin(this.runeShake * 62) * this.runeShake / 0.35 : 0;
-          drawRuneStone(ctx, px, py, ts, prop.rune ?? 0, k, sh);
-        }
-      }
-      ctx.restore();
-    }
     this.runeShake = Math.max(0, this.runeShake - dt);
     for (const tr of f.trials ?? []) {
       if (!tr.hut || f.explored[tr.y * f.width + tr.x] !== 1) continue;
@@ -6709,7 +6748,7 @@ export class HybridDungeonRenderer {
       const sz = this.tileCssPx * 0.92;
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(p * Math.PI * 2.5);
+      ctx.rotate(p * Math.PI * (ti.spin ?? 2.5));
       ctx.translate(-sz / 2, -sz / 2);
       drawItemIcon(ctx, ti.visual, sz, ti.quality ?? -1, ti.potionEffect);
       ctx.restore();

@@ -288,7 +288,32 @@ export function drawLever(ctx: Ctx, x: number, y: number, ts: number, pull: numb
   });
 }
 
-/** Levha. down: 0 yüksek, 1 basılı */
+/** Lahit. open: 0 kapalı, 1 kapağı yana kaymış */
+export function drawSarcophagus(ctx: Ctx, x: number, y: number, ts: number, open: number, glow?: string): void {
+  unit(ctx, x, y, ts, () => {
+    ctx.fillStyle = '#4a5469'; ctx.beginPath(); ctx.roundRect(8, 5, 32, 39, 3.5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#67738f'; ctx.fillRect(10, 6.2, 28, 2.6);
+    ctx.fillStyle = '#0b0d15'; ctx.beginPath(); ctx.roundRect(12.5, 10.5, 23, 28.5, 2); ctx.fill();
+    ctx.fillStyle = '#1b2030'; ctx.fillRect(12.5, 10.5, 23, 4.5);
+    const s = sm(open);
+    ctx.save();
+    ctx.translate(24 + 19 * s, 24 + 4 * s); ctx.rotate(0.2 * s);
+    ctx.fillStyle = '#7a86a3'; ctx.beginPath(); ctx.roundRect(-14, -17, 28, 33, 3.5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#8f9bb8'; ctx.beginPath(); ctx.roundRect(-10.5, -13.5, 21, 26, 2.5); ctx.fill();
+    // Kapakta kollarını kavuşturmuş ölü
+    ctx.strokeStyle = '#56617c'; ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.arc(0, -7, 3.6, 0, TAU);
+    ctx.moveTo(-6, 9.5); ctx.lineTo(-5, -1); ctx.quadraticCurveTo(0, -4, 5, -1); ctx.lineTo(6, 9.5);
+    ctx.moveTo(-4.6, 1.6); ctx.lineTo(3.4, 5.6); ctx.moveTo(4.6, 1.6); ctx.lineTo(-3.4, 5.6); ctx.stroke();
+    if (glow && s < 1) {
+      ctx.globalAlpha *= 1 - s; ctx.strokeStyle = glow; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-12.4, -15.4, 24.8, 29.8, 3); ctx.stroke();
+    }
+    ctx.restore();
+  });
+}
+
+/** Ağırlık levhası. down: 0 kalkık, 1 çökmüş */
 export function drawPlate(ctx: Ctx, x: number, y: number, ts: number, down: number): void {
   unit(ctx, x, y, ts, () => {
     ctx.fillStyle = '#12151e'; ctx.beginPath(); ctx.roundRect(5, 11, 38, 31, 4); ctx.fill();

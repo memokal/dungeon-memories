@@ -24,6 +24,8 @@ export interface FloorTrial {
   progress?: number;
   /** Gözcü Kapı: göz kamaştı, kaç tur göremez */
   blind?: number;
+  /** Ağırlık Kapısı: levhanın istediği yük (eski kayıtlarda yok) */
+  need?: number;
 }
 
 /** Taş odaların engelleri. Odun kapı yalnız Av Korusu'ndaki evde olur. */
@@ -37,21 +39,24 @@ export const TRIAL_GATE: Record<TrialId, Tile> = {
   chasm: Tile.Chasm, eye: Tile.EyeGate, mirror: Tile.IronGate,
 };
 
-/** Levhayı basılı tutan en az ağırlık */
-export const PLATE_WEIGHT = 6;
+/** Levhayı basılı tutan en az yük */
+export const plateNeed = (t: FloorTrial): number => t.need ?? 6;
 
 export const RUNE_NAMES = ['Ay', 'Göz', 'Alev', 'Dal', 'Dalga'];
 
 export const TRIAL_INFO: Record<TrialId, { name: string; hint: string; solved: string }> = {
   barricade: { name: 'Av Kulübesi', hint: 'Av Kulübesi: Kapısı odun. Ateş yakar, balta kırar. Korudaki kütükte bir balta, katın başka bir yerinde bir Ateş İksiri var.', solved: 'Kulübenin kapısı yandı.' },
   flame: { name: 'Sönmez Alev', hint: 'Sönmez Alev: Buz ya da su söndürür. Bu katta bir Buz İksiri var.', solved: 'Alev söndü, yol açık.' },
-  plate: { name: 'Ağırlık Kapısı', hint: `Ağırlık Kapısı: Yerdeki levhaya basınca kalkar, inince kapanır. Levhaya en az ${PLATE_WEIGHT} yüklük eşya bırak. Bu katta bir Ağırlık Taşı var.`, solved: 'Levha basılı kaldı, kapı açık.' },
+  plate: { name: 'Ağırlık Kapısı', hint: 'Ağırlık Kapısı: Yerdeki levhaya basınca kalkar, inince kapanır. Üstüne ağır bir silah ya da zırh bırak.', solved: 'Levha basılı kaldı, kapı açık.' },
   lever: { name: 'Kollu Kapı', hint: 'Kollu Kapı: Bu kapıyı açan kol katın başka bir odasında.', solved: 'Uzakta bir kapı gıcırdayarak kalktı.' },
   runes: { name: 'Rün Kapısı', hint: 'Rün Kapısı: Üç rün taşına doğru sırayla dokun. Sıra bu kattaki bir kitabede yazılı.', solved: 'Rünler sırayla yandı, kapı açık.' },
   chasm: { name: 'Uçurum', hint: 'Uçurum: Yalnız süzülerek geçilir. Karşıya varınca bir köprü yükselir. Bu katta bir Süzülme İksiri var.', solved: 'Derinden bir taş köprü yükseldi.' },
   eye: { name: 'Gözcü Kapı', hint: 'Gözcü Kapı: Göz seni gördükçe kapanır, görmeyince açılır. Bu katta bir Duman İksiri var.', solved: 'Göz seni kaybetti, kapı aralandı.' },
   mirror: { name: 'Ayna Odası', hint: 'Ayna Odası: Dokununca ayna döner. Işığı kapının üstündeki kristale düşür.', solved: 'Kristal parladı, kapı açıldı.' },
 };
+
+export const trialHint = (t: FloorTrial): string =>
+  t.id === 'plate' ? `${TRIAL_INFO.plate.hint} En az ${plateNeed(t)} yük ister. Bu katta o ağırlıkta bir taş da var.` : TRIAL_INFO[t.id].hint;
 
 export interface ChestSlot {
   tier: 'normal' | 'gold' | 'diamond';
