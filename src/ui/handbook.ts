@@ -1,11 +1,11 @@
 /** Kitapçık: oyunun kuralları, her satırda bir resim ve bir cümle. Resimler oyunun kendi çizimleridir. */
-import { FAMILIES } from '../core/bestiary';
+import { FAMILIES, KIND_SPECS } from '../core/bestiary';
 import { getItemMaterialSpec, MATERIAL_TIERS } from '../core/materials';
 import { EnemyKind, ItemQuality, TrialId, VisualStyleId, WeaponOilId } from '../core/types';
 import { drawHeroModular, drawHudIcon, drawItemIcon, drawMonsterCraft, HudIconKind } from '../render/art';
 import { drawCoatBasin } from '../render/coatfx';
 import { drawFloatIcon, FloatIcon } from '../render/floatfx';
-import { drawBarricade, drawFlameGate, drawIronGate, drawLever, drawPlate, drawRuneStone } from '../render/trialfx';
+import { drawFlameGate, drawIronGate, drawLever, drawPlate, drawRuneStone, drawWoodDoor } from '../render/trialfx';
 
 type Ctx = CanvasRenderingContext2D;
 type Pic = (ctx: Ctx, s: number) => void;
@@ -38,11 +38,27 @@ const FAMILY_FACE: Record<string, EnemyKind> = {
   undead: 'skeleton', beast: 'rat', ooze: 'slime', spirit: 'mirror_wraith', construct: 'rune_golem', human: 'duelist', ember: 'ember_beetle', fungus: 'spore_sac', deep: 'cistern_crab',
 };
 const gate: Record<TrialId, Pic> = {
-  barricade: (c, s) => drawBarricade(c, 0, 0, s), flame: (c, s) => drawFlameGate(c, 0, 0, s, 0.5),
+  barricade: (c, s) => drawWoodDoor(c, 0, 0, s), flame: (c, s) => drawFlameGate(c, 0, 0, s, 0.5),
   plate: (c, s) => drawPlate(c, 0, 0, s, 0), lever: (c, s) => drawLever(c, 0, 0, s, 0), runes: (c, s) => drawRuneStone(c, 0, 0, s, 1, 1),
 };
 
-const PAGES: Page[] = [
+/** Zaafına en az bir kez vurulmuş türler */
+export function knownFamilies(disc: Partial<Record<EnemyKind, Partial<Record<string, number>>>> | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const [kind, aff] of Object.entries(disc ?? {})) {
+    const fam = KIND_SPECS[kind as EnemyKind]?.family;
+    if (fam && Object.values(aff ?? {}).some((v) => (v ?? 0) > 1)) out.add(fam);
+  }
+  return out;
+}
+
+/** Tanınmayan tür: yalnız gölgesi görünür */
+const shade = (p: Pic): Pic => (c, s) => {
+  p(c, s);
+  c.save(); c.globalCompositeOperation = 'source-atop'; c.fillStyle = '#1d2333'; c.fillRect(0, 0, s, s); c.restore();
+};
+
+const pages = (known: ReadonlySet<string>): Page[] => [
   { id: 'tur', title: 'Tur', rows: [
     { pic: hero, title: 'Sen oynarsın, onlar oynar', text: 'Her adım, vuruş ya da büyü bir turdur. Sen durunca zindan da durur.' },
     { pic: hud('wait'), title: 'Bekle', text: 'Bir turu geçirir. Düşmanın sana gelmesini bekleyip ilk vuran sen ol.' },
@@ -51,25 +67,27 @@ const PAGES: Page[] = [
     { pic: item('food_ration'), title: 'Tokluk', text: '30\'un altında can ve mana yenilenmez, 0\'da canın azalır.' },
   ] },
   { id: 'vurus', title: 'Vuruş', rows: [
-    { pic: sign('slash'), title: 'Kesme', text: 'Kılıç ve balta. İnsana, balçığa ve mantara iyi işler.' },
-    { pic: sign('pierce'), title: 'Delme', text: 'Mızrak, hançer ve yay. Hayvana ve derin su canlısına iyi işler.' },
-    { pic: sign('crush'), title: 'Ezme', text: 'Topuz ve yumruk. İskeleti ve taş yapıyı kırar.' },
+    { pic: sign('slash'), title: 'Kesme', text: 'Kılıç ve balta keser.' },
+    { pic: sign('pierce'), title: 'Delme', text: 'Mızrak, hançer ve yay deler.' },
+    { pic: sign('crush'), title: 'Ezme', text: 'Topuz ve yumruk ezer. Her tür bir hasara zayıf, birine dayanıklıdır.' },
     { pic: foe('rat', true), title: 'Sürpriz', text: 'Uyuyan ya da seni görmeyen düşmana ilk vuruş kritiktir.' },
     { pic: water, title: 'Kaygan zemin', text: 'Suda ve buzda duran düşmana her vuruş kritiktir.' },
     { pic: sign('spike'), title: 'Kırmızı uyarı', text: 'Ağır darbe bir sonraki tur iner. Geri çekil.' },
   ] },
-  { id: 'canavar', title: 'Canavarlar', rows: Object.entries(FAMILIES).map(([id, f]) => ({
+  { id: 'canavar', title: 'Canavarlar', rows: Object.entries(FAMILIES).map(([id, f]) => (known.has(id) ? {
     pic: foe(FAMILY_FACE[id]), title: f.name, text: f.hint,
     weak: Object.entries(f.affinity).filter(([, v]) => v! > 1).map(([k]) => DAMAGE_ICON[k]),
     resist: Object.entries(f.affinity).filter(([, v]) => v! < 1).map(([k]) => DAMAGE_ICON[k]),
-  })) },
+  } : { pic: shade(foe(FAMILY_FACE[id])), title: f.name, text: 'Zaafına bir kez vurunca burada yazar.' })) },
   { id: 'sinav', title: 'Sınavlar', rows: [
-    { pic: item('chest_gold'), title: 'Sınav odası', text: 'Her katta bir ya da iki tane. Çözümü aynı katta, ödülü üç eşyadan biri.' },
-    { pic: gate.barricade, title: 'Kütük Barikat', text: 'Ateş yakar, balta parçalar.' },
+    { pic: item('chest'), title: 'Sandıklar', text: 'Her katta iki sandık, hepsi bir sınavın arkasında. Çözümü aynı katta. Merdivene giden yol sınav istemez.' },
+    { pic: gate.barricade, title: 'Av Kulübesi', text: 'Av Korusu\'nda. Kapıyı ateş yakar, balta kırar. Yangın içerideki kâğıda da sıçrar, balta sesi canavar çeker.' },
     { pic: gate.flame, title: 'Sönmez Alev', text: 'Buz ya da su söndürür.' },
     { pic: gate.plate, title: 'Ağırlık Kapısı', text: 'Levhaya en az 6 yüklük eşya bırak, kapı açık kalsın.' },
     { pic: gate.lever, title: 'Kollu Kapı', text: 'Kolu katın başka bir odasında bul ve çek.' },
     { pic: gate.runes, title: 'Rün Kapısı', text: 'Kitabedeki sırayı bul, taşlara o sırayla dokun.' },
+    { pic: item('key_gold'), title: 'Altın Sandık', text: 'En az Mitril eşya ya da 2. seviye kitap. Anahtarı bir canavarın belinde, bir bekçinin başında ya da bir sınavın arkasında.' },
+    { pic: item('chest_diamond'), title: 'Elmas Sandık', text: 'En az Ay Çeliği eşya ya da 3. seviye kitap. Çok nadir, yolu her seferinde başka.' },
     { pic: (c, s) => drawIronGate(c, 0, 0, s, 0.35), title: 'İçeride kalmak', text: 'Her engel içeriden açılır, kapana kısılmazsın.' },
   ] },
   { id: 'zemin', title: 'Zemin', rows: [
@@ -84,7 +102,6 @@ const PAGES: Page[] = [
     { pic: item('potion_red'), title: 'Şişe çatlar', text: 'Donan iksir kırılabilir, içindeki yere dökülür.' },
     { pic: item('food_raw_meat'), title: 'Et pişer', text: 'Ateşteki çiğ et pişmiş ete dönüşür.' },
     { pic: sign('wind'), title: 'Savrulma', text: 'Hortum, güçlü rüzgâr ve dalga eşyaları sürükler.' },
-    { pic: item('chest'), title: 'Sandık', text: 'Üç eşyadan birini seçersin. Altın ve elmas sandık anahtar ister.' },
   ] },
   { id: 'buyu', title: 'Büyü', rows: [
     { pic: item('tome_fire'), title: 'Kitap', text: 'Yeterli Zekan varsa okursun, büyüyü kalıcı öğrenirsin.' },
@@ -109,13 +126,14 @@ const PAGES: Page[] = [
 ];
 
 /** Kitapçığı kurar: üstte bölümler, altta seçili bölümün satırları */
-export function renderHandbook(tabs: HTMLElement, body: HTMLElement, active = PAGES[0].id): void {
+export function renderHandbook(tabs: HTMLElement, body: HTMLElement, known: ReadonlySet<string>, active = 'tur'): void {
+  const PAGES = pages(known);
   tabs.innerHTML = '';
   for (const p of PAGES) {
     const b = document.createElement('button');
     b.className = `hb-tab${p.id === active ? ' on' : ''}`;
     b.textContent = p.title;
-    b.addEventListener('click', () => renderHandbook(tabs, body, p.id));
+    b.addEventListener('click', () => renderHandbook(tabs, body, known, p.id));
     tabs.appendChild(b);
   }
   tabs.querySelector<HTMLElement>('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });

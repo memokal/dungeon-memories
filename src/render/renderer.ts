@@ -10,7 +10,7 @@ import { defaultVisualWeaponWeight, drawArrowGraphic, drawChestAnimated, drawDea
 import { compactFloatText, drawFloatIcon, FloatIcon } from './floatfx';
 import { BASIN_GLOW, drawCoatBasin, drawPoisonOverlay, fxDrawIn, fxOilHit } from './coatfx';
 import { WEAPON_OILS } from '../core/oils';
-import { drawBarricade, drawFlameGate, drawIronGate, drawLever, drawPlate, drawRuneStone, drawTablet, fxGate } from './trialfx';
+import { drawBloodSeal, drawFlameGate, drawHutRoof, drawIronGate, drawLever, drawPlate, drawRuneStone, drawTablet, drawWoodDoor, fxBloodPrice, fxGate, fxShardJoin, paintLogWall } from './trialfx';
 import { GOLEM_FOOTFALL, GOLEM_STEP_DUR, GolemPose, golemSettle, golemTravel } from './golem';
 import { BOTTLE_FREEZE_BREAK, flightPose, fxBottleFreeze, fxPaperBurn, ItemFlight } from './itemfx';
 import { getWeaponClassFromVisual } from '../core/weaponSkills';
@@ -1261,8 +1261,14 @@ export class HybridDungeonRenderer {
       } else if (ev.type === 'gate_open' && ev.trial) {
         const id = ev.trial;
         const at = ev.stage === 'world' ? (id === 'plate' ? 0.10 : worldAt) : events.some((q) => q.type === 'throw') ? shatterBaseDelay : id === 'lever' ? 0.20 : mainEv ? mainImpact : 0.06;
-        this.addFx(fxGate(ev.x, ev.y, id, at));
-        this.schedule(at, () => sfx.gateOpen(id));
+        this.addFx(fxGate(ev.x, ev.y, id, at, ev.broken));
+        this.schedule(at, () => { if (ev.broken && id === 'barricade') sfx.woodSplit(); else sfx.gateOpen(id); });
+      } else if (ev.type === 'blood_price') {
+        this.addFx(fxBloodPrice(ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.x, ev.y));
+        sfx.dipWeapon('blood');
+      } else if (ev.type === 'shard_join') {
+        this.addFx(fxShardJoin(ev.x, ev.y, ev.value === 3));
+        this.schedule(0.3, () => sfx.runeTouch(true, ev.value === 3 ? 4 : 1));
       } else if (ev.type === 'gate_close') {
         sfx.gateClose();
       } else if (ev.type === 'trial_lever') {
@@ -4390,6 +4396,7 @@ export class HybridDungeonRenderer {
       }
       ctx.translate(ix + (this.tileCssPx - iconSize) / 2, iy + (this.tileCssPx - iconSize) / 2 + bob - (isChest ? 4 : 2));
       drawItemIcon(ctx, item.visual, iconSize, item.quality ?? -1, potEff, item.bonusElement, item.bookTier ?? 1, scrEff);
+      if (item.priceLock) drawBloodSeal(ctx, iconSize / 2, iconSize * 0.5, iconSize * 0.9);
       if (item.enchant && item.enchant > 0) {
         ctx.font = '900 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
         ctx.textAlign = 'right';
@@ -4724,6 +4731,23 @@ export class HybridDungeonRenderer {
     }
     this.runeShake = Math.max(0, this.runeShake - dt);
     for (const tr of f.trials ?? []) {
+      if (!tr.hut || f.explored[tr.y * f.width + tr.x] !== 1) continue;
+      // Ev: çatı kapı açılana kadar içeriyi örter, açılınca yavaşça kalkar.
+      const key = -(tr.y * f.width + tr.x + 1) - 0.5, goal = tr.open ? 0 : 1;
+      const k = Math.max(0, Math.min(1, (this.trialEase.get(key) ?? goal) + Math.sign(goal - (this.trialEase.get(key) ?? goal)) * dt / 0.7));
+      this.trialEase.set(key, k);
+      if (k <= 0) continue;
+      const v = tr.vault, ts = this.tileCssPx;
+      // Kapının duvarı açıkta kalır, gerisi çatının altında.
+      const x0 = v.x - (tr.dx > 0 ? 0 : 1), y0 = v.y - (tr.dy > 0 ? 0 : 1);
+      const w = v.w + (tr.dx ? 1 : 2), h = v.h + (tr.dy ? 1 : 2);
+      const [px, py] = tileToCss(x0, y0), [dxp, dyp] = tileToCss(tr.x, tr.y);
+      ctx.save();
+      if (f.visible[tr.y * f.width + tr.x] !== 1) ctx.globalAlpha = 0.5;
+      drawHutRoof(ctx, px, py, w * ts, h * ts, ts, k * k * (3 - 2 * k), { x: dxp, y: dyp, dy: tr.dy });
+      ctx.restore();
+    }
+    for (const tr of f.trials ?? []) {
       const idx = tr.y * f.width + tr.x, tl = f.tiles[idx] as Tile;
       const key = -(idx + 1);
       if (tl < Tile.Barricade) { this.trialEase.set(key, 1); continue; }
@@ -4733,7 +4757,7 @@ export class HybridDungeonRenderer {
       const [px, py] = tileToCss(tr.x, tr.y), ts = this.tileCssPx;
       ctx.save();
       if (f.visible[idx] !== 1) ctx.globalAlpha = 0.42;
-      if (tl === Tile.Barricade) drawBarricade(ctx, px, py, ts, 3 - (f.doorHp?.[`${tr.x},${tr.y}`] ?? 3));
+      if (tl === Tile.Barricade) drawWoodDoor(ctx, px, py, ts, 3 - (f.doorHp?.[`${tr.x},${tr.y}`] ?? 3));
       else if (tl === Tile.FlameGate) drawFlameGate(ctx, px, py, ts, t);
       else drawIronGate(ctx, px, py, ts, up * up);
       ctx.restore();
@@ -5250,6 +5274,18 @@ export class HybridDungeonRenderer {
           ctx.restore();
         }
         if ((e.poisonTurns ?? 0) > 0 && statusLive) drawPoisonOverlay(ctx, ex, ey, ts, t, e.id);
+        if (e.carriesKey && statusLive) {
+          // Belinde asılı anahtar: yürürken sallanır.
+          const ks = ts * 0.52;
+          ctx.save();
+          ctx.translate(ex + ts * 0.74, ey + ts * 0.46);
+          ctx.strokeStyle = '#0b0d14'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(0, -ts * 0.07); ctx.lineTo(0, 0); ctx.stroke();
+          ctx.rotate(Math.sin(t * 2.6 + e.id) * 0.16 - 0.78);
+          ctx.translate(-ks * 0.72, -ks * 0.28);
+          drawItemIcon(ctx, e.carriesKey === 'gold' ? 'key_gold' : e.carriesKey === 'diamond' ? 'key_diamond' : 'key_shard_1', ks);
+          ctx.restore();
+        }
         if (e.isShrineLeader) {
           ctx.save();
           const cx = ex + ts * 0.5;
@@ -7464,6 +7500,10 @@ export class HybridDungeonRenderer {
     if (tile === Tile.Wall || tile === Tile.SecretDoor) {
       const n = isOpen(at(gx, gy - 1));
       const s = isOpen(at(gx, gy + 1));
+      if (f.trials?.some((q) => q.hut && gx >= q.vault.x - 1 && gx <= q.vault.x + q.vault.w && gy >= q.vault.y - 1 && gy <= q.vault.y + q.vault.h)) {
+        paintLogWall(ctx, x, y, ts, s);
+        return;
+      }
       const w = isOpen(at(gx - 1, gy));
       const e = isOpen(at(gx + 1, gy));
       const nw = isOpen(at(gx - 1, gy - 1));

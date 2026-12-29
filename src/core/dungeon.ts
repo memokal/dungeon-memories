@@ -13,7 +13,7 @@ import {
   COAT_ROOMS,
 } from './rooms';
 import { WEAPON_OIL_IDS, WEAPON_OILS } from './oils';
-import { carveTrialVault, FloorTrial, isInsideVault, PLATE_WEIGHT, RUNE_NAMES, TRIAL_GATE, TRIAL_IDS } from './trials';
+import { carveTrialVault, FloorChestPlan, FloorTrial, PLATE_WEIGHT, rollStagePlan, RUNE_NAMES, TRIAL_GATE } from './trials';
 import {
   ChestTier,
   DungeonFloor,
@@ -37,6 +37,7 @@ import {
   PotionColorId,
   PotionEffectId,
   RoomPlacementMeta,
+  TrialRewardId,
   ScrollEffectId,
   ScrollGlyphId,
   SpellBookTier,
@@ -1988,8 +1989,7 @@ export function createChestItem(
   tier: ChestTier,
   x: number,
   y: number,
-  depth: number,
-  keyGuaranteedQuality = false
+  depth: number
 ): Item {
   if (tier === 'food') {
     return {
@@ -2004,7 +2004,7 @@ export function createChestItem(
       id, kind: 'chest', visual: 'chest_diamond', chestTier: 'diamond',
       name: 'Elmas Sandık',
       desc: 'Elmas Anahtar ile açılır. Çok değerli ganimet barındırır.',
-      x, y, power: depth + 2, keyGuaranteedQuality, rarity: 'memory',
+      x, y, power: depth + 2, rarity: 'memory',
     };
   }
   if (tier === 'gold') {
@@ -2012,7 +2012,7 @@ export function createChestItem(
       id, kind: 'chest', visual: 'chest_gold', chestTier: 'gold',
       name: 'Altın Sandık',
       desc: 'Altın Anahtar ile açılır. Değerli ganimet barındırır.',
-      x, y, power: depth + 1, keyGuaranteedQuality, rarity: 'rare',
+      x, y, power: depth + 1, rarity: 'rare',
     };
   }
   return {
@@ -2023,12 +2023,22 @@ export function createChestItem(
   };
 }
 
-export function rollGuaranteedQualityOrArtifact(depth: number, id: number): Item {
-  // Hard-difficulty absent-key chests: GUARANTEED Mitril (0) or higher (+1..+3) gear OR Artifact!
+export const isKeyShard = (it: Item): boolean => it.visual === 'key_shard_1' || it.visual === 'key_shard_2';
+
+/** Elmas Anahtar'ın üçte biri. İkinci parça alınca birleşir, üçüncüsüyle anahtar tamamlanır. */
+export function createKeyShard(id: number, x?: number, y?: number): Item {
+  return {
+    id, kind: 'stone', visual: 'key_shard_1', name: 'Kırık Elmas Anahtar', rarity: 'memory', power: 0, qty: 1, x, y,
+    desc: 'Üçe bölünmüş bir anahtar. Kopan yerleri öteki parçalara tam uyar.',
+  };
+}
+
+/** En az verilen malzemede ekipman ya da artifakt: kilitli sandıkların içi */
+export function rollGuaranteedQualityOrArtifact(depth: number, id: number, minQuality: ItemQuality = 0): Item {
   if (Math.random() < 0.35) {
     return applyQualityToItem({ id, ...pick(ARTIFACT_CATALOG) }, 0);
   }
-  const q = rollItemQuality(depth + 2, 0); // Guaranteed Mitril (0) .. Yeşimtaşı (+3)!
+  const q = rollItemQuality(depth + 2, minQuality);
   for (let tries = 0; tries < 24; tries++) {
     const candidate = rollRandomLoot(depth, id, q);
     if (
@@ -2057,6 +2067,9 @@ function pickFloorLayout(depth: number, biomeId: string): FloorLayoutId {
   if (biomeId === 'palace') return r < 0.52 ? 'shifting' : r < 0.72 ? 'ring' : 'standard';
   return r < 0.25 ? 'ring' : 'standard';
 }
+
+/** Sınav odasının içinde ne var */
+type VaultPrize = { kind: 'chest'; tier: 'normal' | 'diamond'; reward?: TrialRewardId } | { kind: 'key'; tier: 'gold' | 'diamond' };
 
 export function generateFloor(
   depth: number,
@@ -2275,7 +2288,9 @@ export function generateFloor(
   rooms[exitIdx].roomType = 'exit';
 
   // Controlled-Random Room Assignment Planner (enforces depth quotas & caps!)
-  assignControlledRoomMechanics(rooms, depth, profile, plan, (room, x, y, w, h) => {
+  const chestPlan: FloorChestPlan = plan.chestPlan
+    ?? rollStagePlan(getBiome(depth).index).floors[getFloorStep(depth) - 1] ?? { chests: [], trials: [] };
+  assignControlledRoomMechanics(rooms, depth, profile, { ...plan, chestPlan }, (room, x, y, w, h) => {
     if (x < 3 || y < 3 || x + w > width - 3 || y + h > height - 3) return false;
     if (layoutId === 'river_split' && x <= riverX + 3 && x + w >= riverX - 1) return false;
     const blocks = rooms.filter((r) => r !== room) as Array<{ x: number; y: number; w: number; h: number }>;
@@ -2557,12 +2572,52 @@ export function generateFloor(
     }
   }
 
-  // SINAV ODALARI: kapılardan önce oyulur, tek girişleri engelin karesidir.
+  // SANDIKLAR: hepsi bir sınavın arkasında. Sandığını kendi koruyan odalar payını önce alır, kalanlara oda oyulur.
   const trials: FloorTrial[] = [];
-  for (const id of plan.trials ?? [pick(TRIAL_IDS)]) {
-    const t = carveTrialVault({ width, height, get: getTile, set: setTile }, id, rooms, trials);
-    if (t) trials.push(t);
+  /** Kasaların içindekiler, trials ile aynı sırada */
+  const prizes: VaultPrize[] = [];
+  const gates = [...chestPlan.trials];
+  const carve = (prize: VaultPrize, hut = false): boolean => {
+    const id = hut ? 'barricade' : gates.shift() ?? 'flame';
+    const t = carveTrialVault({ width, height, get: getTile, set: setTile }, id, rooms, trials, hut);
+    if (!t) return false;
+    trials.push(t);
+    prizes.push(prize);
+    return true;
+  };
+  const looseRewards = chestPlan.chests.filter((c) => c.tier === 'normal').map((c) => c.reward ?? 'gear');
+  /** Kendi odasında duran sandıklar */
+  const roomChests = new Map<number, TrialRewardId>();
+  if (rooms.some((r) => r.roomType === 'spell_shrine')) {
+    // Büyü Mabedi'nin sandığı kitap verir; katın en az eksikliği duyulacak ödülünün yerine geçer.
+    const drop = (['book', 'trinket', 'gear', 'kit'] as const).find((r) => looseRewards.includes(r));
+    if (drop) looseRewards.splice(looseRewards.indexOf(drop), 1);
   }
+  for (const r of rooms) {
+    if (r.roomType !== 'monster_sanctuary' && r.roomType !== 'trap_vault' && r.roomType !== 'crumbling_floor') continue;
+    const rw = looseRewards.shift();
+    if (rw) roomChests.set(r.id, rw);
+  }
+  if (rooms.some((r) => r.roomType === 'feast_grove') && looseRewards.length && carve({ kind: 'chest', tier: 'normal', reward: looseRewards[0] }, true)) looseRewards.shift();
+  /** Yer bulunamayan ya da açıkta duran sandıklar: başlarında bir bekçi uyur */
+  const guardedChests: Array<{ tier: ChestTier; reward?: TrialRewardId }> = [];
+  for (const reward of looseRewards) if (!carve({ kind: 'chest', tier: 'normal', reward })) guardedChests.push({ tier: 'normal', reward });
+  let chainCarrier = false;
+  const openLocked: Array<{ tier: 'gold' | 'diamond'; key: 'room' | 'vault' | 'carrier' | 'guard' | 'none' }> = [];
+  for (const c of chestPlan.chests) {
+    if (c.tier === 'gold') {
+      const inRoom = rooms.some((r) => r.roomType === 'key_vault' || r.roomType === 'duelist_hall');
+      openLocked.push({ tier: 'gold', key: inRoom ? 'room' : Math.random() < 0.5 && carve({ kind: 'key', tier: 'gold' }) ? 'vault' : 'carrier' });
+    } else if (c.tier === 'diamond' && c.quest === 'chain') {
+      const key = carve({ kind: 'key', tier: 'diamond' }) ? 'vault' as const : 'carrier' as const;
+      if (!carve({ kind: 'chest', tier: 'diamond' })) openLocked.push({ tier: 'diamond', key });
+      else if (key === 'carrier') chainCarrier = true;
+    } else if (c.tier === 'diamond') {
+      openLocked.push({ tier: 'diamond', key: c.quest === 'guard' ? 'guard' : 'none' });
+    }
+  }
+  const bloodChest = chestPlan.chests.some((c) => c.quest === 'price');
+  if (richHardMode) openLocked.push({ tier: 'gold', key: 'carrier' });
 
   // Natural Door Placement: wide 2-tile passages stay open stone archways; even 1-tile thresholds only place doors selectively!
   const hasNearbyDoor = (dx0: number, dy0: number): boolean => {
@@ -2771,12 +2826,12 @@ export function generateFloor(
   };
   trials.forEach((t, ti) => {
     const front = { x: t.x - t.dx, y: t.y - t.dy };
-    setTile(front.x, front.y, Tile.Floor);
+    setTile(front.x, front.y, t.hut ? Tile.Meadow : Tile.Floor);
     occupied.add(`${front.x},${front.y}`);
     trialGoals.push(front);
     if (placeTrialProps(t, ti)) return;
     // Oda dar geldi: yer istemeyen bir engele çevir.
-    t.id = trials.some((o) => o !== t && o.id === 'flame') ? 'barricade' : 'flame';
+    t.id = 'flame';
     setTile(t.x, t.y, TRIAL_GATE[t.id]);
   });
 
@@ -2793,14 +2848,6 @@ export function generateFloor(
     }
     return null;
   };
-
-  // Starter room chest on Floor 1
-  if (depth === 1) {
-    const s1 = freeSpotInRoom(startRoom);
-    if (s1) {
-      items.push(createChestItem(nextId++, 'normal', s1.x, s1.y, 1));
-    }
-  }
 
   const createEnemy = (kind: EnemyKind, x: number, y: number): Enemy =>
     createEnemyForDepth(kind, depth, nextId++, x, y);
@@ -2824,16 +2871,35 @@ export function generateFloor(
     return true;
   };
 
+  let shardPlaced = false;
   // Sınavların çözümleri ve sandıkları. Çözüm, engelin olduğu odada durmaz.
   trials.forEach((t, ti) => {
-    const v = t.vault;
-    const chest = createChestItem(nextId++, 'normal', v.x + (v.w >> 1), v.y + (v.h >> 1), depth);
-    chest.visual = 'chest_gold';
-    chest.name = 'Sınav Sandığı';
-    chest.desc = 'Sınavı geçene açık. İçinden bir şey seçersin.';
-    chest.trialReward = plan.rewards?.[ti] ?? 'gear';
-    items.push(chest);
-    if (getTile(chest.x!, v.y - 1) === Tile.Wall) torches.push({ x: chest.x!, y: v.y - 1 });
+    const v = t.vault, prize = prizes[ti];
+    const mid = { x: v.x + (v.w >> 1), y: v.y + (v.h >> 1) };
+    if (prize.kind === 'key') items.push(createKeyItem(nextId++, prize.tier, mid.x, mid.y));
+    else {
+      const chest = createChestItem(nextId++, prize.tier, mid.x, mid.y, depth);
+      if (prize.tier === 'normal') chest.trialReward = prize.reward ?? 'gear';
+      items.push(chest);
+      if (!shardPlaced && chestPlan.shard && getFloorStep(depth) === 1) {
+        items.push(createKeyShard(nextId++, mid.x - 1, mid.y));
+        shardPlaced = true;
+      }
+    }
+    if (t.hut) {
+      // Kiler: kapı yanarsa çiğ et pişer.
+      const shelf: Array<[string, number]> = [['raw_meat', difficulty === 'hard' ? 1 : 2], ['ration', difficulty === 'easy' ? 2 : 1], ['apple', 1]];
+      const spots: Array<{ x: number; y: number }> = [];
+      for (let y = v.y; y < v.y + v.h; y++) for (let x = v.x; x < v.x + v.w; x++) {
+        if ((x !== mid.x || y !== mid.y) && (x !== t.x + t.dx || y !== t.y + t.dy)) spots.push({ x, y });
+      }
+      spots.sort(() => Math.random() - 0.5);
+      for (const [food, n] of shelf) {
+        const sp = spots.pop();
+        if (sp) items.push(createFoodItem(nextId++, food as Parameters<typeof createFoodItem>[1], n, sp.x, sp.y));
+      }
+    }
+    if (getTile(mid.x, v.y - 1) === Tile.Wall && !t.hut) torches.push({ x: mid.x, y: v.y - 1 });
     if (t.id === 'lever' || t.id === 'runes') return;
     const away = rooms.filter((r) => !inRoom(r, t.x - t.dx, t.y - t.dy) && r.roomType !== 'duelist_hall' && r.roomType !== 'feast_grove');
     for (const r of [...away.sort(() => Math.random() - 0.5), startRoom]) {
@@ -2852,9 +2918,6 @@ export function generateFloor(
     }
   });
 
-  const lockedChestsOnFloor: Item[] = [];
-
-  // TEHDİT BÜTÇESİ: katın gücü canavar sayısıyla değil, canavarların tehdit puanı toplamıyla ölçülür (Kolay -%20 / Zor +%20).
   const diffEnemyMult = (difficulty === 'easy' ? 0.8 : difficulty === 'hard' ? 1.2 : 1.0) * (richHardMode ? 1.25 : 1.0);
   let threatLeft = (profile.threatMin + Math.random() * (profile.threatMax - profile.threatMin)) * diffEnemyMult;
   // #24 Nehir alt taş geçidindeki sarnıç nöbetçisi!
@@ -2863,22 +2926,6 @@ export function generateFloor(
     enemies.push(createEnemy(guardKind, riverGuardSpot.x, riverGuardSpot.y));
     occupied.add(`${riverGuardSpot.x},${riverGuardSpot.y}`);
     threatLeft = Math.max(1, threatLeft - KIND_SPECS[guardKind].threat * 0.6);
-  }
-  // #29 Zor + Zengin kat ödülü: ekstra kaliteli sandık & 1 garanti Mitril+/Artifakt ganimeti!
-  if (richHardMode) {
-    const bonusRooms = rooms.filter((_, i) => i > 0 && i !== exitIdx);
-    const br = bonusRooms.length > 0 ? pick(bonusRooms) : exitRoom;
-    const sp = freeSpotInRoom(br);
-    if (sp) {
-      items.push(createChestItem(nextId++, 'gold', sp.x, sp.y, depth + 1, true));
-    }
-    const sp2 = freeSpotInRoom(br);
-    if (sp2) {
-      const qualItem = rollGuaranteedQualityOrArtifact(depth, nextId++);
-      qualItem.x = sp2.x;
-      qualItem.y = sp2.y;
-      items.push(qualItem);
-    }
   }
   // Yemek Odası muhafızları da aynı bütçeden: o oda çıktı diye kat kendiliğinden zorlaşmaz.
   const feastReserve = rooms.some((r) => r.roomType === 'feast_grove') ? Math.min(6, threatLeft * 0.34) : 0;
@@ -2920,33 +2967,12 @@ export function generateFloor(
     }
   }
 
-  for (let i = 1; i < rooms.length; i++) {
-    const r = rooms[i];
-    const def = ROOM_REGISTRY[r.roomType];
-
-    // Room-specific guaranteed center chest (e.g. Trap Vault -> Gold or Diamond locked chest!)
-    if (def.guaranteedChest) {
-      const key = `${r.cx},${r.cy}`;
-      if (!occupied.has(key) && getTile(r.cx, r.cy) === Tile.Floor) {
-        occupied.add(key);
-        const tier: ChestTier = Math.random() < 0.35 ? 'diamond' : 'gold';
-        const ch = createChestItem(nextId++, tier, r.cx, r.cy, depth);
-        items.push(ch);
-        lockedChestsOnFloor.push(ch);
-      }
-    }
-
-    if (r.roomType === 'forge' || r.roomType === 'armory' || r.roomType === 'duelist_hall' || r.roomType === 'key_vault' || r.roomType === 'feast_grove' || def.guaranteedChest) continue;
-
-    // No loose random items on dungeon floors! Only Chests spawn in rooms; items drop from slain monsters & chests.
-    const lootSpot = freeSpotInRoom(r);
-    if (lootSpot && Math.random() < 0.06) {
-      const chestRoll = Math.random();
-      const tier: ChestTier = chestRoll < 0.22 ? 'diamond' : chestRoll < 0.56 ? 'gold' : 'normal';
-      const ch = createChestItem(nextId++, tier, lootSpot.x, lootSpot.y, depth);
-      items.push(ch);
-      if (tier !== 'normal') lockedChestsOnFloor.push(ch);
-    }
+  // Tuzak Mahzeni: sandık odanın ortasında, sınavı çevresindeki tuzaklar.
+  for (const r of rooms) {
+    const reward = r.roomType === 'trap_vault' ? roomChests.get(r.id) : undefined;
+    if (!reward) continue;
+    occupied.add(`${r.cx},${r.cy}`);
+    items.push({ ...createChestItem(nextId++, 'normal', r.cx, r.cy, depth), trialReward: reward });
   }
 
   const forgeRooms = rooms.filter((r) => r.roomType === 'forge');
@@ -3107,15 +3133,16 @@ export function generateFloor(
       }
     }
 
-    // 2. Spawn Food Chest (100% on Kat 1, 80% on deeper floors) guarded by AT LEAST 3 monsters right around it!
-    if (depth === 1 || Math.random() < 0.80) {
+    // 2. Ev kapısının önünde (ev sığmadıysa ortada duran erzağın çevresinde) en az 3 bekçi!
+    {
+      const hut = trials.find((t) => t.hut);
       const centerT = getTile(fr.cx, fr.cy);
-      const chestSpot = !occupied.has(`${fr.cx},${fr.cy}`) && (centerT === Tile.Meadow || centerT === Tile.Grass || centerT === Tile.Floor)
+      const chestSpot = hut ? { x: hut.x - hut.dx, y: hut.y - hut.dy } : !occupied.has(`${fr.cx},${fr.cy}`) && (centerT === Tile.Meadow || centerT === Tile.Grass || centerT === Tile.Floor)
         ? { x: fr.cx, y: fr.cy }
         : freeSpotInRoom(fr);
       if (chestSpot) {
         occupied.add(`${chestSpot.x},${chestSpot.y}`);
-        items.push(createChestItem(nextId++, 'food', chestSpot.x, chestSpot.y, depth));
+        if (!hut) items.push(createFoodItem(nextId++, 'ration', 2, chestSpot.x, chestSpot.y));
 
         // Gather walkable tiles around the Food Chest sorted by closeness so >= 3 guards stand watch!
         const guardTiles: Array<{ x: number; y: number; dist: number }> = [];
@@ -3257,75 +3284,94 @@ export function generateFloor(
     }
   }
 
-  // 3-TIER CHEST & DIFFICULTY-AWARE KEY PLACEMENT!
-  // Sınav odaları katın ödülünü zaten taşıyor; kilitli sandık her iki kattan birinde çıkar.
-  if (lockedChestsOnFloor.length === 0 && Math.random() < 0.5) {
-    const candidateRoom = rooms.find((r) => r.roomType === 'standard' || r.roomType === 'overgrown_grove' || r.roomType === 'submerged_chamber');
-    const spot = candidateRoom ? freeSpotInRoom(candidateRoom) : null;
-    if (spot) {
-      const tier: ChestTier = Math.random() < 0.35 ? 'diamond' : 'gold';
-      const ch = createChestItem(nextId++, tier, spot.x, spot.y, depth);
-      items.push(ch);
-      lockedChestsOnFloor.push(ch);
+  // KİLİTLİ SANDIKLAR VE ANAHTARLARI: anahtar bir odada bekçili durur, bir canavarın üstündedir ya da sınavın arkasındadır.
+  const plainRooms = rooms.filter((r, i) => i > 0 && i !== exitIdx && (r.roomType === 'standard' || r.roomType === 'overgrown_grove' || r.roomType === 'submerged_chamber' || r.roomType === 'pillar_arena'));
+  /** Yol kapatmayan bir yer: önce sıradan odalar, sonra başlangıç dışındaki her yer */
+  const chestSpot = (): { x: number; y: number; room: RoomRect } | null => {
+    const others = rooms.filter((r, i) => i > 0 && !plainRooms.includes(r) && r.roomType !== 'feast_grove' && r.roomType !== 'master_hut' && r.roomType !== 'spell_shrine');
+    for (const r of [...[...plainRooms].sort(() => Math.random() - 0.5), ...others.sort(() => Math.random() - 0.5)]) {
+      const sp = stoneSpot(r);
+      if (sp) return { ...sp, room: r };
     }
+    const r = plainRooms[0] ?? exitRoom, sp = freeSpotInRoom(r);
+    return sp ? { ...sp, room: r } : null;
+  };
+  /** Eşyanın başında uyuyan bekçi: eşya alınınca uyanır. */
+  const addGuard = (at: { x: number; y: number }, strong: boolean): Enemy | null => {
+    const around: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+    const side = around.map(([ox, oy]) => ({ x: at.x + ox, y: at.y + oy }))
+      .find((p) => isWalkableTile(getTile(p.x, p.y)) && !occupied.has(`${p.x},${p.y}`));
+    if (!side) return null;
+    occupied.add(`${side.x},${side.y}`);
+    const tough = [...profile.enemyWeights].sort((a, b) => KIND_SPECS[b.kind].threat - KIND_SPECS[a.kind].threat)[0].kind;
+    const g = createEnemy(strong ? tough : pickEnemyWithin(profile, 2.5) ?? pickWeightedEnemy(profile), side.x, side.y);
+    g.maxHp = g.hp = Math.round(g.maxHp * (strong ? 2.1 : 1.35));
+    g.dmg = Math.round(g.dmg * (strong ? 1.35 : 1.1));
+    if (strong) g.prot += 1;
+    g.xpValue = Math.round(g.xpValue * (strong ? 2.4 : 1.4));
+    g.name = strong ? `Elmas Bekçisi ${g.name}` : `Bekçi ${g.name}`;
+    g.state = 'sleeping';
+    enemies.push(g);
+    return g;
+  };
+  /** Anahtarı katta gezen bir canavarın üstüne verir; anahtar belinde asılı görünür. */
+  const giveToCarrier = (what: 'gold' | 'diamond' | 'shard'): void => {
+    const fits = (en: Enemy) => en.hp > 0 && !en.isBoss && !en.passiveUntilHit && !en.guaranteedDrop && en.kind !== 'deer' && en.kind !== 'dummy' && en.kind !== 'statue' && en.kind !== 'spore_sac'
+      && !en.submerged && !en.name.startsWith('Bekçi') && !en.name.startsWith('Elmas Bekçisi');
+    let who = pick(enemies.filter(fits));
+    if (!who) {
+      const r = plainRooms[0] ?? exitRoom, sp = freeSpotInRoom(r) ?? { x: r.cx, y: r.cy };
+      who = createEnemy(pickWeightedEnemy(profile), sp.x, sp.y);
+      enemies.push(who);
+    }
+    who.carriesKey = what;
+    who.guaranteedDrop = what === 'shard' ? createKeyShard(nextId++) : createKeyItem(nextId++, what);
+    who.maxHp = who.hp = Math.round(who.maxHp * 1.4);
+    who.dmg = Math.round(who.dmg * 1.15);
+    who.xpValue = Math.round(who.xpValue * 1.5);
+    who.state = 'wandering';
+  };
+  for (const gc of guardedChests) {
+    const sp = chestSpot();
+    if (!sp) continue;
+    const g = addGuard(sp, false);
+    items.push({ ...createChestItem(nextId++, 'normal', sp.x, sp.y, depth), trialReward: gc.reward, guardedBy: g?.id });
   }
-
-  const grassHiddenKeys: Record<string, 'gold' | 'diamond'> = {};
-  const allGrassSpots: Array<{ x: number; y: number }> = [];
-  for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
-      // Sınav odasının içine düşen çimen anahtar saklamaz; odanın zemini aşağıda taşa döner.
-      if (getTile(x, y) === Tile.Grass && !trials.some((t) => isInsideVault(t, x, y))) allGrassSpots.push({ x, y });
+  const keyVault = rooms.find((r) => r.roomType === 'key_vault');
+  for (const lc of openLocked) {
+    const sp = chestSpot();
+    if (!sp) continue;
+    const chest = createChestItem(nextId++, lc.tier, sp.x, sp.y, depth);
+    if (lc.tier === 'diamond' && bloodChest) {
+      chest.priceLock = true;
+      chest.name = 'Kan Mühürlü Sandık';
+      chest.desc = 'Kilidi yok. Açılmak için senden bir şey ister.';
     }
+    items.push(chest);
+    if (lc.key === 'guard') {
+      // Anahtar bekçinin öteki yanında durur: uyandırmadan almak da, uyandırıp uzağa çekmek de olur.
+      const g = addGuard(sp, true);
+      const beside = g && [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([ox, oy]) => ({ x: g.x + ox, y: g.y + oy }))
+        .filter((p) => isWalkableTile(getTile(p.x, p.y)) && !occupied.has(`${p.x},${p.y}`))
+        .sort((a, b) => Math.hypot(b.x - sp.x, b.y - sp.y) - Math.hypot(a.x - sp.x, a.y - sp.y))[0];
+      if (g && beside) {
+        occupied.add(`${beside.x},${beside.y}`);
+        items.push({ ...createKeyItem(nextId++, 'diamond', beside.x, beside.y), guardedBy: g.id });
+      } else giveToCarrier('diamond');
+    } else if (lc.key === 'room' && keyVault) {
+      const ks = !occupied.has(`${keyVault.cx},${keyVault.cy}`) ? { x: keyVault.cx, y: keyVault.cy } : freeSpotInRoom(keyVault);
+      if (!ks) { giveToCarrier('gold'); continue; }
+      occupied.add(`${ks.x},${ks.y}`);
+      items.push({ ...createKeyItem(nextId++, 'gold', ks.x, ks.y), guardedBy: addGuard(ks, false)?.id });
+    } else if (lc.key === 'room') {
+      const ds = duelistRooms.length > 0 ? freeSpotInRoom(duelistRooms[0]) : null;
+      if (ds) items.push({ ...createKeyItem(nextId++, 'gold', ds.x, ds.y), belongsToDuelist: true });
+      else giveToCarrier('gold');
+    } else if (lc.key === 'carrier') giveToCarrier(lc.tier);
   }
-
-  const keyVaultRooms = rooms.filter((r) => r.roomType === 'key_vault');
-  for (const ch of lockedChestsOnFloor) {
-    const tier = (ch.chestTier === 'diamond' ? 'diamond' : 'gold') as 'gold' | 'diamond';
-    // Easy/Normal: ALWAYS spawn matching key on this floor!
-    // Hard: 45% chance NO matching key spawns on this floor -> chest upgrades to GUARANTEED Quality (+1) or Artifact!
-    const shouldPlaceKeyOnFloor = difficulty !== 'hard' || Math.random() < 0.55;
-    if (!shouldPlaceKeyOnFloor) {
-      ch.keyGuaranteedQuality = true;
-      continue;
-    }
-
-    let placed = false;
-    if (keyVaultRooms.length > 0) {
-      const kv = keyVaultRooms[0];
-      const ks = !occupied.has(`${kv.cx},${kv.cy}`) ? { x: kv.cx, y: kv.cy } : freeSpotInRoom(kv);
-      if (ks) {
-        occupied.add(`${ks.x},${ks.y}`);
-        items.push(createKeyItem(nextId++, tier, ks.x, ks.y));
-        placed = true;
-      }
-    }
-    if (!placed && duelistRooms.length > 0 && Math.random() < 0.5) {
-      const ds = freeSpotInRoom(duelistRooms[0]);
-      if (ds) {
-        const dk = createKeyItem(nextId++, tier, ds.x, ds.y);
-        dk.belongsToDuelist = true;
-        items.push(dk);
-        placed = true;
-      }
-    }
-    if (!placed && allGrassSpots.length > 0 && Math.random() < 0.35) {
-      const gs = pick(allGrassSpots);
-      grassHiddenKeys[`${gs.x},${gs.y}`] = tier;
-      placed = true;
-    }
-    if (!placed) {
-      const fallbackRoom = rooms.find((r) => r.roomType === 'standard' || r.roomType === 'duelist_hall' || r.roomType === 'overgrown_grove') ?? rooms[1] ?? rooms[0];
-      const fs = freeSpotInRoom(fallbackRoom);
-      if (fs) {
-        const fk = createKeyItem(nextId++, tier, fs.x, fs.y);
-        if (fallbackRoom.roomType === 'duelist_hall') fk.belongsToDuelist = true;
-        items.push(fk);
-      } else {
-        items.push(createKeyItem(nextId++, tier, spawnX, spawnY));
-      }
-    }
-  }
+  // Zincirin sandığı kasada, anahtarı gezen canavarda olabilir.
+  if (chainCarrier) giveToCarrier('diamond');
+  if (chestPlan.shard && !shardPlaced) giveToCarrier('shard');
 
   // 6.4 ELITE MONSTER (Kat 3+): Promote at most ONE standard monster per floor (armored / swift / cursed) with guaranteed drop!
   if (depth >= 3) {
@@ -3404,7 +3450,7 @@ export function generateFloor(
       roomProps.push({ id: nextId++, kind: 'scales', x: r.cx, y: r.cy, roomId: r.id });
     } else if (r.roomType === 'crumbling_floor') {
       // Rich chest at center surrounded by fragile crumbling flagstones (safe outer perimeter ring!)
-      items.push(createChestItem(nextId++, 'normal', r.cx, r.cy, depth + 1));
+      items.push({ ...createChestItem(nextId++, 'normal', r.cx, r.cy, depth), trialReward: roomChests.get(r.id) ?? 'gear' });
       for (let y = r.y + 1; y < r.y + r.h - 1; y++) {
         for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
           if (x === r.cx && y === r.cy) continue;
@@ -3447,15 +3493,12 @@ export function generateFloor(
     const targets: Array<{ x: number; y: number }> = [{ x: stairsX, y: stairsY }];
     if (altStairs) targets.push({ x: altStairs.x, y: altStairs.y });
     for (const it of items) {
-      if (it.kind === 'key' && it.x !== undefined && it.y !== undefined) {
+      if ((it.kind === 'key' || it.visual === 'key_shard_1' || it.kind === 'chest') && it.x !== undefined && it.y !== undefined && !inVault(it.x, it.y)) {
         targets.push({ x: it.x, y: it.y });
       }
     }
-    for (const coord of Object.keys(grassHiddenKeys)) {
-      const [kx, ky] = coord.split(',').map(Number);
-      if (!Number.isNaN(kx) && !Number.isNaN(ky)) targets.push({ x: kx, y: ky });
-    }
-
+    // Canavar da ulaşılır yerde dursun: üstünde anahtar olabilir.
+    for (const en of enemies) if (en.kind !== 'statue') targets.push({ x: en.x, y: en.y });
     targets.push(...trialGoals);
 
     let vis = computeVisited();
@@ -3529,7 +3572,7 @@ export function generateFloor(
     for (let y = v.y - 1; y <= v.y + v.h; y++) {
       for (let x = v.x - 1; x <= v.x + v.w; x++) {
         const inside = x >= v.x && x < v.x + v.w && y >= v.y && y < v.y + v.h;
-        if (inside) setTile(x, y, Tile.Floor);
+        if (inside) setTile(x, y, t.hut ? Tile.HutFloor : Tile.Floor);
         else if (isWalkableTile(getTile(x, y))) setTile(x, y, Tile.Wall);
       }
     }
@@ -3609,7 +3652,7 @@ export function generateFloor(
     const reqTargets: number[] = [stairsY * width + stairsX];
     if (altStairs) reqTargets.push(altStairs.y * width + altStairs.x);
     for (const it of items) {
-      if (it.kind === 'key' && it.x !== undefined && it.y !== undefined) reqTargets.push(it.y * width + it.x);
+      if ((it.kind === 'key' || it.kind === 'chest') && it.x !== undefined && it.y !== undefined && !inVault(it.x, it.y)) reqTargets.push(it.y * width + it.x);
     }
 
     for (const g of trialGoals) reqTargets.push(g.y * width + g.x);
@@ -3674,22 +3717,30 @@ export function generateFloor(
     }
   }
 
+  /** Bu odalar yollar kesinleştikten sonra dolar: yalnız ulaşılan kareye konur. */
+  const finalReach = computeVisited();
+  const reachSpot = (r: RoomRect): { x: number; y: number } | null => {
+    for (let i = 0; i < 12; i++) {
+      const s = freeSpotInRoom(r);
+      if (!s || finalReach[s.y * width + s.x] === 1) return s;
+    }
+    return null;
+  };
+
   // NEW ROOM 1: CANAVAR MABEDİ (Monster Sanctuary) — densely populated biome congregation hall!
   const sanctuaryRooms = rooms.filter((r) => r.roomType === 'monster_sanctuary');
   for (const sr of sanctuaryRooms) {
     const count = randInt(6, 9);
     for (let i = 0; i < count; i++) {
-      const spot = freeSpotInRoom(sr);
+      const spot = reachSpot(sr);
       if (!spot) break;
       const kind = pickWeightedEnemy(profile);
       const e = createEnemy(kind, spot.x, spot.y);
       e.state = Math.random() < 0.55 ? 'sleeping' : 'wandering';
       enemies.push(e);
     }
-    const cSpot = freeSpotInRoom(sr);
-    if (cSpot) {
-      items.push(createChestItem(nextId++, Math.random() < 0.45 ? 'gold' : 'normal', cSpot.x, cSpot.y, depth));
-    }
+    const reward = roomChests.get(sr.id), cSpot = reward && reachSpot(sr);
+    if (cSpot) items.push({ ...createChestItem(nextId++, 'normal', cSpot.x, cSpot.y, depth), trialReward: reward });
   }
 
   // NEW ROOM 2: BÜYÜ MABEDİ (Spell Shrine) — surprise/magic-immune guardians + Leader + central Tier 2+ Spellbook Chest!
@@ -3697,7 +3748,7 @@ export function generateFloor(
   for (const sh of shrineRooms) {
     const chestPos = !occupied.has(`${sh.cx},${sh.cy}`)
       ? { x: sh.cx, y: sh.cy }
-      : freeSpotInRoom(sh);
+      : reachSpot(sh);
     if (chestPos) {
       occupied.add(`${chestPos.x},${chestPos.y}`);
       const shrineChest: Item = {
@@ -3717,7 +3768,7 @@ export function generateFloor(
     }
 
     // Spawn 1 strong Shrine Leader (both immune to surprise & magic!) + 3–4 Shrine Guardians
-    const leaderSpot = freeSpotInRoom(sh);
+    const leaderSpot = reachSpot(sh);
     if (leaderSpot) {
       const leaderKind = getExitGuard(Math.max(3, depth)) ?? pickWeightedEnemy(profile);
       const leader = createEnemy(leaderKind, leaderSpot.x, leaderSpot.y);
@@ -3736,7 +3787,7 @@ export function generateFloor(
     }
     const guardCount = randInt(3, 4);
     for (let g = 0; g < guardCount; g++) {
-      const gSpot = freeSpotInRoom(sh);
+      const gSpot = reachSpot(sh);
       if (!gSpot) break;
       const gKind = pickWeightedEnemy(profile);
       const guard = createEnemy(gKind, gSpot.x, gSpot.y);
@@ -3761,12 +3812,12 @@ export function generateFloor(
     const questSword = createQuestMithrilSword(nextId++);
     // Pick ANY eligible monster on the floor (including Duelists in Duelist Hall!) to be the 2x empowered carrier!
     const eligibleCarriers = enemies.filter(
-      (e) => e.hp > 0 && !e.isBoss && !e.isShrineLeader && e.kind !== 'deer' && e.kind !== 'dummy' && e.kind !== 'statue'
+      (e) => e.hp > 0 && !e.isBoss && !e.isShrineLeader && !e.carriesKey && e.kind !== 'deer' && e.kind !== 'dummy' && e.kind !== 'statue'
     );
     let carrier: Enemy | undefined = eligibleCarriers.length > 0 ? pick(eligibleCarriers) : undefined;
     if (!carrier) {
       const fallbackRoom = rooms.find((r) => r.id !== hutRoom.id && r.roomType !== 'start') ?? rooms[0];
-      const spot = freeSpotInRoom(fallbackRoom);
+      const spot = reachSpot(fallbackRoom);
       if (spot) {
         carrier = createEnemy(pickWeightedEnemy(profile), spot.x, spot.y);
         enemies.push(carrier);
@@ -3822,7 +3873,7 @@ export function generateFloor(
       revealedRacks: [],
       rackKitPos,
       armorySpikes: [],
-      grassHiddenKeys,
+      grassHiddenKeys: {},
       profileId: profile.id,
       respawnCounter: 0,
       rooms: roomMetas,

@@ -12,6 +12,9 @@ import {
   createSpellbookItem,
   createStarterItem,
   CURSE_INFO,
+  GEAR_CURSES,
+  WEAPON_CURSES,
+  isKeyShard,
   isEquippableCurseable,
   isDaggerVisual,
   isSpearVisual,
@@ -34,7 +37,7 @@ import { computeFOV, findPath, hasLineOfSight, isWalkableTile, Point } from './f
 import { getTileMaterial, isFlammableMaterial, isWaterMaterial } from './materials';
 import { affinityText, DamageKind, getAffinity, getBaseAffinity, getDominationRestriction, isFlying, isUndeadOrSpirit, KIND_RULES, KIND_SPECS } from './bestiary';
 import { FLOOR_SCALE, getBiome, getFloorStep } from './biomes';
-import { FloorTrial, isInsideVault, PLATE_WEIGHT, rollStagePlan, RUNE_NAMES, StagePlan, TRIAL_INFO, TRIALS_PER_STEP } from './trials';
+import { FloorTrial, isInsideVault, PLATE_WEIGHT, rollStagePlan, RUNE_NAMES, StagePlan, TRIAL_INFO } from './trials';
 import { COAT_ROOMS, getFloorProfile, getRegionInfo, pickWeightedEnemy, rollCoatRooms, ROOM_REGISTRY, rollRunRooms, RunFloorPlan } from './rooms';
 import {
   FLURRY_POWER, frontArc, getWeaponClassFromVisual, OVERFLOW_LOCK, OVERFLOW_TURNS, sideStep, SUNDER_PROT, WEAPON_SKILL_CATALOG,
@@ -55,6 +58,7 @@ import {
   GameState,
   HeroCastingState,
   HeroStatsSummary,
+  ChestPrice,
   Item,
   ItemQuality,
   LearnedSpell,
@@ -160,6 +164,8 @@ export function getItemRole(item: Item): string {
 const TRACKED_CASTS = new Set(['dominate', 'water_prison', 'boulder_kick']);
 
 /** Yerdeki eşyanın her tur etkilenme olasılığı */
+/** Kan mühürlü sandığın azami candan aldığı pay */
+const BLOOD_PRICE_SHARE = 0.20;
 const PAPER_BURN_CHANCE = 0.35;
 const BOOK_BURN_CHANCE = 0.15;
 const BOTTLE_BREAK_CHANCE = 0.30;
@@ -516,7 +522,8 @@ export class GameEngine {
     // Eski kayıtlar kaplama odası bilmez.
     if (!this.state.runRooms.some((r) => COAT_ROOMS.includes(r))) this.state.runRooms.push(...rollCoatRooms());
     const stage = getBiome(depth).index;
-    if (this.state.stagePlan?.stage !== stage) this.state.stagePlan = rollStagePlan(stage);
+    // Eski kayıtların planında sandık bilgisi yok.
+    if (this.state.stagePlan?.stage !== stage || !this.state.stagePlan.floors) this.state.stagePlan = rollStagePlan(stage);
     return GameEngine.floorPlanFrom(this.state.runRooms, this.state.stagePlan, depth, this.state.potionTable);
   }
 
@@ -524,11 +531,9 @@ export class GameEngine {
   private static floorPlanFrom(rooms: RoomTypeId[], sp: StagePlan, depth: number, table: GameState['potionTable']): RunFloorPlan {
     const step = getFloorStep(depth);
     const colorOf = (eff: PotionEffectId) => (Object.keys(table) as PotionColorId[]).find((c) => table[c] === eff);
-    const from = TRIALS_PER_STEP.slice(0, step - 1).reduce((s, n) => s + n, 0);
-    const to = from + (TRIALS_PER_STEP[step - 1] ?? 0);
     return {
       rooms, workshop: sp.workshops[step - 1] ?? null,
-      trials: sp.trials.slice(from, to), rewards: sp.rewards.slice(from, to),
+      chestPlan: sp.floors[step - 1] ?? { chests: [], trials: [] },
       fireColor: colorOf('fire'), frostColor: colorOf('frost'),
     };
   }
@@ -1448,12 +1453,12 @@ export class GameEngine {
     return (this.state.floor.trials ?? []).find((t) => t.x === x && t.y === y);
   }
 
-  private openTrialGate(t: FloorTrial, log = TRIAL_INFO[t.id].solved): void {
+  private openTrialGate(t: FloorTrial, log = TRIAL_INFO[t.id].solved, broken = false): void {
     if (t.open) return;
     t.open = true;
-    this.setTile(t.x, t.y, Tile.Floor);
-    if (t.id === 'barricade') this.setDecal(t.x, t.y, 'ash');
-    this.emit({ type: 'gate_open', phase: 'hero', x: t.x, y: t.y, trial: t.id });
+    this.setTile(t.x, t.y, t.hut ? Tile.HutFloor : Tile.Floor);
+    if (t.id === 'barricade' && !broken) this.setDecal(t.x, t.y, 'ash');
+    this.emit({ type: 'gate_open', phase: 'hero', x: t.x, y: t.y, trial: t.id, broken });
     this.emitNoise(t.x, t.y, 5);
     this.addLog(log, 'good');
     this.refreshVisionAndEchoes();
@@ -1466,6 +1471,19 @@ export class GameEngine {
     const t = this.trialAt(x, y);
     if (t) this.openTrialGate(t);
     else this.setTile(x, y, Tile.Floor);
+    if (t?.hut) this.burnHut(t);
+  }
+
+  /** Kapıyı yakmanın bedeli: alev iki tur evin içinde de sürer. Et pişer, kâğıt yanabilir. */
+  private burnHut(t: FloorTrial): void {
+    const v = t.vault;
+    for (let y = v.y; y < v.y + v.h; y++) {
+      for (let x = v.x; x < v.x + v.w; x++) {
+        const chest = this.state.groundItems.find((i) => i.kind === 'chest' && i.x === x && i.y === y);
+        if (chest) chest.scorched = true;
+        else this.addOrRefreshHazard(x, y, 'fire', 2);
+      }
+    }
   }
 
   /** Engele yürümek: içerideysen her engel açılır, dışarıdaysan ne istediğini söyler. */
@@ -1475,7 +1493,7 @@ export class GameEngine {
     if (!t) return false;
     if (x !== h.x) h.facing = x > h.x ? 1 : -1;
     if (isInsideVault(t, h.x, h.y)) {
-      this.openTrialGate(t, 'Engeli içeriden kaldırdın.');
+      this.openTrialGate(t, 'Engeli içeriden kaldırdın.', true);
       return true;
     }
     if (tile === Tile.Barricade) {
@@ -1485,13 +1503,13 @@ export class GameEngine {
         const f = this.state.floor;
         const left = (f.doorHp[key] ?? (h.golemForm ? 1 : 3)) - 1;
         this.emit({ type: 'hero_attack', phase: 'hero', x, y, fromX: h.x, fromY: h.y, targetX: x, targetY: y, dmgType: h.golemForm ? 'crush' : 'slash', value: 0, text: '' });
-        this.emitNoise(x, y, 6);
+        this.emitNoise(x, y, 8);
         if (left <= 0) {
           delete f.doorHp[key];
-          this.openTrialGate(t, 'Barikatı parçaladın.');
+          this.openTrialGate(t, 'Kapıyı kırdın. İçerisi sapasağlam, ama sesi çok uzağa gitti.', true);
         } else {
           f.doorHp[key] = left;
-          this.addLog(`Kütükler çatırdadı. ${left} vuruş daha gerek.`, 'info');
+          this.addLog(`Kapı çatırdadı. ${left} vuruş daha gerek.`, 'info');
         }
         return true;
       }
@@ -1580,7 +1598,43 @@ export class GameEngine {
     return true;
   }
 
-  /** Sınav sandığı: türü aşama planından gelir, üç seçenekten biri alınır. */
+  /** Kilitli sandık: altında en az Mitril, elmasta en az Ay Çeliği iki eşya ve o seviyeden bir büyü kitabı */
+  private rollLockedOptions(tier: 'gold' | 'diamond', depth: number): Item[] {
+    const id = () => this.state.nextEntityId++;
+    const elems: MagicElement[] = ['fire', 'water', 'earth', 'air', 'electric', 'light', 'dark'];
+    const known = new Set((this.state.hero.learnedSpells ?? []).map((s) => s.spellId));
+    const bookTier: SpellBookTier = tier === 'diamond' ? 3 : 2;
+    let book = createSpellbookItem(id(), elems[Math.floor(Math.random() * elems.length)], bookTier);
+    for (let i = 0; i < 20 && known.has(book.spellId!); i++) book = createSpellbookItem(book.id, elems[Math.floor(Math.random() * elems.length)], bookTier);
+    const out: Item[] = [];
+    for (let tries = 0; tries < 120 && out.length < 2; tries++) {
+      const it = rollGuaranteedQualityOrArtifact(depth, id(), tier === 'diamond' ? 1 : 0);
+      if (!out.length && tries < 60 && !this.fitsHeroPath(it)) continue;
+      if (!out.some((o) => o.visual === it.visual)) out.push(it);
+    }
+    out.push(book);
+    return this.cleanOptions(out);
+  }
+
+  private cleanOptions(list: Item[]): Item[] {
+    for (const it of list) {
+      if (!isEquippableCurseable(it)) continue;
+      it.identified = true;
+      it.cursed = false;
+      it.cursedKnown = false;
+    }
+    return list;
+  }
+
+  /** Yanan kulübenin sandığı: kâğıtlar kül olmuş olabilir, en az bir şey sağlam kalır. */
+  private burnOptions(list: Item[]): Item[] {
+    const left = list.filter((it) => !((it.kind === 'scroll' && Math.random() < PAPER_BURN_CHANCE) || (it.kind === 'spellbook' && Math.random() < BOOK_BURN_CHANCE)));
+    if (left.length === list.length) return list;
+    this.addLog('Ateş sandığa da değmiş. İçindeki kâğıtların bir kısmı kül olmuş.', 'warn');
+    return left.length ? left : list.slice(0, 1);
+  }
+
+  /** Anahtarsız sandık: türü aşama planından gelir, üç seçenekten biri alınır. */
   private rollTrialOptions(reward: TrialRewardId, depth: number): Item[] {
     const id = () => this.state.nextEntityId++;
     const out: Item[] = [];
@@ -1610,12 +1664,7 @@ export class GameEngine {
     } else {
       fill(() => rollQualityEquipmentDrop(depth + 1, id()), (a, b) => a.visual === b.visual);
     }
-    for (const it of out) {
-      if (!isEquippableCurseable(it)) continue;
-      it.identified = true;
-      it.cursed = false;
-    }
-    return out;
+    return this.cleanOptions(out);
   }
 
   /** Bekleyen duruşun karşılığı: Karşılama'da vurana, Siper'de sokulana. */
@@ -1657,10 +1706,10 @@ export class GameEngine {
     const label = diff === 'easy' ? 'Kolay' : diff === 'hard' ? 'Zor' : 'Normal';
     this.addLog(
       diff === 'hard'
-        ? `Zorluk: ${label} (+%20 düşman · -1 yemek · anahtar garantisiz, ödül garantili Kaliteli/Artifakt!)`
+        ? `Zorluk: ${label} (+%20 düşman · -1 yemek)`
         : diff === 'easy'
-          ? `Zorluk: ${label} (-%20 düşman · +1 yemek · sandık anahtarı aynı katta garanti.)`
-          : `Zorluk: ${label} (Dengeli düşman & yemek · sandık anahtarı aynı katta garanti.)`,
+          ? `Zorluk: ${label} (-%20 düşman · +1 yemek)`
+          : `Zorluk: ${label} (Dengeli düşman ve yemek)`,
       'memory'
     );
     saveGame(this.state);
@@ -2532,7 +2581,7 @@ export class GameEngine {
     }
     // Always compute base Max HP from real STR (never temporary Golem Form STR clamp!)
     const realStr = h.str + gearStr;
-    const fullMaxHp = Math.max(1, 20 + (h.level - 1) * 4 + realStr * 5 + bonusHp - st.bloodCurseStacks * 10 + (off.maxHp ?? 0));
+    const fullMaxHp = Math.max(1, 20 + (h.level - 1) * 4 + realStr * 5 + bonusHp - (h.bloodPrice ?? 0) - st.bloodCurseStacks * 10 + (off.maxHp ?? 0));
     // Kan Taşı kaplaması elde tutuldukça azami canı düşürür; bırakınca yalnız tavan geri gelir, can dolmaz.
     const oilPenalty = this.getItemById(h.equipment.weapon)?.coatOil === 'blood' ? Math.round(fullMaxHp * BLOOD_HP_COST) : 0;
     const releasedPenalty = Math.max(0, (h.oilHpPenalty ?? 0) - oilPenalty);
@@ -4332,13 +4381,6 @@ export class GameEngine {
         this.emit({ type: 'pickup', phase: 'hero', x: h.x, y: h.y, itemVisual: keyItem.visual, text: keyItem.name });
         this.addToInventoryOrDrop(keyItem, h.x, h.y);
         foundGrassKey = true;
-      } else if (Math.random() < 0.04) {
-        const bonusTier: 'gold' | 'diamond' = Math.random() < 0.75 ? 'gold' : 'diamond';
-        const keyItem = createKeyItem(this.state.nextEntityId++, bonusTier);
-        this.addLog(`Çimenlerin arasından şans eseri ${keyItem.name} buldun!`, 'memory');
-        this.emit({ type: 'pickup', phase: 'hero', x: h.x, y: h.y, itemVisual: keyItem.visual, text: keyItem.name });
-        this.addToInventoryOrDrop(keyItem, h.x, h.y);
-        foundGrassKey = true;
       }
     }
 
@@ -5677,6 +5719,12 @@ export class GameEngine {
       }
       h.dominateSeq = (h.dominateSeq ?? 0) + 1;
       target.dominatedByHero = true;
+      if (target.carriesKey && target.guaranteedDrop) {
+        // Artık dostun: üstündeki anahtarı ayağının dibine bırakır.
+        this.state.groundItems.push({ ...target.guaranteedDrop, x: target.x, y: target.y });
+        target.guaranteedDrop = undefined;
+        target.carriesKey = undefined;
+      }
       target.dominateOrder = h.dominateSeq;
       target.sealedMana = sealedCost;
       target.passiveUntilHit = false;
@@ -7135,7 +7183,11 @@ export class GameEngine {
     if (cx !== h.x) h.facing = cx > h.x ? 1 : -1;
 
     const tier = chest.chestTier ?? 'normal';
-    if (!viaLockpick && (tier === 'gold' || tier === 'diamond')) {
+    if (chest.priceLock && !viaLockpick) {
+      this.state.chestChoice = { x: cx, y: cy, tier, options: [], prices: this.chestPrices(), chestId: chest.id };
+      return false;
+    }
+    if (!viaLockpick && !chest.pricePaid && (tier === 'gold' || tier === 'diamond')) {
       const keyIdx = h.inventory.findIndex((i) => i.kind === 'key' && i.chestTier === tier);
       if (keyIdx === -1) {
         const msg = tier === 'diamond'
@@ -7158,13 +7210,14 @@ export class GameEngine {
     };
 
     this.state.groundItems = this.state.groundItems.filter((i) => i.id !== chest.id);
+    this.wakeGuard(chest);
 
     const depth = Math.max(1, this.state.floor.depth);
-    // BÜYÜ MABEDİ SANDIĞI: ALWAYS drops at least a Tier 2 Spellbook (75% T2 / 25% T3);
+    // BÜYÜ MABEDİ SANDIĞI: ALWAYS drops at least a Tier 2 Spellbook (90% T2 / 10% T3);
     // if hero picked a starter element at run start, that element's Tier 2 book has +20% higher chance!
     if (chest.isSpellShrineChest) {
       const allElems: MagicElement[] = ['fire', 'water', 'earth', 'air', 'electric', 'light', 'dark'];
-      const bookTier: 2 | 3 = Math.random() < 0.25 ? 3 : 2;
+      const bookTier: 2 | 3 = Math.random() < 0.10 ? 3 : 2;
       let chosenElem: MagicElement;
       if (bookTier === 2 && h.starterElement) {
         const starterChance = Math.min(0.95, 1 / allElems.length + 0.20);
@@ -7190,8 +7243,14 @@ export class GameEngine {
     }
 
     if (chest.trialReward) {
-      this.state.chestChoice = { x: cx, y: cy, tier: 'gold', trial: true, options: this.rollTrialOptions(chest.trialReward, depth) };
-      this.emit({ type: 'chest', phase: 'hero', x: cx, y: cy, fromX: h.x, fromY: h.y, chestTier: 'gold' });
+      const rolled = this.rollTrialOptions(chest.trialReward, depth);
+      this.state.chestChoice = { x: cx, y: cy, tier, trial: true, options: chest.scorched ? this.burnOptions(rolled) : rolled };
+      this.emit({ type: 'chest', phase: 'hero', x: cx, y: cy, fromX: h.x, fromY: h.y, chestTier: tier });
+      return true;
+    }
+    if (tier === 'gold' || tier === 'diamond') {
+      this.state.chestChoice = { x: cx, y: cy, tier, options: this.rollLockedOptions(tier, depth).map(maybeDoubleCurse) };
+      this.emit({ type: 'chest', phase: 'hero', x: cx, y: cy, fromX: h.x, fromY: h.y, chestTier: tier });
       return true;
     }
 
@@ -7225,9 +7284,6 @@ export class GameEngine {
     const st = this.getHeroStats();
     const roll = (): Item => {
       const id = this.state.nextEntityId++;
-      if (chest.keyGuaranteedQuality) return rollGuaranteedQualityOrArtifact(depth, id);
-      if (tier === 'diamond') return rollQualityEquipmentDrop(depth + 1, id);
-      if (tier === 'gold') return rollQualityEquipmentDrop(depth, id);
       return Math.random() * 100 < st.luckHighTierPct
         ? rollQualityEquipmentDrop(depth, id)
         : rollRandomLoot(depth, id, undefined, st.luckHighTierPct);
@@ -7243,24 +7299,80 @@ export class GameEngine {
     };
     options.push(rollDistinct((it) => this.fitsHeroPath(it)));
     options.push(rollDistinct());
-    if (tier === 'normal' && !chest.keyGuaranteedQuality) {
-      const color = this.state.activePotionColors[Math.floor(Math.random() * this.state.activePotionColors.length)];
-      options.push(Math.random() < 0.5 || !color
-        ? { id: this.state.nextEntityId++, kind: 'gold', visual: 'gold', name: 'Altın Sikke', desc: 'Zindan altını.', power: randInt(24, 46) * depth }
-        : createPotionItem(this.state.nextEntityId++, color, 2));
-    } else {
-      options.push(rollDistinct());
-    }
-    for (const it of options) {
-      if (!isEquippableCurseable(it)) continue;
-      it.identified = true;
-      it.cursed = false;
-      it.cursedKnown = false;
-      maybeDoubleCurse(it);
-    }
+    const color = this.state.activePotionColors[Math.floor(Math.random() * this.state.activePotionColors.length)];
+    options.push(Math.random() < 0.5 || !color
+      ? { id: this.state.nextEntityId++, kind: 'gold', visual: 'gold', name: 'Altın Sikke', desc: 'Zindan altını.', power: randInt(24, 46) * depth }
+      : createPotionItem(this.state.nextEntityId++, color, 2));
+    this.cleanOptions(options);
     this.state.chestChoice = { x: cx, y: cy, tier, options };
     this.emit({ type: 'chest', phase: 'hero', x: cx, y: cy, fromX: h.x, fromY: h.y, chestTier: tier });
     return true;
+  }
+
+  /** Başında bekçi olan eşyaya dokunulunca bekçi uyanır. */
+  private wakeGuard(it: Item): void {
+    const g = it.guardedBy !== undefined ? this.state.enemies.find((en) => en.id === it.guardedBy && en.hp > 0) : undefined;
+    delete it.guardedBy;
+    if (!g || g.state === 'hunting' || g.dominatedByHero) return;
+    g.state = 'hunting';
+    g.lastSeenX = this.state.hero.x;
+    g.lastSeenY = this.state.hero.y;
+    this.addLog(`${g.name} uyandı!`, 'danger');
+  }
+
+  private bloodPriceHp(): number {
+    const h = this.state.hero;
+    return Math.max(4, Math.round((h.golemForm?.savedMaxHp ?? h.maxHp) * BLOOD_PRICE_SHARE));
+  }
+
+  /** Kan mühürlü sandığın isteyebileceği bedeller; ödeyemeyeceğin çıkmaz. */
+  private chestPrices(): ChestPrice[] {
+    const out: ChestPrice[] = [{ id: 'life', title: 'Canından ver', text: `Azami canın kalıcı olarak ${this.bloodPriceHp()} azalır.` }];
+    // Çantadakiler de sayılır: değersiz bir şey kuşanıp bedelden kaçılmaz.
+    const owned = this.state.hero.inventory.filter((it) => isEquippableCurseable(it)).sort((a, b) => this.scoreItemValue(b) - this.scoreItemValue(a));
+    if (owned[0]) out.push({ id: 'item', itemId: owned[0].id, title: `${this.getItemDisplayName(owned[0])} ver`, text: 'En değerli eşyan. Sandık onu yutar.' });
+    const clean = owned.find((it) => !it.cursed);
+    if (clean) out.push({ id: 'curse', itemId: clean.id, title: 'Lanet kabul et', text: `${this.getItemDisplayName(clean)} lanetlenir. Kuşanırsan çıkaramazsın.` });
+    return out;
+  }
+
+  payChestPrice(index: number): boolean {
+    const choice = this.state.chestChoice, price = choice?.prices?.[index];
+    const chest = this.state.groundItems.find((i) => i.id === choice?.chestId);
+    this.state.chestChoice = undefined;
+    if (!price || !chest || !this.state.alive) return false;
+    const h = this.state.hero;
+    if (price.id === 'life') {
+      const lost = this.bloodPriceHp();
+      h.bloodPrice = (h.bloodPrice ?? 0) + lost;
+      this.addLog(`Sandık kanını içti. Azami canın ${lost} azaldı.`, 'danger');
+    } else {
+      const it = this.getItemById(price.itemId ?? null);
+      if (!it) return false;
+      if (price.id === 'item') {
+        for (const slot of Object.keys(h.equipment) as EquipSlotKey[]) if (h.equipment[slot] === it.id) h.equipment[slot] = null;
+        h.inventory = h.inventory.filter((i) => i.id !== it.id);
+        this.addLog(`Sandık ${this.getItemDisplayName(it)} eşyanı yuttu.`, 'danger');
+      } else {
+        const pool = it.kind === 'weapon' ? WEAPON_CURSES : GEAR_CURSES;
+        it.cursed = true;
+        it.cursedKnown = true;
+        it.curseId = pool[Math.floor(Math.random() * pool.length)];
+        this.addLog(`${this.getItemDisplayName(it)} lanetlendi: ${CURSE_INFO[it.curseId].name}.`, 'danger');
+      }
+    }
+    this.recalcDerivedVitals(false);
+    this.emit({ type: 'blood_price', phase: 'hero', x: chest.x!, y: chest.y!, fromX: h.x, fromY: h.y });
+    chest.priceLock = false;
+    chest.pricePaid = true;
+    this.openChest(chest);
+    this.endHeroTurn();
+    return true;
+  }
+
+  /** Bedeli ödemeden sandığın başından ayrılmak */
+  leaveChest(): void {
+    if (this.state.chestChoice?.prices) this.state.chestChoice = undefined;
   }
 
   /** Eşya, kahramanın tuttuğu yola uyuyor mu? (sandığın ilk seçeneği) */
@@ -7304,6 +7416,7 @@ export class GameEngine {
     const stolenFromDuelist = item.kind === 'key' && (item.belongsToDuelist || this.isTileInDuelistHall(px, py));
     this.state.groundItems = this.state.groundItems.filter((i) => i.id !== item.id);
     delete item.droppedByHero;
+    this.wakeGuard(item);
     if (item.trialClue && item.potionColor) {
       delete item.trialClue;
       const eff = this.state.potionTable[item.potionColor];
@@ -7336,6 +7449,26 @@ export class GameEngine {
         h.equipment.weapon = item.id;
         this.recalcDerivedVitals(false);
         this.addLog(`${this.getItemDisplayName(item)} yeniden elinde.`, 'good');
+        return;
+      }
+    }
+    // Kırık Elmas Anahtar: parçalar kendiliğinden birleşir, üçüncüsü anahtarı tamamlar.
+    if (isKeyShard(item)) {
+      const held = h.inventory.find(isKeyShard);
+      if (held) {
+        const n = (held.qty ?? 1) + (item.qty ?? 1);
+        if (n >= 3) {
+          h.inventory = h.inventory.filter((i) => i !== held);
+          const key = createKeyItem(this.state.nextEntityId++, 'diamond');
+          h.inventory.push(key);
+          this.emit({ type: 'shard_join', phase: 'hero', x: h.x, y: h.y, value: 3, itemVisual: key.visual });
+          this.addLog('Son parça yerine oturdu: Elmas Anahtar tamam.', 'memory');
+        } else {
+          held.qty = n;
+          held.visual = 'key_shard_2';
+          this.emit({ type: 'shard_join', phase: 'hero', x: h.x, y: h.y, value: 2, itemVisual: held.visual });
+          this.addLog('İki parça birbirine geçti. Biri daha eksik.', 'memory');
+        }
         return;
       }
     }
@@ -8195,6 +8328,8 @@ export class GameEngine {
     const effDepth = Math.max(1, this.state.floor.depth);
     if (enemy.guaranteedDrop) {
       const drop = enemy.guaranteedDrop;
+      enemy.guaranteedDrop = undefined;
+      enemy.carriesKey = undefined;
       drop.x = enemy.x;
       drop.y = enemy.y;
       this.state.groundItems.push(drop);

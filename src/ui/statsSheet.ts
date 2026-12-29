@@ -76,6 +76,7 @@ export function renderStatsHtml(c: StatsSheetContext): string {
       ${bar('xp', `Seviye ${h.level}`, h.xp, h.nextXp, 'level')}
       ${bar('hp', h.golemForm ? 'Golem canı' : 'Can', h.hp, h.maxHp, 'hp')}
       ${bar('mp', 'Mana', h.mp, maxMp, 'mp', sealed > 0 ? ` <small>${sealed} mühürlü</small>` : '')}
+      ${bar(`fd${h.hunger < 30 ? ' low' : ''}`, 'Tokluk', Math.round(h.hunger), h.maxHunger, 'hunger')}
     </div>
   </div>
 
@@ -109,7 +110,6 @@ export function renderStatsHtml(c: StatsSheetContext): string {
     row('Büyü koruması', pct(st.protection), 'protection', 5, 'prot'),
   ])}
   ${group('Keşif', [
-    row('Tokluk', `${Math.round(h.hunger)}/${h.maxHunger}`, 'hunger', 10, 'hunger', '', h.hunger < 30 ? 'bad' : ''),
     row('Gürültü', `${st.noiseRange} kare`, 'noise', 1, 'noise'),
     row('Görüş', `${st.sight} kare`, 'sight', 1, 'sight'),
   ])}
@@ -123,7 +123,7 @@ export function renderStatsHtml(c: StatsSheetContext): string {
   </section>
 
   ${sandbox ? `${group('Test ayarları', [
-    row('Can', `${h.hp}`, 'hp', 5, 'hp'), row('Azami can', `${h.maxHp}`, 'maxHp', 5, 'hp'),
+    row('Tokluk', `${Math.round(h.hunger)}`, 'hunger', 10, 'hunger'), row('Can', `${h.hp}`, 'hp', 5, 'hp'), row('Azami can', `${h.maxHp}`, 'maxHp', 5, 'hp'),
     row('Mana', `${h.mp}`, 'mp', 5, 'mp'), row('Azami mana', `${h.maxMp}`, 'maxMp', 5, 'mp'),
     row('Hız', `${h.speed}`, 'speed', 1, 'speed'), row('Azami hız', `${h.maxSpeed}`, 'maxSpeed', 1, 'speed'),
     row('Yük sınırı', `${st.maxWeight}`, 'maxWeight', 2, 'weight'), row('Seviye', `${h.level}`, 'level', 1, 'level'), row('Altın', `${h.gold}`, 'gold', 100, 'gold'),

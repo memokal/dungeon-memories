@@ -113,6 +113,9 @@ export type TrialId = 'barricade' | 'flame' | 'plate' | 'lever' | 'runes';
 /** Sınav sandığının türü */
 export type TrialRewardId = 'gear' | 'book' | 'trinket' | 'kit';
 
+/** Elmas sandığın görevi: uyuyan bekçi · iç içe iki sınav · katlara dağılmış üç parça · kan bedeli */
+export type DiamondQuestId = 'guard' | 'chain' | 'shards' | 'price';
+
 /** Kaplama odalarında silaha işlenen etki */
 export type WeaponOilId = 'venom' | 'ember' | 'moon' | 'blood';
 
@@ -405,6 +408,8 @@ export interface Enemy {
   isShrineLeader?: boolean;
   /** Savaşçı Usta görevi: Mitril Kılıç taşıyan 2x güçlendirilmiş canavar */
   isMithrilCarrier?: boolean;
+  /** Üstünde sandık anahtarı ya da anahtar parçası taşıyor */
+  carriesKey?: 'gold' | 'diamond' | 'shard';
   /** Baskın (Raid) mangası üyesi */
   isRaidEnemy?: boolean;
 }
@@ -612,7 +617,7 @@ export type VisualStyleId =
   | 'potion_red' | 'potion_green' | 'potion_blue' | 'potion_amber' | 'potion_violet' | 'potion_silver'
   | 'food_ration' | 'food_apple' | 'food_raw_meat' | 'food_cooked_meat'
   | 'scroll_cyan' | 'scroll_kael' | 'scroll_vorn' | 'scroll_syr' | 'scroll_thul' | 'scroll_oth' | 'scroll_nyx'
-  | 'weight_stone' | 'whetstone_rough' | 'whetstone_fine' | 'armorkit_rough' | 'armorkit_fine'
+  | 'weight_stone' | 'key_shard_1' | 'key_shard_2' | 'whetstone_rough' | 'whetstone_fine' | 'armorkit_rough' | 'armorkit_fine'
   | 'key_gold' | 'key_diamond' | 'gold' | 'chest' | 'chest_gold' | 'chest_diamond' | 'chest_food';
 
 export type WeaponPhilosophy = 'balanced' | 'ceiling' | 'fixed' | 'tight' | 'heavy_balanced';
@@ -725,14 +730,28 @@ export interface Item {
   potionColor?: PotionColorId; // For unidentified potion class!
   rarity?: 'common' | 'rare' | 'memory';
   chestTier?: ChestTier; // For chests ('normal' | 'gold' | 'diamond') and matching keys ('gold' | 'diamond')!
-  keyGuaranteedQuality?: boolean; // True on Hard difficulty when key was absent on floor -> guaranteed Quality/Artifact!
-  belongsToDuelist?: boolean;
+  belongsToDuelist?: boolean; // Düellocu Odası'ndaki anahtar: alınca düellocu kızar
   trialClue?: boolean; // Sınavın çözümü: kırılmaz, alınca iksirin adı öğrenilir
-  trialReward?: TrialRewardId; // Sınav sandığı // True when key was placed in Duelist Hall (picking it up angers Red Duelist!)
+  trialReward?: TrialRewardId; // Anahtarsız sandığın içindekilerin türü
+  /** Başında uyuyan bekçi: eşya alınınca uyanır */
+  guardedBy?: number;
+  /** Kan mühürlü elmas sandık: anahtar yerine bedel ister */
+  priceLock?: boolean;
+  pricePaid?: boolean;
+  /** Av Kulübesi yandı: sandıktaki kâğıtlar da yanmış olabilir */
+  scorched?: boolean;
   isQuestMithrilSword?: boolean; // True for Savaşçı Usta'nın kayıp Mitril Kılıcı görev eşyası!
   isSpellShrineChest?: boolean; // True for Büyü Mabedi ortasındaki en az 2. seviye kitap sandığı!
   droppedByHero?: boolean; // True when hero dropped item (stays on tile + shows pickup square above Bag!)
   lastEquipSlot?: EquipSlotKey; // Remembers last slot this item was equipped in for smart Quick-Belt re-equipping!
+}
+
+/** Kan mühürlü sandığın istediği bedellerden biri */
+export interface ChestPrice {
+  id: 'life' | 'item' | 'curse';
+  itemId?: number;
+  title: string;
+  text: string;
 }
 
 export interface EquipmentSlots {
@@ -911,6 +930,8 @@ export interface Hero {
   merchantDiscountPct?: number;
   /** Kan Taşı kaplamasının şu an düşürdüğü azami can */
   oilHpPenalty?: number;
+  /** Kan mühürlü sandıklara verilen azami can; geri gelmez */
+  bloodPrice?: number;
   bloodCurseStacks?: number;
   inventory: Item[];
   learnedSpells?: LearnedSpell[];
@@ -1024,6 +1045,8 @@ export interface GameEvent {
     | 'trial_lever'
     | 'trial_rune'
     | 'trial_tablet'
+    | 'blood_price'
+    | 'shard_join'
     | 'fire_burst'
     | 'frost_burst'
     | 'ice_shatter'
@@ -1114,6 +1137,8 @@ export interface GameEvent {
   subtle?: boolean;
   tipId?: TipId;
   trial?: TrialId;
+  /** Kapı kırıldı, yanmadı */
+  broken?: boolean;
   rune?: number;
   runes?: number[];
   good?: boolean;
@@ -1226,5 +1251,5 @@ export interface GameState {
   /** Bileme ya da Sağlamlaştırma Odası çıkan son kat */
   lastWorkshopDepth?: number;
   /** Açılan sandığın üç seçeneği; seçilene kadar oyun bekler */
-  chestChoice?: { x: number; y: number; tier: ChestTier; trial?: boolean; options: Item[] };
+  chestChoice?: { x: number; y: number; tier: ChestTier; trial?: boolean; options: Item[]; prices?: ChestPrice[]; chestId?: number };
 }

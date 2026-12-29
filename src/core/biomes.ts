@@ -287,7 +287,7 @@ function buildProfile(depth: number): FloorGenerationProfile {
     respawnChance: boss ? 0 : 0.6,
     quotas: boss ? [] : first
       ? [
-          { roomType: 'feast_grove', minCount: 1, maxCount: 1 },
+          { roomType: 'feast_grove', minCount: 0, maxCount: 1, chance: 0.5 },
           ...biome.quotas.filter((q) => q.roomType !== 'feast_grove'),
         ]
       : biome.quotas,

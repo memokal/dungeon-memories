@@ -7137,6 +7137,30 @@ function drawItemInk48(ctx: CanvasRenderingContext2D, visual: VisualStyleId, siz
       drawGlintStar(ctx, 38, 9, 4.5, '#ffffff');
       break;
     }
+    case 'key_shard_1':
+    case 'key_shard_2': {
+      // Elmas Anahtar'ın kırığı: eksik parçaların yeri kesik çizgiyle belli
+      const two = visual === 'key_shard_2';
+      ctx.save();
+      ctx.setLineDash([3.2, 3]); ctx.lineCap = 'butt';
+      ctx.strokeStyle = 'rgba(156, 245, 255, 0.6)'; ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      if (!two) { ctx.moveTo(24, 20.5); ctx.lineTo(16, 28.5); ctx.moveTo(27.5, 24); ctx.lineTo(24, 27.5); ctx.moveTo(19, 29); ctx.lineTo(24, 34); ctx.lineTo(21, 37); ctx.lineTo(16, 32); }
+      ctx.moveTo(13.5, 31); ctx.lineTo(6, 38.5); ctx.lineTo(9.5, 42); ctx.lineTo(12, 39.5); ctx.lineTo(17, 43); ctx.lineTo(20, 40); ctx.lineTo(14, 34);
+      ctx.stroke(); ctx.restore();
+      if (two) {
+        ctx.strokeStyle = INK; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(28, 20); ctx.lineTo(16, 32); ctx.stroke();
+        ctx.strokeStyle = '#6be4ff'; ctx.lineWidth = 4.6; ctx.beginPath(); ctx.moveTo(28, 20); ctx.lineTo(16.5, 31.5); ctx.stroke();
+        ctx.fillStyle = '#9cf5ff'; ctx.beginPath(); ctx.moveTo(16, 32); ctx.lineTo(21, 37); ctx.lineTo(24, 34); ctx.lineTo(19, 29); ctx.closePath(); ctx.fill(); stroke(2.1);
+      }
+      const sg = ctx.createLinearGradient(23, 4, 44, 24);
+      sg.addColorStop(0, '#ffffff'); sg.addColorStop(0.45, '#6be4ff'); sg.addColorStop(1, '#1e63a8');
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.moveTo(34, 3); ctx.lineTo(44, 14); ctx.lineTo(34, 25); ctx.lineTo(30.5, 23); ctx.lineTo(28.5, 19.5); ctx.lineTo(25.5, 18); ctx.lineTo(24, 14); ctx.closePath(); ctx.fill(); stroke(2.5);
+      ctx.fillStyle = '#e8feff';
+      ctx.beginPath(); ctx.moveTo(34, 8); ctx.lineTo(39, 14); ctx.lineTo(34, 20); ctx.lineTo(29, 14); ctx.closePath(); ctx.fill();
+      break;
+    }
     case 'key_diamond': {
       // Faceted Crystal-Headed Diamond Key!
       ctx.strokeStyle = INK; ctx.lineWidth = 8;

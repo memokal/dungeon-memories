@@ -62,14 +62,14 @@ for (const depth of DEPTHS) {
       badStairs++;
     }
 
+    const inVault = (it) => (floor.trials ?? []).some((t) => it.x >= t.vault.x && it.x < t.vault.x + t.vault.w && it.y >= t.vault.y && it.y < t.vault.y + t.vault.h);
+    for (const t of floor.trials ?? []) if (!vis[(t.y - t.dy) * floor.width + t.x - t.dx]) badKeys++;
     for (const it of items) {
+      if ((it.kind === 'key' || it.kind === 'chest') && inVault(it)) continue;
+      if (it.kind === 'chest' && !vis[it.y * floor.width + it.x]) badKeys++;
       if (it.kind === 'key' && it.x !== undefined && it.y !== undefined) {
         if (!vis[it.y * floor.width + it.x]) badKeys++;
       }
-    }
-    for (const keyCoord of Object.keys(floor.grassHiddenKeys || {})) {
-      const [kx, ky] = keyCoord.split(',').map(Number);
-      if (!vis[ky * floor.width + kx]) badKeys++;
     }
   }
   totalUnreachableStairs += badStairs;

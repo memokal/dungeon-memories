@@ -1,4 +1,5 @@
 import { DungeonFloor, Tile, TrialId } from '../core/types';
+import { drawItemIcon } from './art';
 import { c01, eo, INK, oval, rnd, SceneFx, sm, TAU } from './spellfx';
 
 // Sınav odalarının görünüşü: üç engel, dört nesne ve engellerin açılışı.
@@ -13,36 +14,132 @@ function unit(ctx: Ctx, x: number, y: number, ts: number, draw: () => void): voi
   ctx.restore();
 }
 
-function log(ctx: Ctx, x: number, y: number, len: number, r: number, a: number, tone: number, char = 0): void {
+const PLANKS = ['#8a5a30', '#7a4d27', '#936238', '#80522b', '#8d5d33'];
+
+/** Kapının bir tahtası; char: 0 sağlam, 1 kömür */
+function plank(ctx: Ctx, i: number, dx = 0, dy = 0, turn = 0, char = 0, len = 1): void {
+  const w = 7.6, h = 40 * len;
   ctx.save();
-  ctx.translate(x, y); ctx.rotate(a);
-  const g = ctx.createLinearGradient(0, -r, 0, r);
-  const mix = (hot: string, burnt: string) => (char > 0.5 ? burnt : hot);
-  g.addColorStop(0, mix(['#a8743f', '#96652f', '#b58046'][tone], '#3a2c24')); g.addColorStop(1, mix(['#5b3a1c', '#4e3117', '#644220'][tone], '#171210'));
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.roundRect(-len / 2, -r, len, r * 2, r); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = 'rgba(40, 22, 8, 0.6)'; ctx.lineWidth = 1.1;
-  ctx.beginPath(); ctx.moveTo(-len * 0.34, -r * 0.2); ctx.lineTo(len * 0.16, -r * 0.3); ctx.moveTo(-len * 0.1, r * 0.4); ctx.lineTo(len * 0.32, r * 0.35); ctx.stroke();
-  ctx.fillStyle = mix('#d9ab6c', '#57463a'); ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.ellipse(len / 2 - r * 0.45, 0, r * 0.55, r * 0.92, 0, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = 'rgba(92, 56, 22, 0.8)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.ellipse(len / 2 - r * 0.45, 0, r * 0.25, r * 0.45, 0, 0, TAU); ctx.stroke();
+  ctx.translate(5 + i * w + w / 2 + dx, 4 + h / 2 + dy); ctx.rotate(turn);
+  ctx.fillStyle = char > 0.5 ? '#2a201b' : PLANKS[i];
+  ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 1.5); ctx.fill();
+  ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.strokeStyle = char > 0.5 ? 'rgba(10, 6, 5, 0.7)' : 'rgba(48, 27, 11, 0.55)'; ctx.lineWidth = 0.9;
+  ctx.beginPath(); ctx.moveTo(-w * 0.12, -h * 0.42); ctx.lineTo(-w * 0.2, h * 0.2); ctx.moveTo(w * 0.22, -h * 0.1); ctx.lineTo(w * 0.14, h * 0.42); ctx.stroke();
   ctx.restore();
 }
 
-const LOGS: Array<[number, number, number, number, number, number]> = [
-  [24, 39, 44, 5.4, 0.03, 0], [23, 29, 46, 5.2, -0.07, 1], [25, 19.5, 43, 5, 0.09, 2], [24, 11, 38, 4.4, -0.04, 0],
-];
+function hinges(ctx: Ctx): void {
+  for (const by of [11, 34]) {
+    ctx.fillStyle = '#4a5266'; ctx.beginPath(); ctx.roundRect(4, by, 40, 4.4, 1.4); ctx.fill(); ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#9aa5bd'; for (const nx of [9, 24, 39]) { ctx.beginPath(); ctx.arc(nx, by + 2.2, 1.1, 0, TAU); ctx.fill(); }
+  }
+}
 
-/** Yığılmış kütükler, üstlerinde çapraz bir payanda. hit: kaç darbe yediği */
-export function drawBarricade(ctx: Ctx, x: number, y: number, ts: number, hit = 0): void {
+/** Av evinin odun kapısı. hit: kaç darbe yediği */
+export function drawWoodDoor(ctx: Ctx, x: number, y: number, ts: number, hit = 0): void {
   unit(ctx, x, y, ts, () => {
-    oval(ctx, 24, 44, 22, 4, 'rgba(4, 6, 10, 0.55)');
-    for (const [lx, ly, len, r, a, tone] of LOGS.slice(0, 4 - hit)) log(ctx, lx, ly, len, r, a, tone);
-    log(ctx, 24, 27, 48, 3.8, -0.92 + hit * 0.25, 1);
-    ctx.strokeStyle = '#c9b48a'; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.moveTo(20, 24); ctx.lineTo(29, 31); ctx.moveTo(20, 30); ctx.lineTo(29, 25); ctx.stroke();
+    ctx.fillStyle = '#1a100a'; ctx.beginPath(); ctx.roundRect(2, 1, 44, 46, 2); ctx.fill();
+    for (let i = 0; i < 5; i++) if (!(hit > 1 && i === 2)) plank(ctx, i);
+    if (hit > 1) { plank(ctx, 2, 0, 0, 0, 0, 0.36); plank(ctx, 2, 0, 30, 0.08, 0, 0.26); }
+    hinges(ctx);
+    ctx.strokeStyle = '#d3b071'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(37, 25, 3.4, 0, TAU); ctx.stroke();
+    if (hit > 0) {
+      ctx.strokeStyle = '#e0b983'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(11, 19); ctx.lineTo(20, 28); ctx.moveTo(14, 18); ctx.lineTo(18, 22); ctx.stroke();
+      ctx.strokeStyle = '#26160b'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(12, 21); ctx.lineTo(19, 27.5); ctx.stroke();
+    }
   });
+}
+
+/** Evin kütük duvarı: arka plana 24 piksellik karede çizilir. face: önü açık (yüzü görünen) duvar */
+export function paintLogWall(ctx: Ctx, x: number, y: number, ts: number, face: boolean): void {
+  ctx.fillStyle = '#23150c'; ctx.fillRect(x, y, ts, ts);
+  if (!face) {
+    ctx.fillStyle = '#5a3b22'; ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
+    ctx.fillStyle = '#6e4a2b'; ctx.fillRect(x + 1, y + 1, ts - 2, 3);
+    return;
+  }
+  for (let i = 0; i < 4; i++) {
+    const ly = y + i * 6;
+    ctx.fillStyle = i % 2 ? '#6b4627' : '#75502e'; ctx.fillRect(x, ly, ts, 5);
+    ctx.fillStyle = '#946a40'; ctx.fillRect(x, ly, ts, 1);
+    ctx.fillStyle = '#4b2f19'; ctx.fillRect(x, ly + 4, ts, 1);
+    ctx.fillStyle = 'rgba(40, 23, 10, 0.55)'; ctx.fillRect(x + (i % 2 ? 4 : 13), ly + 2, 6, 1);
+  }
+}
+
+/**
+ * Evin çatısı: kapı açılana kadar içeriyi örter. (x0, y0, w, h) CSS pikseli, k: 1 kapalı, 0 yok.
+ * Işık sol üstten gelir; üst yamaç açık, alt yamaç koyu.
+ */
+export function drawHutRoof(ctx: Ctx, x: number, y: number, w: number, h: number, ts: number, k: number, door: { x: number; y: number; dy: number }): void {
+  // Çatı bir kez çizilir, sonra resim olarak basılır.
+  const key = `${Math.round(w)}|${Math.round(h)}|${Math.round(door.x - x)}|${door.dy}`, pad = Math.ceil(ts * 0.6), dpr = 2;
+  if (roofCache?.key !== key) {
+    const cv = document.createElement('canvas');
+    cv.width = Math.ceil((w + pad * 2) * dpr); cv.height = Math.ceil((h + pad * 2) * dpr);
+    const c = cv.getContext('2d')!;
+    c.scale(dpr, dpr);
+    paintRoof(c, pad, pad, w, h, ts, { x: door.x - x + pad, dy: door.dy });
+    roofCache = { key, cv };
+  }
+  ctx.save();
+  ctx.globalAlpha *= k;
+  ctx.drawImage(roofCache.cv, x - pad, y - pad, w + pad * 2, h + pad * 2);
+  ctx.restore();
+}
+
+let roofCache: { key: string; cv: HTMLCanvasElement } | null = null;
+
+function paintRoof(ctx: Ctx, x0: number, y0: number, w: number, h: number, ts: number, door: { x: number; dy: number }): void {
+  ctx.save();
+  const o = ts * 0.14, L = x0 - o, Rr = x0 + w + o, top = y0 - o, bot = y0 + h + o * 0.6, ridge = top + (bot - top) * 0.42;
+  ctx.fillStyle = 'rgba(4, 6, 8, 0.45)'; ctx.beginPath(); ctx.roundRect(L + 2, top + 5, Rr - L, bot - top + 3, 4); ctx.fill();
+  const row = ts * 0.27, tone = ['#7c5a34', '#87633a', '#74522e', '#815d36'], low = ['#5f4326', '#694b2b', '#583d22', '#634728'];
+  const slope = (a: number, b: number, cols: string[]) => {
+    const n = Math.max(1, Math.round((b - a) / row)), rh = (b - a) / n;
+    // Alttan yukarı: her sıra altındakinin üstüne biner, uçları yuvarlak.
+    for (let r = n - 1; r >= 0; r--) {
+      const sw = ts * 0.34;
+      for (let i = -1; L + i * sw < Rr; i++) {
+        const sx = Math.max(L, L + (i + (r % 2) * 0.5) * sw), ex = Math.min(Rr, L + (i + 1 + (r % 2) * 0.5) * sw);
+        if (ex <= sx) continue;
+        ctx.fillStyle = cols[Math.floor(rnd(r * 7.3 + a, i + 3) * cols.length)];
+        ctx.beginPath(); ctx.roundRect(sx, a + r * rh, ex - sx, rh * 1.3, [0, 0, sw * 0.38, sw * 0.38]); ctx.fill();
+        ctx.strokeStyle = 'rgba(22, 12, 5, 0.62)'; ctx.lineWidth = 1.1; ctx.stroke();
+      }
+    }
+  };
+  slope(top, ridge, tone); slope(ridge, bot, low);
+  ctx.fillStyle = '#a27a49'; ctx.fillRect(L, ridge - ts * 0.05, Rr - L, ts * 0.1);
+  ctx.fillStyle = 'rgba(24, 13, 6, 0.6)'; ctx.fillRect(L, ridge + ts * 0.05, Rr - L, 1.6);
+  // Yosun: evin ne zamandır burada durduğu
+  for (let i = 0; i < 7; i++) {
+    const mx = L + (Rr - L) * rnd(x0, i + 1), my = top + (bot - top) * (0.1 + 0.85 * rnd(y0, i + 5));
+    ctx.fillStyle = i % 2 ? 'rgba(74, 122, 66, 0.55)' : 'rgba(52, 96, 58, 0.55)';
+    ctx.beginPath(); ctx.ellipse(mx, my, ts * (0.09 + 0.1 * rnd(x0, i)), ts * 0.05, 0, 0, TAU); ctx.fill();
+  }
+  const cx = Rr - ts * 0.75, cy = top + ts * 0.12;
+  ctx.fillStyle = '#596177'; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1, ts * 0.035);
+  ctx.beginPath(); ctx.roundRect(cx, cy, ts * 0.4, ts * 0.42, 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#171a24'; ctx.fillRect(cx + ts * 0.08, cy + ts * 0.07, ts * 0.24, ts * 0.13);
+  ctx.beginPath(); ctx.rect(L, top, Rr - L, bot - top); ctx.stroke();
+  // Kapının üstünde geyik boynuzu
+  if (door.dy < 0) {
+    const ax = door.x + ts / 2, ay = bot - ts * 0.1;
+    for (const s of [-1, 1]) {
+      for (const [col, lw] of [[INK, 0.1], ['#e4d5b4', 0.055]] as const) {
+        ctx.strokeStyle = col; ctx.lineWidth = ts * lw; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(ax + s * ts * 0.05, ay);
+        ctx.quadraticCurveTo(ax + s * ts * 0.32, ay - ts * 0.02, ax + s * ts * 0.34, ay - ts * 0.34);
+        ctx.moveTo(ax + s * ts * 0.24, ay - ts * 0.05); ctx.lineTo(ax + s * ts * 0.19, ay - ts * 0.25);
+        ctx.stroke();
+      }
+    }
+    ctx.fillStyle = '#c9a877'; ctx.beginPath(); ctx.ellipse(ax, ay, ts * 0.09, ts * 0.11, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function flame(ctx: Ctx, x: number, base: number, h: number, w: number, sway: number, col: string): void {
@@ -164,7 +261,7 @@ export function drawPlate(ctx: Ctx, x: number, y: number, ts: number, down: numb
 /** Haritadaki işaret: engel, kol, rün taşı ya da kitabe */
 export function drawTrialMarker(ctx: Ctx, f: DungeonFloor, gx: number, gy: number, x: number, y: number, ts: number): void {
   const tl = f.tiles[gy * f.width + gx] as Tile;
-  if (tl === Tile.Barricade) drawBarricade(ctx, x, y, ts);
+  if (tl === Tile.Barricade) drawWoodDoor(ctx, x, y, ts);
   else if (tl === Tile.FlameGate) drawFlameGate(ctx, x, y, ts, 0.5);
   else if (tl === Tile.IronGate) drawIronGate(ctx, x, y, ts);
   else {
@@ -175,9 +272,76 @@ export function drawTrialMarker(ctx: Ctx, f: DungeonFloor, gx: number, gy: numbe
   }
 }
 
+/** Kan bedeli: damlalar kahramandan sandığın kilidine akar, mühür çatlar. */
+export function fxBloodPrice(x0: number, y0: number, x1: number, y1: number): SceneFx {
+  return {
+    age: 0, dur: 0.62, layer: 'top',
+    draw: (ctx, css, ts, p) => {
+      const [ax, ay] = css(x0 + 0.5, y0 + 0.5), [bx, by] = css(x1 + 0.5, y1 + 0.42);
+      for (let i = 0; i < 9; i++) {
+        const q = c01((p - i * 0.045) / 0.5);
+        if (q <= 0 || q >= 1) continue;
+        const u = q * q, r = ts * (0.045 + 0.03 * rnd(i, 2)) * (1 - 0.3 * u);
+        oval(ctx, ax + (bx - ax) * u + (rnd(i, 4) - 0.5) * ts * 0.3 * (1 - u), ay + (by - ay) * u - Math.sin(q * Math.PI) * ts * 0.42, r, r * 1.25, '#a3172b');
+      }
+      drawBloodSeal(ctx, bx, by, ts, 1 - sm((p - 0.62) / 0.3), sm((p - 0.4) / 0.25));
+    },
+  };
+}
+
+/** Kilidin üstündeki kan mührü. crack: 0 sağlam, 1 çatlak */
+export function drawBloodSeal(ctx: Ctx, cx: number, cy: number, ts: number, alpha = 1, crack = 0): void {
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.translate(cx, cy); ctx.scale(ts / 48, ts / 48);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  ctx.fillStyle = '#7d1022'; ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, r = i % 2 ? 9.4 : 11; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#c42b40'; ctx.beginPath(); ctx.moveTo(0, -6.5); ctx.quadraticCurveTo(5.4, 0.6, 3.6, 3.6); ctx.arc(0, 2.2, 3.9, 0.35, Math.PI - 0.35); ctx.quadraticCurveTo(-5.4, 0.6, 0, -6.5); ctx.fill();
+  if (crack > 0) {
+    ctx.strokeStyle = '#ffd6c4'; ctx.lineWidth = 1.8 * crack;
+    ctx.beginPath(); ctx.moveTo(-9, -4); ctx.lineTo(-2, -1); ctx.lineTo(1, 3); ctx.lineTo(8, 6); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Kırık anahtarın parçaları kahramanın üstünde birleşir. whole: üçüncü parça */
+export function fxShardJoin(x: number, y: number, whole: boolean): SceneFx {
+  const icon = (v: 'key_shard_1' | 'key_shard_2' | 'key_diamond') => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 96;
+    drawItemIcon(cv.getContext('2d')!, v, 96);
+    return cv;
+  };
+  const from = icon(whole ? 'key_shard_2' : 'key_shard_1'), to = icon(whole ? 'key_diamond' : 'key_shard_2');
+  return {
+    age: 0, dur: whole ? 1.5 : 1.15, layer: 'top',
+    draw: (ctx, css, ts, p, age) => {
+      const [px, py] = css(x + 0.5, y - 0.55), s = ts * 0.95, meet = eo(age / 0.32), out = 1 - sm((p - 0.78) / 0.22);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, age / 0.1) * out;
+      const lift = -ts * 0.12 * eo(age / 0.5);
+      if (age < 0.32) {
+        const gap = (1 - meet) * ts * 0.45;
+        ctx.drawImage(from, px - s / 2 + gap, py - s / 2 - gap + lift, s, s);
+        ctx.globalAlpha *= 0.85;
+        ctx.drawImage(from, px - s / 2 - gap, py - s / 2 + gap + lift, s, s);
+      } else {
+        ctx.drawImage(to, px - s / 2, py - s / 2 + lift, s, s);
+        const g = c01((age - 0.32) / 0.28);
+        ctx.globalAlpha = (1 - g) * out;
+        ctx.strokeStyle = '#d8fbff'; ctx.lineWidth = 2 * (1 - g) + 0.4;
+        for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.4, r0 = s * (0.3 + 0.2 * g), r1 = s * (0.36 + 0.36 * g); ctx.beginPath(); ctx.moveTo(px + Math.cos(a) * r0, py + lift + Math.sin(a) * r0); ctx.lineTo(px + Math.cos(a) * r1, py + lift + Math.sin(a) * r1); ctx.stroke(); }
+      }
+      ctx.restore();
+    },
+  };
+}
+
 /** Engelin açılışı. hold: çözüm yerine varana kadar engel kapalı görünür */
-export function fxGate(x: number, y: number, id: TrialId, hold: number): SceneFx {
-  const dur = id === 'barricade' ? 1.15 : id === 'flame' ? 0.9 : 0.6;
+export function fxGate(x: number, y: number, id: TrialId, hold: number, broken = false): SceneFx {
+  const dur = broken && id === 'barricade' ? 0.62 : id === 'barricade' ? 1.15 : id === 'flame' ? 0.9 : 0.6;
   const seed = x * 3.7 + y * 8.3;
   return {
     age: 0, dur: dur + hold, layer: 'top',
@@ -185,16 +349,18 @@ export function fxGate(x: number, y: number, id: TrialId, hold: number): SceneFx
       const p = c01((age - hold) / dur);
       const [px, py] = css(x, y);
       if (id === 'barricade') {
+        // Yanan kapı kararıp çöker, kırılan kapının tahtaları içeri savrulur.
         ctx.save();
-        ctx.globalAlpha = 1 - sm((p - 0.55) / 0.4);
+        ctx.globalAlpha = 1 - sm((p - 0.6) / 0.4);
         unit(ctx, px, py, ts, () => {
-          LOGS.forEach(([lx, ly, len, r, a, tone], i) => {
-            const f = eo((p - 0.42 - (3 - i) * 0.05) / 0.4);
-            if (i === 0 && p < 0.42) log(ctx, 24, 27, 48, 3.8, -0.92, 1, sm(p / 0.45));
-            log(ctx, lx + (rnd(seed, i) - 0.5) * 14 * f, ly + (42 - ly) * f, len * (1 - 0.3 * f), r * (1 - 0.35 * f), a + (rnd(seed, i + 9) - 0.5) * 1.1 * f, tone, sm(p / 0.45));
-          });
+          for (let i = 0; i < 5; i++) {
+            const f = broken ? eo((p - 0.02 * i) / 0.6) : eo((p - 0.42 - i * 0.04) / 0.4);
+            const far = (rnd(seed, i) - 0.5) * (broken ? 44 : 12);
+            plank(ctx, i, far * f, (broken ? -14 : 20) * f + 26 * f * f * (broken ? 1 : 0.3), (rnd(seed, i + 9) - 0.5) * (broken ? 3.2 : 1.2) * f, broken ? 0 : sm((p - i * 0.03) / 0.4), 1 - 0.4 * f);
+          }
         });
         ctx.restore();
+        if (broken) return;
         const heat = sm(p / 0.18) * (1 - sm((p - 0.72) / 0.28));
         if (heat > 0.02) unit(ctx, px, py, ts, () => {
           for (let i = 0; i < 6; i++) {

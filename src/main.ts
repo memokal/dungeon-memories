@@ -51,7 +51,8 @@ import { GOLEM_STEP_DUR } from './render/golem';
 import { toneHex } from './render/tone';
 import { RUNE_NAMES } from './core/trials';
 import { drawRuneStone, drawTrialMarker } from './render/trialfx';
-import { renderHandbook } from './ui/handbook';
+import { knownFamilies, renderHandbook } from './ui/handbook';
+import { drawFloatIcon } from './render/floatfx';
 import { getStatusChips } from './ui/statusChips';
 import { equippedLoad, renderStatsHtml } from './ui/statsSheet';
 
@@ -164,6 +165,7 @@ const uiHpText = document.getElementById('uiHpText')!;
 const uiMpBar = document.getElementById('uiMpBar') as HTMLElement;
 const uiMpSealed = document.getElementById('uiMpSealed') as HTMLElement;
 const uiMpText = document.getElementById('uiMpText')!;
+const uiFoodBar = document.getElementById('uiFoodBar')!;
 const uiXpBar = document.getElementById('uiXpBar') as HTMLElement;
 const uiStatusBadges = document.getElementById('uiStatusBadges')!;
 const uiFloatingLog = document.getElementById('uiFloatingLog')!;
@@ -258,6 +260,8 @@ const chestOverlay = document.getElementById('chestOverlay')!;
 const chestTitle = document.getElementById('chestTitle')!;
 const chestList = document.getElementById('chestList')!;
 const btnTakeChest = document.getElementById('btnTakeChest')!;
+const btnLeaveChest = document.getElementById('btnLeaveChest')!;
+const chestSub = document.getElementById('chestSub')!;
 const forgeTitle = document.getElementById('forgeTitle')!;
 const forgeSub = document.getElementById('forgeSub')!;
 const forgeList = document.getElementById('forgeList')!;
@@ -867,6 +871,9 @@ function syncHUD(): void {
   uiMpBar.style.width = `${mpPct}%`;
   uiMpSealed.style.width = `${sealedPct}%`;
   uiMpText.textContent = sealedMp > 0 ? `${h.mp} / ${effMaxMp} (-${sealedMp})` : `${h.mp} / ${h.maxMp}`;
+
+  uiFoodBar.style.width = `${Math.max(0, Math.min(100, (h.hunger / h.maxHunger) * 100))}%`;
+  uiFoodBar.classList.toggle('low', h.hunger < 30);
 
   const xpPct = Math.max(0, Math.min(100, (h.xp / h.nextXp) * 100));
   uiXpBar.style.width = `${xpPct}%`;
@@ -3785,8 +3792,35 @@ let chestPick = 0;
 function renderChestChoice(): void {
   const choice = engine.state.chestChoice;
   if (!choice) return;
-  chestTitle.textContent = choice.trial ? 'SINAV SANDIĞI' : choice.tier === 'diamond' ? 'ELMAS SANDIK' : choice.tier === 'gold' ? 'ALTIN SANDIK' : 'SANDIK';
+  btnLeaveChest.style.display = choice.prices ? '' : 'none';
+  btnTakeChest.textContent = choice.prices ? 'Bedeli öde' : 'Bunu Al';
+  chestSub.textContent = choice.prices ? 'Açılmak için birini istiyor' : 'Birini seç, ötekiler kaybolur';
+  chestTitle.textContent = choice.prices ? 'KAN MÜHÜRLÜ SANDIK' : choice.tier === 'diamond' ? 'ELMAS SANDIK' : choice.tier === 'gold' ? 'ALTIN SANDIK' : 'SANDIK';
   chestList.innerHTML = '';
+  choice.prices?.forEach((p, idx) => {
+    const card = document.createElement('button');
+    card.className = `forge-item-btn chest-opt${idx === chestPick ? ' selected' : ''}`;
+    const row = document.createElement('div');
+    row.className = 'chest-opt-head';
+    const cv = document.createElement('canvas');
+    cv.width = 88; cv.height = 88;
+    const c = cv.getContext('2d')!, it = engine.getItemById(p.itemId ?? null);
+    if (it) drawItemIcon(c, it.visual, 88, it.quality ?? -1, null, it.bonusElement, it.bookTier ?? 1);
+    if (p.id !== 'item') drawFloatIcon(c, p.id === 'life' ? 'blood' : 'dark', p.id === 'life' ? 44 : 70, p.id === 'life' ? 44 : 68, p.id === 'life' ? 58 : 34);
+    const meta = document.createElement('div');
+    meta.className = 'forge-meta';
+    const name = document.createElement('div');
+    name.className = 'forge-name';
+    name.textContent = p.title;
+    const sub = document.createElement('div');
+    sub.className = 'forge-preview';
+    sub.textContent = p.text;
+    meta.append(name, sub);
+    row.append(cv, meta);
+    card.appendChild(row);
+    card.addEventListener('click', () => { chestPick = idx; renderChestChoice(); });
+    chestList.appendChild(card);
+  });
   choice.options.forEach((it, idx) => {
     const card = document.createElement('button');
     card.className = `forge-item-btn chest-opt${idx === chestPick ? ' selected' : ''}`;
@@ -3831,7 +3865,13 @@ function openChestChoice(): void {
   chestOverlay.classList.add('show');
 }
 btnTakeChest.addEventListener('click', () => {
-  if (!engine.takeChestOption(chestPick)) return;
+  const paying = !!engine.state.chestChoice?.prices;
+  if (paying ? !engine.payChestPrice(chestPick) : !engine.takeChestOption(chestPick)) return;
+  chestOverlay.classList.remove('show');
+  flushEventsAndSyncUI();
+});
+btnLeaveChest.addEventListener('click', () => {
+  engine.leaveChest();
   chestOverlay.classList.remove('show');
   flushEventsAndSyncUI();
 });
@@ -4359,7 +4399,7 @@ function openEnemyInfoModal(enemy: Enemy): void {
   enemyInfoStats.textContent = `Can ${enemy.hp}/${enemy.maxHp} · Hasar ${enemy.dmg} · Koruma ${enemy.prot} · Güç ${eStr} / Zeka ${eInt} / Çev ${eAgi}${eliteBit}${domNote}`;
   const rule = KIND_RULES[enemy.kind];
   enemyInfoHint.textContent = fam
-    ? `${rule ? `${rule.slice(rule.indexOf(':') + 2)} ` : ''}${fam.hint}${enemy.kind === 'memory_echo' && enemy.rememberedHit ? ` (Son hatırlanan: ${enemy.rememberedHit})` : ''}`
+    ? `${rule ? `${rule.slice(rule.indexOf(':') + 2)} ` : ''}${knownFamilies(engine.state.discoveredAffinities).has(spec!.family!) ? fam.hint : 'Zaafını bilmiyorsun. Farklı hasar türleri dene.'}${enemy.kind === 'memory_echo' && enemy.rememberedHit ? ` (Son hatırlanan: ${enemy.rememberedHit})` : ''}`
     : 'Hasar testleri için hareketsiz eğitim kuklası.';
 
   const disc = engine.state.discoveredAffinities?.[enemy.kind] ?? {};
@@ -4541,7 +4581,7 @@ mapCanvas.addEventListener('click', (e) => {
 const handbookOverlay = document.getElementById('handbookOverlay')!;
 document.getElementById('btnMenuHandbook')!.addEventListener('click', () => {
   menuOverlay.classList.remove('show');
-  renderHandbook(document.getElementById('handbookTabs')!, document.getElementById('handbookBody')!);
+  renderHandbook(document.getElementById('handbookTabs')!, document.getElementById('handbookBody')!, knownFamilies(engine.state.discoveredAffinities));
   handbookOverlay.classList.add('show');
 });
 handbookOverlay.addEventListener('click', (e) => { if (e.target === handbookOverlay) handbookOverlay.classList.remove('show'); });

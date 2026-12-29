@@ -599,17 +599,6 @@ export function generateTestArena(
       ];
       for (const [tx, ty] of ring) setTile(tx, ty, Tile.TrapHidden);
       items.push(createChestItem(nextId++, 'gold', rect.cx, rect.cy, 1));
-    } else if (def.roomType === 'overgrown_grove') {
-      // Hide a Gold Key inside one grass tile so player can test trampling/finding grass keys!
-      let placedGrassKey = false;
-      for (let gy = rect.y; gy < rect.y + rect.h && !placedGrassKey; gy++) {
-        for (let gx = rect.x; gx < rect.x + rect.w && !placedGrassKey; gx++) {
-          if (getTile(gx, gy) === Tile.Grass) {
-            grassHiddenKeys[`${gx},${gy}`] = 'gold';
-            placedGrassKey = true;
-          }
-        }
-      }
     } else if (def.roomType === 'exit') {
       stairsX = rect.cx - 1;
       stairsY = rect.cy;

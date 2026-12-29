@@ -1,5 +1,6 @@
 import { BiomeTerrain, FLOOR_PROFILES, getBiome } from './biomes';
-import { EnemyKind, PotionColorId, RoomTypeId, Tile, TrialId, TrialRewardId } from './types';
+import { FloorChestPlan } from './trials';
+import { EnemyKind, PotionColorId, RoomTypeId, Tile } from './types';
 
 export interface RoomRect {
   id: number;
@@ -25,7 +26,6 @@ export interface RoomDefinition {
   maxPerFloor: number;
   allowEnemies: boolean;
   enemyBonus: number;
-  guaranteedChest?: boolean;
   entryLog?: string;
   entryTone?: 'info' | 'good' | 'warn' | 'memory';
 }
@@ -173,7 +173,6 @@ export const ROOM_REGISTRY: Record<RoomTypeId, RoomDefinition> = {
     maxPerFloor: 2,
     allowEnemies: true,
     enemyBonus: 0,
-    guaranteedChest: true,
     entryLog: 'Dikkat! Tuzak Mahzenine girdin — adım atmadan önce ara!',
     entryTone: 'warn',
   },
@@ -512,10 +511,10 @@ export const ROOM_REGISTRY: Record<RoomTypeId, RoomDefinition> = {
     minDepth: 1,
     maxDepth: 25,
     weight: 0,
-    maxPerFloor: 2,
+    maxPerFloor: 3,
     allowEnemies: false,
     enemyBonus: 0,
-    entryLog: 'Sınavı geçtin. Sandıktan bir şey seçebilirsin.',
+    entryLog: 'Sınavı geçtin.',
     entryTone: 'good',
   },
 };
@@ -591,14 +590,16 @@ export function rollRunRooms(): RoomTypeId[] {
  */
 const SIGNATURE_ROOMS: Array<[RoomTypeId, number]> = [['monster_sanctuary', 0.30], ['spell_shrine', 0.32], ['master_hut', 0.32]];
 
+/** Sandığını kendi tehlikesiyle koruyan odalar: her biri katın sandık payından bir tane harcar. */
+const CHEST_ROOMS: ReadonlySet<RoomTypeId> = new Set(['spell_shrine', 'monster_sanctuary', 'trap_vault', 'crumbling_floor', 'feast_grove']);
+
 export interface RunFloorPlan {
   /** Bu oyunda çıkabilen odalar; verilmezse hepsi */
   rooms?: RoomTypeId[];
   /** Bu kattaki atölye; verilmezse zar atılır */
   workshop?: 'forge' | 'armory' | null;
-  /** Bu kattaki sınavlar ve sandıklarındaki ödüller */
-  trials?: TrialId[];
-  rewards?: TrialRewardId[];
+  /** Bu katın sandıkları ve engelleri; verilmezse aşama planı baştan atılır */
+  chestPlan?: FloorChestPlan;
   /** Sınavı çözen iksirlerin bu oyundaki renkleri */
   fireColor?: PotionColorId;
   frostColor?: PotionColorId;
@@ -612,6 +613,9 @@ export function assignControlledRoomMechanics(
   /** Oda bu dikdörtgene büyüyebilir mi (başka odaya, nehre ya da hole taşmadan) */
   canGrow?: (room: RoomRect, x: number, y: number, w: number, h: number) => boolean
 ): void {
+  let chestRoomsLeft = plan.chestPlan ? plan.chestPlan.chests.filter((c) => c.tier === 'normal').length : 9;
+  const needsKey = !plan.chestPlan || plan.chestPlan.chests.some((c) => c.tier === 'gold');
+  const allowed = (rt: RoomTypeId) => (rt !== 'key_vault' || needsKey) && (!CHEST_ROOMS.has(rt) || chestRoomsLeft > 0);
   const inRun = (rt: RoomTypeId) => !plan.rooms || !(RUN_ROOM_POOL.includes(rt) || COAT_ROOMS.includes(rt)) || plan.rooms.includes(rt);
   const counts: Partial<Record<RoomTypeId, number>> = {};
   let specialUsed = 0;
@@ -637,7 +641,7 @@ export function assignControlledRoomMechanics(
 
   const tryPlace = (roomType: RoomTypeId, extra = false): boolean => {
     const def = ROOM_REGISTRY[roomType];
-    if (!def || depth < def.minDepth || depth > def.maxDepth) return false;
+    if (!def || !allowed(roomType) || depth < def.minDepth || depth > def.maxDepth) return false;
     const cur = counts[roomType] ?? 0;
     if (cur >= def.maxPerFloor) return false;
     if (!extra && specialUsed >= profile.maxSpecialRooms) return false;
@@ -656,6 +660,7 @@ export function assignControlledRoomMechanics(
     chosen.roomType = roomType;
     counts[roomType] = cur + 1;
     if (!extra) specialUsed++;
+    if (CHEST_ROOMS.has(roomType)) chestRoomsLeft--;
     return true;
   };
 
@@ -692,7 +697,8 @@ export function assignControlledRoomMechanics(
   // Pass 2: Probabilistic extra quotas up to maxCount
   for (const q of sortedQuotas) {
     const extraMax = Math.max(0, q.maxCount - (counts[q.roomType] ?? 0));
-    if (!inRun(q.roomType)) continue;
+    // İlk katta Av Korusu havuza bakmadan çıkabilir.
+    if (depth > 1 && !inRun(q.roomType)) continue;
     const chance = q.chance ?? 1;
     for (let i = 0; i < extraMax; i++) {
       if (Math.random() < chance) tryPlace(q.roomType);
@@ -704,7 +710,7 @@ export function assignControlledRoomMechanics(
   while (specialUsed < profile.maxSpecialRooms && available().length > 1 && safety-- > 0) {
     const eligible = profile.optionalPool.filter((rt) => {
       const def = ROOM_REGISTRY[rt];
-      if (!def || !inRun(rt) || depth < def.minDepth || depth > def.maxDepth) return false;
+      if (!def || !inRun(rt) || !allowed(rt) || depth < def.minDepth || depth > def.maxDepth) return false;
       if ((counts[rt] ?? 0) >= def.maxPerFloor) return false;
       return available().some((r) => r.w >= def.minWidth && r.h >= def.minHeight);
     });

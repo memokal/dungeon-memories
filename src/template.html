@@ -259,6 +259,19 @@
     transition: width 0.2s ease;
   }
 
+  /* Tokluk: mananın altında ince çizgi; 30'un altında kırmızı */
+  .fd-shell {
+    height: 8px;
+    width: 112px;
+    background: #17110a;
+    border: 1.5px solid #4d412c;
+    border-left: none;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  }
+  .fd-fill { height: 100%; background: linear-gradient(180deg, #e0a650 0%, #a8702a 100%); transition: width 0.2s ease; }
+  .fd-fill.low { background: linear-gradient(180deg, #e2604a 0%, #96291c 100%); }
+
   .mp-sealed {
     position: absolute;
     top: 1.5px;
@@ -1374,6 +1387,8 @@
   .cs-bar.hp i { background: #8f2b3d; }
   .cs-bar.mp i { background: #235f86; }
   .cs-bar.xp i { background: #6f5a2c; }
+  .cs-bar.fd i { background: #8a5c24; }
+  .cs-bar.fd.low i { background: #8c3222; }
 
   .cs-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
   .cs-tile {
@@ -1897,6 +1912,7 @@
           <div class="mp-sealed" id="uiMpSealed" style="width:0%"></div>
           <div class="bar-num" id="uiMpText">10 / 10</div>
         </div>
+        <div class="fd-shell" title="Tokluk"><div class="fd-fill" id="uiFoodBar" style="width:100%"></div></div>
         <div class="status-badges" id="uiStatusBadges"></div>
       </div>
     </div>
@@ -2049,11 +2065,12 @@
         <div class="sheet-head">
           <div>
             <h2 id="chestTitle">SANDIK</h2>
-            <div class="hero-stat-line">Birini seç, ötekiler kaybolur</div>
+            <div class="hero-stat-line" id="chestSub">Birini seç, ötekiler kaybolur</div>
           </div>
         </div>
         <div class="forge-list" id="chestList" style="max-height:420px;"></div>
         <button class="menu-btn gold" id="btnTakeChest">Bunu Al</button>
+        <button class="menu-btn" id="btnLeaveChest">Şimdilik bırak</button>
       </div>
     </div>
 
