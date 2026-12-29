@@ -465,6 +465,9 @@
     color: #fff0c8;
   }
 
+  .context-pill-btn.escape { background: #2a2314; border-color: #d4ae62; color: #ffe9b8; min-height: 40px; }
+  .context-pill-btn.escape canvas { width: 24px; height: 24px; }
+
   #beltAssignBanner {
     position: absolute;
     bottom: calc(64px + env(safe-area-inset-bottom, 0px));
@@ -1417,6 +1420,18 @@
   .cs-attr-name { font-size: 12px; color: var(--parchment); }
   .cs-attr b { font-family: Georgia, "Times New Roman", serif; font-size: 28px; line-height: 1; font-weight: 700; color: var(--text); }
   .cs-attr small { font-size: 11px; line-height: 1.3; color: var(--muted); min-height: 28px; display: flex; align-items: center; }
+  .cs-marks { display: flex; gap: 4px; width: calc(100% - 8px); }
+  .cs-marks i {
+    flex: 1; font: 700 11px/16px inherit; font-family: inherit; font-style: normal; font-variant-numeric: tabular-nums;
+    color: var(--muted); border-top: 2px solid #343c50; padding-top: 2px;
+  }
+  .cs-marks i.on { color: #ffe299; border-top-color: #d4ae62; }
+  .tt-steps { list-style: none; margin-top: 8px; border-top: 1px solid rgba(238, 243, 252, 0.12); }
+  .tt-steps li { display: grid; grid-template-columns: 28px 1fr; gap: 8px; padding: 8px 0 0; color: var(--muted); }
+  .tt-steps li > b { font-size: 16px; line-height: 20px; font-variant-numeric: tabular-nums; }
+  .tt-steps li.on { color: #c3cde2; }
+  .tt-steps li.on > b, .tt-steps li.on strong { color: #ffe299; }
+  .tt-steps small { display: block; font-size: 11px; margin-top: 2px; }
   .cs-add {
     width: calc(100% - 8px); min-height: 32px; border-radius: 4px; cursor: pointer;
     background: #d4ae62; border: 1px solid #f0d08c; color: #1b1407; font: 700 12px/1 inherit; font-family: inherit;
@@ -1947,6 +1962,7 @@
     <button class="context-pill-btn" id="stairsBtn">▼ Alt Kata İn</button>
     <button class="context-pill-btn forge" id="forgeBtn">⚒ Bileme Örsünü Kullan</button>
     <button class="context-pill-btn forge" id="merchantBtn">⚖ Gezgin Tüccar</button>
+    <button class="context-pill-btn escape" id="escapeBtn"></button>
     <button class="context-pill-btn forge" id="masterBtn">⚔ Savaşçı Usta</button>
     <div id="tipToast"></div>
     <div id="beltAssignBanner">Kemerden bir slot seç (Sekme değiştirebilirsin) · İptal için haritaya dokun</div>
@@ -3757,6 +3773,31 @@
         this.tone("sine", 88, 46, 0.2, 0.24, 0.48);
       }
     }
+    keyTurn(open = false) {
+      this.sweep(2600, 1700, 0.05, 0.08, 0, 4);
+      for (const at of open ? [0.1] : [0.13, 0.2]) {
+        this.tone("square", 420, 210, 0.04, 0.06, at);
+        this.sweep(3400, 1500, 0.04, 0.1, at, 3);
+      }
+      this.tone("triangle", open ? 190 : 150, 80, 0.09, 0.16, open ? 0.12 : 0.22);
+    }
+    doorBash() {
+      this.tone("triangle", 150, 58, 0.16, 0.3);
+      this.sweep(900, 220, 0.12, 0.22, 0, 0.9, "lowpass");
+      this.sweep(2400, 1200, 0.06, 0.05, 0.05, 4);
+    }
+    stoneGrind() {
+      this.sweep(260, 420, 0.3, 0.2, 0, 1.2, "lowpass");
+      this.sweep(1500, 800, 0.22, 0.05, 0.04, 2);
+    }
+    rubbleHit() {
+      this.tone("triangle", 210, 90, 0.1, 0.16);
+      for (let i = 0; i < 3; i++) this.sweep(1700 - i * 260, 700, 0.05, 0.1, i * 0.05, 1.8);
+    }
+    grassRustle() {
+      this.sweep(3600, 5200, 0.16, 0.05, 0, 0.8);
+      this.sweep(4200, 2800, 0.18, 0.045, 0.11, 0.8);
+    }
     gateClose() {
       this.sweep(1500, 500, 0.18, 0.1, 0, 1.6);
       this.tone("sine", 110, 40, 0.24, 0.3, 0.2);
@@ -4631,7 +4672,7 @@
 
   // src/core/fov.ts
   function isOpaque(tile2) {
-    return tile2 === 0 /* Void */ || tile2 === 1 /* Wall */ || tile2 === 4 /* DoorClosed */ || tile2 === 22 /* DoorFrozen */ || tile2 === 16 /* SecretDoor */ || tile2 === 6 /* Pillar */ || tile2 === 9 /* Grass */;
+    return tile2 === 0 /* Void */ || tile2 === 1 /* Wall */ || tile2 === 4 /* DoorClosed */ || tile2 === 22 /* DoorFrozen */ || tile2 === 43 /* DoorLocked */ || tile2 === 16 /* SecretDoor */ || tile2 === 6 /* Pillar */ || tile2 === 9 /* Grass */;
   }
   function hasLineOfSight(floor, x0, y0, x1, y1) {
     let x = x0;
@@ -4658,7 +4699,7 @@
     return true;
   }
   function isWalkableTile(tile2) {
-    return tile2 !== 0 /* Void */ && tile2 !== 1 /* Wall */ && tile2 !== 22 /* DoorFrozen */ && tile2 !== 16 /* SecretDoor */ && tile2 !== 6 /* Pillar */ && tile2 !== 14 /* ForgeAnvil */ && tile2 !== 24 /* ArmorBench */ && tile2 !== 38 /* CoatBasin */ && tile2 !== 39 /* Barricade */ && tile2 !== 40 /* FlameGate */ && tile2 !== 41 /* IronGate */ && tile2 !== 42 /* TrialStone */ && tile2 !== 25 /* ArmorRack */ && tile2 !== 26 /* ArmorRackEmpty */ && tile2 !== 28 /* ArmoryCrate */ && tile2 !== 29 /* ArmoryShields */ && tile2 !== 30 /* BanquetTable */ && tile2 !== 31 /* OrnateChair */ && tile2 !== 17 /* StatueInert */;
+    return tile2 !== 0 /* Void */ && tile2 !== 1 /* Wall */ && tile2 !== 22 /* DoorFrozen */ && tile2 !== 43 /* DoorLocked */ && tile2 !== 44 /* Rubble */ && tile2 !== 16 /* SecretDoor */ && tile2 !== 6 /* Pillar */ && tile2 !== 14 /* ForgeAnvil */ && tile2 !== 24 /* ArmorBench */ && tile2 !== 38 /* CoatBasin */ && tile2 !== 39 /* Barricade */ && tile2 !== 40 /* FlameGate */ && tile2 !== 41 /* IronGate */ && tile2 !== 42 /* TrialStone */ && tile2 !== 25 /* ArmorRack */ && tile2 !== 26 /* ArmorRackEmpty */ && tile2 !== 28 /* ArmoryCrate */ && tile2 !== 29 /* ArmoryShields */ && tile2 !== 30 /* BanquetTable */ && tile2 !== 31 /* OrnateChair */ && tile2 !== 17 /* StatueInert */;
   }
   function computeFOV(floor, ox, oy, radius = 7) {
     const { width, height, tiles, visible, explored } = floor;
@@ -4690,7 +4731,7 @@
       }
     }
   }
-  function findPath(floor, sx, sy, gx, gy, isBlocked, ignoreExplored = false) {
+  function findPath(floor, sx, sy, gx, gy, isBlocked, ignoreExplored = false, throughBlocks = false) {
     const { width, height, tiles, explored } = floor;
     if (gx < 0 || gy < 0 || gx >= width || gy >= height) return [];
     if (sx === gx && sy === gy) return [];
@@ -4745,7 +4786,8 @@
         const nIdx = ny * width + nx;
         if (closed[nIdx]) continue;
         const nTile = tiles[nIdx];
-        if (!isWalkableTile(nTile)) continue;
+        const bar2 = nTile === 43 /* DoorLocked */ || nTile === 44 /* Rubble */;
+        if (!isWalkableTile(nTile) && !(throughBlocks && bar2 && (dx === 0 || dy === 0))) continue;
         if (!ignoreExplored && nIdx !== goalIdx && !explored[nIdx]) continue;
         if (nIdx !== goalIdx && isBlocked && isBlocked(nx, ny)) continue;
         if (dx !== 0 && dy !== 0) {
@@ -4753,7 +4795,7 @@
           const t2 = tiles[ny * width + cx];
           if (!isWalkableTile(t1) && !isWalkableTile(t2)) continue;
         }
-        let penalty = 0;
+        let penalty = bar2 ? 4 : 0;
         if (nTile === 11 /* TrapRevealed */ && nIdx !== goalIdx) penalty += 6;
         if (nTile === 3 /* Water */) penalty += 0.25;
         const tentativeG = gScore[cur] + cost + penalty;
@@ -5153,6 +5195,13 @@
       freezesTo: 22 /* DoorFrozen */,
       burnCompleteLog: "Ah\u015Fap kap\u0131 yan\u0131p k\xFCl oldu!"
     },
+    [43 /* DoorLocked */]: {
+      flammable: true,
+      burnResult: 2 /* Floor */,
+      burnDuration: 3,
+      leavesAsh: true,
+      burnCompleteLog: "Kilitli kap\u0131 yan\u0131p k\xFCl oldu!"
+    },
     [5 /* DoorOpen */]: {
       flammable: true,
       burnResult: 2 /* Floor */,
@@ -5235,6 +5284,10 @@
     const d = Math.max(1, depth);
     return 1.12 + Math.min(d - 1, 5) * 0.17 + Math.max(0, d - 6) * 0.1;
   }
+  function getEnemyDamageMul(depth) {
+    return [1, 1.15, 1.3, 1.4, 1.5][Math.max(0, depth)] ?? 1.6;
+  }
+  var PHYS_RESIST = 0.4;
   var KIND_SPECS = {
     // --- Unutulmuş Mahzen ---
     rat: { family: "beast", threat: 1, str: 2, int: 1, agi: 4 },
@@ -5327,7 +5380,8 @@
       const own = enemy.bossPhase === 2 ? "dark" : "light";
       return dmg === own ? 0.5 : 1.5;
     }
-    const base = getBaseAffinity(enemy.kind, dmg);
+    const raw = getBaseAffinity(enemy.kind, dmg);
+    const base = raw === 0.5 && (dmg === "slash" || dmg === "pierce" || dmg === "crush") ? PHYS_RESIST : raw;
     return enemy.isBoss ? softenForBoss(base) : base;
   }
   function isFlying(kind) {
@@ -5524,7 +5578,7 @@
     }
     return [...out].map(([kind, weight]) => ({ kind, weight }));
   }
-  var FLOOR_SCALE = 0.72;
+  var FLOOR_SCALE = 0.56;
   var THREAT = {
     1: [[7, 9], [10, 13], [13, 16], [16, 19]],
     2: [[17, 20], [20, 23], [23, 26], [25, 28]],
@@ -6569,7 +6623,7 @@
   var PLATE_WEIGHT = 6;
   var RUNE_NAMES = ["Ay", "G\xF6z", "Alev", "Dal", "Dalga"];
   var TRIAL_INFO = {
-    barricade: { name: "Av Kul\xFCbesi", hint: "Av Kul\xFCbesi: Kap\u0131s\u0131 odun. Ate\u015F yakar, balta k\u0131rar. Bu katta bir Ate\u015F \u0130ksiri var.", solved: "Kul\xFCbenin kap\u0131s\u0131 yand\u0131." },
+    barricade: { name: "Av Kul\xFCbesi", hint: "Av Kul\xFCbesi: Kap\u0131s\u0131 odun. Ate\u015F yakar, balta k\u0131rar. Korudaki k\xFCt\xFCkte bir balta, kat\u0131n ba\u015Fka bir yerinde bir Ate\u015F \u0130ksiri var.", solved: "Kul\xFCbenin kap\u0131s\u0131 yand\u0131." },
     flame: { name: "S\xF6nmez Alev", hint: "S\xF6nmez Alev: Buz ya da su s\xF6nd\xFCr\xFCr. Bu katta bir Buz \u0130ksiri var.", solved: "Alev s\xF6nd\xFC, yol a\xE7\u0131k." },
     plate: { name: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131", hint: `A\u011F\u0131rl\u0131k Kap\u0131s\u0131: Yerdeki levhaya bas\u0131nca kalkar, inince kapan\u0131r. Levhaya en az ${PLATE_WEIGHT} y\xFCkl\xFCk e\u015Fya b\u0131rak. Bu katta bir A\u011F\u0131rl\u0131k Ta\u015F\u0131 var.`, solved: "Levha bas\u0131l\u0131 kald\u0131, kap\u0131 a\xE7\u0131k." },
     lever: { name: "Kollu Kap\u0131", hint: "Kollu Kap\u0131: Bu kap\u0131y\u0131 a\xE7an kol kat\u0131n ba\u015Fka bir odas\u0131nda.", solved: "Uzakta bir kap\u0131 g\u0131c\u0131rdayarak kalkt\u0131." },
@@ -6829,6 +6883,7 @@
   }
   function createEnemyForDepth(kind, depth, id, x, y) {
     const e = buildEnemyForDepth(kind, depth, id, x, y);
+    if (kind !== "shadow_servant" && kind !== "dummy" && !e.isBoss) e.dmg = Math.round(e.dmg * getEnemyDamageMul(depth));
     const spec = KIND_SPECS[kind];
     if (spec) {
       e.str = e.str ?? spec.str;
@@ -8421,10 +8476,10 @@
     { visual: "runeblade", name: "K\u0131sa K\u0131l\u0131\xE7", desc: "Hafif ve dengeli tek el kesme k\u0131l\u0131c\u0131.", dmgType: "slash", minDmg: 3, maxDmg: 6, weight: 4, minQuality: -3, rarity: "common" },
     { visual: "sword_curved", name: "E\u011Fri K\u0131l\u0131\xE7", desc: "K\u0131l\u0131\xE7 felsefesine ayk\u0131r\u0131: geni\u015F aral\u0131kla erken 7 kesme tavan\u0131 ve +%10 kritik \u015Fans\u0131.", dmgType: "slash", minDmg: 2, maxDmg: 7, weight: 5, bonusCritChance: 10, minQuality: -3, rarity: "common" },
     { visual: "greatsword", name: "\u015E\xF6valye K\u0131l\u0131c\u0131", desc: "\xC7elik ve \xFCzeri d\xF6v\xFClen g\xFC\xE7l\xFC taban-tavan dengeli \u015F\xF6valye k\u0131l\u0131c\u0131.", dmgType: "slash", minDmg: 4, maxDmg: 7, weight: 7, minQuality: -1, rarity: "rare" },
-    { visual: "sword_special", name: "Ay Hilali K\u0131l\u0131c\u0131", desc: "Ay \xC7eli\u011Fi ve \xFCzeri geni\u015F savurmal\u0131 se\xE7kin \xE7ift el hilal k\u0131l\u0131\xE7.", dmgType: "slash", minDmg: 5, maxDmg: 8, weight: 8, weaponTrait: "cleave", minQuality: 1, isSpecial: true, rarity: "memory" },
+    { visual: "sword_special", name: "Ay Hilali K\u0131l\u0131c\u0131", desc: "Geni\u015F savuran \xE7ift el hilal k\u0131l\u0131\xE7. G\xFC\xE7 ve Zeka ile g\xFC\xE7lenir.", dmgType: "slash", minDmg: 5, maxDmg: 8, weight: 8, weaponTrait: "cleave", minQuality: 1, isSpecial: true, rarity: "memory" },
     // Mızraklar (Bronz Tavan: 6 · Delme · Menzil 2 · Odak: Tavan · Ters: Sabit · >=4 Yük Çift El)
     { visual: "spear", name: "Avc\u0131 M\u0131zra\u011F\u0131", desc: "Hafif ve tek elle seri d\xFCrten 2 kare delme m\u0131zra\u011F\u0131.", dmgType: "pierce", minDmg: 2, maxDmg: 5, weight: 3, range: 2, minQuality: -3, rarity: "common" },
-    { visual: "trident", name: "\xDC\xE7 Di\u015Fli Z\u0131pk\u0131n", desc: "M\u0131zrak felsefesine ayk\u0131r\u0131: 2 kare menzilde her vuru\u015Fta sabit delme hasar\u0131 verir.", dmgType: "pierce", minDmg: 3, maxDmg: 3, weight: 4, range: 2, minQuality: -2, rarity: "rare" },
+    { visual: "trident", name: "\xDC\xE7 Di\u015Fli Z\u0131pk\u0131n", desc: "2 kareden her vuru\u015Fta ayn\u0131 hasar\u0131 verir. G\xFC\xE7 ve \xC7eviklik ile g\xFC\xE7lenir.", dmgType: "pierce", minDmg: 3, maxDmg: 3, weight: 4, range: 2, minQuality: -2, rarity: "rare" },
     { visual: "halberd", name: "Sava\u015F Karg\u0131s\u0131", desc: "\xC7elik ve \xFCzeri 2 kare menzilli y\xFCksek tavanl\u0131 \xE7ift el karg\u0131.", dmgType: "pierce", minDmg: 2, maxDmg: 6, weight: 5, range: 2, minQuality: -1, rarity: "rare" },
     { visual: "dragon_lance", name: "Ejder M\u0131zra\u011F\u0131", desc: "Ay \xC7eli\u011Fi ve \xFCzeri 2 kare menzilli, z\u0131rh delen se\xE7kin turnuva m\u0131zra\u011F\u0131.", dmgType: "pierce", minDmg: 3, maxDmg: 6, weight: 6, range: 2, weaponTrait: "pierce_armor", minQuality: 1, isSpecial: true, rarity: "memory" },
     // Baltalar (Bronz Tavan: 12 · Kesme · Savurma · Odak: Tavan · Ters: Yakın Denge · >=8 Yük Çift El)
@@ -8441,7 +8496,7 @@
     { visual: "dagger", name: "Avc\u0131 Han\xE7eri", desc: "2 Y\xFCk ile en hafif silah; -1 G\xFCr\xFClt\xFC ve suikast kritik bonusu.", dmgType: "pierce", minDmg: 2, maxDmg: 6, weight: 2, weaponTrait: "backstab", bonusStealth: 1, minQuality: -3, rarity: "common" },
     { visual: "dagger_stiletto", name: "Stiletto", desc: "B\u0131\xE7ak felsefesine ayk\u0131r\u0131: dar ve tutarl\u0131 aral\u0131kla z\u0131rh delen ince kama.", dmgType: "pierce", minDmg: 3, maxDmg: 4, weight: 3, weaponTrait: "pierce_armor", minQuality: -2, rarity: "rare" },
     { visual: "dagger_assassin", name: "Suikast\xE7\u0131 Han\xE7eri", desc: "\xC7elik ve \xFCzeri \xE7entikli y\xFCksek tavanl\u0131 delme han\xE7eri (-1 G\xFCr\xFClt\xFC).", dmgType: "pierce", minDmg: 2, maxDmg: 7, weight: 4, weaponTrait: "backstab", bonusStealth: 1, minQuality: -1, rarity: "rare" },
-    { visual: "dagger_kris", name: "K\u0131vr\u0131k Kris", desc: "Ay \xC7eli\u011Fi ve \xFCzeri her zaman tek el kalan dalgal\u0131 t\xF6ren han\xE7eri (-2 G\xFCr\xFClt\xFC).", dmgType: "pierce", minDmg: 3, maxDmg: 7, weight: 5, weaponTrait: "backstab", bonusStealth: 2, minQuality: 1, isSpecial: true, rarity: "memory" },
+    { visual: "dagger_kris", name: "K\u0131vr\u0131k Kris", desc: "Dalgal\u0131 t\xF6ren han\xE7eri, ad\u0131m\u0131n\u0131 sessizle\u015Ftirir. \xC7eviklik ve Zeka ile g\xFC\xE7lenir.", dmgType: "pierce", minDmg: 3, maxDmg: 7, weight: 5, weaponTrait: "backstab", bonusStealth: 2, minQuality: 1, isSpecial: true, rarity: "memory" },
     // Yumruk Silahları (Bronz Tavan: 9 · Ezme · Odak: İstikrarlı Denge · Ters: Tavan · >=8 Yük İki Ele Takılır)
     { visual: "fist_knuckle", name: "Sava\u015F Mu\u015Ftas\u0131", desc: "Hafif ve istikrarl\u0131 tek el z\u0131rh delen d\xF6v\xFC\u015F mu\u015Ftas\u0131.", dmgType: "crush", minDmg: 3, maxDmg: 5, weight: 4, weaponTrait: "pierce_armor", minQuality: -3, rarity: "common" },
     { visual: "fist_claw", name: "Dikenli Pen\xE7e", desc: "Yumruk felsefesine ayk\u0131r\u0131: iki elde \xFC\xE7l\xFC pen\xE7eyle 9 tavan ve +%10 kritik \u015Fans\u0131.", dmgType: "crush", minDmg: 1, maxDmg: 9, weight: 8, weaponTrait: "pierce_armor", bonusCritChance: 10, minQuality: -2, rarity: "rare" },
@@ -9167,6 +9222,20 @@
       it.y = y;
     }
     return it;
+  }
+  function createRustyKey(id, x, y) {
+    return {
+      id,
+      kind: "key",
+      visual: "key_rusty",
+      name: "Pasl\u0131 Anahtar",
+      rarity: "common",
+      power: 0,
+      qty: 1,
+      x,
+      y,
+      desc: "Sand\u0131klara uymaz ama kap\u0131lar\u0131 kilitler."
+    };
   }
   function createChestItem(id, tier, x, y, depth) {
     if (tier === "food") {
@@ -10073,6 +10142,11 @@
           if (sp) items.push(createFoodItem(nextId++, food, n, sp.x, sp.y));
         }
       }
+      if (t.hut) {
+        const grove = rooms.find((r) => inRoom(r, t.x - t.dx, t.y - t.dy));
+        const sp = grove && freeSpotInRoom(grove);
+        if (sp) items.push(Object.assign(createStarterItem({ id: "axe" }, nextId++), { x: sp.x, y: sp.y, inStump: true }));
+      }
       if (getTile(mid.x, v.y - 1) === 1 /* Wall */ && !t.hut) torches.push({ x: mid.x, y: v.y - 1 });
       if (t.id === "lever" || t.id === "runes") return;
       const away = rooms.filter((r) => !inRoom(r, t.x - t.dx, t.y - t.dy) && r.roomType !== "duelist_hall" && r.roomType !== "feast_grove");
@@ -10320,6 +10394,11 @@
       if (fSpot) {
         items.push(createFoodItem(nextId++, "ration", 1, fSpot.x, fSpot.y));
       }
+    }
+    if (Math.random() < 0.5) {
+      const kRooms = foodRooms.filter((r) => r.roomType !== "duelist_hall");
+      const kSpot = kRooms.length > 0 ? freeSpotInRoom(pick(kRooms)) : null;
+      if (kSpot) items.push(createRustyKey(nextId++, kSpot.x, kSpot.y));
     }
     let existingHiddenTraps = 0;
     for (let i = 0; i < tiles.length; i++) {
@@ -11136,6 +11215,1235 @@
       items,
       nextId
     };
+  }
+
+  // src/core/milestones.ts
+  var STAT_NAMES = { str: "G\xFC\xE7", agi: "\xC7eviklik", int: "Zeka" };
+  var MILESTONES = {
+    str: [
+      { id: "steady", at: 6, name: "Sars\u0131lmaz", text: "Seni \xE7ekemez, tutamaz, sersemletemezler. S\xFCtunu tek iti\u015Fte devirirsin." },
+      { id: "overflow", at: 12, name: "Ta\u015Fan G\xFC\xE7", text: "\xD6ld\xFCren vuru\u015Fun artan hasar\u0131 yan\u0131ndaki ba\u015Fka bir d\xFC\u015Fmana ge\xE7er." }
+    ],
+    agi: [
+      { id: "backstab", at: 6, name: "S\u0131rttan Vuru\u015F", text: "Seni g\xF6rmeyen d\xFC\u015Fmana vuru\u015Fun yar\u0131 yar\u0131ya daha sert iner." },
+      { id: "counter", at: 12, name: "Kar\u015F\u0131 Hamle", text: "Ka\xE7\u0131nd\u0131\u011F\u0131n sald\u0131r\u0131dan sonraki 3 tur i\xE7inde ilk vuru\u015Fun kritik olur." }
+    ],
+    int: [
+      { id: "swift_mind", at: 6, name: "H\u0131zl\u0131 Zihin", text: "Yo\u011Funla\u015Fma isteyen b\xFCy\xFCler 1 tur erken \xE7\u0131kar." },
+      { id: "soul_tide", at: 12, name: "Ruh Gelgiti", text: "B\xFCy\xFCyle ya da yanarak \xF6len her d\xFC\u015Fman 4 mana verir." }
+    ]
+  };
+  function hasMilestone(st, id) {
+    for (const k of ["str", "agi", "int"]) {
+      const m = MILESTONES[k].find((q) => q.id === id);
+      if (m) return st[k] >= m.at;
+    }
+    return false;
+  }
+
+  // src/render/spellfx.ts
+  var INK = "#0b0d14";
+  var TAU = Math.PI * 2;
+  var c01 = (u) => Math.max(0, Math.min(1, u));
+  var sm = (u) => {
+    const c = c01(u);
+    return c * c * (3 - 2 * c);
+  };
+  var eo = (u) => {
+    const c = c01(u);
+    return 1 - (1 - c) * (1 - c);
+  };
+  var mix = (a, b, u) => a + (b - a) * u;
+  function shape(ctx, pts, fill2, stroke = true) {
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.closePath();
+    ctx.fillStyle = fill2;
+    ctx.fill();
+    if (stroke) ctx.stroke();
+  }
+  function oval(ctx, x, y, rx, ry, fill2, stroke = false) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(0.01, rx), Math.max(0.01, ry), 0, 0, TAU);
+    ctx.fillStyle = fill2;
+    ctx.fill();
+    if (stroke) ctx.stroke();
+  }
+  function rnd(seed, i) {
+    const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
+    return v - Math.floor(v);
+  }
+  function drawGroundMark(ctx, m, px, py, ts, alpha) {
+    const grow = eo(m.age / 0.22);
+    const cx = px + ts * (0.5 + (rnd(m.seed, 1) - 0.5) * 0.12);
+    const cy = py + ts * (0.6 + (rnd(m.seed, 2) - 0.5) * 0.1);
+    ctx.save();
+    ctx.globalAlpha = alpha * c01(m.age / 0.16);
+    if (m.kind === "scorch") {
+      const R = ts * 0.5 * m.size * (0.6 + 0.4 * grow);
+      ctx.fillStyle = "rgba(14, 10, 9, 0.50)";
+      ctx.beginPath();
+      for (let i = 0; i <= 12; i++) {
+        const a = i / 12 * TAU, q = R * (0.72 + 0.34 * rnd(m.seed, 10 + i % 12));
+        if (i === 0) ctx.moveTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q * 0.72);
+        else ctx.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q * 0.72);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "rgba(6, 4, 4, 0.55)";
+      for (let i = 0; i < 6; i++) {
+        const a = rnd(m.seed, 30 + i) * TAU, q = R * (0.2 + rnd(m.seed, 40 + i) * 0.9);
+        ctx.beginPath();
+        ctx.ellipse(cx + Math.cos(a) * q, cy + Math.sin(a) * q * 0.7, 1.4 + rnd(m.seed, 50 + i) * 2.4, 1 + rnd(m.seed, 60 + i) * 1.4, a, 0, TAU);
+        ctx.fill();
+      }
+    } else if (m.kind === "wet") {
+      ctx.fillStyle = "rgba(28, 66, 98, 0.42)";
+      ctx.beginPath();
+      for (let i = 0; i <= 14; i++) {
+        const a = i / 14 * TAU, q = ts * 0.46 * m.size * grow * (0.7 + 0.4 * rnd(m.seed, 10 + i % 14));
+        if (i === 0) ctx.moveTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q * 0.62);
+        else ctx.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q * 0.62);
+      }
+      ctx.closePath();
+      ctx.fill();
+      if (rnd(m.seed, 3) > 0.45) {
+        ctx.strokeStyle = "rgba(186, 232, 255, 0.45)";
+        ctx.lineWidth = 1.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.ellipse(cx - ts * 0.05, cy - ts * 0.02, ts * 0.17 * grow, ts * 0.07 * grow, 0, Math.PI * 1.05, Math.PI * 1.75);
+        ctx.stroke();
+      }
+    } else if (m.kind === "crack") {
+      const n = 5;
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.strokeStyle = pass === 0 ? "rgba(6, 6, 10, 0.80)" : "rgba(210, 204, 190, 0.20)";
+        ctx.lineWidth = pass === 0 ? 2.1 : 0.9;
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const a = i / n * TAU + rnd(m.seed, 5 + i) * 0.8;
+          const L = ts * (0.26 + rnd(m.seed, 15 + i) * 0.3) * m.size * grow;
+          const mx = cx + Math.cos(a + 0.3) * L * 0.5, my = cy + Math.sin(a + 0.3) * L * 0.34 + (pass ? 1.1 : 0);
+          ctx.moveTo(cx, cy + (pass ? 1.1 : 0));
+          ctx.lineTo(mx, my);
+          ctx.lineTo(cx + Math.cos(a) * L, cy + Math.sin(a) * L * 0.68 + (pass ? 1.1 : 0));
+        }
+        ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = "rgba(122, 14, 30, 0.72)";
+      const n = Math.round(3 + 4 * m.size);
+      for (let i = 0; i < n; i++) {
+        const a = rnd(m.seed, 5 + i) * TAU, q = ts * 0.34 * rnd(m.seed, 15 + i);
+        const r = (1.3 + rnd(m.seed, 25 + i) * 2.8) * m.size * grow;
+        ctx.beginPath();
+        ctx.ellipse(cx + Math.cos(a) * q, cy + Math.sin(a) * q * 0.66, r * 1.25, r * 0.8, 0, 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  function drawBoulder(ctx, x, y, r, rot) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.lineJoin = "round";
+    const g = ctx.createLinearGradient(-r * 0.6, -r, r * 0.5, r);
+    g.addColorStop(0, "#b3a48d");
+    g.addColorStop(0.5, "#85765f");
+    g.addColorStop(1, "#4e4437");
+    ctx.fillStyle = g;
+    ctx.strokeStyle = "#0d0b0a";
+    ctx.lineWidth = Math.max(1.6, r * 0.14);
+    ctx.beginPath();
+    ctx.moveTo(-r, r * 0.12);
+    ctx.lineTo(-r * 0.72, -r * 0.72);
+    ctx.lineTo(-r * 0.05, -r);
+    ctx.lineTo(r * 0.74, -r * 0.66);
+    ctx.lineTo(r, r * 0.04);
+    ctx.lineTo(r * 0.62, r * 0.8);
+    ctx.lineTo(-r * 0.3, r * 0.94);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(30, 24, 18, 0.6)";
+    ctx.lineWidth = Math.max(1, r * 0.08);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.4, -r * 0.5);
+    ctx.lineTo(-r * 0.05, -r * 0.05);
+    ctx.lineTo(-r * 0.3, r * 0.4);
+    ctx.moveTo(-r * 0.05, -r * 0.05);
+    ctx.lineTo(r * 0.5, r * 0.1);
+    ctx.stroke();
+    ctx.restore();
+  }
+  function fxBoulderShot(x1, y1, x2, y2, dur) {
+    return {
+      age: 0,
+      dur,
+      layer: "top",
+      draw: (ctx, css, ts, p) => {
+        const [ax, ay] = css(x1, y1), [bx, by] = css(x2, y2);
+        const dirS = bx >= ax ? 1 : -1;
+        const x = mix(ax, bx, p), y = mix(ay, by, p);
+        const hop = Math.abs(Math.sin(p * Math.PI)) * ts * 0.16;
+        ctx.fillStyle = "rgba(4, 4, 8, 0.38)";
+        ctx.beginPath();
+        ctx.ellipse(x, y + ts * 0.26, ts * 0.32, ts * 0.11, 0, 0, TAU);
+        ctx.fill();
+        for (let k = 1; k <= 3; k++) {
+          const q = c01(p - k * 0.1);
+          if (q <= 0) continue;
+          ctx.fillStyle = `rgba(178, 164, 140, ${(0.26 - k * 0.06).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(mix(ax, bx, q), mix(ay, by, q) + ts * 0.18, ts * (0.1 + k * 0.05), 0, TAU);
+          ctx.fill();
+        }
+        drawBoulder(ctx, x, y - hop, ts * 0.34, p * 9 * dirS);
+      }
+    };
+  }
+  function fxBlast(cx, cy, tiles) {
+    return {
+      age: 0,
+      dur: 0.6,
+      layer: "top",
+      draw: (ctx, css, ts, _p, age) => {
+        const [px, py] = css(cx + 0.5, cy + 0.5);
+        ctx.beginPath();
+        for (const pt of tiles) {
+          const [x, y] = css(pt.x, pt.y);
+          ctx.rect(x - 1, y - ts * 0.3, ts + 2, ts * 1.3 + 1);
+        }
+        ctx.clip();
+        const grow = eo(age / 0.2), die = sm((age - 0.14) / 0.44);
+        const rise = ts * 0.24 * sm(age / 0.6);
+        const mass = (r, seed, rough, fill2) => {
+          if (r < 1) return;
+          ctx.fillStyle = fill2;
+          ctx.beginPath();
+          const n = 22;
+          for (let i = 0; i <= n; i++) {
+            const a = i / n * TAU, j = i % n;
+            const q = r * (1 - rough * 0.5 + rough * rnd(seed + j, 3) + rough * 0.35 * Math.sin(age * 26 + j * 2.1));
+            const x = px + Math.cos(a) * q, y = py - rise + Math.sin(a) * q * 0.86 - Math.max(0, -Math.sin(a)) * q * 0.1;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+          ctx.fill();
+        };
+        const R = ts * (0.3 + 1.52 * grow);
+        mass(R * 1.04, 11, 0.34, `rgba(74, 40, 34, ${(0.72 * (1 - die)).toFixed(2)})`);
+        mass(R * (0.94 - 0.22 * die), 37, 0.36, `rgba(204, 72, 22, ${(0.92 * (1 - die)).toFixed(2)})`);
+        mass(R * (0.76 - 0.42 * die), 59, 0.4, `rgba(255, 150, 46, ${(0.94 * (1 - die * 0.9)).toFixed(2)})`);
+        mass(R * (0.5 - 0.62 * sm(age / 0.34)), 83, 0.3, "rgba(255, 240, 182, 0.96)");
+        for (let k = 0; k < 10; k++) {
+          const a = rnd(k, 5) * TAU, u = c01((age - 0.05 - rnd(k, 6) * 0.1) / 0.4);
+          if (u <= 0 || u >= 1) continue;
+          const d = R * (0.62 + 0.42 * u), r = ts * (0.15 + rnd(k, 7) * 0.12) * (1 - u);
+          const x = px + Math.cos(a) * d, y = py + Math.sin(a) * d * 0.8 - rise - ts * 0.42 * u;
+          ctx.fillStyle = u < 0.4 ? "rgba(255, 206, 96, 0.92)" : "rgba(228, 92, 26, 0.80)";
+          ctx.beginPath();
+          ctx.moveTo(x, y - r * 1.9);
+          ctx.quadraticCurveTo(x + r, y, x, y + r);
+          ctx.quadraticCurveTo(x - r, y, x, y - r * 1.9);
+          ctx.fill();
+        }
+      }
+    };
+  }
+  function fxMoltenSpit(tiles, cx, cy) {
+    return {
+      age: 0,
+      dur: 0.75,
+      layer: "top",
+      draw: (ctx, css, ts, _p, age) => {
+        for (const pt of tiles) {
+          const seed = pt.x * 13 + pt.y * 41;
+          for (let k = 0; k < 2; k++) {
+            const st = Math.hypot(pt.x - cx, pt.y - cy) * 0.08 + rnd(seed, k) * 0.12;
+            const u = (age - st) / (0.34 + rnd(seed, 3 + k) * 0.18);
+            if (u <= 0 || u >= 1) continue;
+            const [px, py] = css(pt.x + 0.5 + (rnd(seed, 6 + k) - 0.5) * 0.7 * (0.4 + u), pt.y + 0.62);
+            const y = py - Math.sin(u * Math.PI) * ts * (0.42 + rnd(seed, 9 + k) * 0.42);
+            const r = ts * 0.055 * (1 + rnd(seed, 12 + k)) * (1 - u * 0.4);
+            ctx.fillStyle = "#c93a10";
+            ctx.beginPath();
+            ctx.arc(px, y, r * 1.5, 0, TAU);
+            ctx.fill();
+            ctx.fillStyle = "#ffd35c";
+            ctx.beginPath();
+            ctx.arc(px, y, r * 0.8, 0, TAU);
+            ctx.fill();
+          }
+        }
+      }
+    };
+  }
+  var GOLEM_PIECES = [
+    { x: 0.4, y: 0.92, at: 0.18, r: 0.13 },
+    { x: 0.62, y: 0.92, at: 0.24, r: 0.13 },
+    { x: 0.5, y: 0.66, at: 0.34, r: 0.18 },
+    { x: 0.38, y: 0.52, at: 0.41, r: 0.15 },
+    { x: 0.62, y: 0.52, at: 0.46, r: 0.15 },
+    { x: 0.16, y: 0.56, at: 0.54, r: 0.13 },
+    { x: 0.84, y: 0.56, at: 0.6, r: 0.13 },
+    { x: 0.5, y: 0.2, at: 0.72, r: 0.14 }
+  ];
+  var GOLEM_ASSEMBLE = 0.86;
+  function golemRevealY(age) {
+    return age < 0.24 ? mix(100, 72, eo((age - 0.16) / 0.1)) : age < 0.46 ? mix(72, 44, eo((age - 0.32) / 0.14)) : age < 0.62 ? mix(44, 32, eo((age - 0.52) / 0.1)) : mix(32, -30, eo((age - 0.7) / 0.12));
+  }
+  function fxGolemGather(x, y) {
+    return {
+      age: 0,
+      dur: GOLEM_ASSEMBLE,
+      layer: "top",
+      draw: (ctx, css, ts, _p, age) => {
+        const [hx, hy] = css(x, y);
+        GOLEM_PIECES.forEach((g, i) => {
+          const start = g.at - 0.26;
+          const lift2 = c01((age - Math.max(0, start - 0.14)) / 0.14);
+          const u = c01((age - start) / 0.26);
+          if (age >= g.at || lift2 <= 0) return;
+          const a = i * 2.4 + 0.6;
+          const sx = hx + ts * 0.5 + Math.cos(a) * ts * 0.95, sy = hy + ts * 0.62 + Math.sin(a) * ts * 0.55;
+          const e = u * u;
+          const px = mix(sx, hx + ts * g.x, e), py = mix(sy - lift2 * ts * 0.16, hy + ts * (g.y - 0.08), e);
+          ctx.fillStyle = `rgba(4, 4, 8, ${(0.32 * (1 - e)).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy + ts * 0.1, ts * 0.12, ts * 0.045, 0, 0, TAU);
+          ctx.fill();
+          drawBoulder(ctx, px, py, ts * g.r * (0.7 + 0.3 * lift2), i + u * 5);
+        });
+      }
+    };
+  }
+  function fxGolemFall(x, y) {
+    return {
+      age: 0,
+      dur: 0.78,
+      layer: "top",
+      draw: (ctx, css, ts, p, age) => {
+        const [hx, hy] = css(x, y);
+        ctx.globalAlpha = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+        GOLEM_PIECES.forEach((g, i) => {
+          const u = c01((age - (0.72 - g.at) * 0.18) / 0.3);
+          const side = g.x < 0.5 ? -1 : 1;
+          const px = hx + ts * g.x + side * ts * (0.2 + rnd(i, 3) * 0.34) * eo(u);
+          const gy = hy + ts * (0.86 + rnd(i, 4) * 0.12);
+          const py = mix(hy + ts * (g.y - 0.08), gy, u * u) - (u >= 1 ? Math.abs(Math.sin(c01((age - 0.3) / 0.16) * Math.PI)) * ts * 0.05 : 0);
+          drawBoulder(ctx, px, py, ts * g.r * 0.9, i + side * u * 2.2);
+        });
+      }
+    };
+  }
+  function fxShadowPool(x, y, delay) {
+    return {
+      age: -delay,
+      dur: 0.95,
+      layer: "floor",
+      draw: (ctx, css, ts, p, age, t) => {
+        const [px, py] = css(x + 0.5, y + 0.8);
+        const k = p < 0.28 ? eo(p / 0.28) : p < 0.62 ? 1 : 1 - sm((p - 0.62) / 0.38);
+        ctx.fillStyle = "rgba(9, 4, 18, 0.88)";
+        ctx.beginPath();
+        for (let i = 0; i <= 16; i++) {
+          const a = i / 16 * TAU, q = k * ts * (0.46 + 0.05 * Math.sin(a * 3 + t * 6));
+          if (i === 0) ctx.moveTo(px + Math.cos(a) * q, py + Math.sin(a) * q * 0.4);
+          else ctx.lineTo(px + Math.cos(a) * q, py + Math.sin(a) * q * 0.4);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = `rgba(146, 92, 214, ${(0.55 * k).toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        const h = c01((age - 0.14) / 0.12) * (1 - c01((age - 0.34) / 0.14));
+        if (h > 0.02) {
+          ctx.strokeStyle = "#120822";
+          ctx.lineWidth = ts * 0.1;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px + ts * 0.02, py - ts * 0.3 * h);
+          ctx.stroke();
+          ctx.lineWidth = ts * 0.045;
+          for (let f = -1.5; f <= 1.5; f++) {
+            ctx.beginPath();
+            ctx.moveTo(px + ts * 0.02, py - ts * 0.28 * h);
+            ctx.lineTo(px + f * ts * 0.075, py - ts * (0.44 - Math.abs(f) * 0.03) * h);
+            ctx.stroke();
+          }
+        }
+      }
+    };
+  }
+  function fxLightShaft(x, y, dur = 0.7) {
+    return {
+      age: 0,
+      dur,
+      layer: "top",
+      draw: (ctx, css, ts, p, _age, t) => {
+        const [px, py] = css(x, y);
+        const come = eo(p / 0.3), fade = p < 0.45 ? 1 : 1 - sm((p - 0.45) / 0.55);
+        const top = py - ts * 3.4, bot = mix(top, py + ts * 0.1, come);
+        const w = ts * mix(0.26, 0.62, come);
+        const g = ctx.createLinearGradient(0, top, 0, bot);
+        g.addColorStop(0, "rgba(255, 240, 176, 0)");
+        g.addColorStop(0.72, `rgba(255, 238, 164, ${(0.44 * fade).toFixed(2)})`);
+        g.addColorStop(1, `rgba(255, 238, 164, ${(0.3 * fade * come).toFixed(2)})`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(px - w * 0.45, top);
+        ctx.lineTo(px + w * 0.45, top);
+        ctx.lineTo(px + w, bot);
+        ctx.lineTo(px - w, bot);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 252, 226, ${(0.8 * fade).toFixed(2)})`;
+        for (let i = 0; i < 6; i++) {
+          const u = (t * 0.9 + i * 0.17) % 1;
+          ctx.fillRect(px + (rnd(i, 1) - 0.5) * w * 1.4, mix(bot, top, u * 0.6), 2, 2);
+        }
+      }
+    };
+  }
+  function fxFlashCone(fx, fy, ang, tiles) {
+    return {
+      age: 0,
+      dur: 0.56,
+      layer: "top",
+      draw: (ctx, css, ts, _p, age) => {
+        const open = eo(age / 0.17);
+        const fade = age < 0.18 ? 1 : 1 - sm((age - 0.18) / 0.38);
+        const [ox, oy] = css(fx, fy);
+        const R = ts * 4.7 * open;
+        ctx.beginPath();
+        for (const pt of tiles) {
+          const [px, py] = css(pt.x, pt.y);
+          ctx.rect(px - 1, py - ts * 0.25, ts + 2, ts * 1.25 + 1);
+        }
+        ctx.rect(ox - ts * 0.6, oy - ts * 0.7, ts * 1.2, ts * 1.4);
+        ctx.clip();
+        for (let k = 0; k < 3; k++) {
+          const half = 0.62 - k * 0.17;
+          const g = ctx.createRadialGradient(ox, oy, 2, ox, oy, Math.max(4, R));
+          const a = (0.26 + k * 0.1) * fade;
+          g.addColorStop(0, `rgba(255, 255, 240, ${Math.min(0.95, a * 1.7).toFixed(2)})`);
+          g.addColorStop(0.55, `rgba(255, 240, 170, ${a.toFixed(2)})`);
+          g.addColorStop(1, "rgba(255, 224, 120, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(ox, oy);
+          ctx.arc(ox, oy, Math.max(4, R), ang - half, ang + half);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    };
+  }
+  var BOLT_HOP = 0.06;
+  function fxChainBolt(points, thin = false) {
+    const segs = points.length - 1;
+    return {
+      age: 0,
+      dur: segs * BOLT_HOP + 0.26,
+      layer: "top",
+      draw: (ctx, css, _ts, _p, age, t) => {
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        const flick = Math.floor(t * 30);
+        for (let s = 0; s < segs; s++) {
+          const u = c01((age - s * BOLT_HOP) / BOLT_HOP);
+          const fade = 1 - c01((age - (s + 1) * BOLT_HOP) / 0.22);
+          if (u <= 0 || fade <= 0) continue;
+          const [ax, ay] = css(points[s].x + 0.5, points[s].y + 0.42), [bx, by] = css(points[s + 1].x + 0.5, points[s + 1].y + 0.42);
+          const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+          const n = Math.max(4, Math.round(len / 13));
+          const pts = [];
+          for (let k = 0; k <= n; k++) {
+            const q = k / n;
+            if (q > u + 1e-3) break;
+            const j = k === 0 || k === n ? 0 : (rnd(flick + s * 9, k) - 0.5) * 17;
+            pts.push([ax + dx * q - dy / len * j, ay + dy * q + dx / len * j]);
+          }
+          if (pts.length < 2) continue;
+          const path = () => {
+            ctx.beginPath();
+            pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+          };
+          ctx.strokeStyle = `rgba(74, 200, 255, ${(0.4 * fade).toFixed(2)})`;
+          ctx.lineWidth = thin ? 4 : 6.5;
+          path();
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(244, 253, 255, ${(0.95 * fade).toFixed(2)})`;
+          ctx.lineWidth = thin ? 1.3 : 2;
+          path();
+          ctx.stroke();
+          if (!thin && pts.length > 3) {
+            const [mx, my] = pts[Math.floor(pts.length / 2)];
+            const a = rnd(flick, s + 3) * TAU;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(mx, my);
+            ctx.lineTo(mx + Math.cos(a) * 9, my + Math.sin(a) * 9);
+            ctx.lineTo(mx + Math.cos(a + 0.4) * 16, my + Math.sin(a + 0.4) * 16);
+            ctx.stroke();
+          }
+        }
+      }
+    };
+  }
+  function fxDust(x, y, dirX, dirY, n = 5, size = 1) {
+    const seed = x * 7.7 + y * 3.1 + n;
+    return {
+      age: 0,
+      dur: 0.46,
+      layer: "floor",
+      draw: (ctx, css, ts, p) => {
+        const [px, py] = css(x, y);
+        for (let i = 0; i < n; i++) {
+          const a = Math.hypot(dirX, dirY) > 0.05 ? Math.atan2(dirY, dirX) + (rnd(seed, i) - 0.5) * 1.8 : rnd(seed, i) * TAU;
+          const d = ts * (0.12 + 0.42 * rnd(seed, 10 + i)) * eo(p) * size;
+          const r = ts * (0.07 + 0.1 * eo(p)) * size * (0.7 + rnd(seed, 20 + i) * 0.6);
+          ctx.fillStyle = `rgba(176, 164, 146, ${(0.36 * (1 - p)).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.ellipse(px + Math.cos(a) * d, py + Math.sin(a) * d * 0.55 - p * ts * 0.07, r, r * 0.72, 0, 0, TAU);
+          ctx.fill();
+        }
+      }
+    };
+  }
+  function fxDashStreak(x1, y1, x2, y2, run) {
+    return {
+      age: 0,
+      dur: run + 0.26,
+      layer: "top",
+      draw: (ctx, css, _ts, _p, age, t) => {
+        const head = eo(age / run), tail = sm((age - run * 0.55) / 0.26);
+        if (head <= tail) return;
+        const [ax, ay] = css(x1, y1), [bx, by] = css(x2, y2);
+        const len = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / len, ny = (bx - ax) / len;
+        const n = 10, flick = Math.floor(t * 28);
+        for (const [w, col] of [[8, "rgba(82, 206, 255, 0.30)"], [2.2, "rgba(240, 252, 255, 0.92)"]]) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = w;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          for (let k = 0; k <= n; k++) {
+            const q = mix(tail, head, k / n);
+            const j = k === n ? 0 : (rnd(flick, k) - 0.5) * 11;
+            const x = mix(ax, bx, q) + nx * j, y = mix(ay, by, q) + ny * j;
+            if (k === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+      }
+    };
+  }
+  function drawWhirlSweep(ctx, cx, cy, ts, phi, speed, front, mirror) {
+    const span = 0.35 + speed * 1.75;
+    const n = 14;
+    const R = ts * 1.02, r = ts * 0.46;
+    ctx.save();
+    for (let i = 0; i < n; i++) {
+      const a0 = phi - span * (1 - i / n), a1 = phi - span * (1 - (i + 1) / n);
+      if (Math.sin((a0 + a1) / 2) > 0 !== front) continue;
+      ctx.fillStyle = `rgba(226, 238, 252, ${((0.05 + 0.34 * speed) * ((i + 1) / n) ** 1.6).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(cx + mirror * Math.cos(a0) * R, cy + Math.sin(a0) * R * 0.42);
+      ctx.lineTo(cx + mirror * Math.cos(a1) * R, cy + Math.sin(a1) * R * 0.42);
+      ctx.lineTo(cx + mirror * Math.cos(a1) * r, cy + Math.sin(a1) * r * 0.42);
+      ctx.lineTo(cx + mirror * Math.cos(a0) * r, cy + Math.sin(a0) * r * 0.42);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawTsunamiWave(ctx, css, ts, t, w, rise, alpha) {
+    if (alpha <= 0.01) return;
+    const [cx, cy] = css(w.x + 0.5, w.y + 0.5);
+    const dx = w.dirX, dy = w.dirY, px = -dy, py = dx;
+    const groups = [];
+    for (let i = 0; i < 5; i++) {
+      if (!w.lanes[i]) continue;
+      if (i > 0 && w.lanes[i - 1]) groups[groups.length - 1][1] = i - 2;
+      else groups.push([i - 2, i - 2]);
+    }
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    for (const [a, b] of groups) {
+      const v0 = a - 0.5, v1 = b + 0.5, n = Math.max(4, Math.round((v1 - v0) * 5));
+      const crest = [], foot = [], rear = [];
+      for (let i = 0; i <= n; i++) {
+        const v = mix(v0, v1, i / n);
+        const edge = 0.62 + 0.38 * sm(Math.min(v - v0, v1 - v) / 0.55);
+        const h = rise * ts * (0.7 + 0.1 * Math.sin(v * 3.1 + t * 6)) * edge;
+        const lead = 0.34 + 0.09 * Math.sin(v * 2.3 + t * 5) + rise * 0.1;
+        const at = (d) => [cx + (dx * d + px * v) * ts, cy + (dy * d + py * v) * ts];
+        const c = at(lead);
+        crest.push([c[0], c[1] - h]);
+        foot.push(at(lead + 0.1 + 0.05 * Math.sin(v * 4 + t * 7)));
+        rear.push(at(-1.42 - 0.1 * Math.sin(v * 2.7 + 1)));
+      }
+      const poly = (p, q) => {
+        ctx.beginPath();
+        p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        for (let i = q.length - 1; i >= 0; i--) ctx.lineTo(q[i][0], q[i][1]);
+        ctx.closePath();
+      };
+      const face = () => {
+        poly(crest, foot);
+        const g = ctx.createLinearGradient(0, cy - ts * 0.6 + dy * ts * 0.4, 0, cy + ts * 0.4 + dy * ts * 0.4);
+        g.addColorStop(0, "rgba(94, 190, 236, 0.92)");
+        g.addColorStop(1, "rgba(14, 66, 128, 0.94)");
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(190, 236, 255, 0.40)";
+        ctx.lineWidth = 1.3;
+        for (let i = 1; i < n; i += 2) {
+          ctx.beginPath();
+          ctx.moveTo(mix(crest[i][0], foot[i][0], 0.18), mix(crest[i][1], foot[i][1], 0.18));
+          ctx.lineTo(mix(crest[i][0], foot[i][0], 0.72), mix(crest[i][1], foot[i][1], 0.72));
+          ctx.stroke();
+        }
+      };
+      const back = () => {
+        poly(crest, rear);
+        const g = ctx.createLinearGradient(cx - dx * ts * 1.4, cy - dy * ts * 1.4, cx + dx * ts * 0.4, cy + dy * ts * 0.4);
+        g.addColorStop(0, "rgba(70, 150, 204, 0.10)");
+        g.addColorStop(0.45, "rgba(42, 130, 196, 0.62)");
+        g.addColorStop(1, "rgba(40, 138, 206, 0.88)");
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(206, 242, 255, 0.34)";
+        ctx.lineWidth = 1.2;
+        for (const q of [0.35, 0.62]) {
+          ctx.beginPath();
+          crest.forEach(([x, y], i) => {
+            const X = mix(rear[i][0], x, q), Y = mix(rear[i][1], y, q) + Math.sin(i * 1.3 + t * 5) * 1.6;
+            if (i) ctx.lineTo(X, Y);
+            else ctx.moveTo(X, Y);
+          });
+          ctx.stroke();
+        }
+      };
+      if (dy < 0) {
+        face();
+        back();
+      } else {
+        back();
+        face();
+      }
+      ctx.fillStyle = "rgba(244, 252, 255, 0.94)";
+      crest.forEach(([x, y], i) => {
+        const r = ts * (0.055 + 0.045 * rnd(i + a * 7, 1) + 0.015 * Math.sin(t * 9 + i * 2)) * (0.5 + 0.5 * rise);
+        ctx.beginPath();
+        ctx.ellipse(x + dx * ts * 0.03, y, r * 1.35, r, 0, 0, TAU);
+        ctx.fill();
+      });
+      ctx.fillStyle = "rgba(224, 246, 255, 0.72)";
+      crest.forEach(([x, y], i) => {
+        const u = (t * 2.1 + rnd(i, 5)) % 1;
+        if (i % 2) return;
+        ctx.fillRect(x + dx * ts * 0.24 * u + (rnd(i, 6) - 0.5) * 5, y - Math.sin(u * Math.PI) * ts * 0.2 * rise, 2.2, 2.2);
+      });
+      ctx.strokeStyle = "rgba(232, 248, 255, 0.60)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      foot.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawVortexFloor(ctx, css, ts, t, cx, cy, k) {
+    const [x0, y0] = css(cx + 0.5, cy + 0.72);
+    ctx.save();
+    ctx.fillStyle = `rgba(8, 12, 14, ${(0.34 * k).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.ellipse(x0, y0, ts * 0.52 * k, ts * 0.22 * k, 0, 0, TAU);
+    ctx.fill();
+    ctx.lineCap = "round";
+    for (let i = 0; i < 26; i++) {
+      const u = (t * (0.42 + rnd(i, 1) * 0.3) + rnd(i, 2)) % 1;
+      const r = ts * mix(2.15, 0.2, u * u);
+      const a = rnd(i, 3) * TAU + u * u * 9 + t * 1.6;
+      const x = x0 + Math.cos(a) * r, y = y0 + Math.sin(a) * r * 0.56;
+      const al = Math.sin(u * Math.PI) * k;
+      if (i % 3 === 0) {
+        ctx.strokeStyle = `rgba(198, 214, 204, ${(0.4 * al).toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(x0, y0, r, r * 0.56, 0, a - 0.55, a);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = i % 3 === 1 ? `rgba(164, 150, 128, ${(0.85 * al).toFixed(2)})` : `rgba(112, 158, 96, ${(0.8 * al).toFixed(2)})`;
+        ctx.fillRect(x, y - u * ts * 0.08, 2 + rnd(i, 4) * 2.2, 1.6 + rnd(i, 5) * 1.4);
+      }
+    }
+    ctx.restore();
+  }
+  function drawVortexColumn(ctx, css, ts, t, cx, cy, k) {
+    const [x0, y0] = css(cx + 0.5, cy + 0.74);
+    const H = ts * 2 * k, n = 11;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1);
+      const r = ts * (0.13 + 0.52 * Math.pow(u, 1.35)) * k;
+      const x = x0 + Math.sin(t * 3.1 + u * 3.2) * ts * 0.1 * u, y = y0 - u * H;
+      const a = t * (13 - u * 6) + i * 1.9;
+      const al = (0.62 - 0.3 * u) * k;
+      ctx.fillStyle = `rgba(150, 158, 148, ${(0.13 * al).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r, r * 0.34, 0, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(214, 228, 218, ${al.toFixed(2)})`;
+      ctx.lineWidth = 2.6 - u;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r, r * 0.34, 0, a, a + 1.9);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(118, 132, 122, ${(al * 0.8).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 2, r * 0.92, r * 0.3, 0, a + 2.6, a + 4.3);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 9; i++) {
+      const u = (t * 0.8 + rnd(i, 7)) % 1, r = ts * (0.16 + 0.52 * u) * k, a = t * 9 + i * 2.2;
+      ctx.fillStyle = i % 2 ? `rgba(150, 134, 108, ${(0.9 * k * (1 - u)).toFixed(2)})` : `rgba(104, 150, 88, ${(0.9 * k * (1 - u)).toFixed(2)})`;
+      ctx.fillRect(x0 + Math.cos(a) * r, y0 - u * H + Math.sin(a) * r * 0.32, 3, 2.2);
+    }
+    ctx.restore();
+  }
+  function drawLightSanctum(ctx, css, ts, t, cx, cy, tiles, open, alpha) {
+    if (tiles.length === 0 || alpha <= 0.01) return;
+    const [x0, y0] = css(cx + 1, cy + 1);
+    ctx.save();
+    ctx.beginPath();
+    for (const p of tiles) {
+      const [px, py] = css(p.x, p.y);
+      ctx.rect(px - 0.5, py - 0.5, ts + 1, ts + 1);
+    }
+    ctx.clip();
+    ctx.globalAlpha = alpha;
+    const R = ts * 2.35 * eo(open), pulse = 0.88 + 0.12 * Math.sin(t * 2.6);
+    const g = ctx.createRadialGradient(x0, y0, 3, x0, y0, Math.max(6, R));
+    g.addColorStop(0, `rgba(255, 246, 196, ${(0.4 * pulse).toFixed(2)})`);
+    g.addColorStop(0.62, `rgba(255, 224, 122, ${(0.21 * pulse).toFixed(2)})`);
+    g.addColorStop(1, "rgba(255, 210, 90, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x0 - R, y0 - R, R * 2, R * 2);
+    ctx.translate(x0, y0);
+    ctx.scale(1, 0.8);
+    ctx.rotate(t * 0.12);
+    const r1 = ts * 1.66 * eo(open), r2 = ts * 1.06 * eo(open);
+    ctx.strokeStyle = `rgba(255, 238, 168, ${(0.72 * pulse).toFixed(2)})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r1, 0, TAU);
+    ctx.stroke();
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(0, 0, r1 * 0.91, 0, TAU);
+    ctx.moveTo(r2, 0);
+    ctx.arc(0, 0, r2, 0, TAU);
+    ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * TAU, long = i % 2 === 0;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r2 * 0.34, Math.sin(a) * r2 * 0.34);
+      ctx.lineTo(Math.cos(a + 0.1) * r2, Math.sin(a + 0.1) * r2);
+      ctx.lineTo(Math.cos(a) * (long ? r1 * 0.9 : r2 * 1.16), Math.sin(a) * (long ? r1 * 0.9 : r2 * 1.16));
+      ctx.lineTo(Math.cos(a - 0.1) * r2, Math.sin(a - 0.1) * r2);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(255, 236, 160, ${(long ? 0.3 : 0.16).toFixed(2)})`;
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.save();
+    for (let i = 0; i < Math.min(12, tiles.length); i++) {
+      const p = tiles[i], u = (t * 0.32 + rnd(i, 3)) % 1, [px, py] = css(p.x + rnd(i, 4), p.y + 0.9);
+      ctx.fillStyle = `rgba(255, 246, 200, ${(Math.sin(u * Math.PI) * 0.8 * alpha).toFixed(2)})`;
+      ctx.fillRect(px + Math.sin(t * 2 + i) * 3, py - u * ts * 0.9, 2, 2);
+    }
+    ctx.restore();
+  }
+  var ELEM_LINE = {
+    fire: "255, 150, 70",
+    water: "120, 214, 255",
+    earth: "222, 184, 120",
+    air: "168, 240, 214",
+    electric: "120, 226, 255",
+    light: "255, 232, 140",
+    dark: "196, 148, 255"
+  };
+  function drawCastPrep(ctx, css, ts, t, c) {
+    const line = ELEM_LINE[c.element] ?? ELEM_LINE.fire;
+    const k = sm(c.prog);
+    const has = new Set(c.tiles.map((p) => `${p.x},${p.y}`));
+    ctx.save();
+    ctx.strokeStyle = `rgba(${line}, ${(0.42 + 0.25 * k).toFixed(2)})`;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    ctx.lineDashOffset = -t * 14;
+    ctx.beginPath();
+    for (const p of c.spellId === "golem_form" ? [] : c.tiles) {
+      const [x, y] = css(p.x, p.y);
+      if (!has.has(`${p.x},${p.y - 1}`)) {
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + ts, y);
+      }
+      if (!has.has(`${p.x},${p.y + 1}`)) {
+        ctx.moveTo(x, y + ts);
+        ctx.lineTo(x + ts, y + ts);
+      }
+      if (!has.has(`${p.x - 1},${p.y}`)) {
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + ts);
+      }
+      if (!has.has(`${p.x + 1},${p.y}`)) {
+        ctx.moveTo(x + ts, y);
+        ctx.lineTo(x + ts, y + ts);
+      }
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const [hx, hy] = css(c.hx + 0.5, c.hy + 0.5);
+    const [tx, ty] = css(c.tx + 0.5, c.ty + 0.5);
+    const id = c.spellId;
+    if (id === "magma_ground") {
+      for (const p of c.tiles) {
+        const [px, py] = css(p.x, p.y), seed = p.x * 17 + p.y * 29;
+        const d = Math.hypot(p.x - c.tx, p.y - c.ty);
+        const g = c01(k * 1.5 - d * 0.22);
+        if (g <= 0) continue;
+        const jx = 0, jy = Math.sin(t * 31 + seed) * 0.9 * g;
+        const cx = px + ts * (0.4 + rnd(seed, 1) * 0.2) + jx, cy = py + ts * (0.45 + rnd(seed, 2) * 0.2) + jy;
+        const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, ts * 0.62);
+        glow.addColorStop(0, `rgba(255, 96, 24, ${(0.4 * g * g).toFixed(2)})`);
+        glow.addColorStop(1, "rgba(255, 70, 10, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(px - ts * 0.1, py - ts * 0.1, ts * 1.2, ts * 1.2);
+        for (let pass = 0; pass < 2; pass++) {
+          ctx.strokeStyle = pass === 0 ? "rgba(12, 7, 6, 0.86)" : `rgba(255, ${Math.round(120 + 110 * g)}, ${Math.round(40 + 40 * g)}, ${(0.95 * g).toFixed(2)})`;
+          ctx.lineWidth = pass === 0 ? 4.2 : 1.8 * g + 0.3;
+          ctx.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const a = i / 5 * TAU + rnd(seed, 4 + i), L = ts * (0.3 + rnd(seed, 9 + i) * 0.3) * g;
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(a + 0.35) * L * 0.55, cy + Math.sin(a + 0.35) * L * 0.55);
+            ctx.lineTo(cx + Math.cos(a) * L, cy + Math.sin(a) * L);
+          }
+          ctx.stroke();
+        }
+        if (g > 0.55) {
+          for (let i = 0; i < 2; i++) {
+            const bob = Math.abs(Math.sin(t * 13 + i * 2 + seed)) * ts * 0.07 * (g - 0.4);
+            drawBoulder(ctx, px + ts * (0.22 + 0.56 * rnd(seed, 20 + i)), py + ts * (0.28 + 0.5 * rnd(seed, 24 + i)) - bob, ts * 0.075, seed + i);
+          }
+        }
+      }
+    } else if (id === "tsunami") {
+      ctx.fillStyle = `rgba(40, 118, 178, ${(0.5 * k).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(hx, hy + ts * 0.36, ts * (0.35 + 0.75 * k), ts * (0.14 + 0.28 * k), 0, 0, TAU);
+      ctx.fill();
+      ctx.lineCap = "round";
+      for (let i = 0; i < 20; i++) {
+        const u = (t * (0.9 + rnd(i, 1) * 0.6) + rnd(i, 2)) % 1, a = rnd(i, 3) * TAU, r = ts * 2.7 * (1 - u * u);
+        const x = hx + Math.cos(a) * r, y = hy + ts * 0.34 + Math.sin(a) * r * 0.62;
+        ctx.strokeStyle = `rgba(158, 226, 255, ${(0.8 * Math.sin(u * Math.PI) * (0.4 + 0.6 * k)).toFixed(2)})`;
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(a) * ts * 0.16, y + Math.sin(a) * ts * 0.1);
+        ctx.stroke();
+      }
+      drawTsunamiWave(ctx, css, ts, t, { x: c.hx + c.dirX * 0.7, y: c.hy + c.dirY * 0.7, dirX: c.dirX, dirY: c.dirY, lanes: [false, true, true, true, false] }, 0.1 + 0.22 * k, 0.62 * k);
+    } else if (id === "golem_form") {
+      const g = c01(k * 1.3);
+      drawGroundMark(ctx, { x: 0, y: 0, kind: "crack", turn: 0, life: 1, age: g * 0.22, size: 1.4, seed: c.hx * 3 + c.hy }, hx - ts * 0.5, hy - ts * 0.3, ts, 0.9);
+      for (let i = 0; i < 8; i++) {
+        const a = i * 2.4 + 0.6, up = ts * 0.2 * g * (0.6 + 0.4 * Math.sin(t * 5 + i * 1.7));
+        drawBoulder(ctx, hx + Math.cos(a) * ts * 0.95, hy + ts * 0.14 + Math.sin(a) * ts * 0.55 - up, ts * (0.06 + 0.055 * g), i + t * 0.4);
+      }
+    } else if (id === "boulder_kick") {
+      const dir = Math.sign(c.tx - c.hx) || 1;
+      const bx = hx + dir * ts * 0.52, gy = hy + ts * 0.46, r = ts * 0.32;
+      ctx.fillStyle = "rgba(10, 8, 8, 0.55)";
+      ctx.beginPath();
+      ctx.ellipse(bx, gy, r * 1.15, r * 0.4, 0, 0, TAU);
+      ctx.fill();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(bx - ts, gy - ts * 2, ts * 2, ts * 2 + r * 0.16);
+      ctx.clip();
+      drawBoulder(ctx, bx, mix(gy + r * 1.1, gy - r * 0.74, k) + Math.sin(t * 38) * (1 - k) * 1.4, r, 0.2);
+      ctx.restore();
+    } else if (id === "cyclone_vortex") {
+      drawVortexFloor(ctx, css, ts, t * 0.6, c.tx, c.ty, 0.25 + 0.45 * k);
+    } else if (id === "water_prison") {
+      ctx.lineWidth = 1.7;
+      for (let i = 0; i < 3; i++) {
+        const u = (t * 0.8 + i / 3) % 1;
+        ctx.strokeStyle = `rgba(170, 236, 255, ${(0.62 * (1 - u)).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(tx, ty + ts * 0.32, ts * (0.5 - 0.34 * u), ts * (0.2 - 0.13 * u), 0, 0, TAU);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 8; i++) {
+        const u = (t * 1.1 + rnd(i, 1)) % 1;
+        ctx.fillStyle = `rgba(190, 240, 255, ${(0.85 * Math.sin(u * Math.PI)).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(tx + (rnd(i, 2) - 0.5) * ts * 0.8 * (1 - u * 0.5), ty + ts * 0.34 - u * ts * 0.7 * (0.5 + 0.5 * k), 1.8, 0, TAU);
+        ctx.fill();
+      }
+    } else if (id === "thunder_dash") {
+      const flick = Math.floor(t * 16);
+      ctx.lineCap = "round";
+      for (let i = 0; i < 4; i++) {
+        const a = rnd(flick, i) * TAU;
+        ctx.strokeStyle = "rgba(150, 236, 255, 0.85)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(hx + Math.cos(a) * ts * 0.18, hy + ts * 0.42);
+        ctx.lineTo(hx + Math.cos(a) * ts * 0.36, hy + ts * 0.36 + Math.sin(a) * 6);
+        ctx.lineTo(hx + Math.cos(a + 0.3) * ts * 0.52, hy + ts * 0.44 + Math.sin(a) * 9);
+        ctx.stroke();
+      }
+      c.tiles.forEach((p, i) => {
+        if (rnd(flick, i + 9) > 0.45 + 0.4 * k) return;
+        const [px, py] = css(p.x + 0.2 + rnd(flick, i) * 0.5, p.y + 0.6);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + 6, py - 5);
+        ctx.lineTo(px + 9, py + 1);
+        ctx.lineTo(px + 15, py - 4);
+        ctx.stroke();
+      });
+    } else if (id === "solar_flash" || id === "radiant_sanctum") {
+      const [gx, gy] = id === "solar_flash" ? [hx + Math.sign(c.tx - c.hx || 1) * ts * 0.16, hy - ts * 0.02] : css(c.tx + 1, c.ty + 1);
+      for (let i = 0; i < 12; i++) {
+        const u = (t * 0.9 + rnd(i, 1)) % 1, a = rnd(i, 2) * TAU, r = ts * (id === "solar_flash" ? 1.3 : 1.9) * (1 - u);
+        ctx.fillStyle = `rgba(255, 244, 190, ${(0.85 * Math.sin(u * Math.PI)).toFixed(2)})`;
+        ctx.fillRect(gx + Math.cos(a) * r, gy + Math.sin(a) * r * 0.7, 2.2, 2.2);
+      }
+      const g = ctx.createRadialGradient(gx, gy, 1, gx, gy, ts * (0.25 + 0.45 * k));
+      g.addColorStop(0, `rgba(255, 250, 214, ${(0.62 * k).toFixed(2)})`);
+      g.addColorStop(1, "rgba(255, 226, 120, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(gx, gy, ts * (0.25 + 0.45 * k), 0, TAU);
+      ctx.fill();
+    } else if (id === "summon_servants") {
+      for (const [ox, oy, s] of [[0, 0, 1], [0.7, 0.3, 0.62], [-0.6, 0.35, 0.55]]) {
+        ctx.fillStyle = `rgba(9, 4, 18, ${(0.72 * k).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(tx + ox * ts, ty + (0.3 + oy) * ts, ts * 0.42 * s * k, ts * 0.17 * s * k, 0, 0, TAU);
+        ctx.fill();
+      }
+      ctx.lineCap = "round";
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * TAU + Math.sin(t * 1.3 + i), h = ts * 0.3 * k * (0.6 + 0.4 * Math.sin(t * 4 + i * 2));
+        ctx.strokeStyle = "rgba(64, 30, 104, 0.80)";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(tx + Math.cos(a) * ts * 0.32, ty + ts * 0.32 + Math.sin(a) * ts * 0.12);
+        ctx.quadraticCurveTo(tx + Math.cos(a) * ts * 0.44, ty + ts * 0.1 - h * 0.5, tx + Math.cos(a + 0.5) * ts * 0.26, ty + ts * 0.22 - h);
+        ctx.stroke();
+      }
+    } else if (id === "dominate") {
+      ctx.lineCap = "round";
+      for (let i = 0; i < 2; i++) {
+        const w = Math.sin(t * 6 + i * 2.4) * ts * 0.16;
+        ctx.strokeStyle = `rgba(150, 88, 224, ${(0.3 + 0.35 * k).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy - ts * 0.04);
+        ctx.quadraticCurveTo((hx + tx) / 2 + w, (hy + ty) / 2 - w, mix(hx, tx, 0.3 + 0.7 * k), mix(hy, ty, 0.3 + 0.7 * k));
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // src/render/escapefx.ts
+  var KEY_COLORS = {
+    key_gold: ["#f2be54", "#fff0b0"],
+    key_diamond: ["#9cf5ff", "#ffffff"],
+    key_rusty: ["#a8673c", "#d9a077"]
+  };
+  function unit(ctx, x, y, ts, draw) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(ts / 48, ts / 48);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    draw();
+    ctx.restore();
+  }
+  function drawLockKey(ctx, x, y, ts, visual, k) {
+    const [base, hi] = KEY_COLORS[visual] ?? KEY_COLORS.key_rusty;
+    const into = eo(k / 0.55), turn = sm((k - 0.55) / 0.45);
+    unit(ctx, x, y, ts, () => {
+      ctx.fillStyle = "#2b3346";
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(17, 19, 14, 15, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#7d8aa8";
+      ctx.fillRect(18.5, 20.2, 11, 1.4);
+      ctx.globalAlpha *= c01(k * 4);
+      ctx.translate(24, 27 + (1 - into) * 11);
+      ctx.rotate(turn * Math.PI / 2);
+      for (const [c, w] of [[INK, 5.4], [base, 2.8]]) {
+        ctx.strokeStyle = c;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(0, -2);
+        ctx.lineTo(0, 5);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 9, 3.8, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = hi;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 9, 3.8, 3.4, 4.8);
+      ctx.stroke();
+    });
+  }
+  function drawDoorCracks(ctx, x, y, ts, left) {
+    if (left >= 0.99) return;
+    unit(ctx, x, y, ts, () => {
+      const cuts = [[13, 11, 19, 20, 15, 27], [35, 14, 29, 23, 34, 35], [20, 33, 27, 38, 22, 44]];
+      cuts.slice(0, left < 0.35 ? 3 : left < 0.7 ? 2 : 1).forEach(([x0, y0, x1, y1, x2, y2]) => {
+        for (const [c, w, o] of [["#e0b983", 1.4, 1.1], ["#1c0f07", 2.4, 0]]) {
+          ctx.strokeStyle = c;
+          ctx.lineWidth = w;
+          ctx.beginPath();
+          ctx.moveTo(x0 + o, y0);
+          ctx.lineTo(x1 + o, y1);
+          ctx.lineTo(x2 + o, y2);
+          ctx.stroke();
+        }
+      });
+    });
+  }
+  function drawRubble(ctx, x, y, ts, k, left, seed) {
+    if (k <= 0) return;
+    const n = left > 0.67 ? 7 : left > 0.34 ? 5 : 3;
+    unit(ctx, x, y, ts, () => {
+      ctx.globalAlpha *= k;
+      oval(ctx, 24, 38, 21, 8, "rgba(4, 6, 12, 0.5)");
+      for (let i = 0; i < n; i++) {
+        const r = 6 + 5 * rnd(seed, i), px = 9 + i * 11.3 % 31, py = 38 - i % 3 * 8 - rnd(seed, i + 9) * 3 - (1 - k) * 8;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate((rnd(seed, i + 20) - 0.5) * 1.6);
+        ctx.fillStyle = i % 2 ? "#53628a" : "#6b7a9f";
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-r, r * 0.5);
+        ctx.lineTo(-r * 0.7, -r * 0.6);
+        ctx.lineTo(r * 0.3, -r * 0.8);
+        ctx.lineTo(r, -r * 0.1);
+        ctx.lineTo(r * 0.7, r * 0.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(210, 220, 242, 0.55)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.6, -r * 0.4);
+        ctx.lineTo(r * 0.25, -r * 0.58);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (left > 0.67) {
+        ctx.fillStyle = "#b8324f";
+        ctx.save();
+        ctx.translate(27, 25);
+        ctx.rotate(0.5);
+        ctx.fillRect(-5, -2, 10, 4);
+        ctx.restore();
+      }
+    });
+  }
+  function drawPillarCrack(ctx, x, y, ts) {
+    unit(ctx, x, y, ts, () => {
+      for (const [c, w, o] of [["rgba(214, 224, 246, 0.8)", 1.2, -1], [INK, 2.2, 0]]) {
+        ctx.strokeStyle = c;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(8, 35 + o);
+        ctx.lineTo(16, 32 + o);
+        ctx.lineTo(22, 36 + o);
+        ctx.lineTo(31, 31 + o);
+        ctx.lineTo(40, 34 + o);
+        ctx.stroke();
+      }
+    });
+  }
+  var PILLAR_FALL_HIT = 0.36;
+  function fxPillarFall(x, y, dx, dy, len) {
+    const seed = x * 5.1 + y * 2.3;
+    return {
+      age: 0,
+      dur: 0.82,
+      layer: "top",
+      draw: (ctx, css, ts, _p, age) => {
+        const [px, py] = css(x + 0.5, y + 0.82);
+        const u = c01(age / PILLAR_FALL_HIT), fall = u * u * u, gone = sm((age - PILLAR_FALL_HIT) / 0.14);
+        if (gone < 1) {
+          const full = ts * 1, reach = ts * (0.4 + 0.75 * Math.max(1, len));
+          const tx = px + dx * reach * fall, ty = py - full * (1 - fall) + dy * reach * fall;
+          const vx = tx - px, vy = ty - py, l = Math.hypot(vx, vy) || 1, nx = -vy / l * ts * 0.33, ny = vx / l * ts * 0.33;
+          ctx.save();
+          ctx.globalAlpha = 1 - gone;
+          oval(ctx, px + vx * 0.5 * fall, py + ts * 0.08 + dy * reach * fall * 0.5, ts * (0.4 + 0.5 * fall), ts * 0.15, "rgba(4, 6, 12, 0.5)");
+          const quad = (a, b, w, fill2, line = false) => {
+            ctx.beginPath();
+            ctx.moveTo(px + vx * a + nx * w, py + vy * a + ny * w);
+            ctx.lineTo(px + vx * b + nx * w, py + vy * b + ny * w);
+            ctx.lineTo(px + vx * b - nx * w, py + vy * b - ny * w);
+            ctx.lineTo(px + vx * a - nx * w, py + vy * a - ny * w);
+            ctx.closePath();
+            ctx.fillStyle = fill2;
+            ctx.fill();
+            if (line) {
+              ctx.strokeStyle = INK;
+              ctx.lineWidth = 2.2;
+              ctx.lineJoin = "round";
+              ctx.stroke();
+            }
+          };
+          quad(0, 1, 1, "#53628a", true);
+          quad(0.14, 0.62, 0.72, "#7d2036");
+          quad(0.18, 0.58, 0.58, "#b8324f");
+          quad(0.8, 0.94, 0.74, "#0a0c14");
+          ctx.restore();
+        }
+        if (age < PILLAR_FALL_HIT) return;
+        const q = c01((age - PILLAR_FALL_HIT) / 0.44);
+        for (let i = 0; i < 14; i++) {
+          const at = i % 5 / 5 * len, a = rnd(seed, i) * TAU, d = ts * (0.15 + 0.6 * rnd(seed, i + 30)) * eo(q);
+          const bx = px + dx * at * ts + Math.cos(a) * d, by = py + dy * at * ts + Math.sin(a) * d * 0.55;
+          if (i % 2) oval(ctx, bx, by - ts * 0.22 * q, ts * (0.1 + 0.16 * q), ts * (0.07 + 0.11 * q), `rgba(150, 160, 186, ${(0.42 * (1 - q)).toFixed(2)})`);
+          else {
+            ctx.save();
+            ctx.globalAlpha = 1 - q;
+            ctx.translate(bx, by - Math.sin(q * Math.PI) * ts * 0.42 * rnd(seed, i + 50));
+            ctx.rotate(q * 7 + i);
+            ctx.fillStyle = "#6b7a9f";
+            ctx.fillRect(-2.6, -2, 5.2, 4);
+            ctx.restore();
+          }
+        }
+      }
+    };
+  }
+  function fxRubbleBurst(x, y, dx, dy, n) {
+    const seed = x * 2.9 + y * 7.7 + n;
+    return {
+      age: 0,
+      dur: 0.5,
+      layer: "top",
+      draw: (ctx, css, ts, p) => {
+        const [px, py] = css(x + 0.5, y + 0.6);
+        for (let i = 0; i < n; i++) {
+          const a = Math.atan2(dy, dx || 1e-3) + (rnd(seed, i) - 0.5) * 3, d = ts * (0.2 + 0.55 * rnd(seed, i + 12)) * eo(p);
+          ctx.save();
+          ctx.globalAlpha = 1 - sm((p - 0.5) / 0.5);
+          ctx.translate(px + Math.cos(a) * d, py + Math.sin(a) * d * 0.6 - Math.sin(Math.min(1, p * 1.4) * Math.PI) * ts * 0.25 * rnd(seed, i + 24));
+          ctx.rotate(p * 6 * (i % 2 ? 1 : -1));
+          const r = ts * (0.05 + 0.06 * rnd(seed, i + 40));
+          ctx.fillStyle = i % 2 ? "#53628a" : "#7584a8";
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.rect(-r, -r * 0.8, r * 2, r * 1.6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    };
+  }
+  function drawSearchMark(ctx, x, y, k, t) {
+    if (k <= 0) return;
+    ctx.save();
+    ctx.globalAlpha *= k;
+    ctx.translate(x, y - 3 + (1 - k) * 5);
+    ctx.rotate(Math.sin(t * 2.6) * 0.14);
+    ctx.font = '700 15px Georgia, "Times New Roman", serif';
+    ctx.textAlign = "center";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4;
+    ctx.strokeText("?", 0, 0);
+    ctx.fillStyle = "#f2c46d";
+    ctx.fillText("?", 0, 0);
+    ctx.restore();
+  }
+  function drawHideGrass(ctx, x, y, ts, k, t) {
+    if (k <= 0) return;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (let i = 0; i < 9; i++) {
+      const side = i % 2 ? 1 : -1, lean = side * (1 - k) * 0.5 + Math.sin(t * 1.5 + i * 1.7) * 0.05;
+      const bx = x + ts * (0.06 + 0.11 * i), h = ts * (0.5 + 0.18 * rnd(3.3, i)) * (0.35 + 0.65 * k);
+      for (const [c, w] of [["#12301d", 5], [i % 3 ? "#3f8a50" : "#2f6d40", 2.8]]) {
+        ctx.globalAlpha = Math.min(1, k * 1.6);
+        ctx.strokeStyle = c;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(bx, y + ts * 1);
+        ctx.quadraticCurveTo(bx + lean * ts * 0.2, y + ts - h * 0.6, bx + lean * ts * 0.6, y + ts - h);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  function drawStump(ctx, size) {
+    const u = size / 48;
+    ctx.save();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.2 * u;
+    ctx.fillStyle = "#5a3b22";
+    ctx.beginPath();
+    ctx.moveTo(8 * u, 36 * u);
+    ctx.lineTo(6 * u, 50 * u);
+    ctx.quadraticCurveTo(24 * u, 58 * u, 42 * u, 50 * u);
+    ctx.lineTo(40 * u, 36 * u);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#b98a55";
+    ctx.beginPath();
+    ctx.ellipse(24 * u, 36 * u, 16 * u, 6.5 * u, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#8a5f34";
+    ctx.lineWidth = 1.3 * u;
+    for (const r of [0.66, 0.34]) {
+      ctx.beginPath();
+      ctx.ellipse(24 * u, 36 * u, 16 * u * r, 6.5 * u * r, 0, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // src/core/weaponSkills.ts
@@ -12068,13 +13376,30 @@
   }
 
   // src/core/game.ts
+  var DOOR_HP = 24;
+  var RUBBLE_HP = 18;
+  var PILLAR_DMG = 12;
+  var MEAT_EATERS = /* @__PURE__ */ new Set(["rat", "crypt_bat", "cinder_hound", "cistern_crab", "cistern_stalker"]);
+  var isMeat = (it) => it.visual === "food_raw_meat" || it.visual === "food_cooked_meat";
   var MAX_ENCHANT = 2;
   function getWeaponScaleKind(visual) {
     if (!visual) return "heavy";
+    if (visual === "dagger_kris") return "agi_int";
+    if (visual === "sword_special") return "str_int";
+    if (visual === "trident") return "str_agi";
     if (visual === "staff" || visual === "staff_rune" || visual === "staff_astral") return "staff";
     if (isBowVisual(visual) || isSpearVisual(visual) || isDaggerVisual(visual)) return "light";
     return "heavy";
   }
+  var WEAPON_SCALE_STATS = {
+    heavy: ["str"],
+    light: ["agi"],
+    staff: ["int"],
+    agi_int: ["agi", "int"],
+    str_int: ["str", "int"],
+    str_agi: ["str", "agi"]
+  };
+  var AGI_CRIT_PER_POINT = 2;
   function isBowVisual(visual) {
     return visual === "bow" || visual === "bone_bow" || visual === "longbow" || visual === "crossbow";
   }
@@ -12082,6 +13407,9 @@
     const kind = getWeaponScaleKind(visual);
     if (kind === "staff") return { min: Math.ceil(int / 2), max: Math.floor(int / 2) + Math.ceil(str / 2) };
     if (kind === "light") return { min: Math.ceil(agi / 2), max: Math.floor(agi / 2) + Math.ceil(str / 2) };
+    if (kind === "agi_int") return { min: Math.ceil(agi / 2), max: Math.floor(agi / 2) + Math.ceil(int / 2) };
+    if (kind === "str_agi") return { min: Math.ceil(str / 2), max: Math.floor(str / 2) + Math.ceil(agi / 2) };
+    if (kind === "str_int") return { min: Math.ceil(int / 2), max: str };
     return { min: Math.ceil(agi / 2), max: str };
   }
   function isMeltableArmor(item2) {
@@ -12200,6 +13528,7 @@
       __publicField(this, "eventStage");
       /** Kahramana gelen dolaylı hasarın çıktığı yer (ör. patlayan iskelet) */
       __publicField(this, "hurtOrigin", null);
+      __publicField(this, "stayingStill", false);
       if (existingState && existingState.alive) {
         this.state = existingState;
         if (!this.state.hero.learnedSpells) this.state.hero.learnedSpells = [];
@@ -12536,7 +13865,12 @@
         surprise: "S\xFCrpriz Sald\u0131r\u0131: Seni g\xF6rmeyen veya uyuyan d\xFC\u015Fmana ilk vuru\u015Fun her zaman kritik vurur.",
         noise: "G\xFCr\xFClt\xFC: A\u011F\u0131r ad\u0131mlar ve su s\u0131\xE7ramalar\u0131 yak\u0131ndaki d\xFC\u015Fmanlar\u0131 uyand\u0131r\u0131r; \xE7imenler sesini k\u0131sar.",
         water_crit: "Suda Kritik: Su veya buz \xFCst\xFCnde dengesini kaybeden hedeflere her vuru\u015F garanti kritik olur.",
-        heavy_attack: "A\u011F\u0131r Darbe: K\u0131rm\u0131z\u0131 uyar\u0131l\u0131 sald\u0131r\u0131 bir sonraki tur \xE7ok sert iner \u2014 geri \xE7ekil veya siper al."
+        heavy_attack: "A\u011F\u0131r Darbe: K\u0131rm\u0131z\u0131 uyar\u0131l\u0131 sald\u0131r\u0131 bir sonraki tur \xE7ok sert iner \u2014 geri \xE7ekil veya siper al.",
+        search: "\u0130zini Kaybettirdin: Soru i\u015Faretli d\xFC\u015Fman seni son g\xF6rd\xFC\u011F\xFC yerin \xE7evresinde arar. Birka\xE7 tur g\xF6r\xFCnmezsen vazge\xE7er.",
+        lock_door: "Kap\u0131y\u0131 Kilitle: Anahtar\u0131n varsa yan\u0131ndaki kap\u0131y\u0131 kilitleyebilirsin. Canavar k\u0131rana kadar zaman kazan\u0131rs\u0131n.",
+        pillar: "S\xFCtunu Devir: Yan\u0131ndaki s\xFCtunu itip kovalayan\u0131n \xFCst\xFCne y\u0131kabilirsin. Molozu yolu kapat\u0131r.",
+        hide: "Sakland\u0131n: Uzun \xE7imenlerin aras\u0131nda bekledi\u011Fin s\xFCrece uzaktaki d\xFC\u015Fmanlar seni g\xF6remez.",
+        bait: "Yem: Yere b\u0131rakt\u0131\u011F\u0131n ya da att\u0131\u011F\u0131n et hayvanlar\u0131 \xE7eker. Yerken sana s\u0131rtlar\u0131 d\xF6n\xFCkt\xFCr."
       };
       this.emit({ type: "tip", phase: "hero", x: this.state.hero.x, y: this.state.hero.y, tipId, text: msgs[tipId] });
       this.addLog(INFO_MARK + msgs[tipId], "memory");
@@ -13427,7 +14761,7 @@
       const h = this.state.hero;
       const f = this.state.floor;
       const t = this.getTile(x, y);
-      if (t !== 4 /* DoorClosed */ && t !== 22 /* DoorFrozen */ && t !== 39 /* Barricade */ || Math.max(Math.abs(x - h.x), Math.abs(y - h.y)) !== 1) return false;
+      if (t !== 4 /* DoorClosed */ && t !== 22 /* DoorFrozen */ && t !== 43 /* DoorLocked */ && t !== 39 /* Barricade */ || Math.max(Math.abs(x - h.x), Math.abs(y - h.y)) !== 1) return false;
       if (x !== h.x) h.facing = x > h.x ? 1 : -1;
       const gate2 = this.trialAt(x, y);
       if (gate2 && t === 39 /* Barricade */) this.openTrialGate(gate2, "Barikat\u0131 par\xE7alad\u0131n.");
@@ -14045,10 +15379,11 @@
       const weightEvadePen = weightSteps * 3;
       const stealth = Math.max(0, rawStealth + (off.stealth ?? 0));
       const noiseRange = Math.max(0, 4 - stealth + weightNoisePen + (hasLoudStepsCurse ? 5 : 0) + (off.noise ?? 0));
-      const critChance = Math.max(0, Math.min(100, Math.round((gearCritChance + bloodCurseStacks * 10 + (off.critChance ?? 0)) * 10) / 10));
+      const agiCrit = !h.golemForm && WEAPON_SCALE_STATS[getWeaponScaleKind(w?.visual)].includes("agi") && w ? agi * AGI_CRIT_PER_POINT : 0;
+      const critChance = Math.max(0, Math.min(100, Math.round((gearCritChance + agiCrit + bloodCurseStacks * 10 + (off.critChance ?? 0)) * 10) / 10));
       const critDmgPct = Math.max(0, 50 + gearCritDmgPct + bloodCurseStacks * 10 + (off.critDmgPct ?? 0));
       const halfIfBrittle = (v) => hasBrittleCurse ? Math.floor(v / 2) : v;
-      const totalEvade = halfIfBrittle(Math.max(0, Math.min(95, agi * 5 + rawEvade - weightEvadePen + (off.evade ?? 0))));
+      const totalEvade = halfIfBrittle(Math.max(0, Math.min(95, agi * 3 + rawEvade - weightEvadePen + (off.evade ?? 0))));
       const totalProtection = halfIfBrittle(Math.max(0, Math.min(95, int * 5 + protection + (off.protection ?? 0))));
       const inGolem = !!h.golemForm;
       if (inGolem) {
@@ -14101,7 +15436,7 @@
         resistAir: halfIfBrittle(Math.max(0, Math.min(100, resistAir + (off.resistAir ?? 0)))),
         resistElectric: halfIfBrittle(Math.max(0, Math.min(100, resistElectric + (off.resistElectric ?? 0)))),
         sight: Math.max(1, Math.min(20, sight + (off.sight ?? 0))),
-        maxSpeed: Math.max(1, agi + bonusMaxSpeed + (off.maxSpeed ?? 0)),
+        maxSpeed: Math.max(1, 1 + Math.floor(agi / 3) + bonusMaxSpeed + (off.maxSpeed ?? 0)),
         noiseRange,
         stealth,
         bonusHp,
@@ -14138,14 +15473,31 @@
       const max = Math.max(min, baseMax + sb.max + st.bonusMaxDmg - dullPen + (off.dmg ?? 0));
       return { min, max };
     }
+    /** Yeni açılan eşiği bir kez duyurur. */
+    announceMilestones() {
+      const h = this.state.hero, st = this.getHeroStats();
+      const seen = h.milestonesSeen ?? (h.milestonesSeen = []);
+      for (const k of ["str", "agi", "int"]) {
+        for (const m of MILESTONES[k]) {
+          if (st[k] < m.at || seen.includes(m.id)) continue;
+          seen.push(m.id);
+          const text = `${STAT_NAMES[k]} ${m.at}, ${m.name}: ${m.text}`;
+          this.emit({ type: "tip", phase: "hero", x: h.x, y: h.y, text });
+          this.addLog(INFO_MARK + text, "memory");
+        }
+      }
+    }
+    hasPerk(id) {
+      return hasMilestone(this.getHeroStats(), id);
+    }
     allocateStat(attr) {
       const h = this.state.hero;
       if (!this.state.alive || h.statPoints <= 0) return false;
       h.statPoints--;
       h[attr]++;
       this.recalcDerivedVitals(false);
-      const label = attr === "str" ? "G\xFC\xE7" : attr === "int" ? "Zeka" : "\xC7eviklik";
-      this.addLog(`${label} +1 art\u0131r\u0131ld\u0131!`, "good");
+      this.addLog(`${STAT_NAMES[attr]} ${h[attr]} oldu.`, "good");
+      this.announceMilestones();
       saveGame(this.state);
       return true;
     }
@@ -14620,7 +15972,140 @@
     }
     setTile(x, y, tile2) {
       const f = this.state.floor;
-      if (x >= 0 && y >= 0 && x < f.width && y < f.height) f.tiles[y * f.width + x] = tile2;
+      if (x < 0 || y < 0 || x >= f.width || y >= f.height) return;
+      const i = y * f.width + x, old = f.tiles[i];
+      f.tiles[i] = tile2;
+      if (old === tile2 || old !== 43 /* DoorLocked */ && old !== 44 /* Rubble */) return;
+      const b = this.blockAt(x, y);
+      f.blocks = (f.blocks ?? []).filter((o) => o !== b);
+      if (b?.key) this.state.groundItems.push(Object.assign(b.key, { x, y }));
+    }
+    blockAt(x, y) {
+      return this.state.floor.blocks?.find((b) => b.x === x && b.y === y);
+    }
+    /** Seni kovalayan ya da arayan biri var mı */
+    isHunted(range = 12) {
+      const h = this.state.hero;
+      return this.state.enemies.some((o) => o.hp > 0 && !o.passiveUntilHit && o.kind !== "dummy" && !this.isHeroAlly(o) && (o.state === "hunting" || (o.searchTurns ?? 0) > 0) && Math.hypot(o.x - h.x, o.y - h.y) <= range);
+    }
+    /** Yanındaki kapıyı kilitlemek ya da sütunu devirmek: neyi, nerede */
+    getEscapeMoves() {
+      const h = this.state.hero, out = [];
+      if (!this.state.alive) return out;
+      const hasKey = h.inventory.some((i) => i.kind === "key");
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = h.x + dx, y = h.y + dy, t = this.getTile(x, y);
+        if (t === 6 /* Pillar */) out.push({ kind: "pillar", x, y });
+        else if (t === 4 /* DoorClosed */ && hasKey && !(this.state.floor.oneWayDoors ?? []).some((d) => !d.unlocked && d.x === x && d.y === y)) out.push({ kind: "lock", x, y });
+      }
+      const near = (p) => Math.min(99, ...this.state.enemies.filter((o) => o.hp > 0 && o.state === "hunting" && !this.isHeroAlly(o)).map((o) => Math.hypot(o.x - p.x, o.y - p.y)));
+      return out.sort((a, b) => near(a) - near(b));
+    }
+    /** Kapıyı kilitler; anahtar kilitte kalır. Önce paslı, yoksa altın, yoksa elmas anahtar harcanır. */
+    lockDoor(x, y, keyId) {
+      var _a;
+      const h = this.state.hero;
+      if (!this.getEscapeMoves().some((m) => m.kind === "lock" && m.x === x && m.y === y)) return false;
+      const rank = (k) => k.visual === "key_rusty" ? 0 : k.chestTier === "gold" ? 1 : 2;
+      const key = h.inventory.filter((i) => i.kind === "key" && (keyId === void 0 || i.id === keyId)).sort((a, b) => rank(a) - rank(b))[0];
+      if (!key) return false;
+      this.consumeStackable(h.inventory.indexOf(key));
+      if (x !== h.x) h.facing = x > h.x ? 1 : -1;
+      this.setTile(x, y, 43 /* DoorLocked */);
+      ((_a = this.state.floor).blocks ?? (_a.blocks = [])).push({ x, y, hp: DOOR_HP, max: DOOR_HP, key });
+      for (const o of this.state.enemies) {
+        if (o.state === "hunting" && !this.isHeroAlly(o) && Math.hypot(o.lastSeenX - x, o.lastSeenY - y) <= 2) {
+          o.lastSeenX = h.x;
+          o.lastSeenY = h.y;
+        }
+      }
+      this.emit({ type: "door_lock", phase: "hero", x, y, fromX: h.x, fromY: h.y, itemVisual: key.visual });
+      this.addLog(`Kap\u0131y\u0131 ${key.name} ile kilitledin. Anahtar\u0131 geri almak i\xE7in kap\u0131ya dokun.`, "good");
+      this.refreshVisionAndEchoes();
+      this.emitNoise(x, y, 3);
+      this.endHeroTurn(false);
+      return true;
+    }
+    unlockDoor(x, y) {
+      const h = this.state.hero, b = this.blockAt(x, y), key = b?.key;
+      if (b) b.key = void 0;
+      this.setTile(x, y, 4 /* DoorClosed */);
+      this.emit({ type: "door_lock", phase: "hero", x, y, fromX: h.x, fromY: h.y, itemVisual: key?.visual, good: true });
+      this.addLog(key ? `Kilidi a\xE7t\u0131n, ${key.name} yine sende.` : "Kilidi a\xE7t\u0131n.", "info");
+      if (key) this.addToInventoryOrDrop(key, h.x, h.y);
+      this.emitNoise(x, y, 2);
+    }
+    /** Canavar kapıya ya da moloza vurur. */
+    bashBlock(enemy, x, y) {
+      const b = this.blockAt(x, y), door = this.getTile(x, y) === 43 /* DoorLocked */;
+      if (!b) return;
+      enemy.bashTurn = this.state.turn;
+      enemy.lookDx = Math.sign(x - enemy.x);
+      enemy.lookDy = Math.sign(y - enemy.y);
+      if (x !== enemy.x) enemy.facing = x > enemy.x ? 1 : -1;
+      b.hp -= 2 + KIND_SPECS[enemy.kind].str;
+      for (const o of this.state.enemies) {
+        if (o === enemy || o.hp <= 0 || o.state === "hunting" || o.passiveUntilHit || o.kind === "dummy" || o.kind === "deer" || o.eating || this.isHeroAlly(o) || Math.hypot(o.x - x, o.y - y) > 5) continue;
+        o.state = "hunting";
+        o.lastSeenX = enemy.lastSeenX;
+        o.lastSeenY = enemy.lastSeenY;
+      }
+      if (b.hp > 0) {
+        this.emit({ type: "door_bash", phase: "enemy", x, y, fromX: enemy.x, fromY: enemy.y, actorId: enemy.id, enemyKind: enemy.kind, left: b.hp / b.max, good: door });
+        return;
+      }
+      const key = b.key;
+      b.key = void 0;
+      this.setTile(x, y, 2 /* Floor */);
+      this.emit({ type: door ? "door_break" : "rubble_clear", phase: "enemy", x, y, fromX: enemy.x, fromY: enemy.y, actorId: enemy.id, enemyKind: enemy.kind });
+      if (door) this.addLog(`${enemy.name} kap\u0131y\u0131 k\u0131rd\u0131.${key ? ` ${key.name} kilitte par\xE7aland\u0131.` : ""}`, "danger");
+      this.refreshVisionAndEchoes();
+    }
+    /** Sütunu öteki yana devirir: altında kalan ezilir, yol molozla kapanır. */
+    pushPillar(x, y) {
+      const h = this.state.hero;
+      if (!this.getEscapeMoves().some((m) => m.kind === "pillar" && m.x === x && m.y === y)) return false;
+      const key = `${x},${y}`, dx = x - h.x, dy = y - h.y;
+      if (dx) h.facing = dx > 0 ? 1 : -1;
+      if (h.pillarPush !== key && !h.golemForm && !this.hasPerk("steady")) {
+        h.pillarPush = key;
+        this.emit({ type: "pillar_push", phase: "hero", x, y, fromX: h.x, fromY: h.y });
+        this.addLog("S\xFCtun yerinden oynad\u0131. Bir daha itersen devrilir.", "info");
+        this.emitNoise(x, y, 4);
+        this.endHeroTurn(false);
+        return true;
+      }
+      h.pillarPush = void 0;
+      const f = this.state.floor, tiles = [{ x, y }];
+      for (let i = 1; i <= 2; i++) {
+        const p = { x: x + dx * i, y: y + dy * i };
+        if (!isWalkableTile(this.getTile(p.x, p.y))) break;
+        tiles.push(p);
+      }
+      this.setTile(x, y, 2 /* Floor */);
+      this.emit({ type: "pillar_fall", phase: "hero", x, y, fromX: h.x, fromY: h.y, areaTiles: tiles });
+      this.addLog("S\xFCtun g\xFCr\xFClt\xFCyle devrildi!", "memory");
+      for (const p of tiles) {
+        for (const o of this.getEnemiesAt(p.x, p.y)) {
+          if (o.hp <= 0) continue;
+          this.provokeEnemy(o);
+          const dmg = Math.max(1, Math.round((PILLAR_DMG + f.depth * 2) * getAffinity(o, "crush")) - o.prot);
+          o.hp -= dmg;
+          o.hitFlash = 1;
+          this.emit({ type: "damage", phase: "hero", target: "enemy", x: o.x, y: o.y, actorId: o.id, enemyKind: o.kind, value: dmg, dmgType: "crush", text: `-${dmg}` });
+          if (o.kind !== "dummy" && o.hp <= 0) this.onEnemyKilled(o, "wall");
+          else this.applyControl(o, "stun", 2);
+        }
+        const t = this.getTile(p.x, p.y);
+        const busy = this.getEnemyAt(p.x, p.y) || this.getItemAt(p.x, p.y) || (f.roomProps ?? []).some((q) => q.x === p.x && q.y === p.y) || f.merchant?.x === p.x && f.merchant.y === p.y || f.weaponMaster?.x === p.x && f.weaponMaster.y === p.y;
+        if (busy || t !== 2 /* Floor */ && t !== 9 /* Grass */ && t !== 19 /* GrassTrampled */ && t !== 35 /* Meadow */ && t !== 27 /* CarpetRed */) continue;
+        this.setTile(p.x, p.y, 44 /* Rubble */);
+        (f.blocks ?? (f.blocks = [])).push({ x: p.x, y: p.y, hp: RUBBLE_HP, max: RUBBLE_HP });
+      }
+      this.refreshVisionAndEchoes();
+      this.emitNoise(x, y, 9);
+      this.endHeroTurn(true);
+      return true;
     }
     isVisible(x, y) {
       const f = this.state.floor;
@@ -14654,7 +16139,9 @@
     }
     computeHeroPath(gx, gy) {
       const h = this.state.hero;
+      const shut = (this.state.floor.oneWayDoors ?? []).filter((d) => d.tried && !d.unlocked && (h.x - d.x) * d.openDx + (h.y - d.y) * d.openDy <= 0);
       return findPath(this.state.floor, h.x, h.y, gx, gy, (x, y) => {
+        if (shut.some((d) => d.x === x && d.y === y)) return true;
         if (!this.isVisible(x, y)) return false;
         const enemy = this.getEnemyAt(x, y);
         return !!enemy && !(x === gx && y === gy);
@@ -14669,7 +16156,7 @@
       if (x < 0 || y < 0 || x >= f.width || y >= f.height) return false;
       if (f.explored[y * f.width + x] !== 1) return false;
       const t = this.getTile(x, y);
-      if (t === 14 /* ForgeAnvil */ || t === 24 /* ArmorBench */ || t === 38 /* CoatBasin */ || t === 39 /* Barricade */ || t === 40 /* FlameGate */ || t === 41 /* IronGate */ || t === 42 /* TrialStone */ || t === 25 /* ArmorRack */ || t === 28 /* ArmoryCrate */ || t === 29 /* ArmoryShields */ || t === 17 /* StatueInert */ || t === 22 /* DoorFrozen */) {
+      if (t === 14 /* ForgeAnvil */ || t === 24 /* ArmorBench */ || t === 38 /* CoatBasin */ || t === 39 /* Barricade */ || t === 40 /* FlameGate */ || t === 41 /* IronGate */ || t === 42 /* TrialStone */ || t === 43 /* DoorLocked */ || t === 44 /* Rubble */ || t === 25 /* ArmorRack */ || t === 28 /* ArmoryCrate */ || t === 29 /* ArmoryShields */ || t === 17 /* StatueInert */ || t === 22 /* DoorFrozen */) {
         return true;
       }
       const g = this.getItemAt(x, y);
@@ -14866,6 +16353,7 @@
       eq[targetSlot] = itemId;
       item2.lastEquipSlot = targetSlot;
       this.recalcDerivedVitals(false);
+      this.announceMilestones();
       this.refreshVisionAndEchoes();
       if (item2.cursed) {
         item2.cursedKnown = true;
@@ -15025,6 +16513,7 @@
       }
       dropped.x = h.x;
       dropped.y = h.y;
+      if (isMeat(dropped)) dropped.bait = true;
       dropped.droppedByHero = true;
       this.state.groundItems.push(dropped);
       this.recalcDerivedVitals(false);
@@ -15178,7 +16667,7 @@
         for (const pt of line) {
           const t = this.getTile(pt.x, pt.y);
           if (!isWalkableTile(t) || t === 4 /* DoorClosed */) {
-            if (orig.kind === "potion" && (t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */ || t === 39 /* Barricade */ || t === 40 /* FlameGate */)) {
+            if (orig.kind === "potion" && (t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */ || t === 43 /* DoorLocked */ || t === 39 /* Barricade */ || t === 40 /* FlameGate */)) {
               impactX = pt.x;
               impactY = pt.y;
             } else {
@@ -15293,6 +16782,7 @@
       thrown.x = impactX;
       thrown.y = impactY;
       delete thrown.droppedByHero;
+      if (isMeat(thrown)) thrown.bait = true;
       this.state.groundItems.push(thrown);
       this.checkDuelistKeyReturned(thrown);
       this.emitNoise(impactX, impactY, 5);
@@ -15339,7 +16829,7 @@
       if (x < 0 || y < 0 || x >= f.width || y >= f.height) return false;
       if (kind === "fire" || kind === "frost") this.reactGate(x, y, kind);
       const t = this.getTile(x, y);
-      if (!isWalkableTile(t) && t !== 4 /* DoorClosed */ && t !== 22 /* DoorFrozen */) return false;
+      if (!isWalkableTile(t) && t !== 4 /* DoorClosed */ && t !== 22 /* DoorFrozen */ && !(t === 43 /* DoorLocked */ && kind === "fire")) return false;
       if (!f.hazards) f.hazards = [];
       if (!f.doorHp) f.doorHp = {};
       if (!f.decals) f.decals = {};
@@ -16028,6 +17518,24 @@
         this.endHeroTurn(true);
         return { acted: true, stopAutoWalk: true };
       }
+      if (tile2 === 43 /* DoorLocked */) {
+        this.unlockDoor(nx, ny);
+        this.endHeroTurn(false);
+        return { acted: true, stopAutoWalk: true };
+      }
+      if (tile2 === 44 /* Rubble */) {
+        const b = this.blockAt(nx, ny), st = this.getHeroStats();
+        if (b) b.hp -= h.golemForm ? b.max : Math.max(6, st.dmg);
+        if (!b || b.hp <= 0) {
+          this.setTile(nx, ny, 2 /* Floor */);
+          this.emit({ type: "rubble_clear", phase: "hero", x: nx, y: ny, fromX: h.x, fromY: h.y });
+        } else {
+          this.emit({ type: "door_bash", phase: "hero", x: nx, y: ny, fromX: h.x, fromY: h.y, left: b.hp / b.max });
+        }
+        this.emitNoise(nx, ny, 5);
+        this.endHeroTurn(false);
+        return { acted: true, stopAutoWalk: true };
+      }
       if (tile2 === 39 /* Barricade */ || tile2 === 40 /* FlameGate */ || tile2 === 41 /* IronGate */) {
         if (!this.bumpGate(tile2, nx, ny)) return { acted: false, stopAutoWalk: true };
         this.endHeroTurn();
@@ -16123,6 +17631,7 @@
           this.emit({ type: "spark", phase: "hero", x: nx, y: ny, text: "KEST\u0130RME A\xC7ILDI!" });
           this.addLog("Kestirme kap\u0131n\u0131n demir s\xFCrg\xFCs\xFCn\xFC \xE7ektin \u2014 kal\u0131c\u0131 k\u0131sayol a\xE7\u0131ld\u0131!", "good");
         } else {
+          owd.tried = true;
           this.emit({ type: "door_locked", phase: "hero", x: h.x, y: h.y, targetX: nx, targetY: ny, text: "T\u0131kanm\u0131\u015F olmal\u0131..." });
           this.addLog("Kap\u0131 k\u0131p\u0131rdamad\u0131 \u2014 arkadan s\xFCrg\xFClenmi\u015F olmal\u0131!", "warn");
           return { acted: false, stopAutoWalk: true };
@@ -17844,6 +19353,7 @@
         };
       })();
       if (!spell) return { cast: false, hitEnemyId: null };
+      if (spell.castTurns > 0 && this.hasPerk("swift_mind")) spell.castTurns--;
       const spellTier = learned?.bookTier ?? this.getItemById(spellIdOrItemId)?.bookTier ?? 1;
       if (spellTier >= 2 && this.getHeroStats().loadTier === 2) {
         this.addLog(`Y\xFCk\xFCn \xE7ok a\u011F\u0131r! ${spell.name} yap\u0131lamaz \u2014 y\xFCk\xFCn\xFC s\u0131n\u0131r\u0131n 1,5 kat\u0131n\u0131n alt\u0131na indir.`, "warn");
@@ -17997,7 +19507,7 @@
             const tx = cx + dx;
             const ty = cy + dy;
             const t = this.getTile(tx, ty);
-            if (!isWalkableTile(t) && t !== 4 /* DoorClosed */ && t !== 22 /* DoorFrozen */ && t !== 39 /* Barricade */) continue;
+            if (!isWalkableTile(t) && t !== 4 /* DoorClosed */ && t !== 22 /* DoorFrozen */ && t !== 43 /* DoorLocked */ && t !== 39 /* Barricade */) continue;
             if (!hasLineOfSight(f, cx, cy, tx, ty)) continue;
             blastTiles.push({ x: tx, y: ty });
             if (isWaterMaterial(t)) {
@@ -18299,7 +19809,7 @@
         for (const pt of line) {
           if (Math.hypot(pt.x - h.x, pt.y - h.y) > maxR + 0.5) break;
           const t = this.getTile(pt.x, pt.y);
-          if (t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */ || t === 39 /* Barricade */ || t === 40 /* FlameGate */) {
+          if (t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */ || t === 43 /* DoorLocked */ || t === 39 /* Barricade */ || t === 40 /* FlameGate */) {
             landX = pt.x;
             landY = pt.y;
             break;
@@ -19078,6 +20588,7 @@
       this.state.groundItems = this.state.groundItems.filter((i) => i.id !== item2.id);
       delete item2.droppedByHero;
       this.wakeGuard(item2);
+      delete item2.inStump;
       if (item2.trialClue && item2.potionColor) {
         delete item2.trialClue;
         const eff = this.state.potionTable[item2.potionColor];
@@ -19157,6 +20668,14 @@
       this.recordBestItem(item2);
       this.addLog(`${this.getItemDisplayName(item2)} \xE7antaya al\u0131nd\u0131.`, "good");
     }
+    /** Uzun çimenlerin arasında ve o an kimse seni görmüyorsa saklanabilirsin. */
+    canHideHere() {
+      const h = this.state.hero, t = this.getTile(h.x, h.y);
+      if (t !== 9 /* Grass */ && t !== 19 /* GrassTrampled */ && t !== 35 /* Meadow */) return false;
+      let tall = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (this.getTile(h.x + dx, h.y + dy) === 9 /* Grass */) tall++;
+      return tall >= 3 && !this.state.enemies.some((o) => o.hp > 0 && !this.isHeroAlly(o) && o.state === "hunting" && this.canEnemySeeHero(o));
+    }
     waitTurn() {
       if (!this.state.alive) return;
       const h = this.state.hero;
@@ -19166,6 +20685,13 @@
         return;
       }
       if (h.guard) h.guard.held = true;
+      const wasHidden = !!h.hidden;
+      h.hidden = this.canHideHere();
+      if (h.hidden && !wasHidden) {
+        this.emit({ type: "hide", phase: "hero", x: h.x, y: h.y });
+        this.emitTipOnce("hide");
+      }
+      this.stayingStill = true;
       const dangerNear = this.state.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - h.x, e.y - h.y) <= 2);
       const onSpikes = (this.state.floor.armorySpikes ?? []).some((s) => s.x === h.x && s.y === h.y);
       const onHazard = !!this.getHazardAt(h.x, h.y);
@@ -19478,6 +21004,18 @@
         }
       }
     }
+    /** Taşan Güç: öldüren vuruşun artanı yanındaki en yaralı düşmana geçer. */
+    spillDamage(extra, dmgType) {
+      const h = this.state.hero;
+      const next = this.state.enemies.filter((o) => o.hp > 0 && !o.passiveUntilHit && o.kind !== "dummy" && !this.isHeroAlly(o) && !o.requiresSurpriseForPhysical && Math.max(Math.abs(o.x - h.x), Math.abs(o.y - h.y)) <= 1).sort((a, b) => a.hp - b.hp)[0];
+      const dmg = next ? Math.max(0, extra - next.prot) : 0;
+      if (!next || dmg <= 0) return;
+      next.hp -= dmg;
+      next.hitFlash = 1;
+      this.emit({ type: "damage", phase: "hero", target: "enemy", x: next.x, y: next.y, actorId: next.id, enemyKind: next.kind, value: dmg, dmgType, text: `-${dmg}` });
+      this.addLog(`Vuru\u015Funun artan g\xFCc\xFC ${next.name} hedefine ge\xE7ti (-${dmg}).`, "memory");
+      if (next.hp <= 0) this.onEnemyKilled(next, "physical");
+    }
     heroAttack(enemy, isRangedShot) {
       const h = this.state.hero;
       const st = this.getHeroStats();
@@ -19527,8 +21065,10 @@
       const enemyTile = this.getTile(enemy.x, enemy.y);
       const isUnstable = !isFlying(enemy.kind) && KIND_SPECS[enemy.kind].family !== "deep" && (isWaterMaterial(enemyTile) || enemyTile === 18 /* FrozenWater */);
       if (st.dmgType === "crush") this.crackShell(enemy);
-      const isCrit = isSurprise || isUnstable || Math.random() * 100 < st.critChance;
-      const critExtra = w?.weaponTrait === "backstab" ? 50 : 0;
+      const countering = (h.counterUntil ?? -1) >= this.state.turn;
+      h.counterUntil = void 0;
+      const isCrit = isSurprise || isUnstable || countering || Math.random() * 100 < st.critChance;
+      const critExtra = (w?.weaponTrait === "backstab" ? 50 : 0) + (isSurprise && hasMilestone(st, "backstab") ? 50 : 0);
       let raw = randInt2(st.minDmg, st.maxDmg);
       const golem = !!h.golemForm;
       const wClass = golem ? null : getWeaponClassFromVisual(wVis);
@@ -19733,7 +21273,9 @@
         }
       }
       if (killed) {
+        const extra = -enemy.hp;
         this.onEnemyKilled(enemy, "physical");
+        if (extra > 0 && !isRangedShot && hasMilestone(st, "overflow")) this.spillDamage(extra, st.dmgType);
       } else {
         const shatterNote = (shatterBonus > 0 ? ` (+${shatterBonus} Buz K\u0131r\u0131lmas\u0131!)` : "") + (electricBonus > 0 ? ` (+${electricBonus} Elektrik${electricStunned ? " & Sersem!" : ""})` : "") + (radiantBonus > 0 ? ` (+${radiantBonus} Ayd\u0131nl\u0131k)` : "");
         this.addLog(
@@ -19873,6 +21415,7 @@
       }
       h.kills++;
       this.state.enemies = this.state.enemies.filter((e) => e.id !== enemy.id);
+      if ((cause === "magic" || cause === "fire") && this.hasPerk("soul_tide")) h.mp = Math.min(this.getEffectiveMaxMp(), h.mp + 4);
       const xp = enemy.isBoss ? enemy.xpValue : Math.round(enemy.xpValue / FLOOR_SCALE);
       this.addLog(`${enemy.name} yenildi (+${xp} TP).`, "good");
       this.gainXp(xp);
@@ -20043,6 +21586,7 @@
       if (attacker && Math.random() * 100 < st.evade) {
         this.emit({ type: "evade", phase: "enemy", x: h.x, y: h.y, fromX: attacker.x, fromY: attacker.y, actorId: attacker.id, ranged: isRanged, zeroReason: "evaded", text: "ISKALANDI!" });
         this.addLog(`${sourceName} sald\u0131r\u0131s\u0131 \u0131skaland\u0131 (Ka\xE7\u0131nma)!`, "good");
+        if (hasMilestone(st, "counter")) h.counterUntil = this.state.turn + 3;
         return false;
       }
       if (rawDmg <= 0) {
@@ -20121,7 +21665,7 @@
       if (!this.state.alive) return;
       for (const it of this.getEquippedItems()) {
         if (it.kind === "weapon" || !it.cursed || !it.curseId) continue;
-        if (it.curseId === "stagger" && Math.random() < 0.02) {
+        if (it.curseId === "stagger" && !this.hasPerk("steady") && Math.random() < 0.02) {
           h.stunTurns = Math.max(h.stunTurns ?? 0, 1);
           this.emit({ type: "stun", phase: "enemy", x: h.x, y: h.y, text: "SERSEM (1T)!" });
           this.addLog("Sersemletici Lanet tetiklendi \u2014 1 tur Sersemledin!", "danger");
@@ -20263,6 +21807,10 @@
       this.eventStage = "world";
       try {
         this.runWorldTurn(inCombat);
+        if (this.state.alive && this.isHunted(8)) {
+          const move = this.getEscapeMoves()[0];
+          if (move) this.emitTipOnce(move.kind === "lock" ? "lock_door" : "pillar");
+        }
         const g = this.state.hero.guard;
         if (g && --g.turnsRemaining <= 0) this.state.hero.guard = void 0;
       } finally {
@@ -20273,6 +21821,8 @@
       if (!this.state.alive) return;
       const h = this.state.hero;
       this.state.turn++;
+      if (!this.stayingStill) h.hidden = false;
+      this.stayingStill = false;
       if (h.guard && !h.guard.held) h.guard = void 0;
       if (h.guard) h.guard.held = false;
       if ((h.spellLockTurns ?? 0) > 0) h.spellLockTurns--;
@@ -20782,6 +22332,11 @@
      */
     emitNoise(nx, ny, noiseRadius) {
       if (noiseRadius <= 0) return;
+      const h = this.state.hero;
+      if (!isWalkableTile(this.getTile(nx, ny)) && Math.hypot(nx - h.x, ny - h.y) < 2) {
+        nx = h.x;
+        ny = h.y;
+      }
       for (const e of this.state.enemies) {
         if (e.hp <= 0 || e.passiveUntilHit || e.kind === "dummy" || (e.frozenTurns ?? 0) > 0 || this.isHeroAlly(e)) continue;
         const dist = Math.hypot(e.x - nx, e.y - ny);
@@ -20819,6 +22374,7 @@
     canEnemySeeHero(enemy) {
       const h = this.state.hero;
       if (h.invisibleTurns > 0) return false;
+      if (h.hidden && Math.hypot(h.x - enemy.x, h.y - enemy.y) > 2.3) return false;
       const dx = h.x - enemy.x;
       const dy = h.y - enemy.y;
       const dist = Math.hypot(dx, dy);
@@ -21095,8 +22651,11 @@
             continue;
           }
         }
+        if (this.lureByMeat(enemy)) continue;
         const seesHero = this.canEnemySeeHero(enemy);
         if (seesHero) {
+          enemy.searchTurns = void 0;
+          enemy.stuckTurns = 0;
           if (enemy.state !== "hunting" && this.isVisible(enemy.x, enemy.y)) {
             this.emit({ type: "enemy_alert", phase: "enemy", x: enemy.x, y: enemy.y, actorId: enemy.id, enemyKind: enemy.kind });
           }
@@ -21110,6 +22669,7 @@
         } else {
           enemy.sawHeroLastTurn = false;
         }
+        if (this.woundedRetreat(enemy, seesHero)) continue;
         if (enemy.pendingSpell) {
           const ps = enemy.pendingSpell;
           enemy.pendingSpell = void 0;
@@ -21161,6 +22721,11 @@
           }
           const hooking = canHook && enemy.charging;
           enemy.charging = false;
+          if (hooking && this.hasPerk("steady")) {
+            this.emit({ type: "telegraph", phase: "enemy", x: h.x, y: h.y, text: "SARSILMADIN" });
+            this.addLog("Sarn\u0131\xE7 Avc\u0131s\u0131 z\u0131pk\u0131n\u0131n\u0131 takt\u0131 ama seni yerinden oynatamad\u0131.", "good");
+            continue;
+          }
           if (hooking) {
             const pullX = h.x + Math.sign(enemy.x - h.x);
             const pullY = h.y + Math.sign(enemy.y - h.y);
@@ -21211,10 +22776,13 @@
           if ((enemy.bossPhase ?? 1) === 1 && ratio <= 0.5) {
             enemy.bossPhase = 2;
             this.emit({ type: "boss_roar", phase: "enemy", x: enemy.x, y: enemy.y, actorId: enemy.id, text: "GELG\u0130T!" });
-            const sl = createEnemyForDepth("slime", this.state.floor.depth, this.state.nextEntityId++, Math.min(this.state.floor.width - 2, enemy.x + 1), enemy.y);
-            sl.state = "hunting";
-            if (!this.getEnemyAt(sl.x, sl.y) && !(sl.x === h.x && sl.y === h.y)) this.state.enemies.push(sl);
-            this.addLog("Sarn\u0131\xE7 Anas\u0131 sular\u0131 kabartt\u0131 ve bir bal\xE7\u0131k \xE7\u0131kard\u0131!", "warn");
+            const spot = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].map(([dx, dy]) => ({ x: enemy.x + dx, y: enemy.y + dy })).find((p) => isWalkableTile(this.getTile(p.x, p.y)) && !this.getEnemyAt(p.x, p.y) && !(p.x === h.x && p.y === h.y));
+            if (spot) {
+              const sl = createEnemyForDepth("slime", this.state.floor.depth, this.state.nextEntityId++, spot.x, spot.y);
+              sl.state = "hunting";
+              this.state.enemies.push(sl);
+              this.addLog("Sarn\u0131\xE7 Anas\u0131 sular\u0131 kabartt\u0131 ve bir bal\xE7\u0131k \xE7\u0131kard\u0131!", "warn");
+            } else this.addLog("Sarn\u0131\xE7 Anas\u0131 sular\u0131 kabartt\u0131!", "warn");
           }
           if (distCheb >= 2 && distCheb <= 5 && Math.random() < 0.5) {
             announceSpell("GELG\u0130T GEL\u0130YOR!", "Sarn\u0131\xE7 Anas\u0131 suyu topluyor \u2014 s\xFCtun arkas\u0131na ge\xE7!", { element: "water", name: "Sarn\u0131\xE7 Anas\u0131 Gelgiti", range: 5, floods: true });
@@ -21475,7 +23043,7 @@
               if (Math.random() < 0.28) this.tryMoveEnemy(enemy, enemy.x + randInt2(-1, 1), enemy.y + randInt2(-1, 1));
               else this.moveEnemyOneStepToward(enemy, enemy.lastSeenX, enemy.lastSeenY);
             }
-            if (enemy.x === enemy.lastSeenX && enemy.y === enemy.lastSeenY && !seesHero) enemy.state = "wandering";
+            if (enemy.x === enemy.lastSeenX && enemy.y === enemy.lastSeenY && !seesHero) this.startSearch(enemy);
             continue;
           }
         }
@@ -21539,6 +23107,7 @@
           if (spellLanded && this.state.alive && enemy.kind === "moon_moth") this.drainHeroMana(enemy);
           continue;
         }
+        if (enemy.kind === "duelist_archer" && seesHero && distEuclid <= 2.15 && Math.random() < 0.6 && this.stepAway(enemy)) continue;
         if (enemy.rangedRange && seesHero && h.invisibleTurns <= 0 && distEuclid >= 1.5 && distEuclid <= enemy.rangedRange + 0.35 && this.hasClearShotTilePath(enemy.x, enemy.y, h.x, h.y)) {
           if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
           this.applyPhysicalDamageToHero(enemy.dmg, enemy.dmgType, enemy.name, false, enemy, true);
@@ -21562,7 +23131,7 @@
           }
           if (enemy.kind === "crypt_bat") enemy.fleeTurns = 1;
           if (landed && this.state.alive && enemy.kind === "moon_moth") this.drainHeroMana(enemy);
-          if (landed && this.state.alive && enemy.kind === "cistern_crab" && Math.random() < 0.35) {
+          if (landed && this.state.alive && enemy.kind === "cistern_crab" && !this.hasPerk("steady") && Math.random() < 0.35) {
             h.rootTurns = Math.max(h.rootTurns ?? 0, 1);
             this.emit({ type: "stun", phase: "enemy", x: h.x, y: h.y, text: "KISKA\xC7!" });
             this.addLog("Yenge\xE7 k\u0131skac\u0131yla baca\u011F\u0131n\u0131 yakalad\u0131 \u2014 1 tur y\xFCr\xFCyemezsin, ama vurabilirsin!", "danger");
@@ -21580,10 +23149,16 @@
         }
         if (enemy.state === "hunting") {
           if (enemy.x === enemy.lastSeenX && enemy.y === enemy.lastSeenY) {
-            enemy.state = "wandering";
+            this.startSearch(enemy);
             continue;
           }
-          this.moveEnemyOneStepToward(enemy, enemy.lastSeenX, enemy.lastSeenY);
+          const fromX = enemy.x, fromY = enemy.y;
+          if (!(seesHero && this.stepToSurround(enemy))) this.moveEnemyOneStepToward(enemy, enemy.lastSeenX, enemy.lastSeenY);
+          if (enemy.x !== fromX || enemy.y !== fromY || seesHero || enemy.bashTurn === this.state.turn) enemy.stuckTurns = 0;
+          else if ((enemy.stuckTurns = (enemy.stuckTurns ?? 0) + 1) >= 3) {
+            this.startSearch(enemy);
+            continue;
+          }
           if ((enemy.rushSteps ?? 0) > 0) {
             enemy.rushSteps = 0;
             if (enemy.hp > 0 && Math.max(Math.abs(enemy.x - h.x), Math.abs(enemy.y - h.y)) > 1) {
@@ -21596,6 +23171,8 @@
               this.moveEnemyOneStepToward(enemy, enemy.lastSeenX, enemy.lastSeenY);
             }
           }
+        } else if ((enemy.searchTurns ?? 0) > 0) {
+          this.searchStep(enemy);
         } else if (enemy.state === "wandering" && Math.random() < 0.45) {
           this.tryMoveEnemy(enemy, enemy.x + randInt2(-1, 1), enemy.y + randInt2(-1, 1));
         }
@@ -21616,10 +23193,150 @@
       this.emit({ type: "stun", phase: "enemy", x: h.x, y: h.y, text: `MANA -${taken}` });
       this.addLog(`${enemy.name} kanat tozuyla ${taken} Mana g\xF6t\xFCrd\xFC!`, "warn");
     }
+    /** Son gördüğü yere vardı ama kimse yok: birkaç tur çevreyi arar, bulamazsa bırakır. */
+    startSearch(enemy) {
+      const fam = KIND_SPECS[enemy.kind].family;
+      enemy.state = "wandering";
+      enemy.sawHeroLastTurn = false;
+      enemy.charging = false;
+      enemy.stuckTurns = 0;
+      enemy.searchTurns = fam === "beast" || fam === "human" ? 7 : 5;
+      enemy.searchGoal = void 0;
+      if (this.isVisible(enemy.x, enemy.y)) this.emitTipOnce("search");
+    }
+    searchStep(enemy) {
+      enemy.searchTurns--;
+      let g = enemy.searchGoal;
+      if (!g || g.x === enemy.x && g.y === enemy.y) {
+        g = void 0;
+        for (let i = 0; i < 12 && !g; i++) {
+          const x2 = enemy.lastSeenX + randInt2(-4, 4), y2 = enemy.lastSeenY + randInt2(-4, 4);
+          if ((x2 !== enemy.x || y2 !== enemy.y) && isWalkableTile(this.getTile(x2, y2)) && !this.getEnemyAt(x2, y2) && hasLineOfSight(this.state.floor, enemy.x, enemy.y, x2, y2)) g = { x: x2, y: y2 };
+        }
+        enemy.searchGoal = g;
+      }
+      const x = enemy.x, y = enemy.y;
+      if (g) this.moveEnemyOneStepToward(enemy, g.x, g.y);
+      if (enemy.x === x && enemy.y === y) {
+        enemy.searchGoal = void 0;
+        enemy.lookDx = randInt2(-1, 1) || 1;
+        enemy.lookDy = randInt2(-1, 1);
+        enemy.facing = enemy.lookDx > 0 ? 1 : -1;
+      }
+      if (enemy.searchTurns > 0) return;
+      enemy.searchTurns = void 0;
+      enemy.searchGoal = void 0;
+      if (this.isVisible(enemy.x, enemy.y)) this.addLog(`${enemy.name} izini kaybetti.`, "good");
+    }
+    /** Et yiyen canavar bırakılan eti görünce ona gider ve yer; yerken sana sırtı dönüktür. */
+    lureByMeat(enemy) {
+      if (!MEAT_EATERS.has(enemy.kind) || enemy.isBoss || enemy.refusesBait) return false;
+      const dist = (it) => Math.max(Math.abs(it.x - enemy.x), Math.abs(it.y - enemy.y));
+      let meat = enemy.eating && this.state.groundItems.find((i) => i.id === enemy.eating.id && i.x !== void 0);
+      if (enemy.eating && enemy.hp < enemy.eating.hp) {
+        enemy.eating = void 0;
+        enemy.refusesBait = true;
+        return false;
+      }
+      if (!meat) {
+        enemy.eating = void 0;
+        meat = this.state.groundItems.filter((i) => i.bait && i.x !== void 0 && dist(i) <= 7 && hasLineOfSight(this.state.floor, enemy.x, enemy.y, i.x, i.y)).sort((a, b) => dist(a) - dist(b))[0];
+        if (!meat) return false;
+        enemy.eating = { id: meat.id, hp: enemy.hp, turns: 4 };
+        if (this.isVisible(enemy.x, enemy.y)) {
+          this.addLog(`${enemy.name} ete y\xF6neldi.`, "good");
+          this.emitTipOnce("bait");
+        }
+      }
+      enemy.charging = false;
+      enemy.sawHeroLastTurn = false;
+      enemy.searchTurns = void 0;
+      enemy.state = "wandering";
+      if (dist(meat) > 1) {
+        const x = enemy.x, y = enemy.y;
+        this.moveEnemyOneStepToward(enemy, meat.x, meat.y);
+        if (enemy.x === x && enemy.y === y && (enemy.stuckTurns = (enemy.stuckTurns ?? 0) + 1) >= 3) {
+          enemy.eating = void 0;
+          enemy.refusesBait = true;
+        }
+        return true;
+      }
+      enemy.stuckTurns = 0;
+      enemy.lookDx = Math.sign(meat.x - enemy.x) || enemy.lookDx;
+      enemy.lookDy = Math.sign(meat.y - enemy.y);
+      if (meat.x !== enemy.x) enemy.facing = meat.x > enemy.x ? 1 : -1;
+      const done = --enemy.eating.turns <= 0;
+      this.emit({ type: "bait_eat", phase: "enemy", x: meat.x, y: meat.y, actorId: enemy.id, enemyKind: enemy.kind, itemVisual: meat.visual, good: done });
+      if (done) {
+        enemy.eating = void 0;
+        if ((meat.qty ?? 1) > 1) meat.qty--;
+        else this.state.groundItems = this.state.groundItems.filter((i) => i !== meat);
+      }
+      return true;
+    }
+    /** Ağır yaralı hayvan ve insanlar bir kez yardım çağırıp birkaç adım kaçar. */
+    woundedRetreat(enemy, seesHero) {
+      const h = this.state.hero, fam = KIND_SPECS[enemy.kind].family;
+      if (seesHero && !enemy.calledHelp && !enemy.isBoss && (fam === "beast" || fam === "human") && enemy.hp <= enemy.maxHp * 0.35) {
+        enemy.calledHelp = true;
+        const mates = this.state.enemies.filter((o) => o.id !== enemy.id && o.hp > 0 && o.state !== "hunting" && !o.passiveUntilHit && !o.isBoss && o.kind !== "deer" && o.kind !== "dummy" && !this.isHeroAlly(o) && Math.hypot(o.x - enemy.x, o.y - enemy.y) <= 11).sort((a, b) => Math.hypot(a.x - enemy.x, a.y - enemy.y) - Math.hypot(b.x - enemy.x, b.y - enemy.y)).slice(0, 2);
+        if (mates.length > 0) {
+          enemy.retreatTurns = 4;
+          for (const o of mates) {
+            o.state = "hunting";
+            o.lastSeenX = h.x;
+            o.lastSeenY = h.y;
+            o.eating = void 0;
+          }
+          this.emit({ type: "telegraph", phase: "enemy", x: enemy.x, y: enemy.y, actorId: enemy.id, text: "YARDIM!" });
+          this.addLog(`${enemy.name} yard\u0131m \xE7a\u011F\u0131r\u0131p geri \xE7ekiliyor!`, "warn");
+        }
+      }
+      if ((enemy.retreatTurns ?? 0) <= 0) return false;
+      enemy.retreatTurns--;
+      if (!this.stepAway(enemy)) {
+        enemy.retreatTurns = 0;
+        return false;
+      }
+      enemy.sawHeroLastTurn = false;
+      return true;
+    }
+    /** Kahramandan uzaklaşan en iyi adım */
+    stepAway(enemy) {
+      const h = this.state.hero, now = Math.hypot(enemy.x - h.x, enemy.y - h.y);
+      const steps = [];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const d = Math.hypot(enemy.x + dx - h.x, enemy.y + dy - h.y);
+        if (d > now + 0.1) steps.push([enemy.x + dx, enemy.y + dy, d]);
+      }
+      steps.sort((a, b) => b[2] - a[2]);
+      return steps.some(([x, y]) => this.tryMoveEnemy(enemy, x, y));
+    }
+    /** Kahramanın yanında başka biri varsa arkasına ya da yanına dolanır. */
+    stepToSurround(enemy) {
+      const h = this.state.hero;
+      if (Math.max(Math.abs(enemy.x - h.x), Math.abs(enemy.y - h.y)) > 4) return false;
+      const near = this.state.enemies.filter((o) => o.id !== enemy.id && o.hp > 0 && o.state === "hunting" && !this.isHeroAlly(o) && Math.max(Math.abs(o.x - h.x), Math.abs(o.y - h.y)) <= 1);
+      if (near.length === 0) return false;
+      let best = null, bestScore = Infinity;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const x = h.x + dx, y = h.y + dy;
+        if (dx === 0 && dy === 0 || !isWalkableTile(this.getTile(x, y)) || this.getEnemyAt(x, y)) continue;
+        const score = Math.hypot(x - enemy.x, y - enemy.y) + near.reduce((s, o) => s + 1.1 * (dx * (o.x - h.x) + dy * (o.y - h.y)), 0);
+        if (score < bestScore) {
+          bestScore = score;
+          best = { x, y };
+        }
+      }
+      if (!best) return false;
+      const path = findPath(this.state.floor, enemy.x, enemy.y, best.x, best.y, (x, y) => Math.max(Math.abs(x - h.x), Math.abs(y - h.y)) <= 1 || !!this.getEnemyAt(x, y) && (x !== enemy.x || y !== enemy.y), true);
+      return path.length > 0 && path.length <= 5 && this.tryMoveEnemy(enemy, path[0].x, path[0].y);
+    }
     moveEnemyOneStepToward(enemy, gx, gy) {
-      if (!hasLineOfSight(this.state.floor, enemy.x, enemy.y, gx, gy) && this.stepAlongPath(enemy, gx, gy)) return;
       const dx = Math.sign(gx - enemy.x);
       const dy = Math.sign(gy - enemy.y);
+      const barred = this.getTile(enemy.x + dx, enemy.y + dy) === 44 /* Rubble */;
+      if ((barred || !hasLineOfSight(this.state.floor, enemy.x, enemy.y, gx, gy)) && this.stepAlongPath(enemy, gx, gy)) return;
       const candidates = [];
       if (dx !== 0 && dy !== 0) {
         candidates.push(
@@ -21654,19 +23371,18 @@
     }
     /** Engellerin çevresinden dolaşan yolun ilk adımı */
     stepAlongPath(enemy, gx, gy) {
-      const path = findPath(
-        this.state.floor,
-        enemy.x,
-        enemy.y,
-        gx,
-        gy,
-        (x, y) => {
-          if (x === gx && y === gy) return false;
-          const other = this.getEnemyAt(x, y);
-          return !!other && other.id !== enemy.id;
-        },
-        true
-      );
+      const f = this.state.floor;
+      const busy = (x, y) => (x !== gx || y !== gy) && !!this.getEnemyAt(x, y) && (x !== enemy.x || y !== enemy.y);
+      const path = findPath(f, enemy.x, enemy.y, gx, gy, busy, true);
+      if (enemy.state === "hunting" && f.blocks?.length && (path.length === 0 || path.length > 12)) {
+        const through = findPath(f, enemy.x, enemy.y, gx, gy, busy, true, true);
+        if (through.length > 0 && (path.length === 0 || path.length > through.length + 10)) {
+          const [step] = through;
+          if (!this.blockAt(step.x, step.y)) return this.tryMoveEnemy(enemy, step.x, step.y);
+          this.bashBlock(enemy, step.x, step.y);
+          return true;
+        }
+      }
       return path.length > 0 && this.tryMoveEnemy(enemy, path[0].x, path[0].y);
     }
     tryMoveEnemy(enemy, nx, ny) {
@@ -21749,940 +23465,6 @@
       return true;
     }
   };
-
-  // src/render/spellfx.ts
-  var INK = "#0b0d14";
-  var TAU = Math.PI * 2;
-  var c01 = (u) => Math.max(0, Math.min(1, u));
-  var sm = (u) => {
-    const c = c01(u);
-    return c * c * (3 - 2 * c);
-  };
-  var eo = (u) => {
-    const c = c01(u);
-    return 1 - (1 - c) * (1 - c);
-  };
-  var mix = (a, b, u) => a + (b - a) * u;
-  function shape(ctx, pts, fill2, stroke = true) {
-    ctx.beginPath();
-    pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-    ctx.closePath();
-    ctx.fillStyle = fill2;
-    ctx.fill();
-    if (stroke) ctx.stroke();
-  }
-  function oval(ctx, x, y, rx, ry, fill2, stroke = false) {
-    ctx.beginPath();
-    ctx.ellipse(x, y, Math.max(0.01, rx), Math.max(0.01, ry), 0, 0, TAU);
-    ctx.fillStyle = fill2;
-    ctx.fill();
-    if (stroke) ctx.stroke();
-  }
-  function rnd(seed, i) {
-    const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
-    return v - Math.floor(v);
-  }
-  function drawGroundMark(ctx, m, px, py, ts, alpha) {
-    const grow = eo(m.age / 0.22);
-    const cx = px + ts * (0.5 + (rnd(m.seed, 1) - 0.5) * 0.12);
-    const cy = py + ts * (0.6 + (rnd(m.seed, 2) - 0.5) * 0.1);
-    ctx.save();
-    ctx.globalAlpha = alpha * c01(m.age / 0.16);
-    if (m.kind === "scorch") {
-      const R = ts * 0.5 * m.size * (0.6 + 0.4 * grow);
-      ctx.fillStyle = "rgba(14, 10, 9, 0.50)";
-      ctx.beginPath();
-      for (let i = 0; i <= 12; i++) {
-        const a = i / 12 * TAU, q = R * (0.72 + 0.34 * rnd(m.seed, 10 + i % 12));
-        if (i === 0) ctx.moveTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q * 0.72);
-        else ctx.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q * 0.72);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "rgba(6, 4, 4, 0.55)";
-      for (let i = 0; i < 6; i++) {
-        const a = rnd(m.seed, 30 + i) * TAU, q = R * (0.2 + rnd(m.seed, 40 + i) * 0.9);
-        ctx.beginPath();
-        ctx.ellipse(cx + Math.cos(a) * q, cy + Math.sin(a) * q * 0.7, 1.4 + rnd(m.seed, 50 + i) * 2.4, 1 + rnd(m.seed, 60 + i) * 1.4, a, 0, TAU);
-        ctx.fill();
-      }
-    } else if (m.kind === "wet") {
-      ctx.fillStyle = "rgba(28, 66, 98, 0.42)";
-      ctx.beginPath();
-      for (let i = 0; i <= 14; i++) {
-        const a = i / 14 * TAU, q = ts * 0.46 * m.size * grow * (0.7 + 0.4 * rnd(m.seed, 10 + i % 14));
-        if (i === 0) ctx.moveTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q * 0.62);
-        else ctx.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q * 0.62);
-      }
-      ctx.closePath();
-      ctx.fill();
-      if (rnd(m.seed, 3) > 0.45) {
-        ctx.strokeStyle = "rgba(186, 232, 255, 0.45)";
-        ctx.lineWidth = 1.2;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.ellipse(cx - ts * 0.05, cy - ts * 0.02, ts * 0.17 * grow, ts * 0.07 * grow, 0, Math.PI * 1.05, Math.PI * 1.75);
-        ctx.stroke();
-      }
-    } else if (m.kind === "crack") {
-      const n = 5;
-      for (let pass = 0; pass < 2; pass++) {
-        ctx.strokeStyle = pass === 0 ? "rgba(6, 6, 10, 0.80)" : "rgba(210, 204, 190, 0.20)";
-        ctx.lineWidth = pass === 0 ? 2.1 : 0.9;
-        ctx.beginPath();
-        for (let i = 0; i < n; i++) {
-          const a = i / n * TAU + rnd(m.seed, 5 + i) * 0.8;
-          const L = ts * (0.26 + rnd(m.seed, 15 + i) * 0.3) * m.size * grow;
-          const mx = cx + Math.cos(a + 0.3) * L * 0.5, my = cy + Math.sin(a + 0.3) * L * 0.34 + (pass ? 1.1 : 0);
-          ctx.moveTo(cx, cy + (pass ? 1.1 : 0));
-          ctx.lineTo(mx, my);
-          ctx.lineTo(cx + Math.cos(a) * L, cy + Math.sin(a) * L * 0.68 + (pass ? 1.1 : 0));
-        }
-        ctx.stroke();
-      }
-    } else {
-      ctx.fillStyle = "rgba(122, 14, 30, 0.72)";
-      const n = Math.round(3 + 4 * m.size);
-      for (let i = 0; i < n; i++) {
-        const a = rnd(m.seed, 5 + i) * TAU, q = ts * 0.34 * rnd(m.seed, 15 + i);
-        const r = (1.3 + rnd(m.seed, 25 + i) * 2.8) * m.size * grow;
-        ctx.beginPath();
-        ctx.ellipse(cx + Math.cos(a) * q, cy + Math.sin(a) * q * 0.66, r * 1.25, r * 0.8, 0, 0, TAU);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
-  function drawBoulder(ctx, x, y, r, rot) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rot);
-    ctx.lineJoin = "round";
-    const g = ctx.createLinearGradient(-r * 0.6, -r, r * 0.5, r);
-    g.addColorStop(0, "#b3a48d");
-    g.addColorStop(0.5, "#85765f");
-    g.addColorStop(1, "#4e4437");
-    ctx.fillStyle = g;
-    ctx.strokeStyle = "#0d0b0a";
-    ctx.lineWidth = Math.max(1.6, r * 0.14);
-    ctx.beginPath();
-    ctx.moveTo(-r, r * 0.12);
-    ctx.lineTo(-r * 0.72, -r * 0.72);
-    ctx.lineTo(-r * 0.05, -r);
-    ctx.lineTo(r * 0.74, -r * 0.66);
-    ctx.lineTo(r, r * 0.04);
-    ctx.lineTo(r * 0.62, r * 0.8);
-    ctx.lineTo(-r * 0.3, r * 0.94);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(30, 24, 18, 0.6)";
-    ctx.lineWidth = Math.max(1, r * 0.08);
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.4, -r * 0.5);
-    ctx.lineTo(-r * 0.05, -r * 0.05);
-    ctx.lineTo(-r * 0.3, r * 0.4);
-    ctx.moveTo(-r * 0.05, -r * 0.05);
-    ctx.lineTo(r * 0.5, r * 0.1);
-    ctx.stroke();
-    ctx.restore();
-  }
-  function fxBoulderShot(x1, y1, x2, y2, dur) {
-    return {
-      age: 0,
-      dur,
-      layer: "top",
-      draw: (ctx, css, ts, p) => {
-        const [ax, ay] = css(x1, y1), [bx, by] = css(x2, y2);
-        const dirS = bx >= ax ? 1 : -1;
-        const x = mix(ax, bx, p), y = mix(ay, by, p);
-        const hop = Math.abs(Math.sin(p * Math.PI)) * ts * 0.16;
-        ctx.fillStyle = "rgba(4, 4, 8, 0.38)";
-        ctx.beginPath();
-        ctx.ellipse(x, y + ts * 0.26, ts * 0.32, ts * 0.11, 0, 0, TAU);
-        ctx.fill();
-        for (let k = 1; k <= 3; k++) {
-          const q = c01(p - k * 0.1);
-          if (q <= 0) continue;
-          ctx.fillStyle = `rgba(178, 164, 140, ${(0.26 - k * 0.06).toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(mix(ax, bx, q), mix(ay, by, q) + ts * 0.18, ts * (0.1 + k * 0.05), 0, TAU);
-          ctx.fill();
-        }
-        drawBoulder(ctx, x, y - hop, ts * 0.34, p * 9 * dirS);
-      }
-    };
-  }
-  function fxBlast(cx, cy, tiles) {
-    return {
-      age: 0,
-      dur: 0.6,
-      layer: "top",
-      draw: (ctx, css, ts, _p, age) => {
-        const [px, py] = css(cx + 0.5, cy + 0.5);
-        ctx.beginPath();
-        for (const pt of tiles) {
-          const [x, y] = css(pt.x, pt.y);
-          ctx.rect(x - 1, y - ts * 0.3, ts + 2, ts * 1.3 + 1);
-        }
-        ctx.clip();
-        const grow = eo(age / 0.2), die = sm((age - 0.14) / 0.44);
-        const rise = ts * 0.24 * sm(age / 0.6);
-        const mass = (r, seed, rough, fill2) => {
-          if (r < 1) return;
-          ctx.fillStyle = fill2;
-          ctx.beginPath();
-          const n = 22;
-          for (let i = 0; i <= n; i++) {
-            const a = i / n * TAU, j = i % n;
-            const q = r * (1 - rough * 0.5 + rough * rnd(seed + j, 3) + rough * 0.35 * Math.sin(age * 26 + j * 2.1));
-            const x = px + Math.cos(a) * q, y = py - rise + Math.sin(a) * q * 0.86 - Math.max(0, -Math.sin(a)) * q * 0.1;
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.closePath();
-          ctx.fill();
-        };
-        const R = ts * (0.3 + 1.52 * grow);
-        mass(R * 1.04, 11, 0.34, `rgba(74, 40, 34, ${(0.72 * (1 - die)).toFixed(2)})`);
-        mass(R * (0.94 - 0.22 * die), 37, 0.36, `rgba(204, 72, 22, ${(0.92 * (1 - die)).toFixed(2)})`);
-        mass(R * (0.76 - 0.42 * die), 59, 0.4, `rgba(255, 150, 46, ${(0.94 * (1 - die * 0.9)).toFixed(2)})`);
-        mass(R * (0.5 - 0.62 * sm(age / 0.34)), 83, 0.3, "rgba(255, 240, 182, 0.96)");
-        for (let k = 0; k < 10; k++) {
-          const a = rnd(k, 5) * TAU, u = c01((age - 0.05 - rnd(k, 6) * 0.1) / 0.4);
-          if (u <= 0 || u >= 1) continue;
-          const d = R * (0.62 + 0.42 * u), r = ts * (0.15 + rnd(k, 7) * 0.12) * (1 - u);
-          const x = px + Math.cos(a) * d, y = py + Math.sin(a) * d * 0.8 - rise - ts * 0.42 * u;
-          ctx.fillStyle = u < 0.4 ? "rgba(255, 206, 96, 0.92)" : "rgba(228, 92, 26, 0.80)";
-          ctx.beginPath();
-          ctx.moveTo(x, y - r * 1.9);
-          ctx.quadraticCurveTo(x + r, y, x, y + r);
-          ctx.quadraticCurveTo(x - r, y, x, y - r * 1.9);
-          ctx.fill();
-        }
-      }
-    };
-  }
-  function fxMoltenSpit(tiles, cx, cy) {
-    return {
-      age: 0,
-      dur: 0.75,
-      layer: "top",
-      draw: (ctx, css, ts, _p, age) => {
-        for (const pt of tiles) {
-          const seed = pt.x * 13 + pt.y * 41;
-          for (let k = 0; k < 2; k++) {
-            const st = Math.hypot(pt.x - cx, pt.y - cy) * 0.08 + rnd(seed, k) * 0.12;
-            const u = (age - st) / (0.34 + rnd(seed, 3 + k) * 0.18);
-            if (u <= 0 || u >= 1) continue;
-            const [px, py] = css(pt.x + 0.5 + (rnd(seed, 6 + k) - 0.5) * 0.7 * (0.4 + u), pt.y + 0.62);
-            const y = py - Math.sin(u * Math.PI) * ts * (0.42 + rnd(seed, 9 + k) * 0.42);
-            const r = ts * 0.055 * (1 + rnd(seed, 12 + k)) * (1 - u * 0.4);
-            ctx.fillStyle = "#c93a10";
-            ctx.beginPath();
-            ctx.arc(px, y, r * 1.5, 0, TAU);
-            ctx.fill();
-            ctx.fillStyle = "#ffd35c";
-            ctx.beginPath();
-            ctx.arc(px, y, r * 0.8, 0, TAU);
-            ctx.fill();
-          }
-        }
-      }
-    };
-  }
-  var GOLEM_PIECES = [
-    { x: 0.4, y: 0.92, at: 0.18, r: 0.13 },
-    { x: 0.62, y: 0.92, at: 0.24, r: 0.13 },
-    { x: 0.5, y: 0.66, at: 0.34, r: 0.18 },
-    { x: 0.38, y: 0.52, at: 0.41, r: 0.15 },
-    { x: 0.62, y: 0.52, at: 0.46, r: 0.15 },
-    { x: 0.16, y: 0.56, at: 0.54, r: 0.13 },
-    { x: 0.84, y: 0.56, at: 0.6, r: 0.13 },
-    { x: 0.5, y: 0.2, at: 0.72, r: 0.14 }
-  ];
-  var GOLEM_ASSEMBLE = 0.86;
-  function golemRevealY(age) {
-    return age < 0.24 ? mix(100, 72, eo((age - 0.16) / 0.1)) : age < 0.46 ? mix(72, 44, eo((age - 0.32) / 0.14)) : age < 0.62 ? mix(44, 32, eo((age - 0.52) / 0.1)) : mix(32, -30, eo((age - 0.7) / 0.12));
-  }
-  function fxGolemGather(x, y) {
-    return {
-      age: 0,
-      dur: GOLEM_ASSEMBLE,
-      layer: "top",
-      draw: (ctx, css, ts, _p, age) => {
-        const [hx, hy] = css(x, y);
-        GOLEM_PIECES.forEach((g, i) => {
-          const start = g.at - 0.26;
-          const lift2 = c01((age - Math.max(0, start - 0.14)) / 0.14);
-          const u = c01((age - start) / 0.26);
-          if (age >= g.at || lift2 <= 0) return;
-          const a = i * 2.4 + 0.6;
-          const sx = hx + ts * 0.5 + Math.cos(a) * ts * 0.95, sy = hy + ts * 0.62 + Math.sin(a) * ts * 0.55;
-          const e = u * u;
-          const px = mix(sx, hx + ts * g.x, e), py = mix(sy - lift2 * ts * 0.16, hy + ts * (g.y - 0.08), e);
-          ctx.fillStyle = `rgba(4, 4, 8, ${(0.32 * (1 - e)).toFixed(2)})`;
-          ctx.beginPath();
-          ctx.ellipse(sx, sy + ts * 0.1, ts * 0.12, ts * 0.045, 0, 0, TAU);
-          ctx.fill();
-          drawBoulder(ctx, px, py, ts * g.r * (0.7 + 0.3 * lift2), i + u * 5);
-        });
-      }
-    };
-  }
-  function fxGolemFall(x, y) {
-    return {
-      age: 0,
-      dur: 0.78,
-      layer: "top",
-      draw: (ctx, css, ts, p, age) => {
-        const [hx, hy] = css(x, y);
-        ctx.globalAlpha = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
-        GOLEM_PIECES.forEach((g, i) => {
-          const u = c01((age - (0.72 - g.at) * 0.18) / 0.3);
-          const side = g.x < 0.5 ? -1 : 1;
-          const px = hx + ts * g.x + side * ts * (0.2 + rnd(i, 3) * 0.34) * eo(u);
-          const gy = hy + ts * (0.86 + rnd(i, 4) * 0.12);
-          const py = mix(hy + ts * (g.y - 0.08), gy, u * u) - (u >= 1 ? Math.abs(Math.sin(c01((age - 0.3) / 0.16) * Math.PI)) * ts * 0.05 : 0);
-          drawBoulder(ctx, px, py, ts * g.r * 0.9, i + side * u * 2.2);
-        });
-      }
-    };
-  }
-  function fxShadowPool(x, y, delay) {
-    return {
-      age: -delay,
-      dur: 0.95,
-      layer: "floor",
-      draw: (ctx, css, ts, p, age, t) => {
-        const [px, py] = css(x + 0.5, y + 0.8);
-        const k = p < 0.28 ? eo(p / 0.28) : p < 0.62 ? 1 : 1 - sm((p - 0.62) / 0.38);
-        ctx.fillStyle = "rgba(9, 4, 18, 0.88)";
-        ctx.beginPath();
-        for (let i = 0; i <= 16; i++) {
-          const a = i / 16 * TAU, q = k * ts * (0.46 + 0.05 * Math.sin(a * 3 + t * 6));
-          if (i === 0) ctx.moveTo(px + Math.cos(a) * q, py + Math.sin(a) * q * 0.4);
-          else ctx.lineTo(px + Math.cos(a) * q, py + Math.sin(a) * q * 0.4);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = `rgba(146, 92, 214, ${(0.55 * k).toFixed(2)})`;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-        const h = c01((age - 0.14) / 0.12) * (1 - c01((age - 0.34) / 0.14));
-        if (h > 0.02) {
-          ctx.strokeStyle = "#120822";
-          ctx.lineWidth = ts * 0.1;
-          ctx.lineCap = "round";
-          ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.lineTo(px + ts * 0.02, py - ts * 0.3 * h);
-          ctx.stroke();
-          ctx.lineWidth = ts * 0.045;
-          for (let f = -1.5; f <= 1.5; f++) {
-            ctx.beginPath();
-            ctx.moveTo(px + ts * 0.02, py - ts * 0.28 * h);
-            ctx.lineTo(px + f * ts * 0.075, py - ts * (0.44 - Math.abs(f) * 0.03) * h);
-            ctx.stroke();
-          }
-        }
-      }
-    };
-  }
-  function fxLightShaft(x, y, dur = 0.7) {
-    return {
-      age: 0,
-      dur,
-      layer: "top",
-      draw: (ctx, css, ts, p, _age, t) => {
-        const [px, py] = css(x, y);
-        const come = eo(p / 0.3), fade = p < 0.45 ? 1 : 1 - sm((p - 0.45) / 0.55);
-        const top = py - ts * 3.4, bot = mix(top, py + ts * 0.1, come);
-        const w = ts * mix(0.26, 0.62, come);
-        const g = ctx.createLinearGradient(0, top, 0, bot);
-        g.addColorStop(0, "rgba(255, 240, 176, 0)");
-        g.addColorStop(0.72, `rgba(255, 238, 164, ${(0.44 * fade).toFixed(2)})`);
-        g.addColorStop(1, `rgba(255, 238, 164, ${(0.3 * fade * come).toFixed(2)})`);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(px - w * 0.45, top);
-        ctx.lineTo(px + w * 0.45, top);
-        ctx.lineTo(px + w, bot);
-        ctx.lineTo(px - w, bot);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = `rgba(255, 252, 226, ${(0.8 * fade).toFixed(2)})`;
-        for (let i = 0; i < 6; i++) {
-          const u = (t * 0.9 + i * 0.17) % 1;
-          ctx.fillRect(px + (rnd(i, 1) - 0.5) * w * 1.4, mix(bot, top, u * 0.6), 2, 2);
-        }
-      }
-    };
-  }
-  function fxFlashCone(fx, fy, ang, tiles) {
-    return {
-      age: 0,
-      dur: 0.56,
-      layer: "top",
-      draw: (ctx, css, ts, _p, age) => {
-        const open = eo(age / 0.17);
-        const fade = age < 0.18 ? 1 : 1 - sm((age - 0.18) / 0.38);
-        const [ox, oy] = css(fx, fy);
-        const R = ts * 4.7 * open;
-        ctx.beginPath();
-        for (const pt of tiles) {
-          const [px, py] = css(pt.x, pt.y);
-          ctx.rect(px - 1, py - ts * 0.25, ts + 2, ts * 1.25 + 1);
-        }
-        ctx.rect(ox - ts * 0.6, oy - ts * 0.7, ts * 1.2, ts * 1.4);
-        ctx.clip();
-        for (let k = 0; k < 3; k++) {
-          const half = 0.62 - k * 0.17;
-          const g = ctx.createRadialGradient(ox, oy, 2, ox, oy, Math.max(4, R));
-          const a = (0.26 + k * 0.1) * fade;
-          g.addColorStop(0, `rgba(255, 255, 240, ${Math.min(0.95, a * 1.7).toFixed(2)})`);
-          g.addColorStop(0.55, `rgba(255, 240, 170, ${a.toFixed(2)})`);
-          g.addColorStop(1, "rgba(255, 224, 120, 0)");
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.moveTo(ox, oy);
-          ctx.arc(ox, oy, Math.max(4, R), ang - half, ang + half);
-          ctx.closePath();
-          ctx.fill();
-        }
-      }
-    };
-  }
-  var BOLT_HOP = 0.06;
-  function fxChainBolt(points, thin = false) {
-    const segs = points.length - 1;
-    return {
-      age: 0,
-      dur: segs * BOLT_HOP + 0.26,
-      layer: "top",
-      draw: (ctx, css, _ts, _p, age, t) => {
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        const flick = Math.floor(t * 30);
-        for (let s = 0; s < segs; s++) {
-          const u = c01((age - s * BOLT_HOP) / BOLT_HOP);
-          const fade = 1 - c01((age - (s + 1) * BOLT_HOP) / 0.22);
-          if (u <= 0 || fade <= 0) continue;
-          const [ax, ay] = css(points[s].x + 0.5, points[s].y + 0.42), [bx, by] = css(points[s + 1].x + 0.5, points[s + 1].y + 0.42);
-          const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
-          const n = Math.max(4, Math.round(len / 13));
-          const pts = [];
-          for (let k = 0; k <= n; k++) {
-            const q = k / n;
-            if (q > u + 1e-3) break;
-            const j = k === 0 || k === n ? 0 : (rnd(flick + s * 9, k) - 0.5) * 17;
-            pts.push([ax + dx * q - dy / len * j, ay + dy * q + dx / len * j]);
-          }
-          if (pts.length < 2) continue;
-          const path = () => {
-            ctx.beginPath();
-            pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-          };
-          ctx.strokeStyle = `rgba(74, 200, 255, ${(0.4 * fade).toFixed(2)})`;
-          ctx.lineWidth = thin ? 4 : 6.5;
-          path();
-          ctx.stroke();
-          ctx.strokeStyle = `rgba(244, 253, 255, ${(0.95 * fade).toFixed(2)})`;
-          ctx.lineWidth = thin ? 1.3 : 2;
-          path();
-          ctx.stroke();
-          if (!thin && pts.length > 3) {
-            const [mx, my] = pts[Math.floor(pts.length / 2)];
-            const a = rnd(flick, s + 3) * TAU;
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.moveTo(mx, my);
-            ctx.lineTo(mx + Math.cos(a) * 9, my + Math.sin(a) * 9);
-            ctx.lineTo(mx + Math.cos(a + 0.4) * 16, my + Math.sin(a + 0.4) * 16);
-            ctx.stroke();
-          }
-        }
-      }
-    };
-  }
-  function fxDust(x, y, dirX, dirY, n = 5, size = 1) {
-    const seed = x * 7.7 + y * 3.1 + n;
-    return {
-      age: 0,
-      dur: 0.46,
-      layer: "floor",
-      draw: (ctx, css, ts, p) => {
-        const [px, py] = css(x, y);
-        for (let i = 0; i < n; i++) {
-          const a = Math.hypot(dirX, dirY) > 0.05 ? Math.atan2(dirY, dirX) + (rnd(seed, i) - 0.5) * 1.8 : rnd(seed, i) * TAU;
-          const d = ts * (0.12 + 0.42 * rnd(seed, 10 + i)) * eo(p) * size;
-          const r = ts * (0.07 + 0.1 * eo(p)) * size * (0.7 + rnd(seed, 20 + i) * 0.6);
-          ctx.fillStyle = `rgba(176, 164, 146, ${(0.36 * (1 - p)).toFixed(2)})`;
-          ctx.beginPath();
-          ctx.ellipse(px + Math.cos(a) * d, py + Math.sin(a) * d * 0.55 - p * ts * 0.07, r, r * 0.72, 0, 0, TAU);
-          ctx.fill();
-        }
-      }
-    };
-  }
-  function fxDashStreak(x1, y1, x2, y2, run) {
-    return {
-      age: 0,
-      dur: run + 0.26,
-      layer: "top",
-      draw: (ctx, css, _ts, _p, age, t) => {
-        const head = eo(age / run), tail = sm((age - run * 0.55) / 0.26);
-        if (head <= tail) return;
-        const [ax, ay] = css(x1, y1), [bx, by] = css(x2, y2);
-        const len = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / len, ny = (bx - ax) / len;
-        const n = 10, flick = Math.floor(t * 28);
-        for (const [w, col] of [[8, "rgba(82, 206, 255, 0.30)"], [2.2, "rgba(240, 252, 255, 0.92)"]]) {
-          ctx.strokeStyle = col;
-          ctx.lineWidth = w;
-          ctx.lineCap = "round";
-          ctx.lineJoin = "round";
-          ctx.beginPath();
-          for (let k = 0; k <= n; k++) {
-            const q = mix(tail, head, k / n);
-            const j = k === n ? 0 : (rnd(flick, k) - 0.5) * 11;
-            const x = mix(ax, bx, q) + nx * j, y = mix(ay, by, q) + ny * j;
-            if (k === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.stroke();
-        }
-      }
-    };
-  }
-  function drawWhirlSweep(ctx, cx, cy, ts, phi, speed, front, mirror) {
-    const span = 0.35 + speed * 1.75;
-    const n = 14;
-    const R = ts * 1.02, r = ts * 0.46;
-    ctx.save();
-    for (let i = 0; i < n; i++) {
-      const a0 = phi - span * (1 - i / n), a1 = phi - span * (1 - (i + 1) / n);
-      if (Math.sin((a0 + a1) / 2) > 0 !== front) continue;
-      ctx.fillStyle = `rgba(226, 238, 252, ${((0.05 + 0.34 * speed) * ((i + 1) / n) ** 1.6).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.moveTo(cx + mirror * Math.cos(a0) * R, cy + Math.sin(a0) * R * 0.42);
-      ctx.lineTo(cx + mirror * Math.cos(a1) * R, cy + Math.sin(a1) * R * 0.42);
-      ctx.lineTo(cx + mirror * Math.cos(a1) * r, cy + Math.sin(a1) * r * 0.42);
-      ctx.lineTo(cx + mirror * Math.cos(a0) * r, cy + Math.sin(a0) * r * 0.42);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-  function drawTsunamiWave(ctx, css, ts, t, w, rise, alpha) {
-    if (alpha <= 0.01) return;
-    const [cx, cy] = css(w.x + 0.5, w.y + 0.5);
-    const dx = w.dirX, dy = w.dirY, px = -dy, py = dx;
-    const groups = [];
-    for (let i = 0; i < 5; i++) {
-      if (!w.lanes[i]) continue;
-      if (i > 0 && w.lanes[i - 1]) groups[groups.length - 1][1] = i - 2;
-      else groups.push([i - 2, i - 2]);
-    }
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-    for (const [a, b] of groups) {
-      const v0 = a - 0.5, v1 = b + 0.5, n = Math.max(4, Math.round((v1 - v0) * 5));
-      const crest = [], foot = [], rear = [];
-      for (let i = 0; i <= n; i++) {
-        const v = mix(v0, v1, i / n);
-        const edge = 0.62 + 0.38 * sm(Math.min(v - v0, v1 - v) / 0.55);
-        const h = rise * ts * (0.7 + 0.1 * Math.sin(v * 3.1 + t * 6)) * edge;
-        const lead = 0.34 + 0.09 * Math.sin(v * 2.3 + t * 5) + rise * 0.1;
-        const at = (d) => [cx + (dx * d + px * v) * ts, cy + (dy * d + py * v) * ts];
-        const c = at(lead);
-        crest.push([c[0], c[1] - h]);
-        foot.push(at(lead + 0.1 + 0.05 * Math.sin(v * 4 + t * 7)));
-        rear.push(at(-1.42 - 0.1 * Math.sin(v * 2.7 + 1)));
-      }
-      const poly = (p, q) => {
-        ctx.beginPath();
-        p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-        for (let i = q.length - 1; i >= 0; i--) ctx.lineTo(q[i][0], q[i][1]);
-        ctx.closePath();
-      };
-      const face = () => {
-        poly(crest, foot);
-        const g = ctx.createLinearGradient(0, cy - ts * 0.6 + dy * ts * 0.4, 0, cy + ts * 0.4 + dy * ts * 0.4);
-        g.addColorStop(0, "rgba(94, 190, 236, 0.92)");
-        g.addColorStop(1, "rgba(14, 66, 128, 0.94)");
-        ctx.fillStyle = g;
-        ctx.fill();
-        ctx.strokeStyle = "rgba(190, 236, 255, 0.40)";
-        ctx.lineWidth = 1.3;
-        for (let i = 1; i < n; i += 2) {
-          ctx.beginPath();
-          ctx.moveTo(mix(crest[i][0], foot[i][0], 0.18), mix(crest[i][1], foot[i][1], 0.18));
-          ctx.lineTo(mix(crest[i][0], foot[i][0], 0.72), mix(crest[i][1], foot[i][1], 0.72));
-          ctx.stroke();
-        }
-      };
-      const back = () => {
-        poly(crest, rear);
-        const g = ctx.createLinearGradient(cx - dx * ts * 1.4, cy - dy * ts * 1.4, cx + dx * ts * 0.4, cy + dy * ts * 0.4);
-        g.addColorStop(0, "rgba(70, 150, 204, 0.10)");
-        g.addColorStop(0.45, "rgba(42, 130, 196, 0.62)");
-        g.addColorStop(1, "rgba(40, 138, 206, 0.88)");
-        ctx.fillStyle = g;
-        ctx.fill();
-        ctx.strokeStyle = "rgba(206, 242, 255, 0.34)";
-        ctx.lineWidth = 1.2;
-        for (const q of [0.35, 0.62]) {
-          ctx.beginPath();
-          crest.forEach(([x, y], i) => {
-            const X = mix(rear[i][0], x, q), Y = mix(rear[i][1], y, q) + Math.sin(i * 1.3 + t * 5) * 1.6;
-            if (i) ctx.lineTo(X, Y);
-            else ctx.moveTo(X, Y);
-          });
-          ctx.stroke();
-        }
-      };
-      if (dy < 0) {
-        face();
-        back();
-      } else {
-        back();
-        face();
-      }
-      ctx.fillStyle = "rgba(244, 252, 255, 0.94)";
-      crest.forEach(([x, y], i) => {
-        const r = ts * (0.055 + 0.045 * rnd(i + a * 7, 1) + 0.015 * Math.sin(t * 9 + i * 2)) * (0.5 + 0.5 * rise);
-        ctx.beginPath();
-        ctx.ellipse(x + dx * ts * 0.03, y, r * 1.35, r, 0, 0, TAU);
-        ctx.fill();
-      });
-      ctx.fillStyle = "rgba(224, 246, 255, 0.72)";
-      crest.forEach(([x, y], i) => {
-        const u = (t * 2.1 + rnd(i, 5)) % 1;
-        if (i % 2) return;
-        ctx.fillRect(x + dx * ts * 0.24 * u + (rnd(i, 6) - 0.5) * 5, y - Math.sin(u * Math.PI) * ts * 0.2 * rise, 2.2, 2.2);
-      });
-      ctx.strokeStyle = "rgba(232, 248, 255, 0.60)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      foot.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-  function drawVortexFloor(ctx, css, ts, t, cx, cy, k) {
-    const [x0, y0] = css(cx + 0.5, cy + 0.72);
-    ctx.save();
-    ctx.fillStyle = `rgba(8, 12, 14, ${(0.34 * k).toFixed(2)})`;
-    ctx.beginPath();
-    ctx.ellipse(x0, y0, ts * 0.52 * k, ts * 0.22 * k, 0, 0, TAU);
-    ctx.fill();
-    ctx.lineCap = "round";
-    for (let i = 0; i < 26; i++) {
-      const u = (t * (0.42 + rnd(i, 1) * 0.3) + rnd(i, 2)) % 1;
-      const r = ts * mix(2.15, 0.2, u * u);
-      const a = rnd(i, 3) * TAU + u * u * 9 + t * 1.6;
-      const x = x0 + Math.cos(a) * r, y = y0 + Math.sin(a) * r * 0.56;
-      const al = Math.sin(u * Math.PI) * k;
-      if (i % 3 === 0) {
-        ctx.strokeStyle = `rgba(198, 214, 204, ${(0.4 * al).toFixed(2)})`;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(x0, y0, r, r * 0.56, 0, a - 0.55, a);
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = i % 3 === 1 ? `rgba(164, 150, 128, ${(0.85 * al).toFixed(2)})` : `rgba(112, 158, 96, ${(0.8 * al).toFixed(2)})`;
-        ctx.fillRect(x, y - u * ts * 0.08, 2 + rnd(i, 4) * 2.2, 1.6 + rnd(i, 5) * 1.4);
-      }
-    }
-    ctx.restore();
-  }
-  function drawVortexColumn(ctx, css, ts, t, cx, cy, k) {
-    const [x0, y0] = css(cx + 0.5, cy + 0.74);
-    const H = ts * 2 * k, n = 11;
-    ctx.save();
-    ctx.lineCap = "round";
-    for (let i = 0; i < n; i++) {
-      const u = i / (n - 1);
-      const r = ts * (0.13 + 0.52 * Math.pow(u, 1.35)) * k;
-      const x = x0 + Math.sin(t * 3.1 + u * 3.2) * ts * 0.1 * u, y = y0 - u * H;
-      const a = t * (13 - u * 6) + i * 1.9;
-      const al = (0.62 - 0.3 * u) * k;
-      ctx.fillStyle = `rgba(150, 158, 148, ${(0.13 * al).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.ellipse(x, y, r, r * 0.34, 0, 0, TAU);
-      ctx.fill();
-      ctx.strokeStyle = `rgba(214, 228, 218, ${al.toFixed(2)})`;
-      ctx.lineWidth = 2.6 - u;
-      ctx.beginPath();
-      ctx.ellipse(x, y, r, r * 0.34, 0, a, a + 1.9);
-      ctx.stroke();
-      ctx.strokeStyle = `rgba(118, 132, 122, ${(al * 0.8).toFixed(2)})`;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.ellipse(x, y + 2, r * 0.92, r * 0.3, 0, a + 2.6, a + 4.3);
-      ctx.stroke();
-    }
-    for (let i = 0; i < 9; i++) {
-      const u = (t * 0.8 + rnd(i, 7)) % 1, r = ts * (0.16 + 0.52 * u) * k, a = t * 9 + i * 2.2;
-      ctx.fillStyle = i % 2 ? `rgba(150, 134, 108, ${(0.9 * k * (1 - u)).toFixed(2)})` : `rgba(104, 150, 88, ${(0.9 * k * (1 - u)).toFixed(2)})`;
-      ctx.fillRect(x0 + Math.cos(a) * r, y0 - u * H + Math.sin(a) * r * 0.32, 3, 2.2);
-    }
-    ctx.restore();
-  }
-  function drawLightSanctum(ctx, css, ts, t, cx, cy, tiles, open, alpha) {
-    if (tiles.length === 0 || alpha <= 0.01) return;
-    const [x0, y0] = css(cx + 1, cy + 1);
-    ctx.save();
-    ctx.beginPath();
-    for (const p of tiles) {
-      const [px, py] = css(p.x, p.y);
-      ctx.rect(px - 0.5, py - 0.5, ts + 1, ts + 1);
-    }
-    ctx.clip();
-    ctx.globalAlpha = alpha;
-    const R = ts * 2.35 * eo(open), pulse = 0.88 + 0.12 * Math.sin(t * 2.6);
-    const g = ctx.createRadialGradient(x0, y0, 3, x0, y0, Math.max(6, R));
-    g.addColorStop(0, `rgba(255, 246, 196, ${(0.4 * pulse).toFixed(2)})`);
-    g.addColorStop(0.62, `rgba(255, 224, 122, ${(0.21 * pulse).toFixed(2)})`);
-    g.addColorStop(1, "rgba(255, 210, 90, 0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(x0 - R, y0 - R, R * 2, R * 2);
-    ctx.translate(x0, y0);
-    ctx.scale(1, 0.8);
-    ctx.rotate(t * 0.12);
-    const r1 = ts * 1.66 * eo(open), r2 = ts * 1.06 * eo(open);
-    ctx.strokeStyle = `rgba(255, 238, 168, ${(0.72 * pulse).toFixed(2)})`;
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, r1, 0, TAU);
-    ctx.stroke();
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.arc(0, 0, r1 * 0.91, 0, TAU);
-    ctx.moveTo(r2, 0);
-    ctx.arc(0, 0, r2, 0, TAU);
-    ctx.stroke();
-    for (let i = 0; i < 8; i++) {
-      const a = i / 8 * TAU, long = i % 2 === 0;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * r2 * 0.34, Math.sin(a) * r2 * 0.34);
-      ctx.lineTo(Math.cos(a + 0.1) * r2, Math.sin(a + 0.1) * r2);
-      ctx.lineTo(Math.cos(a) * (long ? r1 * 0.9 : r2 * 1.16), Math.sin(a) * (long ? r1 * 0.9 : r2 * 1.16));
-      ctx.lineTo(Math.cos(a - 0.1) * r2, Math.sin(a - 0.1) * r2);
-      ctx.closePath();
-      ctx.fillStyle = `rgba(255, 236, 160, ${(long ? 0.3 : 0.16).toFixed(2)})`;
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.restore();
-    ctx.save();
-    for (let i = 0; i < Math.min(12, tiles.length); i++) {
-      const p = tiles[i], u = (t * 0.32 + rnd(i, 3)) % 1, [px, py] = css(p.x + rnd(i, 4), p.y + 0.9);
-      ctx.fillStyle = `rgba(255, 246, 200, ${(Math.sin(u * Math.PI) * 0.8 * alpha).toFixed(2)})`;
-      ctx.fillRect(px + Math.sin(t * 2 + i) * 3, py - u * ts * 0.9, 2, 2);
-    }
-    ctx.restore();
-  }
-  var ELEM_LINE = {
-    fire: "255, 150, 70",
-    water: "120, 214, 255",
-    earth: "222, 184, 120",
-    air: "168, 240, 214",
-    electric: "120, 226, 255",
-    light: "255, 232, 140",
-    dark: "196, 148, 255"
-  };
-  function drawCastPrep(ctx, css, ts, t, c) {
-    const line = ELEM_LINE[c.element] ?? ELEM_LINE.fire;
-    const k = sm(c.prog);
-    const has = new Set(c.tiles.map((p) => `${p.x},${p.y}`));
-    ctx.save();
-    ctx.strokeStyle = `rgba(${line}, ${(0.42 + 0.25 * k).toFixed(2)})`;
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([5, 5]);
-    ctx.lineDashOffset = -t * 14;
-    ctx.beginPath();
-    for (const p of c.spellId === "golem_form" ? [] : c.tiles) {
-      const [x, y] = css(p.x, p.y);
-      if (!has.has(`${p.x},${p.y - 1}`)) {
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + ts, y);
-      }
-      if (!has.has(`${p.x},${p.y + 1}`)) {
-        ctx.moveTo(x, y + ts);
-        ctx.lineTo(x + ts, y + ts);
-      }
-      if (!has.has(`${p.x - 1},${p.y}`)) {
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, y + ts);
-      }
-      if (!has.has(`${p.x + 1},${p.y}`)) {
-        ctx.moveTo(x + ts, y);
-        ctx.lineTo(x + ts, y + ts);
-      }
-    }
-    ctx.stroke();
-    ctx.setLineDash([]);
-    const [hx, hy] = css(c.hx + 0.5, c.hy + 0.5);
-    const [tx, ty] = css(c.tx + 0.5, c.ty + 0.5);
-    const id = c.spellId;
-    if (id === "magma_ground") {
-      for (const p of c.tiles) {
-        const [px, py] = css(p.x, p.y), seed = p.x * 17 + p.y * 29;
-        const d = Math.hypot(p.x - c.tx, p.y - c.ty);
-        const g = c01(k * 1.5 - d * 0.22);
-        if (g <= 0) continue;
-        const jx = 0, jy = Math.sin(t * 31 + seed) * 0.9 * g;
-        const cx = px + ts * (0.4 + rnd(seed, 1) * 0.2) + jx, cy = py + ts * (0.45 + rnd(seed, 2) * 0.2) + jy;
-        const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, ts * 0.62);
-        glow.addColorStop(0, `rgba(255, 96, 24, ${(0.4 * g * g).toFixed(2)})`);
-        glow.addColorStop(1, "rgba(255, 70, 10, 0)");
-        ctx.fillStyle = glow;
-        ctx.fillRect(px - ts * 0.1, py - ts * 0.1, ts * 1.2, ts * 1.2);
-        for (let pass = 0; pass < 2; pass++) {
-          ctx.strokeStyle = pass === 0 ? "rgba(12, 7, 6, 0.86)" : `rgba(255, ${Math.round(120 + 110 * g)}, ${Math.round(40 + 40 * g)}, ${(0.95 * g).toFixed(2)})`;
-          ctx.lineWidth = pass === 0 ? 4.2 : 1.8 * g + 0.3;
-          ctx.beginPath();
-          for (let i = 0; i < 5; i++) {
-            const a = i / 5 * TAU + rnd(seed, 4 + i), L = ts * (0.3 + rnd(seed, 9 + i) * 0.3) * g;
-            ctx.moveTo(cx, cy);
-            ctx.lineTo(cx + Math.cos(a + 0.35) * L * 0.55, cy + Math.sin(a + 0.35) * L * 0.55);
-            ctx.lineTo(cx + Math.cos(a) * L, cy + Math.sin(a) * L);
-          }
-          ctx.stroke();
-        }
-        if (g > 0.55) {
-          for (let i = 0; i < 2; i++) {
-            const bob = Math.abs(Math.sin(t * 13 + i * 2 + seed)) * ts * 0.07 * (g - 0.4);
-            drawBoulder(ctx, px + ts * (0.22 + 0.56 * rnd(seed, 20 + i)), py + ts * (0.28 + 0.5 * rnd(seed, 24 + i)) - bob, ts * 0.075, seed + i);
-          }
-        }
-      }
-    } else if (id === "tsunami") {
-      ctx.fillStyle = `rgba(40, 118, 178, ${(0.5 * k).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.ellipse(hx, hy + ts * 0.36, ts * (0.35 + 0.75 * k), ts * (0.14 + 0.28 * k), 0, 0, TAU);
-      ctx.fill();
-      ctx.lineCap = "round";
-      for (let i = 0; i < 20; i++) {
-        const u = (t * (0.9 + rnd(i, 1) * 0.6) + rnd(i, 2)) % 1, a = rnd(i, 3) * TAU, r = ts * 2.7 * (1 - u * u);
-        const x = hx + Math.cos(a) * r, y = hy + ts * 0.34 + Math.sin(a) * r * 0.62;
-        ctx.strokeStyle = `rgba(158, 226, 255, ${(0.8 * Math.sin(u * Math.PI) * (0.4 + 0.6 * k)).toFixed(2)})`;
-        ctx.lineWidth = 2.1;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + Math.cos(a) * ts * 0.16, y + Math.sin(a) * ts * 0.1);
-        ctx.stroke();
-      }
-      drawTsunamiWave(ctx, css, ts, t, { x: c.hx + c.dirX * 0.7, y: c.hy + c.dirY * 0.7, dirX: c.dirX, dirY: c.dirY, lanes: [false, true, true, true, false] }, 0.1 + 0.22 * k, 0.62 * k);
-    } else if (id === "golem_form") {
-      const g = c01(k * 1.3);
-      drawGroundMark(ctx, { x: 0, y: 0, kind: "crack", turn: 0, life: 1, age: g * 0.22, size: 1.4, seed: c.hx * 3 + c.hy }, hx - ts * 0.5, hy - ts * 0.3, ts, 0.9);
-      for (let i = 0; i < 8; i++) {
-        const a = i * 2.4 + 0.6, up = ts * 0.2 * g * (0.6 + 0.4 * Math.sin(t * 5 + i * 1.7));
-        drawBoulder(ctx, hx + Math.cos(a) * ts * 0.95, hy + ts * 0.14 + Math.sin(a) * ts * 0.55 - up, ts * (0.06 + 0.055 * g), i + t * 0.4);
-      }
-    } else if (id === "boulder_kick") {
-      const dir = Math.sign(c.tx - c.hx) || 1;
-      const bx = hx + dir * ts * 0.52, gy = hy + ts * 0.46, r = ts * 0.32;
-      ctx.fillStyle = "rgba(10, 8, 8, 0.55)";
-      ctx.beginPath();
-      ctx.ellipse(bx, gy, r * 1.15, r * 0.4, 0, 0, TAU);
-      ctx.fill();
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(bx - ts, gy - ts * 2, ts * 2, ts * 2 + r * 0.16);
-      ctx.clip();
-      drawBoulder(ctx, bx, mix(gy + r * 1.1, gy - r * 0.74, k) + Math.sin(t * 38) * (1 - k) * 1.4, r, 0.2);
-      ctx.restore();
-    } else if (id === "cyclone_vortex") {
-      drawVortexFloor(ctx, css, ts, t * 0.6, c.tx, c.ty, 0.25 + 0.45 * k);
-    } else if (id === "water_prison") {
-      ctx.lineWidth = 1.7;
-      for (let i = 0; i < 3; i++) {
-        const u = (t * 0.8 + i / 3) % 1;
-        ctx.strokeStyle = `rgba(170, 236, 255, ${(0.62 * (1 - u)).toFixed(2)})`;
-        ctx.beginPath();
-        ctx.ellipse(tx, ty + ts * 0.32, ts * (0.5 - 0.34 * u), ts * (0.2 - 0.13 * u), 0, 0, TAU);
-        ctx.stroke();
-      }
-      for (let i = 0; i < 8; i++) {
-        const u = (t * 1.1 + rnd(i, 1)) % 1;
-        ctx.fillStyle = `rgba(190, 240, 255, ${(0.85 * Math.sin(u * Math.PI)).toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(tx + (rnd(i, 2) - 0.5) * ts * 0.8 * (1 - u * 0.5), ty + ts * 0.34 - u * ts * 0.7 * (0.5 + 0.5 * k), 1.8, 0, TAU);
-        ctx.fill();
-      }
-    } else if (id === "thunder_dash") {
-      const flick = Math.floor(t * 16);
-      ctx.lineCap = "round";
-      for (let i = 0; i < 4; i++) {
-        const a = rnd(flick, i) * TAU;
-        ctx.strokeStyle = "rgba(150, 236, 255, 0.85)";
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(hx + Math.cos(a) * ts * 0.18, hy + ts * 0.42);
-        ctx.lineTo(hx + Math.cos(a) * ts * 0.36, hy + ts * 0.36 + Math.sin(a) * 6);
-        ctx.lineTo(hx + Math.cos(a + 0.3) * ts * 0.52, hy + ts * 0.44 + Math.sin(a) * 9);
-        ctx.stroke();
-      }
-      c.tiles.forEach((p, i) => {
-        if (rnd(flick, i + 9) > 0.45 + 0.4 * k) return;
-        const [px, py] = css(p.x + 0.2 + rnd(flick, i) * 0.5, p.y + 0.6);
-        ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(px + 6, py - 5);
-        ctx.lineTo(px + 9, py + 1);
-        ctx.lineTo(px + 15, py - 4);
-        ctx.stroke();
-      });
-    } else if (id === "solar_flash" || id === "radiant_sanctum") {
-      const [gx, gy] = id === "solar_flash" ? [hx + Math.sign(c.tx - c.hx || 1) * ts * 0.16, hy - ts * 0.02] : css(c.tx + 1, c.ty + 1);
-      for (let i = 0; i < 12; i++) {
-        const u = (t * 0.9 + rnd(i, 1)) % 1, a = rnd(i, 2) * TAU, r = ts * (id === "solar_flash" ? 1.3 : 1.9) * (1 - u);
-        ctx.fillStyle = `rgba(255, 244, 190, ${(0.85 * Math.sin(u * Math.PI)).toFixed(2)})`;
-        ctx.fillRect(gx + Math.cos(a) * r, gy + Math.sin(a) * r * 0.7, 2.2, 2.2);
-      }
-      const g = ctx.createRadialGradient(gx, gy, 1, gx, gy, ts * (0.25 + 0.45 * k));
-      g.addColorStop(0, `rgba(255, 250, 214, ${(0.62 * k).toFixed(2)})`);
-      g.addColorStop(1, "rgba(255, 226, 120, 0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(gx, gy, ts * (0.25 + 0.45 * k), 0, TAU);
-      ctx.fill();
-    } else if (id === "summon_servants") {
-      for (const [ox, oy, s] of [[0, 0, 1], [0.7, 0.3, 0.62], [-0.6, 0.35, 0.55]]) {
-        ctx.fillStyle = `rgba(9, 4, 18, ${(0.72 * k).toFixed(2)})`;
-        ctx.beginPath();
-        ctx.ellipse(tx + ox * ts, ty + (0.3 + oy) * ts, ts * 0.42 * s * k, ts * 0.17 * s * k, 0, 0, TAU);
-        ctx.fill();
-      }
-      ctx.lineCap = "round";
-      for (let i = 0; i < 6; i++) {
-        const a = i / 6 * TAU + Math.sin(t * 1.3 + i), h = ts * 0.3 * k * (0.6 + 0.4 * Math.sin(t * 4 + i * 2));
-        ctx.strokeStyle = "rgba(64, 30, 104, 0.80)";
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(tx + Math.cos(a) * ts * 0.32, ty + ts * 0.32 + Math.sin(a) * ts * 0.12);
-        ctx.quadraticCurveTo(tx + Math.cos(a) * ts * 0.44, ty + ts * 0.1 - h * 0.5, tx + Math.cos(a + 0.5) * ts * 0.26, ty + ts * 0.22 - h);
-        ctx.stroke();
-      }
-    } else if (id === "dominate") {
-      ctx.lineCap = "round";
-      for (let i = 0; i < 2; i++) {
-        const w = Math.sin(t * 6 + i * 2.4) * ts * 0.16;
-        ctx.strokeStyle = `rgba(150, 88, 224, ${(0.3 + 0.35 * k).toFixed(2)})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(hx, hy - ts * 0.04);
-        ctx.quadraticCurveTo((hx + tx) / 2 + w, (hy + ty) / 2 - w, mix(hx, tx, 0.3 + 0.7 * k), mix(hy, ty, 0.3 + 0.7 * k));
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-  }
 
   // src/render/coatfx.ts
   var heartbeat = (t) => {
@@ -37206,6 +37988,49 @@
         drawGlintStar(ctx, 38, 9, 4.5, "#ffffff");
         break;
       }
+      case "key_rusty": {
+        for (const [c, w] of [[INK2, 8], ["#8a5230", 4.4]]) {
+          ctx.strokeStyle = c;
+          ctx.lineWidth = w;
+          ctx.beginPath();
+          ctx.moveTo(29, 19);
+          ctx.lineTo(9, 39);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#8a5230";
+        ctx.beginPath();
+        ctx.moveTo(10, 36);
+        ctx.lineTo(16, 43);
+        ctx.lineTo(20, 39);
+        ctx.lineTo(14, 33);
+        ctx.closePath();
+        ctx.fill();
+        stroke(2.1);
+        ctx.strokeStyle = INK2;
+        ctx.lineWidth = 8.6;
+        ctx.beginPath();
+        ctx.arc(34, 14, 7.2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = "#a8673c";
+        ctx.lineWidth = 4.4;
+        ctx.beginPath();
+        ctx.arc(34, 14, 7.2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = "#d9a077";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(34, 14, 8.2, 3.5, 5.1);
+        ctx.moveTo(24, 22.6);
+        ctx.lineTo(18, 28.6);
+        ctx.stroke();
+        ctx.fillStyle = "#5c3019";
+        for (const [rx, ry] of [[22, 27], [16, 34], [39, 18], [29, 10]]) {
+          ctx.beginPath();
+          ctx.arc(rx, ry, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
       case "key_shard_1":
       case "key_shard_2": {
         const two = visual === "key_shard_2";
@@ -40449,7 +41274,7 @@
   }
 
   // src/render/trialfx.ts
-  function unit(ctx, x, y, ts, draw) {
+  function unit2(ctx, x, y, ts, draw) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(ts / 48, ts / 48);
@@ -40499,7 +41324,7 @@
     }
   }
   function drawWoodDoor(ctx, x, y, ts, hit = 0) {
-    unit(ctx, x, y, ts, () => {
+    unit2(ctx, x, y, ts, () => {
       ctx.fillStyle = "#1a100a";
       ctx.beginPath();
       ctx.roundRect(2, 1, 44, 46, 2);
@@ -40657,7 +41482,7 @@
     ctx.fill();
   }
   function drawFlameGate(ctx, x, y, ts, t, k = 1) {
-    unit(ctx, x, y, ts, () => {
+    unit2(ctx, x, y, ts, () => {
       ctx.fillStyle = "#1a1c26";
       ctx.beginPath();
       ctx.roundRect(3, 34, 42, 11, 3);
@@ -40678,7 +41503,7 @@
     });
   }
   function drawIronGate(ctx, x, y, ts, up = 0) {
-    unit(ctx, x, y, ts, () => {
+    unit2(ctx, x, y, ts, () => {
       ctx.fillStyle = "#10131c";
       ctx.fillRect(2, 41, 44, 4);
       ctx.save();
@@ -40750,7 +41575,7 @@
   }
   var RUNE_LIT = "#8fe9ff";
   function drawRuneStone(ctx, x, y, ts, rune, lit, shake = 0) {
-    unit(ctx, x + shake * ts * 0.05, y, ts, () => {
+    unit2(ctx, x + shake * ts * 0.05, y, ts, () => {
       oval(ctx, 24, 43, 15, 4, "rgba(4, 6, 10, 0.55)");
       const g = ctx.createLinearGradient(10, 0, 38, 0);
       g.addColorStop(0, "#7d88a2");
@@ -40782,7 +41607,7 @@
     });
   }
   function drawTablet(ctx, x, y, ts, order) {
-    unit(ctx, x, y, ts, () => {
+    unit2(ctx, x, y, ts, () => {
       oval(ctx, 24, 44, 17, 4, "rgba(4, 6, 10, 0.55)");
       const g = ctx.createLinearGradient(0, 2, 0, 44);
       g.addColorStop(0, "#9a917c");
@@ -40806,7 +41631,7 @@
     });
   }
   function drawLever(ctx, x, y, ts, pull) {
-    unit(ctx, x, y, ts, () => {
+    unit2(ctx, x, y, ts, () => {
       oval(ctx, 24, 43, 15, 4, "rgba(4, 6, 10, 0.55)");
       ctx.fillStyle = "#4a546c";
       ctx.beginPath();
@@ -40846,7 +41671,7 @@
     });
   }
   function drawPlate(ctx, x, y, ts, down) {
-    unit(ctx, x, y, ts, () => {
+    unit2(ctx, x, y, ts, () => {
       ctx.fillStyle = "#12151e";
       ctx.beginPath();
       ctx.roundRect(5, 11, 38, 31, 4);
@@ -40994,7 +41819,7 @@
         if (id === "barricade") {
           ctx.save();
           ctx.globalAlpha = 1 - sm((p - 0.6) / 0.4);
-          unit(ctx, px, py, ts, () => {
+          unit2(ctx, px, py, ts, () => {
             for (let i = 0; i < 5; i++) {
               const f = broken ? eo((p - 0.02 * i) / 0.6) : eo((p - 0.42 - i * 0.04) / 0.4);
               const far = (rnd(seed, i) - 0.5) * (broken ? 44 : 12);
@@ -41004,7 +41829,7 @@
           ctx.restore();
           if (broken) return;
           const heat = sm(p / 0.18) * (1 - sm((p - 0.72) / 0.28));
-          if (heat > 0.02) unit(ctx, px, py, ts, () => {
+          if (heat > 0.02) unit2(ctx, px, py, ts, () => {
             for (let i = 0; i < 6; i++) {
               const w = Math.sin(age * (9 + rnd(seed, i) * 4) + i * 2.2);
               flame(ctx, 6 + i * 7.4, 45, (30 + 12 * rnd(seed, i + 4) + 5 * w) * heat, 6, w * 3, "#d2461c");
@@ -41318,6 +42143,11 @@
       __publicField(this, "shownTiles", null);
       /** Sınav nesnelerinin 0-1 geçişi (engeller eksi anahtarla) */
       __publicField(this, "trialEase", /* @__PURE__ */ new Map());
+      /** Kilitteki anahtar ya da moloz: eksi değer beklemede, 1 yerleşmiş */
+      __publicField(this, "blockEase", /* @__PURE__ */ new Map());
+      __publicField(this, "tileShake", /* @__PURE__ */ new Map());
+      __publicField(this, "hideEase", 0);
+      __publicField(this, "keyOuts", []);
       __publicField(this, "runeShake", 0);
       /** Usta hareketi önce kendisi gösterir */
       __publicField(this, "masterDrill", null);
@@ -41470,6 +42300,9 @@
       this.tileCovers = [];
       this.shownTiles = null;
       this.trialEase.clear();
+      this.blockEase.clear();
+      this.tileShake.clear();
+      this.hideEase = 0;
       this.runeShake = 0;
       this.masterDrill = null;
       for (const fd of [...state.floor.lightZones ?? [], ...state.floor.vortices ?? [], ...state.floor.tsunamis ?? []]) this.fieldAge.set(fd.id, 9);
@@ -42043,6 +42876,71 @@
         } else if (ev.type === "shard_join") {
           this.addFx(fxShardJoin(ev.x, ev.y, ev.value === 3));
           this.schedule(0.3, () => sfx.runeTouch(true, ev.value === 3 ? 4 : 1));
+        } else if (ev.type === "door_lock") {
+          const key = `${ev.x},${ev.y}`;
+          this.heroInteractTimer = 0.24;
+          sfx.keyTurn(!!ev.good);
+          if (!ev.good) this.blockEase.set(key, 0);
+          else if (ev.itemVisual) this.keyOuts.push({ x: ev.x, y: ev.y, visual: ev.itemVisual, age: 0 });
+        } else if (ev.type === "door_bash" || ev.type === "door_break" || ev.type === "rubble_clear") {
+          const byHero = ev.phase === "hero", dx = ev.x - (ev.fromX ?? ev.x), dy = ev.y - (ev.fromY ?? ev.y);
+          const at = byHero ? 0.12 : enemyAt(ev), hit = byHero ? at : at + 0.16;
+          if (byHero) this.heroInteractTimer = 0.24;
+          else this.schedule(at, () => {
+            const evis = this.enemyVis.get(ev.actorId ?? -1);
+            if (evis) evis.lunge = { dx: dx * 0.36, dy: dy * 0.36, age: 0, duration: 0.32 };
+          });
+          if (ev.type === "door_break") this.coverTiles("door", state, [{ x: ev.x, y: ev.y }], ev.x, ev.y, hit);
+          const heard = state.floor.visible[ev.y * state.floor.width + ev.x] === 1 || Math.hypot(ev.x - state.hero.x, ev.y - state.hero.y) < 9;
+          this.schedule(hit, () => {
+            if (!heard) return;
+            if (ev.type === "door_break") {
+              sfx.woodSplit();
+              this.addFx(fxDoorSplit(ev.x + 0.5, ev.y + 0.5, dx, dy));
+              this.triggerShake(dx, dy, 4, 0.16);
+            } else if (ev.type === "rubble_clear") {
+              sfx.rubbleHit();
+              this.addFx(fxRubbleBurst(ev.x, ev.y, dx, dy, 9));
+            } else {
+              this.tileShake.set(`${ev.x},${ev.y}`, { age: 0, dx, dy });
+              if (ev.good) sfx.doorBash();
+              else {
+                sfx.rubbleHit();
+                this.addFx(fxRubbleBurst(ev.x, ev.y, dx, dy, 3));
+              }
+            }
+            this.addFx(fxDust(ev.x + 0.5, ev.y + 0.85, dx, dy, ev.type === "door_break" ? 8 : 3, 1.1));
+          });
+        } else if (ev.type === "pillar_push") {
+          this.heroInteractTimer = 0.24;
+          sfx.stoneGrind();
+          this.tileShake.set(`${ev.x},${ev.y}`, { age: -0.06, dx: ev.x - (ev.fromX ?? ev.x), dy: ev.y - (ev.fromY ?? ev.y) });
+          this.addFx(fxDust(ev.x + 0.5, ev.y + 0.9, ev.x - (ev.fromX ?? ev.x), ev.y - (ev.fromY ?? ev.y), 4, 0.9), 0.06);
+        } else if (ev.type === "pillar_fall") {
+          const dx = ev.x - (ev.fromX ?? ev.x), dy = ev.y - (ev.fromY ?? ev.y), tiles = ev.areaTiles ?? [];
+          this.heroInteractTimer = 0.24;
+          sfx.stoneGrind();
+          this.addFx(fxPillarFall(ev.x, ev.y, dx, dy, tiles.length - 1));
+          for (const p of tiles) this.blockEase.set(`${p.x},${p.y}`, -PILLAR_FALL_HIT);
+          this.schedule(PILLAR_FALL_HIT, () => {
+            sfx.quakeSlam();
+            this.triggerShake(dx, dy || 1, 6.2, 0.24);
+            for (const p of tiles) {
+              this.addMark(state, p.x, p.y, "crack", 1);
+              this.bendGrassAround(state, p.x, p.y, 1);
+            }
+          });
+        } else if (ev.type === "bait_eat") {
+          if (state.floor.visible[ev.y * state.floor.width + ev.x] !== 1) continue;
+          this.schedule(enemyAt(ev), () => {
+            sfx.foodCrunch();
+            const evis = this.enemyVis.get(ev.actorId ?? -1), en = state.enemies.find((o) => o.id === ev.actorId);
+            if (evis && en) evis.lunge = { dx: (ev.x - en.x) * 0.22, dy: (ev.y - en.y) * 0.22 + 0.08, age: 0, duration: 0.34 };
+            this.spawnBurst(ev.x + 0.5, ev.y + 0.6, "#b0563f", ev.good ? 6 : 3);
+          });
+        } else if (ev.type === "hide") {
+          sfx.grassRustle();
+          this.bendGrassAround(state, ev.x, ev.y, 1);
         } else if (ev.type === "gate_close") {
           sfx.gateClose();
         } else if (ev.type === "trial_lever") {
@@ -45154,6 +46052,7 @@
         const idx = item2.y * f.width + item2.x;
         if (f.explored[idx] !== 1) continue;
         if (this.itemFlights.has(item2.id)) continue;
+        if (this.thrownItems.some((ti) => ti.visual === item2.visual && Math.floor(ti.x2) === item2.x && Math.floor(ti.y2) === item2.y)) continue;
         const dropHide = this.hiddenDrops.get(item2.id);
         if (dropHide && dropHide.delay > 0) continue;
         const dropRevealAlpha = dropHide ? Math.min(1, dropHide.fadeAge / 0.28) : 1;
@@ -45181,6 +46080,7 @@
           ctx.fill();
         }
         ctx.translate(ix + (this.tileCssPx - iconSize) / 2, iy + (this.tileCssPx - iconSize) / 2 + bob - (isChest ? 4 : 2));
+        if (item2.inStump) drawStump(ctx, iconSize);
         drawItemIcon(ctx, item2.visual, iconSize, item2.quality ?? -1, potEff, item2.bonusElement, item2.bookTier ?? 1, scrEff);
         if (item2.priceLock) drawBloodSeal(ctx, iconSize / 2, iconSize * 0.5, iconSize * 0.9);
         if (item2.enchant && item2.enchant > 0) {
@@ -45648,6 +46548,39 @@
         else drawIronGate(ctx, px, py, ts, up * up);
         ctx.restore();
       }
+      for (const b of f.blocks ?? []) {
+        const idx = b.y * f.width + b.x, key = `${b.x},${b.y}`, was = this.blockEase.get(key) ?? 1;
+        const k = Math.min(1, was < 0 ? Math.min(1e-3, was + dt) : was + dt / (b.key ? 0.34 : 0.14));
+        this.blockEase.set(key, k);
+        if (f.explored[idx] !== 1) continue;
+        const [px, py] = tileToCss(b.x, b.y), sh = this.tileShake.get(key);
+        const push = sh && sh.age > 0 ? Math.sin(sh.age * 62) * Math.exp(-sh.age * 13) * this.tileCssPx * 0.09 : 0;
+        const ox = push * (sh?.dx || 0), oy = push * (sh?.dy || 0);
+        ctx.save();
+        if (f.visible[idx] !== 1) ctx.globalAlpha = 0.42;
+        if (f.tiles[idx] === 43 /* DoorLocked */) {
+          if (push) ctx.drawImage(this.floorCacheCanvas, b.x * PIX_TILE, b.y * PIX_TILE, PIX_TILE, PIX_TILE, px + ox, py + oy, this.tileCssPx, this.tileCssPx);
+          drawDoorCracks(ctx, px + ox, py + oy, this.tileCssPx, b.hp / b.max);
+          if (b.key) drawLockKey(ctx, px + ox, py + oy, this.tileCssPx, b.key.visual, Math.max(0, k));
+        } else drawRubble(ctx, px + ox, py + oy, this.tileCssPx, Math.max(0, k), b.hp / b.max, b.x * 3.1 + b.y * 7.3);
+        ctx.restore();
+      }
+      for (const [key, sh] of this.tileShake) if ((sh.age += dt) > 0.4) this.tileShake.delete(key);
+      if (state.hero.pillarPush) {
+        const [x, y] = state.hero.pillarPush.split(",").map(Number), [px, py] = tileToCss(x, y), sh = this.tileShake.get(state.hero.pillarPush);
+        if (f.tiles[y * f.width + x] === 6 /* Pillar */ && f.explored[y * f.width + x] === 1) drawPillarCrack(ctx, px + (sh && sh.age > 0 ? Math.sin(sh.age * 50) * Math.exp(-sh.age * 10) * 2 : 0), py, this.tileCssPx);
+      }
+      this.keyOuts = this.keyOuts.filter((q) => {
+        q.age += dt;
+        const p = q.age / 0.3;
+        if (p >= 1) return false;
+        const [px, py] = tileToCss(q.x, q.y);
+        ctx.save();
+        ctx.globalAlpha = 1 - p * p;
+        drawLockKey(ctx, px, py, this.tileCssPx, q.visual, 1 - p);
+        ctx.restore();
+        return true;
+      });
       const drawEntityAt = (tx, ty, drawFn) => {
         const [ex, ey] = tileToCss(tx, ty);
         const sz = this.tileCssPx * 1.18;
@@ -46328,6 +47261,9 @@
           ctx.fillText("zZ", ex + this.tileCssPx - 14, ey + 6 - Math.sin(t * 3) * 2);
         } else if (v.shownStun > 0) {
           drawStunOrbitStars(ex + this.tileCssPx / 2, ey - 1);
+        } else if ((e.searchTurns ?? 0) > 0) {
+          v.searchEase = Math.min(1, (v.searchEase ?? 0) + dt / 0.18);
+          drawSearchMark(ctx, ex + this.tileCssPx / 2, ey - 6, v.searchEase, t);
         } else if (e.charging) {
           ctx.fillStyle = "#ff4268";
           ctx.font = "bold 13px sans-serif";
@@ -46505,6 +47441,8 @@
         }
         if (whirlC && this.whirlAge > 0.11) drawWhirlSweep(ctx, whirlC[0], whirlC[1], this.tileCssPx, this.whirlPhi, whirlK, true, state.hero.facing === -1 ? -1 : 1);
         const [hex, hey] = tileToCss(heroX, heroY);
+        this.hideEase = Math.max(0, Math.min(1, this.hideEase + (state.hero.hidden ? dt / 0.22 : -dt / 0.16)));
+        drawHideGrass(ctx, hex, hey, this.tileCssPx, this.hideEase, t);
         drawEntityStatusOverlay(hex, hey, state.hero.burnTurns ?? 0, state.hero.chillTurns ?? 0, state.hero.frozenTurns ?? 0);
         if (this.castView && this.castView.release === null) {
           const ts = this.tileCssPx;
@@ -48486,10 +49424,11 @@
       const at = (tx, ty) => {
         if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height) return 0 /* Void */;
         const tl = f.tiles[ty * f.width + tx];
-        return tl === 38 /* CoatBasin */ ? under(tx, ty) : tl >= 39 /* Barricade */ ? 2 /* Floor */ : tl;
+        return tl === 38 /* CoatBasin */ ? under(tx, ty) : tl === 43 /* DoorLocked */ ? 4 /* DoorClosed */ : tl >= 39 /* Barricade */ ? 2 /* Floor */ : tl;
       };
       if (tile2 === 38 /* CoatBasin */) tile2 = under(gx, gy);
-      if (tile2 >= 39 /* Barricade */) tile2 = 2 /* Floor */;
+      if (tile2 === 43 /* DoorLocked */) tile2 = 4 /* DoorClosed */;
+      else if (tile2 >= 39 /* Barricade */) tile2 = 2 /* Floor */;
       const isOpen = (tt) => tt !== 0 /* Void */ && tt !== 1 /* Wall */ && tt !== 16 /* SecretDoor */;
       if (tile2 === 1 /* Wall */ || tile2 === 16 /* SecretDoor */) {
         const n = isOpen(at(gx, gy - 1));
@@ -49505,6 +50444,13 @@
       { pic: hud("speed"), title: "H\u0131z Ad\u0131m\u0131", text: "Bir h\u0131z puan\u0131 harcar. Y\xFCr\xFCrs\xFCn ama d\xFC\u015Fmanlar tur kazanmaz." },
       { pic: item("food_ration"), title: "Tokluk", text: "30'un alt\u0131nda can ve mana yenilenmez, 0'da can\u0131n azal\u0131r." }
     ] },
+    { id: "ozellik", title: "\xD6zellikler", rows: [
+      { pic: item("runeblade"), title: "G\xFC\xE7", text: "Can ve y\xFCk verir. K\u0131l\u0131\xE7, balta, topuz ve yumru\u011Fu g\xFC\xE7lendirir." },
+      { pic: item("dagger"), title: "\xC7eviklik", text: "Ka\xE7\u0131nma ve h\u0131z verir. Han\xE7er, m\u0131zrak ve yay\u0131 g\xFC\xE7lendirir, kritik \u015Fans\u0131n\u0131 art\u0131r\u0131r." },
+      { pic: item("staff"), title: "Zeka", text: "B\xFCy\xFC g\xFCc\xFC, mana ve b\xFCy\xFC korumas\u0131 verir. Asay\u0131 g\xFC\xE7lendirir." },
+      { pic: item("dagger_kris", 1), title: "Karma silahlar", text: "K\u0131vr\u0131k Kris \xC7eviklik ve Zeka, Ay Hilali G\xFC\xE7 ve Zeka, \xDC\xE7 Di\u015Fli Z\u0131pk\u0131n G\xFC\xE7 ve \xC7eviklik ile g\xFC\xE7lenir." },
+      { pic: sign("star"), title: "6 ve 12", text: "Bir \xF6zellik 6 ve 12 olunca yeni bir kural a\xE7\u0131l\u0131r. Karakter sayfas\u0131nda \xF6zelli\u011Fe bas\u0131nca ne oldu\u011Fu yazar." }
+    ] },
     { id: "vurus", title: "Vuru\u015F", rows: [
       { pic: sign("slash"), title: "Kesme", text: "K\u0131l\u0131\xE7 ve balta keser." },
       { pic: sign("pierce"), title: "Delme", text: "M\u0131zrak, han\xE7er ve yay deler." },
@@ -49520,9 +50466,23 @@
       weak: Object.entries(f.affinity).filter(([, v]) => v > 1).map(([k]) => DAMAGE_ICON[k]),
       resist: Object.entries(f.affinity).filter(([, v]) => v < 1).map(([k]) => DAMAGE_ICON[k])
     } : { pic: shade(foe(FAMILY_FACE[id])), title: f.name, text: "Zaaf\u0131na bir kez vurunca burada yazar." }) },
+    { id: "kacis", title: "Ka\xE7\u0131\u015F", rows: [
+      { pic: (c, s) => {
+        c.save();
+        c.translate(s / 2, s * 0.8);
+        c.scale(s / 20, s / 20);
+        drawSearchMark(c, 0, 0, 1, 0);
+        c.restore();
+      }, title: "\u0130zini kaybettir", text: "G\xF6zden kaybolursan seni son g\xF6rd\xFCkleri yerde ararlar. Birka\xE7 tur g\xF6r\xFCnmezsen vazge\xE7erler." },
+      { pic: grass, title: "Saklan", text: "Uzun \xE7imenlerin aras\u0131nda bekle. 2 kareden uzaktakiler seni g\xF6remez." },
+      { pic: item("key_rusty"), title: "Kap\u0131y\u0131 kilitle", text: "Her anahtar kap\u0131 da kilitler ve kilitte kal\u0131r. Kap\u0131ya dokununca geri al\u0131rs\u0131n. Canavar kap\u0131y\u0131 k\u0131rarsa anahtar da gider." },
+      { pic: (c, s) => drawRubble(c, 0, 0, s, 1, 1, 4), title: "S\xFCtunu devir", text: "Yan\u0131ndaki s\xFCtuna dokun, iki kez it. Alt\u0131nda kalan ezilir, moloz yolu kapat\u0131r." },
+      { pic: item("food_raw_meat"), title: "Et at", text: "Hayvanlar ete gider ve yer. Yerken sana s\u0131rtlar\u0131 d\xF6n\xFCkt\xFCr." },
+      { pic: item("weight_stone"), title: "Ses \xE7\u0131kar", text: "F\u0131rlatt\u0131\u011F\u0131n her \u015Fey d\xFC\u015Ft\xFC\u011F\xFC yerde ses yapar. Duyan oraya bakmaya gider." }
+    ] },
     { id: "sinav", title: "S\u0131navlar", rows: [
       { pic: item("chest"), title: "Sand\u0131klar", text: "Her katta iki sand\u0131k, hepsi bir s\u0131nav\u0131n arkas\u0131nda. \xC7\xF6z\xFCm\xFC ayn\u0131 katta. Merdivene giden yol s\u0131nav istemez." },
-      { pic: gate.barricade, title: "Av Kul\xFCbesi", text: "Av Korusu'nda. Kap\u0131y\u0131 ate\u015F yakar, balta k\u0131rar. Yang\u0131n i\xE7erideki k\xE2\u011F\u0131da da s\u0131\xE7rar, balta sesi canavar \xE7eker." },
+      { pic: gate.barricade, title: "Av Kul\xFCbesi", text: "Av Korusu'nda. Kap\u0131y\u0131 ate\u015F yakar, korudaki balta k\u0131rar. Yang\u0131n i\xE7erideki k\xE2\u011F\u0131da da s\u0131\xE7rar, balta sesi canavar \xE7eker." },
       { pic: gate.flame, title: "S\xF6nmez Alev", text: "Buz ya da su s\xF6nd\xFCr\xFCr." },
       { pic: gate.plate, title: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131", text: "Levhaya en az 6 y\xFCkl\xFCk e\u015Fya b\u0131rak, kap\u0131 a\xE7\u0131k kals\u0131n." },
       { pic: gate.lever, title: "Kollu Kap\u0131", text: "Kolu kat\u0131n ba\u015Fka bir odas\u0131nda bul ve \xE7ek." },
@@ -49627,6 +50587,9 @@
     const allies = engine2.state.enemies.filter((e) => e.hp > 0 && engine2.isHeroAlly(e)).length;
     add(allies > 0, "ally", "buff", `Dost ${allies}`, "Dostlar\u0131n", `Yan\u0131nda sava\u015Fan <strong>${allies}</strong> yarat\u0131k var. Her biri ya\u015Fad\u0131\u011F\u0131 s\xFCrece manan\u0131n bir k\u0131sm\u0131n\u0131 m\xFCh\xFCrler.`);
     add(h.invisibleTurns > 0, "hide", "cloak", `G\xF6r\xFCnmez ${h.invisibleTurns}T`, "G\xF6r\xFCnmezlik", `D\xFC\u015Fmanlar seni g\xF6rmez, ${left(h.invisibleTurns)}<br>Vurunca biter ve ilk vuru\u015F kritik olur.`);
+    add(h.hidden, "grass", "cloak", "Sakland\u0131n", "Sakland\u0131n", "\xC7imenlerin aras\u0131ndas\u0131n. Bekledi\u011Fin s\xFCrece 2 kareden uzaktaki d\xFC\u015Fmanlar seni g\xF6remez.<br>Y\xFCr\xFCmek ya da vurmak yerini belli eder.");
+    const seekers = engine2.state.enemies.filter((e) => e.hp > 0 && (e.searchTurns ?? 0) > 0 && Math.hypot(e.x - h.x, e.y - h.y) <= 12);
+    add(seekers.length > 0, "seek", "heavy", "Aran\u0131yorsun", "Aran\u0131yorsun", `<strong>${seekers.length}</strong> d\xFC\u015Fman izini kaybetti ve seni son g\xF6rd\xFC\u011F\xFC yerin \xE7evresinde ar\u0131yor.<br>${Math.max(0, ...seekers.map((e) => e.searchTurns ?? 0))} tur g\xF6r\xFCnmezsen vazge\xE7erler. \xD6nce vurursan s\xFCrpriz say\u0131l\u0131r.`);
     add(h.lanternBoostTurns > 0, "lamp", "light", `Fener ${h.lanternBoostTurns}T`, "Parlak fener", `3 kare daha uza\u011F\u0131 g\xF6r\xFCrs\xFCn, ${left(h.lanternBoostTurns)}`);
     add((h.spellReflectTurns ?? 0) > 0, "mirror", "light", `Ay Aynas\u0131 ${h.spellReflectTurns}T`, "Ay Aynas\u0131", `Sana at\u0131lan ilk b\xFCy\xFC sahibine d\xF6ner, ${left(h.spellReflectTurns ?? 0)}`);
     add((h.anvilHeartTurns ?? 0) > 0, "anvil", "buff", `\xD6rs Kalbi ${h.anvilHeartTurns}T`, "\xD6rs Kalbi", `+6 Koruma, vuru\u015Flar\u0131n ezer, ${left(h.anvilHeartTurns ?? 0)}<br>Bu s\xFCrede y\xFCr\xFCyemezsin.`);
@@ -49686,6 +50649,7 @@
       <span class="cs-attr-name">${name}</span>
       <b>${total}</b>
       <small>${total > base ? `${base} + ${total - base} e\u015Fya` : gives}</small>
+      <span class="cs-marks">${MILESTONES[key].map((m) => `<i class="${total >= m.at ? "on" : ""}">${m.at}</i>`).join("")}</span>
       ${sandbox ? `<div class="cs-step">${btn(key, -1)}${btn(key, 1)}</div>` : h.statPoints > 0 ? `<button class="cs-add" data-alloc="${key}">Art\u0131r</button>` : ""}
     </div>`;
     const row = (name, val, key, step, tt, note = "", cls = "") => `
@@ -49736,7 +50700,7 @@
   ${!sandbox && h.statPoints > 0 ? `<div class="cs-points"><b>${h.statPoints}</b> \xF6zellik puan\u0131n var. Neyi art\u0131raca\u011F\u0131n\u0131 se\xE7</div>` : ""}
   <div class="cs-attrs">
     ${attr("str", "G\xFC\xE7", st.str, h.str, "+5 can, +2 y\xFCk")}
-    ${attr("agi", "\xC7eviklik", st.agi, h.agi, "+%5 ka\xE7\u0131nma, +1 h\u0131z")}
+    ${attr("agi", "\xC7eviklik", st.agi, h.agi, "+%3 ka\xE7\u0131nma, 3 puanda +1 h\u0131z")}
     ${attr("int", "Zeka", st.int, h.int, "+%8 b\xFCy\xFC, +5 mana")}
   </div>
 
@@ -49922,6 +50886,8 @@
   var forgeBtn = document.getElementById("forgeBtn");
   var merchantBtn = document.getElementById("merchantBtn");
   var masterBtn = document.getElementById("masterBtn");
+  var escapeBtn = document.getElementById("escapeBtn");
+  var touchedPillar = null;
   var tipToast = document.getElementById("tipToast");
   var merchantOverlay = document.getElementById("merchantOverlay");
   var merchantSub = document.getElementById("merchantSub");
@@ -50171,9 +51137,9 @@
     artifact2: "artifact"
   };
   var STAT_TOOLTIPS = {
-    str: ["G\xFC\xE7", "Her puan <strong>+5 can</strong> ve <strong>+2 y\xFCk</strong> verir.<br>K\u0131l\u0131\xE7, balta, topuz ve yumru\u011Fun en y\xFCksek hasar\u0131n\u0131 1 art\u0131r\u0131r. Han\xE7er, m\u0131zrak, yay ve asada yar\u0131s\u0131 i\u015Fler."],
-    agi: ["\xC7eviklik", "Her puan <strong>+%5 ka\xE7\u0131nma</strong> ve <strong>+1 h\u0131z</strong> verir.<br>Han\xE7er, m\u0131zrak ve yay\u0131n hasar\u0131n\u0131 tam art\u0131r\u0131r. K\u0131l\u0131\xE7, balta, topuz ve yumrukta yaln\u0131z en d\xFC\u015F\xFCk hasar\u0131n yar\u0131s\u0131 kadar i\u015Fler."],
-    int: ["Zeka", "Her puan <strong>+%8 b\xFCy\xFC g\xFCc\xFC</strong>, <strong>+5 mana</strong> ve <strong>+%5 b\xFCy\xFC korumas\u0131</strong> verir.<br>B\xFCy\xFC kitaplar\u0131 belli bir Zeka ister. Asalarda tam hasar."],
+    str: ["G\xFC\xE7", "Her puan <strong>+5 can</strong> ve <strong>+2 y\xFCk</strong> verir.<br>K\u0131l\u0131\xE7, balta, topuz ve yumruk G\xFC\xE7 ile g\xFC\xE7lenir."],
+    agi: ["\xC7eviklik", "Her puan <strong>+%3 ka\xE7\u0131nma</strong>, her 3 puan <strong>+1 h\u0131z</strong> verir.<br>Han\xE7er, m\u0131zrak ve yay \xC7eviklik ile g\xFC\xE7lenir, puan ba\u015F\u0131na <strong>+%2 kritik \u015Fans\u0131</strong> kazan\u0131r."],
+    int: ["Zeka", "Her puan <strong>+%8 b\xFCy\xFC g\xFCc\xFC</strong>, <strong>+5 mana</strong> ve <strong>+%5 b\xFCy\xFC korumas\u0131</strong> verir.<br>B\xFCy\xFC kitaplar\u0131 belli bir Zeka ister. Asalar Zeka ile g\xFC\xE7lenir."],
     hp: ["Can", "Biterse \xF6l\xFCrs\xFCn. Tokken ve yan\u0131nda d\xFC\u015Fman yokken 10 turda 1 yenilenir."],
     mp: ["Mana", "B\xFCy\xFCler ve silah becerileri harcar. Tokken 4 turda 1 yenilenir.<br>Dostlar\u0131n ya\u015Fad\u0131k\xE7a manan\u0131n bir k\u0131sm\u0131n\u0131 m\xFCh\xFCrler."],
     level: ["Seviye", "Canavar yendik\xE7e dolar. Her seviye <strong>+4 can</strong> ve <strong>1 \xF6zellik puan\u0131</strong> verir."],
@@ -50500,6 +51466,29 @@
     }
     groundPickupWrap.classList.add("show");
   }
+  function renderEscapeButton(busy) {
+    const moves = busy ? [] : engine.getEscapeMoves();
+    const hunted = moves.length > 0 && engine.isHunted();
+    const move = moves.find((m) => touchedPillar && m.x === touchedPillar.x && m.y === touchedPillar.y) ?? (hunted ? moves[0] : void 0);
+    escapeBtn.classList.toggle("show", !!move);
+    if (!move) {
+      touchedPillar = null;
+      return;
+    }
+    const key = engine.state.hero.inventory.filter((i) => i.kind === "key").sort((a, b) => a.power - b.power)[0];
+    escapeBtn.textContent = move.kind === "pillar" ? "S\xFCtunu devir" : "Kap\u0131y\u0131 kilitle";
+    if (move.kind === "lock" && key) {
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = 48;
+      drawItemIcon(cv.getContext("2d"), key.visual, 48);
+      escapeBtn.prepend(cv);
+    }
+    escapeBtn.onclick = () => {
+      if (!engine.state.alive || isTransitioning || renderer.isAnimatingCombat()) return;
+      cancelWalk();
+      if (move.kind === "lock" ? engine.lockDoor(move.x, move.y) : engine.pushPillar(move.x, move.y)) flushEventsAndSyncUI();
+    };
+  }
   function syncHUD() {
     const s = engine.state;
     const h = s.hero;
@@ -50569,6 +51558,7 @@
     }
     merchantBtn.classList.toggle("show", nearMerchant && !onStairs && !nearActiveForge && !nearActiveArmory && !nearBasin);
     masterBtn.classList.toggle("show", nearMaster && !onStairs && !nearActiveForge && !nearActiveArmory && !nearBasin && !nearMerchant);
+    renderEscapeButton(onStairs || nearActiveForge || nearActiveArmory || !!nearBasin || nearMerchant || nearMaster);
     syncModeSwitcherUI();
     if (bagOverlay.classList.contains("show") && !dragState) renderBag();
     if (statsOverlay.classList.contains("show")) renderStatsSheet();
@@ -50635,10 +51625,24 @@
       box.appendChild(cell);
     }
   }
+  function statCardExtra(key) {
+    const st = engine.getHeroStats();
+    const w = engine.getItemById(engine.state.hero.equipment.weapon);
+    const own = getStatWeaponBonus(w?.visual, st.str, st.int, st.agi);
+    const next = getStatWeaponBonus(w?.visual, st.str + (key === "str" ? 2 : 0), st.int + (key === "int" ? 2 : 0), st.agi + (key === "agi" ? 2 : 0));
+    const lo = next.min - own.min, hi = next.max - own.max;
+    const hand = w ? engine.getItemDisplayName(w) : "Bo\u015F el";
+    const gain = !lo && !hi ? "Bu \xF6zellikten g\xFC\xE7lenmez." : `2 puan daha verirsen ${[lo ? `en d\xFC\u015F\xFCk hasar\u0131 ${lo}` : "", hi ? `en y\xFCksek hasar\u0131 ${hi}` : ""].filter(Boolean).join(", ")} artar.`;
+    return `<p style="margin-top:8px"><strong>${hand}</strong>: ${gain}</p><ul class="tt-steps">${MILESTONES[key].map((m) => {
+      const on = st[key] >= m.at;
+      return `<li class="${on ? "on" : ""}"><b>${m.at}</b><div><strong>${m.name}</strong><br>${m.text}<small>${on ? "A\xE7\u0131k" : `${m.at - st[key]} puan sonra a\xE7\u0131l\u0131r`}</small></div></li>`;
+    }).join("")}</ul>`;
+  }
   function openStatTooltip(key) {
     const entry = STAT_TOOLTIPS[key];
     if (!entry) return;
     let html = entry[1];
+    if (key === "str" || key === "agi" || key === "int") html += statCardExtra(key);
     if (key === "weight") {
       const load = equippedLoad(engine.getEquippedItems());
       if (load.length) html += `<ul class="tt-load">${load.map((l) => `<li><span>${l.name}</span><b>${l.weight}</b></li>`).join("")}</ul>`;
@@ -51515,10 +52519,11 @@
       primaryCls = "def";
       passives.push(`Her z\u0131rh en fazla +${MAX_ENCHANT} seviyesine y\xFCkseltilebilir`);
     } else if (item2.kind === "key") {
-      primaryLabel = "Sand\u0131k Anahtar\u0131";
-      primaryVal = item2.chestTier === "diamond" ? "Elmas Sand\u0131k" : "Alt\u0131n Sand\u0131k";
+      primaryLabel = item2.chestTier ? "Sand\u0131k Anahtar\u0131" : "Kap\u0131 Anahtar\u0131";
+      primaryVal = item2.chestTier === "diamond" ? "Elmas Sand\u0131k" : item2.chestTier ? "Alt\u0131n Sand\u0131k" : "Kap\u0131 kilitler";
       primaryCls = item2.chestTier === "diamond" ? "mag" : "gold";
-      passives.push("Kilitli sand\u0131\u011Fa yakla\u015F\u0131nca otomatik kullan\u0131l\u0131r");
+      if (item2.chestTier) passives.push("Kilitli sand\u0131\u011Fa yakla\u015F\u0131nca otomatik kullan\u0131l\u0131r");
+      passives.push("Kapal\u0131 bir kap\u0131n\u0131n yan\u0131nda kap\u0131y\u0131 kilitler. Canavar kap\u0131y\u0131 k\u0131rarsa anahtar da k\u0131r\u0131l\u0131r");
     } else if (item2.kind === "potion" && item2.potionColor) {
       const eff = engine.getIdentifiedPotionEffect(item2);
       if (eff) {
@@ -52097,6 +53102,13 @@
         renderGroundPickupButton();
       });
     }
+    const lockable = item2.kind === "key" ? engine.getEscapeMoves().find((m) => m.kind === "lock") : void 0;
+    if (lockable) addBtn("Kap\u0131y\u0131 kilitle", "primary", () => {
+      closeItemPopup();
+      closeSlotPicker();
+      closeBagOverlay();
+      if (engine.lockDoor(lockable.x, lockable.y, item2.id)) flushEventsAndSyncUI();
+    });
     addBtn("F\u0131rlat", "", () => {
       closeItemPopup();
       closeSlotPicker();
@@ -52546,7 +53558,7 @@
           mapCtx.moveTo(px, py + cell * 0.67);
           mapCtx.lineTo(px + cell, py + cell * 0.67);
           mapCtx.stroke();
-        } else if (t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */) {
+        } else if (t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */ || t === 43 /* DoorLocked */) {
           const horiz = x > 0 && (f.tiles[y * f.width + (x - 1)] === 1 /* Wall */ || f.tiles[y * f.width + (x - 1)] === 16 /* SecretDoor */) || x < f.width - 1 && (f.tiles[y * f.width + (x + 1)] === 1 /* Wall */ || f.tiles[y * f.width + (x + 1)] === 16 /* SecretDoor */);
           mapCtx.fillStyle = t === 22 /* DoorFrozen */ ? "#8ef5ff" : "#d49042";
           mapCtx.strokeStyle = "#090b12";
@@ -52599,6 +53611,13 @@
       } else if (st.tile === 38 /* CoatBasin */) {
         const bp = (f.roomProps ?? []).find((p) => p.kind === "coat_basin" && p.x === st.x && p.y === st.y);
         if (bp?.oil) drawCoatBasin(mapCtx, cx - landmarkSz / 2, cy - landmarkSz / 2, landmarkSz, bp.oil, bp.used ? 0 : 1, -1, 0);
+      } else if (st.tile === 43 /* DoorLocked */) {
+        mapCtx.save();
+        mapCtx.translate(cx - landmarkSz / 2, cy - landmarkSz / 2);
+        drawItemIcon(mapCtx, (f.blocks ?? []).find((b) => b.x === st.x && b.y === st.y)?.key?.visual ?? "key_rusty", landmarkSz);
+        mapCtx.restore();
+      } else if (st.tile === 44 /* Rubble */) {
+        drawRubble(mapCtx, cx - landmarkSz / 2, cy - landmarkSz / 2, landmarkSz, 1, 1, st.x + st.y);
       } else if (st.tile >= 39 /* Barricade */) {
         drawTrialMarker(mapCtx, f, st.x, st.y, cx - landmarkSz / 2, cy - landmarkSz / 2, landmarkSz);
       } else if (st.tile === 11 /* TrapRevealed */) {
@@ -53615,8 +54634,8 @@
       if (spObj?.spellId === "gale_force") {
         if (galePushOrigin === null) {
           const isSelf = tile2.x === h0.x && tile2.y === h0.y;
-          const unit2 = isSelf ? null : engine.getEnemiesAt(tile2.x, tile2.y)[0];
-          if (!isSelf && (!unit2 || !engine.isVisible(tile2.x, tile2.y) || Math.hypot(tile2.x - h0.x, tile2.y - h0.y) > (spObj.range ?? 7) + 0.5)) {
+          const unit3 = isSelf ? null : engine.getEnemiesAt(tile2.x, tile2.y)[0];
+          if (!isSelf && (!unit3 || !engine.isVisible(tile2.x, tile2.y) || Math.hypot(tile2.x - h0.x, tile2.y - h0.y) > (spObj.range ?? 7) + 0.5)) {
             engine.addLog("G\xFC\xE7l\xFC \u0130ttirme i\xE7in g\xF6r\xFCn\xFCr bir d\xFC\u015Fman, dostun veya kendini se\xE7!", "warn");
             syncHUD();
             return;
@@ -53624,7 +54643,7 @@
           galePushOrigin = { x: tile2.x, y: tile2.y };
           if (renderer.aimPreview) renderer.aimPreview.pushOrigin = galePushOrigin;
           sfx.searchPing();
-          const tgtName = isSelf ? "Kendin" : unit2.name;
+          const tgtName = isSelf ? "Kendin" : unit3.name;
           rangedAimText.textContent = `G\xFC\xE7l\xFC \u0130ttirme (${tgtName}): \u0130tmek istedi\u011Fin y\xF6ne dokun!`;
           return;
         } else {
@@ -53715,6 +54734,12 @@
         }
         return;
       }
+    }
+    if (distCheb === 1 && engine.getTile(tile2.x, tile2.y) === 6 /* Pillar */) {
+      cancelWalk();
+      touchedPillar = tile2;
+      syncHUD();
+      return;
     }
     if (distCheb <= 1) {
       cancelWalk();

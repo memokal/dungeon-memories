@@ -1499,6 +1499,19 @@ class SoundEngine {
       this.tone('sine', 88, 46, 0.20, 0.24, 0.48);
     }
   }
+  keyTurn(open = false): void {
+    this.sweep(2600, 1700, 0.05, 0.08, 0, 4);
+    for (const at of open ? [0.10] : [0.13, 0.20]) { this.tone('square', 420, 210, 0.04, 0.06, at); this.sweep(3400, 1500, 0.04, 0.10, at, 3); }
+    this.tone('triangle', open ? 190 : 150, 80, 0.09, 0.16, open ? 0.12 : 0.22);
+  }
+  doorBash(): void {
+    this.tone('triangle', 150, 58, 0.16, 0.30);
+    this.sweep(900, 220, 0.12, 0.22, 0, 0.9, 'lowpass');
+    this.sweep(2400, 1200, 0.06, 0.05, 0.05, 4);
+  }
+  stoneGrind(): void { this.sweep(260, 420, 0.30, 0.20, 0, 1.2, 'lowpass'); this.sweep(1500, 800, 0.22, 0.05, 0.04, 2); }
+  rubbleHit(): void { this.tone('triangle', 210, 90, 0.10, 0.16); for (let i = 0; i < 3; i++) this.sweep(1700 - i * 260, 700, 0.05, 0.10, i * 0.05, 1.8); }
+  grassRustle(): void { this.sweep(3600, 5200, 0.16, 0.05, 0, 0.8); this.sweep(4200, 2800, 0.18, 0.045, 0.11, 0.8); }
   gateClose(): void {
     this.sweep(1500, 500, 0.18, 0.10, 0, 1.6);
     this.tone('sine', 110, 40, 0.24, 0.30, 0.20);

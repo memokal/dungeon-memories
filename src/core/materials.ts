@@ -457,6 +457,13 @@ export const TILE_MATERIALS: Partial<Record<Tile, TileMaterialSpec>> = {
     freezesTo: Tile.DoorFrozen,
     burnCompleteLog: 'Ahşap kapı yanıp kül oldu!',
   },
+  [Tile.DoorLocked]: {
+    flammable: true,
+    burnResult: Tile.Floor,
+    burnDuration: 3,
+    leavesAsh: true,
+    burnCompleteLog: 'Kilitli kapı yanıp kül oldu!',
+  },
   [Tile.DoorOpen]: {
     flammable: true,
     burnResult: Tile.Floor,

@@ -5,6 +5,7 @@ import { EnemyKind, ItemQuality, TrialId, VisualStyleId, WeaponOilId } from '../
 import { drawHeroModular, drawHudIcon, drawItemIcon, drawMonsterCraft, HudIconKind } from '../render/art';
 import { drawCoatBasin } from '../render/coatfx';
 import { drawFloatIcon, FloatIcon } from '../render/floatfx';
+import { drawRubble, drawSearchMark } from '../render/escapefx';
 import { drawFlameGate, drawIronGate, drawLever, drawPlate, drawRuneStone, drawWoodDoor } from '../render/trialfx';
 
 type Ctx = CanvasRenderingContext2D;
@@ -66,6 +67,13 @@ const pages = (known: ReadonlySet<string>): Page[] => [
     { pic: hud('speed'), title: 'Hız Adımı', text: 'Bir hız puanı harcar. Yürürsün ama düşmanlar tur kazanmaz.' },
     { pic: item('food_ration'), title: 'Tokluk', text: '30\'un altında can ve mana yenilenmez, 0\'da canın azalır.' },
   ] },
+  { id: 'ozellik', title: 'Özellikler', rows: [
+    { pic: item('runeblade'), title: 'Güç', text: 'Can ve yük verir. Kılıç, balta, topuz ve yumruğu güçlendirir.' },
+    { pic: item('dagger'), title: 'Çeviklik', text: 'Kaçınma ve hız verir. Hançer, mızrak ve yayı güçlendirir, kritik şansını artırır.' },
+    { pic: item('staff'), title: 'Zeka', text: 'Büyü gücü, mana ve büyü koruması verir. Asayı güçlendirir.' },
+    { pic: item('dagger_kris', 1), title: 'Karma silahlar', text: 'Kıvrık Kris Çeviklik ve Zeka, Ay Hilali Güç ve Zeka, Üç Dişli Zıpkın Güç ve Çeviklik ile güçlenir.' },
+    { pic: sign('star'), title: '6 ve 12', text: 'Bir özellik 6 ve 12 olunca yeni bir kural açılır. Karakter sayfasında özelliğe basınca ne olduğu yazar.' },
+  ] },
   { id: 'vurus', title: 'Vuruş', rows: [
     { pic: sign('slash'), title: 'Kesme', text: 'Kılıç ve balta keser.' },
     { pic: sign('pierce'), title: 'Delme', text: 'Mızrak, hançer ve yay deler.' },
@@ -79,9 +87,17 @@ const pages = (known: ReadonlySet<string>): Page[] => [
     weak: Object.entries(f.affinity).filter(([, v]) => v! > 1).map(([k]) => DAMAGE_ICON[k]),
     resist: Object.entries(f.affinity).filter(([, v]) => v! < 1).map(([k]) => DAMAGE_ICON[k]),
   } : { pic: shade(foe(FAMILY_FACE[id])), title: f.name, text: 'Zaafına bir kez vurunca burada yazar.' })) },
+  { id: 'kacis', title: 'Kaçış', rows: [
+    { pic: (c, s) => { c.save(); c.translate(s / 2, s * 0.8); c.scale(s / 20, s / 20); drawSearchMark(c, 0, 0, 1, 0); c.restore(); }, title: 'İzini kaybettir', text: 'Gözden kaybolursan seni son gördükleri yerde ararlar. Birkaç tur görünmezsen vazgeçerler.' },
+    { pic: grass, title: 'Saklan', text: 'Uzun çimenlerin arasında bekle. 2 kareden uzaktakiler seni göremez.' },
+    { pic: item('key_rusty'), title: 'Kapıyı kilitle', text: 'Her anahtar kapı da kilitler ve kilitte kalır. Kapıya dokununca geri alırsın. Canavar kapıyı kırarsa anahtar da gider.' },
+    { pic: (c, s) => drawRubble(c, 0, 0, s, 1, 1, 4), title: 'Sütunu devir', text: 'Yanındaki sütuna dokun, iki kez it. Altında kalan ezilir, moloz yolu kapatır.' },
+    { pic: item('food_raw_meat'), title: 'Et at', text: 'Hayvanlar ete gider ve yer. Yerken sana sırtları dönüktür.' },
+    { pic: item('weight_stone'), title: 'Ses çıkar', text: 'Fırlattığın her şey düştüğü yerde ses yapar. Duyan oraya bakmaya gider.' },
+  ] },
   { id: 'sinav', title: 'Sınavlar', rows: [
     { pic: item('chest'), title: 'Sandıklar', text: 'Her katta iki sandık, hepsi bir sınavın arkasında. Çözümü aynı katta. Merdivene giden yol sınav istemez.' },
-    { pic: gate.barricade, title: 'Av Kulübesi', text: 'Av Korusu\'nda. Kapıyı ateş yakar, balta kırar. Yangın içerideki kâğıda da sıçrar, balta sesi canavar çeker.' },
+    { pic: gate.barricade, title: 'Av Kulübesi', text: 'Av Korusu\'nda. Kapıyı ateş yakar, korudaki balta kırar. Yangın içerideki kâğıda da sıçrar, balta sesi canavar çeker.' },
     { pic: gate.flame, title: 'Sönmez Alev', text: 'Buz ya da su söndürür.' },
     { pic: gate.plate, title: 'Ağırlık Kapısı', text: 'Levhaya en az 6 yüklük eşya bırak, kapı açık kalsın.' },
     { pic: gate.lever, title: 'Kollu Kapı', text: 'Kolu katın başka bir odasında bul ve çek.' },

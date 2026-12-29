@@ -1,7 +1,9 @@
 import { sfx } from './audio/sfx';
 import { BOOK_TIER_LABELS, computeWeaponGrip, CURSE_INFO, isEquippableCurseable, POTION_EFFECT_INFO, SCROLL_EFFECT_INFO, STARTER_OPTIONS } from './core/dungeon';
 import { Point } from './core/fov';
-import { canEquipInSlot, canReinforceArmor, canSharpenWeapon, canUpgradeTrinket, GameEngine, getItemRole, getWeaponScaleKind, isMeltableArmor, MAX_ENCHANT, MAX_MELTED_POWER, MELT_POWER_PER_PROT } from './core/game';
+import { MILESTONES, StatKey } from './core/milestones';
+import { drawRubble } from './render/escapefx';
+import { canEquipInSlot, canReinforceArmor, canSharpenWeapon, canUpgradeTrinket, GameEngine, getItemRole, getStatWeaponBonus, getWeaponScaleKind, isMeltableArmor, MAX_ENCHANT, MAX_MELTED_POWER, MELT_POWER_PER_PROT } from './core/game';
 import { getItemMaterialSpec, getMaterialSlotBg, getQualityLabel, getRobeElementSlotBg, isRobeSetVisual, MATERIAL_TIERS } from './core/materials';
 import { getFloorStone } from './core/biomes';
 import { DamageKind, FAMILIES, getDominationRestriction, KIND_RULES, KIND_SPECS } from './core/bestiary';
@@ -173,6 +175,9 @@ const stairsBtn = document.getElementById('stairsBtn')!;
 const forgeBtn = document.getElementById('forgeBtn')!;
 const merchantBtn = document.getElementById('merchantBtn')!;
 const masterBtn = document.getElementById('masterBtn')!;
+const escapeBtn = document.getElementById('escapeBtn')!;
+/** Dokunulan sütun: kovalanmıyorken de devirme düğmesi çıkar */
+let touchedPillar: Point | null = null;
 const tipToast = document.getElementById('tipToast')!;
 const merchantOverlay = document.getElementById('merchantOverlay')!;
 const merchantSub = document.getElementById('merchantSub')!;
@@ -478,9 +483,9 @@ const SLOT_PLACEHOLDER: Record<EquipSlotKey, SlotPlaceholderKind> = {
 };
 
 const STAT_TOOLTIPS: Record<string, [string, string]> = {
-  str: ['Güç', 'Her puan <strong>+5 can</strong> ve <strong>+2 yük</strong> verir.<br>Kılıç, balta, topuz ve yumruğun en yüksek hasarını 1 artırır. Hançer, mızrak, yay ve asada yarısı işler.'],
-  agi: ['Çeviklik', 'Her puan <strong>+%5 kaçınma</strong> ve <strong>+1 hız</strong> verir.<br>Hançer, mızrak ve yayın hasarını tam artırır. Kılıç, balta, topuz ve yumrukta yalnız en düşük hasarın yarısı kadar işler.'],
-  int: ['Zeka', 'Her puan <strong>+%8 büyü gücü</strong>, <strong>+5 mana</strong> ve <strong>+%5 büyü koruması</strong> verir.<br>Büyü kitapları belli bir Zeka ister. Asalarda tam hasar.'],
+  str: ['Güç', 'Her puan <strong>+5 can</strong> ve <strong>+2 yük</strong> verir.<br>Kılıç, balta, topuz ve yumruk Güç ile güçlenir.'],
+  agi: ['Çeviklik', 'Her puan <strong>+%3 kaçınma</strong>, her 3 puan <strong>+1 hız</strong> verir.<br>Hançer, mızrak ve yay Çeviklik ile güçlenir, puan başına <strong>+%2 kritik şansı</strong> kazanır.'],
+  int: ['Zeka', 'Her puan <strong>+%8 büyü gücü</strong>, <strong>+5 mana</strong> ve <strong>+%5 büyü koruması</strong> verir.<br>Büyü kitapları belli bir Zeka ister. Asalar Zeka ile güçlenir.'],
   hp: ['Can', 'Biterse ölürsün. Tokken ve yanında düşman yokken 10 turda 1 yenilenir.'],
   mp: ['Mana', 'Büyüler ve silah becerileri harcar. Tokken 4 turda 1 yenilenir.<br>Dostların yaşadıkça mananın bir kısmını mühürler.'],
   level: ['Seviye', 'Canavar yendikçe dolar. Her seviye <strong>+4 can</strong> ve <strong>1 özellik puanı</strong> verir.'],
@@ -847,6 +852,28 @@ function renderGroundPickupButton(): void {
   groundPickupWrap.classList.add('show');
 }
 
+/** Kovalanırken yanındaki kapıyı kilitleme ya da sütunu devirme düğmesi */
+function renderEscapeButton(busy: boolean): void {
+  const moves = busy ? [] : engine.getEscapeMoves();
+  const hunted = moves.length > 0 && engine.isHunted();
+  const move = moves.find((m) => touchedPillar && m.x === touchedPillar.x && m.y === touchedPillar.y) ?? (hunted ? moves[0] : undefined);
+  escapeBtn.classList.toggle('show', !!move);
+  if (!move) { touchedPillar = null; return; }
+  const key = engine.state.hero.inventory.filter((i) => i.kind === 'key').sort((a, b) => a.power - b.power)[0];
+  escapeBtn.textContent = move.kind === 'pillar' ? 'Sütunu devir' : 'Kapıyı kilitle';
+  if (move.kind === 'lock' && key) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 48;
+    drawItemIcon(cv.getContext('2d')!, key.visual, 48);
+    escapeBtn.prepend(cv);
+  }
+  escapeBtn.onclick = () => {
+    if (!engine.state.alive || isTransitioning || renderer.isAnimatingCombat()) return;
+    cancelWalk();
+    if (move.kind === 'lock' ? engine.lockDoor(move.x, move.y) : engine.pushPillar(move.x, move.y)) flushEventsAndSyncUI();
+  };
+}
+
 function syncHUD(): void {
   const s = engine.state;
   const h = s.hero;
@@ -936,6 +963,7 @@ function syncHUD(): void {
   }
   merchantBtn.classList.toggle('show', nearMerchant && !onStairs && !nearActiveForge && !nearActiveArmory && !nearBasin);
   masterBtn.classList.toggle('show', nearMaster && !onStairs && !nearActiveForge && !nearActiveArmory && !nearBasin && !nearMerchant);
+  renderEscapeButton(onStairs || nearActiveForge || nearActiveArmory || !!nearBasin || nearMerchant || nearMaster);
 
   syncModeSwitcherUI();
 
@@ -1016,10 +1044,27 @@ function showTablet(runes: number[]): void {
   }
 }
 
+/** Özellik kartının altı: eldeki silaha katkısı ve eşikler */
+function statCardExtra(key: StatKey): string {
+  const st = engine.getHeroStats();
+  const w = engine.getItemById(engine.state.hero.equipment.weapon);
+  const own = getStatWeaponBonus(w?.visual, st.str, st.int, st.agi);
+  const next = getStatWeaponBonus(w?.visual, st.str + (key === 'str' ? 2 : 0), st.int + (key === 'int' ? 2 : 0), st.agi + (key === 'agi' ? 2 : 0));
+  const lo = next.min - own.min, hi = next.max - own.max;
+  const hand = w ? engine.getItemDisplayName(w) : 'Boş el';
+  const gain = !lo && !hi ? 'Bu özellikten güçlenmez.'
+    : `2 puan daha verirsen ${[lo ? `en düşük hasarı ${lo}` : '', hi ? `en yüksek hasarı ${hi}` : ''].filter(Boolean).join(', ')} artar.`;
+  return `<p style="margin-top:8px"><strong>${hand}</strong>: ${gain}</p><ul class="tt-steps">${MILESTONES[key].map((m) => {
+    const on = st[key] >= m.at;
+    return `<li class="${on ? 'on' : ''}"><b>${m.at}</b><div><strong>${m.name}</strong><br>${m.text}<small>${on ? 'Açık' : `${m.at - st[key]} puan sonra açılır`}</small></div></li>`;
+  }).join('')}</ul>`;
+}
+
 function openStatTooltip(key: string): void {
   const entry = STAT_TOOLTIPS[key];
   if (!entry) return;
   let html = entry[1];
+  if (key === 'str' || key === 'agi' || key === 'int') html += statCardExtra(key);
   if (key === 'weight') {
     const load = equippedLoad(engine.getEquippedItems());
     if (load.length) html += `<ul class="tt-load">${load.map((l) => `<li><span>${l.name}</span><b>${l.weight}</b></li>`).join('')}</ul>`;
@@ -1961,10 +2006,11 @@ function buildStructuredStatBlock(item: Item): HTMLElement | null {
     primaryCls = 'def';
     passives.push(`Her zırh en fazla +${MAX_ENCHANT} seviyesine yükseltilebilir`);
   } else if (item.kind === 'key') {
-    primaryLabel = 'Sandık Anahtarı';
-    primaryVal = item.chestTier === 'diamond' ? 'Elmas Sandık' : 'Altın Sandık';
+    primaryLabel = item.chestTier ? 'Sandık Anahtarı' : 'Kapı Anahtarı';
+    primaryVal = item.chestTier === 'diamond' ? 'Elmas Sandık' : item.chestTier ? 'Altın Sandık' : 'Kapı kilitler';
     primaryCls = item.chestTier === 'diamond' ? 'mag' : 'gold';
-    passives.push('Kilitli sandığa yaklaşınca otomatik kullanılır');
+    if (item.chestTier) passives.push('Kilitli sandığa yaklaşınca otomatik kullanılır');
+    passives.push('Kapalı bir kapının yanında kapıyı kilitler. Canavar kapıyı kırarsa anahtar da kırılır');
   } else if (item.kind === 'potion' && item.potionColor) {
     const eff = engine.getIdentifiedPotionEffect(item);
     if (eff) {
@@ -2594,6 +2640,14 @@ function renderItemPopup(): void {
     });
   }
 
+  const lockable = item.kind === 'key' ? engine.getEscapeMoves().find((m) => m.kind === 'lock') : undefined;
+  if (lockable) addBtn('Kapıyı kilitle', 'primary', () => {
+    closeItemPopup();
+    closeSlotPicker();
+    closeBagOverlay();
+    if (engine.lockDoor(lockable.x, lockable.y, item.id)) flushEventsAndSyncUI();
+  });
+
   addBtn('Fırlat', '', () => {
     closeItemPopup();
     closeSlotPicker();
@@ -3092,7 +3146,7 @@ function renderDungeonMap(): void {
         mapCtx.moveTo(px, py + cell * 0.33); mapCtx.lineTo(px + cell, py + cell * 0.33);
         mapCtx.moveTo(px, py + cell * 0.67); mapCtx.lineTo(px + cell, py + cell * 0.67);
         mapCtx.stroke();
-      } else if (t === Tile.DoorClosed || t === Tile.DoorFrozen) {
+      } else if (t === Tile.DoorClosed || t === Tile.DoorFrozen || t === Tile.DoorLocked) {
         const horiz = (x > 0 && (f.tiles[y * f.width + (x - 1)] === Tile.Wall || f.tiles[y * f.width + (x - 1)] === Tile.SecretDoor))
           || (x < f.width - 1 && (f.tiles[y * f.width + (x + 1)] === Tile.Wall || f.tiles[y * f.width + (x + 1)] === Tile.SecretDoor));
         mapCtx.fillStyle = t === Tile.DoorFrozen ? '#8ef5ff' : '#d49042';
@@ -3148,6 +3202,13 @@ function renderDungeonMap(): void {
     } else if (st.tile === Tile.CoatBasin) {
       const bp = (f.roomProps ?? []).find((p) => p.kind === 'coat_basin' && p.x === st.x && p.y === st.y);
       if (bp?.oil) drawCoatBasin(mapCtx, cx - landmarkSz / 2, cy - landmarkSz / 2, landmarkSz, bp.oil, bp.used ? 0 : 1, -1, 0);
+    } else if (st.tile === Tile.DoorLocked) {
+      mapCtx.save();
+      mapCtx.translate(cx - landmarkSz / 2, cy - landmarkSz / 2);
+      drawItemIcon(mapCtx, (f.blocks ?? []).find((b) => b.x === st.x && b.y === st.y)?.key?.visual ?? 'key_rusty', landmarkSz);
+      mapCtx.restore();
+    } else if (st.tile === Tile.Rubble) {
+      drawRubble(mapCtx, cx - landmarkSz / 2, cy - landmarkSz / 2, landmarkSz, 1, 1, st.x + st.y);
     } else if (st.tile >= Tile.Barricade) {
       drawTrialMarker(mapCtx, f, st.x, st.y, cx - landmarkSz / 2, cy - landmarkSz / 2, landmarkSz);
     } else if (st.tile === Tile.TrapRevealed) {
@@ -4317,6 +4378,12 @@ function handleTapTile(tile: Point): void {
     }
   }
 
+  if (distCheb === 1 && engine.getTile(tile.x, tile.y) === Tile.Pillar) {
+    cancelWalk();
+    touchedPillar = tile;
+    syncHUD();
+    return;
+  }
   if (distCheb <= 1) {
     cancelWalk();
     const res = executeStep(tile.x, tile.y, isSpeedStepReady());

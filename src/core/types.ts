@@ -1,3 +1,4 @@
+import type { MilestoneId } from './milestones';
 import type { FloorTrial, StagePlan } from './trials';
 
 export enum Tile {
@@ -42,7 +43,9 @@ export enum Tile {
   Barricade = 39, // Sınav odası: kütük barikat (ateş yakar, balta parçalar)
   FlameGate = 40, // Sınav odası: sönmez alev (buz ya da su söndürür)
   IronGate = 41, // Sınav odası: demir kapı (levha, kol ya da rünlerle kalkar)
-  TrialStone = 42, // Sınav nesnesi: kol, rün taşı, kitabe (üstünden geçilmez)
+  TrialStone = 42,
+  DoorLocked = 43,
+  Rubble = 44, // Sınav nesnesi: kol, rün taşı, kitabe (üstünden geçilmez)
 }
 
 export type GameDifficulty = 'easy' | 'normal' | 'hard';
@@ -203,7 +206,7 @@ export type EnemyKind =
 /** Olay günlüğündeki bilgi satırlarının başı */
 export const INFO_MARK = 'Bilgi › ';
 
-export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack';
+export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack' | 'search' | 'lock_door' | 'pillar' | 'hide' | 'bait';
 export type TrialTipId = `trial_${TrialId}`;
 
 export interface MerchantOffer {
@@ -318,6 +321,17 @@ export interface Enemy {
   /** Duelist key-theft rage countdown (5-6 turns warning/swearing before attacking!) */
   angryTurns?: number;
   stolenKeyTier?: 'gold' | 'diamond';
+  /** Son gördüğü yerde seni bulamadı, birkaç tur çevreyi arar */
+  searchTurns?: number;
+  searchGoal?: { x: number; y: number };
+  /** Üst üste yerinden kıpırdayamadığı tur */
+  stuckTurns?: number;
+  bashTurn?: number;
+  /** Yerdeki ete gidiyor ya da yiyor */
+  eating?: { id: number; hp: number; turns: number };
+  refusesBait?: boolean;
+  calledHelp?: boolean;
+  retreatTurns?: number;
   /** Elemental & control status effects */
   burnTurns?: number;
   /** Yanmanın tur başına hasarı; onu başlatan ateşten gelir */
@@ -618,7 +632,7 @@ export type VisualStyleId =
   | 'food_ration' | 'food_apple' | 'food_raw_meat' | 'food_cooked_meat'
   | 'scroll_cyan' | 'scroll_kael' | 'scroll_vorn' | 'scroll_syr' | 'scroll_thul' | 'scroll_oth' | 'scroll_nyx'
   | 'weight_stone' | 'key_shard_1' | 'key_shard_2' | 'whetstone_rough' | 'whetstone_fine' | 'armorkit_rough' | 'armorkit_fine'
-  | 'key_gold' | 'key_diamond' | 'gold' | 'chest' | 'chest_gold' | 'chest_diamond' | 'chest_food';
+  | 'key_gold' | 'key_diamond' | 'key_rusty' | 'gold' | 'chest' | 'chest_gold' | 'chest_diamond' | 'chest_food';
 
 export type WeaponPhilosophy = 'balanced' | 'ceiling' | 'fixed' | 'tight' | 'heavy_balanced';
 export type ArmorPhilosophy = 'ceiling' | 'balanced';
@@ -731,6 +745,10 @@ export interface Item {
   rarity?: 'common' | 'rare' | 'memory';
   chestTier?: ChestTier; // For chests ('normal' | 'gold' | 'diamond') and matching keys ('gold' | 'diamond')!
   belongsToDuelist?: boolean; // Düellocu Odası'ndaki anahtar: alınca düellocu kızar
+  /** Avcının kütüğe sapladığı balta */
+  inStump?: boolean;
+  /** Kahramanın bıraktığı et: et yiyen canavarları çeker */
+  bait?: boolean;
   trialClue?: boolean; // Sınavın çözümü: kırılmaz, alınca iksirin adı öğrenilir
   trialReward?: TrialRewardId; // Anahtarsız sandığın içindekilerin türü
   /** Başında uyuyan bekçi: eşya alınınca uyanır */
@@ -932,6 +950,14 @@ export interface Hero {
   oilHpPenalty?: number;
   /** Kan mühürlü sandıklara verilen azami can; geri gelmez */
   bloodPrice?: number;
+  /** Duyurulmuş özellik eşikleri */
+  milestonesSeen?: MilestoneId[];
+  /** Çimenlerin arasında kıpırdamadan duruyor */
+  hidden?: boolean;
+  /** Bir kez itilmiş, devrilmek üzere olan sütun ("x,y") */
+  pillarPush?: string;
+  /** Karşı Hamle: bu tura kadar ilk vuruş kritik */
+  counterUntil?: number;
   bloodCurseStacks?: number;
   inventory: Item[];
   learnedSpells?: LearnedSpell[];
@@ -1042,6 +1068,14 @@ export interface GameEvent {
     | 'item_fling'
     | 'gate_open'
     | 'gate_close'
+    | 'door_lock'
+    | 'door_bash'
+    | 'door_break'
+    | 'pillar_push'
+    | 'pillar_fall'
+    | 'rubble_clear'
+    | 'bait_eat'
+    | 'hide'
     | 'trial_lever'
     | 'trial_rune'
     | 'trial_tablet'
@@ -1116,6 +1150,8 @@ export interface GameEvent {
   /** Tür çarpanı (1 = düz): yazı rengini ve sesini belirler */
   affinity?: number;
   zeroReason?: 'miss' | 'blocked' | 'evaded' | 'stopped';
+  /** Kapının ya da molozun kalan dayanımı, 0-1 */
+  left?: number;
   weaponVisual?: VisualStyleId;
   weaponGrip?: '1h' | '2h';
   killed?: boolean;
@@ -1156,6 +1192,15 @@ export type FloorLayoutId =
   | 'foundry_line'
   | 'shifting';
 
+export interface FloorBlock {
+  x: number;
+  y: number;
+  hp: number;
+  max: number;
+  /** Kilitte duran anahtar */
+  key?: Item;
+}
+
 export interface OneWayDoor {
   x: number;
   y: number;
@@ -1163,6 +1208,8 @@ export interface OneWayDoor {
   openDx: number;
   openDy: number;
   unlocked?: boolean;
+  /** Önden denendi: yol artık buradan çizilmez */
+  tried?: boolean;
 }
 
 export interface DungeonFloor {
@@ -1193,6 +1240,8 @@ export interface DungeonFloor {
   rooms: RoomPlacementMeta[]; // Room metadata for room-entry mechanics & inspection
   hazards: TileHazard[];   // Active fire / frost / heal / mana tiles on the floor
   fireWaves: FireWave[];   // Expanding circular fire waves from shattered Fire Potions
+  /** Kilitlenen kapılar ve devrilen sütunların molozu */
+  blocks?: FloorBlock[];
   doorHp: Record<string, number>; // Remaining HP of frozen doors ("x,y" -> hp)
   decals: Record<string, TileDecal>; // Persistent floor/water decals ("x,y" -> 'ash' | 'ice_shards'); water cleans ash!
   sewerDrains: Array<{ x: number; y: number }>; // Wall-mounted sewer grates pouring water into rooms!

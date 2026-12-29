@@ -253,7 +253,7 @@ export function getFloorRoster(depth: number): Array<{ kind: EnemyKind; weight: 
 }
 
 /** Kat küçüldükçe canavar da azalır; her biri o ölçüde çok deneyim verir ki aşama sonu seviyesi değişmesin. */
-export const FLOOR_SCALE = 0.72;
+export const FLOOR_SCALE = 0.56;
 
 /** Tehdit bütçesi [en az, en çok]: biom içinde tırmanır, yeni bioma girerken düşer. */
 const THREAT: Record<1 | 2 | 3 | 4 | 5, Array<[number, number]>> = {

@@ -89,6 +89,14 @@ export function getEnemyScale(depth: number): number {
   return 1.12 + Math.min(d - 1, 5) * 0.17 + Math.max(0, d - 6) * 0.10;
 }
 
+/** Canavar az ama her biri tehlikeli: vuruş katla sertleşir, ilk kat alıştırır. */
+export function getEnemyDamageMul(depth: number): number {
+  return [1, 1.15, 1.3, 1.4, 1.5][Math.max(0, depth)] ?? 1.6;
+}
+
+/** Yanlış silah: dirençli olduğu kesme, delme ya da ezme bu kadar işler (tabloda 0.5 yazar). */
+const PHYS_RESIST = 0.4;
+
 export interface KindSpec {
   family: FamilyId | null; // null: kukla
   /** Kat tehdit bütçesinden kaç puan yer. 1 = tek başına bir sıçan. */
@@ -209,7 +217,8 @@ export function getAffinity(enemy: Enemy, dmg: DamageKind): number {
     const own: DamageKind = enemy.bossPhase === 2 ? 'dark' : 'light';
     return dmg === own ? 0.5 : 1.5;
   }
-  const base = getBaseAffinity(enemy.kind, dmg);
+  const raw = getBaseAffinity(enemy.kind, dmg);
+  const base = raw === 0.5 && (dmg === 'slash' || dmg === 'pierce' || dmg === 'crush') ? PHYS_RESIST : raw;
   return enemy.isBoss ? softenForBoss(base) : base;
 }
 

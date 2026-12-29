@@ -10,6 +10,7 @@ import { defaultVisualWeaponWeight, drawArrowGraphic, drawChestAnimated, drawDea
 import { compactFloatText, drawFloatIcon, FloatIcon } from './floatfx';
 import { BASIN_GLOW, drawCoatBasin, drawPoisonOverlay, fxDrawIn, fxOilHit } from './coatfx';
 import { WEAPON_OILS } from '../core/oils';
+import { drawDoorCracks, drawHideGrass, drawLockKey, drawPillarCrack, drawRubble, drawSearchMark, drawStump, fxPillarFall, fxRubbleBurst, PILLAR_FALL_HIT } from './escapefx';
 import { drawBloodSeal, drawFlameGate, drawHutRoof, drawIronGate, drawLever, drawPlate, drawRuneStone, drawTablet, drawWoodDoor, fxBloodPrice, fxGate, fxShardJoin, paintLogWall } from './trialfx';
 import { GOLEM_FOOTFALL, GOLEM_STEP_DUR, GolemPose, golemSettle, golemTravel } from './golem';
 import { BOTTLE_FREEZE_BREAK, flightPose, fxBottleFreeze, fxPaperBurn, ItemFlight } from './itemfx';
@@ -309,6 +310,7 @@ interface DeathRemnant {
 }
 
 interface EnemyVisualState {
+  searchEase?: number;
   /** Unutulmuş Yankı ölürken de son rengini korusun */
   remembered?: string;
   x: number;
@@ -509,6 +511,11 @@ export class HybridDungeonRenderer {
   private shownTiles: Uint8Array | null = null;
   /** Sınav nesnelerinin 0-1 geçişi (engeller eksi anahtarla) */
   private trialEase = new Map<number, number>();
+  /** Kilitteki anahtar ya da moloz: eksi değer beklemede, 1 yerleşmiş */
+  private blockEase = new Map<string, number>();
+  private tileShake = new Map<string, { age: number; dx: number; dy: number }>();
+  private hideEase = 0;
+  private keyOuts: Array<{ x: number; y: number; visual: string; age: number }> = [];
   private runeShake = 0;
   /** Usta hareketi önce kendisi gösterir */
   private masterDrill: { id: SkillAnimId; age: number; facing: 1 | -1 } | null = null;
@@ -680,6 +687,9 @@ export class HybridDungeonRenderer {
     this.tileCovers = [];
     this.shownTiles = null;
     this.trialEase.clear();
+    this.blockEase.clear();
+    this.tileShake.clear();
+    this.hideEase = 0;
     this.runeShake = 0;
     this.masterDrill = null;
     for (const fd of [...(state.floor.lightZones ?? []), ...(state.floor.vortices ?? []), ...(state.floor.tsunamis ?? [])]) this.fieldAge.set(fd.id, 9);
@@ -1269,6 +1279,64 @@ export class HybridDungeonRenderer {
       } else if (ev.type === 'shard_join') {
         this.addFx(fxShardJoin(ev.x, ev.y, ev.value === 3));
         this.schedule(0.3, () => sfx.runeTouch(true, ev.value === 3 ? 4 : 1));
+      } else if (ev.type === 'door_lock') {
+        const key = `${ev.x},${ev.y}`;
+        this.heroInteractTimer = 0.24;
+        sfx.keyTurn(!!ev.good);
+        if (!ev.good) this.blockEase.set(key, 0);
+        else if (ev.itemVisual) this.keyOuts.push({ x: ev.x, y: ev.y, visual: ev.itemVisual, age: 0 });
+      } else if (ev.type === 'door_bash' || ev.type === 'door_break' || ev.type === 'rubble_clear') {
+        const byHero = ev.phase === 'hero', dx = ev.x - (ev.fromX ?? ev.x), dy = ev.y - (ev.fromY ?? ev.y);
+        const at = byHero ? 0.12 : enemyAt(ev), hit = byHero ? at : at + 0.16;
+        if (byHero) this.heroInteractTimer = 0.24;
+        else this.schedule(at, () => {
+          const evis = this.enemyVis.get(ev.actorId ?? -1);
+          if (evis) evis.lunge = { dx: dx * 0.36, dy: dy * 0.36, age: 0, duration: 0.32 };
+        });
+        if (ev.type === 'door_break') this.coverTiles('door', state, [{ x: ev.x, y: ev.y }], ev.x, ev.y, hit);
+        const heard = state.floor.visible[ev.y * state.floor.width + ev.x] === 1 || Math.hypot(ev.x - state.hero.x, ev.y - state.hero.y) < 9;
+        this.schedule(hit, () => {
+          if (!heard) return;
+          if (ev.type === 'door_break') {
+            sfx.woodSplit();
+            this.addFx(fxDoorSplit(ev.x + 0.5, ev.y + 0.5, dx, dy));
+            this.triggerShake(dx, dy, 4, 0.16);
+          } else if (ev.type === 'rubble_clear') {
+            sfx.rubbleHit();
+            this.addFx(fxRubbleBurst(ev.x, ev.y, dx, dy, 9));
+          } else {
+            this.tileShake.set(`${ev.x},${ev.y}`, { age: 0, dx, dy });
+            if (ev.good) sfx.doorBash(); else { sfx.rubbleHit(); this.addFx(fxRubbleBurst(ev.x, ev.y, dx, dy, 3)); }
+          }
+          this.addFx(fxDust(ev.x + 0.5, ev.y + 0.85, dx, dy, ev.type === 'door_break' ? 8 : 3, 1.1));
+        });
+      } else if (ev.type === 'pillar_push') {
+        this.heroInteractTimer = 0.24;
+        sfx.stoneGrind();
+        this.tileShake.set(`${ev.x},${ev.y}`, { age: -0.06, dx: ev.x - (ev.fromX ?? ev.x), dy: ev.y - (ev.fromY ?? ev.y) });
+        this.addFx(fxDust(ev.x + 0.5, ev.y + 0.9, ev.x - (ev.fromX ?? ev.x), ev.y - (ev.fromY ?? ev.y), 4, 0.9), 0.06);
+      } else if (ev.type === 'pillar_fall') {
+        const dx = ev.x - (ev.fromX ?? ev.x), dy = ev.y - (ev.fromY ?? ev.y), tiles = ev.areaTiles ?? [];
+        this.heroInteractTimer = 0.24;
+        sfx.stoneGrind();
+        this.addFx(fxPillarFall(ev.x, ev.y, dx, dy, tiles.length - 1));
+        for (const p of tiles) this.blockEase.set(`${p.x},${p.y}`, -PILLAR_FALL_HIT);
+        this.schedule(PILLAR_FALL_HIT, () => {
+          sfx.quakeSlam();
+          this.triggerShake(dx, dy || 1, 6.2, 0.24);
+          for (const p of tiles) { this.addMark(state, p.x, p.y, 'crack', 1); this.bendGrassAround(state, p.x, p.y, 1); }
+        });
+      } else if (ev.type === 'bait_eat') {
+        if (state.floor.visible[ev.y * state.floor.width + ev.x] !== 1) continue;
+        this.schedule(enemyAt(ev), () => {
+          sfx.foodCrunch();
+          const evis = this.enemyVis.get(ev.actorId ?? -1), en = state.enemies.find((o) => o.id === ev.actorId);
+          if (evis && en) evis.lunge = { dx: (ev.x - en.x) * 0.22, dy: (ev.y - en.y) * 0.22 + 0.08, age: 0, duration: 0.34 };
+          this.spawnBurst(ev.x + 0.5, ev.y + 0.6, '#b0563f', ev.good ? 6 : 3);
+        });
+      } else if (ev.type === 'hide') {
+        sfx.grassRustle();
+        this.bendGrassAround(state, ev.x, ev.y, 1);
       } else if (ev.type === 'gate_close') {
         sfx.gateClose();
       } else if (ev.type === 'trial_lever') {
@@ -4357,6 +4425,8 @@ export class HybridDungeonRenderer {
       if (f.explored[idx] !== 1) continue;
       // Hide newly dropped monster loot until the monster's death animation settles (2.1)!
       if (this.itemFlights.has(item.id)) continue;
+      // Atılan eşya yere varana dek yalnız havada görünür.
+      if (this.thrownItems.some((ti) => ti.visual === item.visual && Math.floor(ti.x2) === item.x && Math.floor(ti.y2) === item.y)) continue;
       const dropHide = this.hiddenDrops.get(item.id);
       if (dropHide && dropHide.delay > 0) continue;
       const dropRevealAlpha = dropHide ? Math.min(1, dropHide.fadeAge / 0.28) : 1;
@@ -4395,6 +4465,7 @@ export class HybridDungeonRenderer {
         ctx.fill();
       }
       ctx.translate(ix + (this.tileCssPx - iconSize) / 2, iy + (this.tileCssPx - iconSize) / 2 + bob - (isChest ? 4 : 2));
+      if (item.inStump) drawStump(ctx, iconSize);
       drawItemIcon(ctx, item.visual, iconSize, item.quality ?? -1, potEff, item.bonusElement, item.bookTier ?? 1, scrEff);
       if (item.priceLock) drawBloodSeal(ctx, iconSize / 2, iconSize * 0.5, iconSize * 0.9);
       if (item.enchant && item.enchant > 0) {
@@ -4762,6 +4833,37 @@ export class HybridDungeonRenderer {
       else drawIronGate(ctx, px, py, ts, up * up);
       ctx.restore();
     }
+
+    for (const b of f.blocks ?? []) {
+      const idx = b.y * f.width + b.x, key = `${b.x},${b.y}`, was = this.blockEase.get(key) ?? 1;
+      const k = Math.min(1, was < 0 ? Math.min(0.001, was + dt) : was + dt / (b.key ? 0.34 : 0.14));
+      this.blockEase.set(key, k);
+      if (f.explored[idx] !== 1) continue;
+      const [px, py] = tileToCss(b.x, b.y), sh = this.tileShake.get(key);
+      const push = sh && sh.age > 0 ? Math.sin(sh.age * 62) * Math.exp(-sh.age * 13) * this.tileCssPx * 0.09 : 0;
+      const ox = push * (sh?.dx || 0), oy = push * (sh?.dy || 0);
+      ctx.save();
+      if (f.visible[idx] !== 1) ctx.globalAlpha = 0.42;
+      if (f.tiles[idx] === Tile.DoorLocked) {
+        if (push) ctx.drawImage(this.floorCacheCanvas, b.x * PIX_TILE, b.y * PIX_TILE, PIX_TILE, PIX_TILE, px + ox, py + oy, this.tileCssPx, this.tileCssPx);
+        drawDoorCracks(ctx, px + ox, py + oy, this.tileCssPx, b.hp / b.max);
+        if (b.key) drawLockKey(ctx, px + ox, py + oy, this.tileCssPx, b.key.visual, Math.max(0, k));
+      } else drawRubble(ctx, px + ox, py + oy, this.tileCssPx, Math.max(0, k), b.hp / b.max, b.x * 3.1 + b.y * 7.3);
+      ctx.restore();
+    }
+    for (const [key, sh] of this.tileShake) if ((sh.age += dt) > 0.4) this.tileShake.delete(key);
+    if (state.hero.pillarPush) {
+      const [x, y] = state.hero.pillarPush.split(',').map(Number), [px, py] = tileToCss(x, y), sh = this.tileShake.get(state.hero.pillarPush);
+      if (f.tiles[y * f.width + x] === Tile.Pillar && f.explored[y * f.width + x] === 1) drawPillarCrack(ctx, px + (sh && sh.age > 0 ? Math.sin(sh.age * 50) * Math.exp(-sh.age * 10) * 2 : 0), py, this.tileCssPx);
+    }
+    this.keyOuts = this.keyOuts.filter((q) => {
+      q.age += dt;
+      const p = q.age / 0.3;
+      if (p >= 1) return false;
+      const [px, py] = tileToCss(q.x, q.y);
+      ctx.save(); ctx.globalAlpha = 1 - p * p; drawLockKey(ctx, px, py, this.tileCssPx, q.visual, 1 - p); ctx.restore();
+      return true;
+    });
 
     // Helper to place a 100x100 illustrated figure grounded firmly on tile (tx, ty)
     const drawEntityAt = (tx: number, ty: number, drawFn: (c: CanvasRenderingContext2D) => void) => {
@@ -5457,6 +5559,9 @@ export class HybridDungeonRenderer {
         ctx.fillText('zZ', ex + this.tileCssPx - 14, ey + 6 - Math.sin(t * 3) * 2);
       } else if (v.shownStun > 0) {
         drawStunOrbitStars(ex + this.tileCssPx / 2, ey - 1);
+      } else if ((e.searchTurns ?? 0) > 0) {
+        v.searchEase = Math.min(1, (v.searchEase ?? 0) + dt / 0.18);
+        drawSearchMark(ctx, ex + this.tileCssPx / 2, ey - 6, v.searchEase, t);
       } else if (e.charging) {
         ctx.fillStyle = '#ff4268';
         ctx.font = 'bold 13px sans-serif';
@@ -5646,6 +5751,8 @@ export class HybridDungeonRenderer {
       }
       if (whirlC && this.whirlAge > 0.11) drawWhirlSweep(ctx, whirlC[0], whirlC[1], this.tileCssPx, this.whirlPhi, whirlK, true, state.hero.facing === -1 ? -1 : 1);
       const [hex, hey] = tileToCss(heroX, heroY);
+      this.hideEase = Math.max(0, Math.min(1, this.hideEase + (state.hero.hidden ? dt / 0.22 : -dt / 0.16)));
+      drawHideGrass(ctx, hex, hey, this.tileCssPx, this.hideEase, t);
       drawEntityStatusOverlay(hex, hey, state.hero.burnTurns ?? 0, state.hero.chillTurns ?? 0, state.hero.frozenTurns ?? 0);
       if (this.castView && this.castView.release === null) {
         const ts = this.tileCssPx;
@@ -7489,11 +7596,12 @@ export class HybridDungeonRenderer {
     const at = (tx: number, ty: number): Tile => {
       if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height) return Tile.Void;
       const tl = f.tiles[ty * f.width + tx] as Tile;
-      return tl === Tile.CoatBasin ? under(tx, ty) : tl >= Tile.Barricade ? Tile.Floor : tl;
+      return tl === Tile.CoatBasin ? under(tx, ty) : tl === Tile.DoorLocked ? Tile.DoorClosed : tl >= Tile.Barricade ? Tile.Floor : tl;
     };
     if (tile === Tile.CoatBasin) tile = under(gx, gy);
     // Engeller ve sınav taşları zeminin üstüne ayrıca çizilir.
-    if (tile >= Tile.Barricade) tile = Tile.Floor;
+    if (tile === Tile.DoorLocked) tile = Tile.DoorClosed;
+    else if (tile >= Tile.Barricade) tile = Tile.Floor;
     const isOpen = (tt: Tile) => tt !== Tile.Void && tt !== Tile.Wall && tt !== Tile.SecretDoor;
 
     // SecretDoor looks 100% IDENTICAL to Wall until revealed by Search!

@@ -7137,6 +7137,19 @@ function drawItemInk48(ctx: CanvasRenderingContext2D, visual: VisualStyleId, siz
       drawGlintStar(ctx, 38, 9, 4.5, '#ffffff');
       break;
     }
+    case 'key_rusty': {
+      for (const [c, w] of [[INK, 8], ['#8a5230', 4.4]] as const) {
+        ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(29, 19); ctx.lineTo(9, 39); ctx.stroke();
+      }
+      ctx.fillStyle = '#8a5230';
+      ctx.beginPath(); ctx.moveTo(10, 36); ctx.lineTo(16, 43); ctx.lineTo(20, 39); ctx.lineTo(14, 33); ctx.closePath(); ctx.fill(); stroke(2.1);
+      ctx.strokeStyle = INK; ctx.lineWidth = 8.6; ctx.beginPath(); ctx.arc(34, 14, 7.2, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#a8673c'; ctx.lineWidth = 4.4; ctx.beginPath(); ctx.arc(34, 14, 7.2, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#d9a077'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(34, 14, 8.2, 3.5, 5.1); ctx.moveTo(24, 22.6); ctx.lineTo(18, 28.6); ctx.stroke();
+      ctx.fillStyle = '#5c3019';
+      for (const [rx, ry] of [[22, 27], [16, 34], [39, 18], [29, 10]]) { ctx.beginPath(); ctx.arc(rx, ry, 1.5, 0, Math.PI * 2); ctx.fill(); }
+      break;
+    }
     case 'key_shard_1':
     case 'key_shard_2': {
       // Elmas Anahtar'ın kırığı: eksik parçaların yeri kesik çizgiyle belli

@@ -1,6 +1,6 @@
 import { isWalkableTile } from './fov';
 import { getQualityMaterial, ROBE_ELEMENTS, ROBE_ELEMENT_STYLES } from './materials';
-import { getEnemyScale, KIND_SPECS } from './bestiary';
+import { getEnemyDamageMul, getEnemyScale, KIND_SPECS } from './bestiary';
 import { ENEMY_PACKS, getExitGuard, getBiome, getFloorStep, getFloorTerrain, pickEnemyWithin } from './biomes';
 import {
   assignControlledRoomMechanics,
@@ -241,6 +241,7 @@ export function createShuffledPotionSession(): {
 
 export function createEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: number, y: number): Enemy {
   const e = buildEnemyForDepth(kind, depth, id, x, y);
+  if (kind !== 'shadow_servant' && kind !== 'dummy' && !e.isBoss) e.dmg = Math.round(e.dmg * getEnemyDamageMul(depth));
   const spec = KIND_SPECS[kind];
   if (spec) {
     e.str = e.str ?? spec.str;
@@ -1233,10 +1234,10 @@ export const WEAPON_CATALOG: WeaponBlueprint[] = [
   { visual: 'runeblade', name: 'Kısa Kılıç', desc: 'Hafif ve dengeli tek el kesme kılıcı.', dmgType: 'slash', minDmg: 3, maxDmg: 6, weight: 4, minQuality: -3, rarity: 'common' },
   { visual: 'sword_curved', name: 'Eğri Kılıç', desc: 'Kılıç felsefesine aykırı: geniş aralıkla erken 7 kesme tavanı ve +%10 kritik şansı.', dmgType: 'slash', minDmg: 2, maxDmg: 7, weight: 5, bonusCritChance: 10, minQuality: -3, rarity: 'common' },
   { visual: 'greatsword', name: 'Şövalye Kılıcı', desc: 'Çelik ve üzeri dövülen güçlü taban-tavan dengeli şövalye kılıcı.', dmgType: 'slash', minDmg: 4, maxDmg: 7, weight: 7, minQuality: -1, rarity: 'rare' },
-  { visual: 'sword_special', name: 'Ay Hilali Kılıcı', desc: 'Ay Çeliği ve üzeri geniş savurmalı seçkin çift el hilal kılıç.', dmgType: 'slash', minDmg: 5, maxDmg: 8, weight: 8, weaponTrait: 'cleave', minQuality: 1, isSpecial: true, rarity: 'memory' },
+  { visual: 'sword_special', name: 'Ay Hilali Kılıcı', desc: 'Geniş savuran çift el hilal kılıç. Güç ve Zeka ile güçlenir.', dmgType: 'slash', minDmg: 5, maxDmg: 8, weight: 8, weaponTrait: 'cleave', minQuality: 1, isSpecial: true, rarity: 'memory' },
   // Mızraklar (Bronz Tavan: 6 · Delme · Menzil 2 · Odak: Tavan · Ters: Sabit · >=4 Yük Çift El)
   { visual: 'spear', name: 'Avcı Mızrağı', desc: 'Hafif ve tek elle seri dürten 2 kare delme mızrağı.', dmgType: 'pierce', minDmg: 2, maxDmg: 5, weight: 3, range: 2, minQuality: -3, rarity: 'common' },
-  { visual: 'trident', name: 'Üç Dişli Zıpkın', desc: 'Mızrak felsefesine aykırı: 2 kare menzilde her vuruşta sabit delme hasarı verir.', dmgType: 'pierce', minDmg: 3, maxDmg: 3, weight: 4, range: 2, minQuality: -2, rarity: 'rare' },
+  { visual: 'trident', name: 'Üç Dişli Zıpkın', desc: '2 kareden her vuruşta aynı hasarı verir. Güç ve Çeviklik ile güçlenir.', dmgType: 'pierce', minDmg: 3, maxDmg: 3, weight: 4, range: 2, minQuality: -2, rarity: 'rare' },
   { visual: 'halberd', name: 'Savaş Kargısı', desc: 'Çelik ve üzeri 2 kare menzilli yüksek tavanlı çift el kargı.', dmgType: 'pierce', minDmg: 2, maxDmg: 6, weight: 5, range: 2, minQuality: -1, rarity: 'rare' },
   { visual: 'dragon_lance', name: 'Ejder Mızrağı', desc: 'Ay Çeliği ve üzeri 2 kare menzilli, zırh delen seçkin turnuva mızrağı.', dmgType: 'pierce', minDmg: 3, maxDmg: 6, weight: 6, range: 2, weaponTrait: 'pierce_armor', minQuality: 1, isSpecial: true, rarity: 'memory' },
   // Baltalar (Bronz Tavan: 12 · Kesme · Savurma · Odak: Tavan · Ters: Yakın Denge · >=8 Yük Çift El)
@@ -1253,7 +1254,7 @@ export const WEAPON_CATALOG: WeaponBlueprint[] = [
   { visual: 'dagger', name: 'Avcı Hançeri', desc: '2 Yük ile en hafif silah; -1 Gürültü ve suikast kritik bonusu.', dmgType: 'pierce', minDmg: 2, maxDmg: 6, weight: 2, weaponTrait: 'backstab', bonusStealth: 1, minQuality: -3, rarity: 'common' },
   { visual: 'dagger_stiletto', name: 'Stiletto', desc: 'Bıçak felsefesine aykırı: dar ve tutarlı aralıkla zırh delen ince kama.', dmgType: 'pierce', minDmg: 3, maxDmg: 4, weight: 3, weaponTrait: 'pierce_armor', minQuality: -2, rarity: 'rare' },
   { visual: 'dagger_assassin', name: 'Suikastçı Hançeri', desc: 'Çelik ve üzeri çentikli yüksek tavanlı delme hançeri (-1 Gürültü).', dmgType: 'pierce', minDmg: 2, maxDmg: 7, weight: 4, weaponTrait: 'backstab', bonusStealth: 1, minQuality: -1, rarity: 'rare' },
-  { visual: 'dagger_kris', name: 'Kıvrık Kris', desc: 'Ay Çeliği ve üzeri her zaman tek el kalan dalgalı tören hançeri (-2 Gürültü).', dmgType: 'pierce', minDmg: 3, maxDmg: 7, weight: 5, weaponTrait: 'backstab', bonusStealth: 2, minQuality: 1, isSpecial: true, rarity: 'memory' },
+  { visual: 'dagger_kris', name: 'Kıvrık Kris', desc: 'Dalgalı tören hançeri, adımını sessizleştirir. Çeviklik ve Zeka ile güçlenir.', dmgType: 'pierce', minDmg: 3, maxDmg: 7, weight: 5, weaponTrait: 'backstab', bonusStealth: 2, minQuality: 1, isSpecial: true, rarity: 'memory' },
   // Yumruk Silahları (Bronz Tavan: 9 · Ezme · Odak: İstikrarlı Denge · Ters: Tavan · >=8 Yük İki Ele Takılır)
   { visual: 'fist_knuckle', name: 'Savaş Muştası', desc: 'Hafif ve istikrarlı tek el zırh delen dövüş muştası.', dmgType: 'crush', minDmg: 3, maxDmg: 5, weight: 4, weaponTrait: 'pierce_armor', minQuality: -3, rarity: 'common' },
   { visual: 'fist_claw', name: 'Dikenli Pençe', desc: 'Yumruk felsefesine aykırı: iki elde üçlü pençeyle 9 tavan ve +%10 kritik şansı.', dmgType: 'crush', minDmg: 1, maxDmg: 9, weight: 8, weaponTrait: 'pierce_armor', bonusCritChance: 10, minQuality: -2, rarity: 'rare' },
@@ -1982,6 +1983,14 @@ export function createKeyItem(id: number, tier: 'gold' | 'diamond', x?: number, 
   };
   if (x !== undefined && y !== undefined) { it.x = x; it.y = y; }
   return it;
+}
+
+/** Sandık açmaz, yalnız kapı kilitler. */
+export function createRustyKey(id: number, x?: number, y?: number): Item {
+  return {
+    id, kind: 'key', visual: 'key_rusty', name: 'Paslı Anahtar', rarity: 'common', power: 0, qty: 1, x, y,
+    desc: 'Sandıklara uymaz ama kapıları kilitler.',
+  };
 }
 
 export function createChestItem(
@@ -2899,6 +2908,12 @@ export function generateFloor(
         if (sp) items.push(createFoodItem(nextId++, food as Parameters<typeof createFoodItem>[1], n, sp.x, sp.y));
       }
     }
+    if (t.hut) {
+      // İki yol da açık: koruda bir balta, başka odada bir Ateş İksiri
+      const grove = rooms.find((r) => inRoom(r, t.x - t.dx, t.y - t.dy));
+      const sp = grove && freeSpotInRoom(grove);
+      if (sp) items.push(Object.assign(createStarterItem({ id: 'axe' }, nextId++), { x: sp.x, y: sp.y, inStump: true }));
+    }
     if (getTile(mid.x, v.y - 1) === Tile.Wall && !t.hut) torches.push({ x: mid.x, y: v.y - 1 });
     if (t.id === 'lever' || t.id === 'runes') return;
     const away = rooms.filter((r) => !inRoom(r, t.x - t.dx, t.y - t.dy) && r.roomType !== 'duelist_hall' && r.roomType !== 'feast_grove');
@@ -3184,6 +3199,13 @@ export function generateFloor(
     if (fSpot) {
       items.push(createFoodItem(nextId++, 'ration', 1, fSpot.x, fSpot.y));
     }
+  }
+
+  // Kovalanırken kapı kilitlemek için
+  if (Math.random() < 0.5) {
+    const kRooms = foodRooms.filter((r) => r.roomType !== 'duelist_hall');
+    const kSpot = kRooms.length > 0 ? freeSpotInRoom(pick(kRooms)) : null;
+    if (kSpot) items.push(createRustyKey(nextId++, kSpot.x, kSpot.y));
   }
 
   // HIDDEN FLOOR TRAPS (3.3): Guarantee 2–4 hidden traps per floor, NEVER at doorways or mandatory choke points!

@@ -37,7 +37,7 @@ export const PLATE_WEIGHT = 6;
 export const RUNE_NAMES = ['Ay', 'Göz', 'Alev', 'Dal', 'Dalga'];
 
 export const TRIAL_INFO: Record<TrialId, { name: string; hint: string; solved: string }> = {
-  barricade: { name: 'Av Kulübesi', hint: 'Av Kulübesi: Kapısı odun. Ateş yakar, balta kırar. Bu katta bir Ateş İksiri var.', solved: 'Kulübenin kapısı yandı.' },
+  barricade: { name: 'Av Kulübesi', hint: 'Av Kulübesi: Kapısı odun. Ateş yakar, balta kırar. Korudaki kütükte bir balta, katın başka bir yerinde bir Ateş İksiri var.', solved: 'Kulübenin kapısı yandı.' },
   flame: { name: 'Sönmez Alev', hint: 'Sönmez Alev: Buz ya da su söndürür. Bu katta bir Buz İksiri var.', solved: 'Alev söndü, yol açık.' },
   plate: { name: 'Ağırlık Kapısı', hint: `Ağırlık Kapısı: Yerdeki levhaya basınca kalkar, inince kapanır. Levhaya en az ${PLATE_WEIGHT} yüklük eşya bırak. Bu katta bir Ağırlık Taşı var.`, solved: 'Levha basılı kaldı, kapı açık.' },
   lever: { name: 'Kollu Kapı', hint: 'Kollu Kapı: Bu kapıyı açan kol katın başka bir odasında.', solved: 'Uzakta bir kapı gıcırdayarak kalktı.' },

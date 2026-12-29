@@ -7,6 +7,7 @@ export function isOpaque(tile: Tile): boolean {
     tile === Tile.Wall ||
     tile === Tile.DoorClosed ||
     tile === Tile.DoorFrozen ||
+    tile === Tile.DoorLocked ||
     tile === Tile.SecretDoor ||
     tile === Tile.Pillar ||
     tile === Tile.Grass
@@ -41,6 +42,8 @@ export function isWalkableTile(tile: Tile): boolean {
     tile !== Tile.Void &&
     tile !== Tile.Wall &&
     tile !== Tile.DoorFrozen &&
+    tile !== Tile.DoorLocked &&
+    tile !== Tile.Rubble &&
     tile !== Tile.SecretDoor &&
     tile !== Tile.Pillar &&
     tile !== Tile.ForgeAnvil &&
@@ -111,7 +114,9 @@ export function findPath(
   gx: number,
   gy: number,
   isBlocked?: (x: number, y: number) => boolean,
-  ignoreExplored = false
+  ignoreExplored = false,
+  /** Kilitli kapı ve molozdan da geçir: canavar kıra kıra gelir */
+  throughBlocks = false
 ): Point[] {
   const { width, height, tiles, explored } = floor;
   if (gx < 0 || gy < 0 || gx >= width || gy >= height) return [];
@@ -172,7 +177,8 @@ export function findPath(
       if (closed[nIdx]) continue;
 
       const nTile = tiles[nIdx] as Tile;
-      if (!isWalkableTile(nTile)) continue;
+      const bar = nTile === Tile.DoorLocked || nTile === Tile.Rubble;
+      if (!isWalkableTile(nTile) && !(throughBlocks && bar && (dx === 0 || dy === 0))) continue;
       // Don't path through unexplored void unless it's the direct goal or AI pathfinding
       if (!ignoreExplored && nIdx !== goalIdx && !explored[nIdx]) continue;
       if (nIdx !== goalIdx && isBlocked && isBlocked(nx, ny)) continue;
@@ -186,7 +192,7 @@ export function findPath(
       }
 
       // Slight avoidance of revealed traps & water
-      let penalty = 0;
+      let penalty = bar ? 4 : 0;
       if (nTile === Tile.TrapRevealed && nIdx !== goalIdx) penalty += 6;
       if (nTile === Tile.Water) penalty += 0.25;
 

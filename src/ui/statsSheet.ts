@@ -1,6 +1,7 @@
 /** Karakter sayfası: üstte kahraman ve kaynaklar, altında özellikler ve savaş değerleri. */
 import type { AdjustableStatKey, Item, MagicElement } from '../core/types';
 import type { GameEngine } from '../core/game';
+import { MILESTONES } from '../core/milestones';
 
 const ELEMENTS: Array<[MagicElement, string, string, AdjustableStatKey]> = [
   ['fire', 'Ateş', '#ff784f', 'resistFire'], ['water', 'Su', '#4dc8ff', 'resistWater'], ['earth', 'Toprak', '#c99c5b', 'resistEarth'],
@@ -43,6 +44,7 @@ export function renderStatsHtml(c: StatsSheetContext): string {
       <span class="cs-attr-name">${name}</span>
       <b>${total}</b>
       <small>${total > base ? `${base} + ${total - base} eşya` : gives}</small>
+      <span class="cs-marks">${MILESTONES[key].map((m) => `<i class="${total >= m.at ? 'on' : ''}">${m.at}</i>`).join('')}</span>
       ${sandbox ? `<div class="cs-step">${btn(key, -1)}${btn(key, 1)}</div>`
         : h.statPoints > 0 ? `<button class="cs-add" data-alloc="${key}">Artır</button>` : ''}
     </div>`;
@@ -94,7 +96,7 @@ export function renderStatsHtml(c: StatsSheetContext): string {
   ${!sandbox && h.statPoints > 0 ? `<div class="cs-points"><b>${h.statPoints}</b> özellik puanın var. Neyi artıracağını seç</div>` : ''}
   <div class="cs-attrs">
     ${attr('str', 'Güç', st.str, h.str, '+5 can, +2 yük')}
-    ${attr('agi', 'Çeviklik', st.agi, h.agi, '+%5 kaçınma, +1 hız')}
+    ${attr('agi', 'Çeviklik', st.agi, h.agi, '+%3 kaçınma, 3 puanda +1 hız')}
     ${attr('int', 'Zeka', st.int, h.int, '+%8 büyü, +5 mana')}
   </div>
 
