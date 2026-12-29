@@ -5,6 +5,7 @@ import { DIRS } from '../core/trials';
 import { drawGateSign, drawLidRune, drawMemoryAltar, drawSmelter, drawTwinPlate, drawValve, paintDeepWater } from './biomefx';
 import { drawItemIcon } from './art';
 import { fxBridge } from './filmfx';
+import { drawFloorPlug, drawGreatBrazier, drawWell, drawWellStone } from './linkfx';
 import { c01, eo, INK, oval, rnd, SceneFx, sm, TAU } from './spellfx';
 
 // Sınav odalarının görünüşü: üç engel, dört nesne ve engellerin açılışı.
@@ -147,7 +148,7 @@ function paintRoof(ctx: Ctx, x0: number, y0: number, w: number, h: number, ts: n
   ctx.restore();
 }
 
-function flame(ctx: Ctx, x: number, base: number, h: number, w: number, sway: number, col: string): void {
+export function flame(ctx: Ctx, x: number, base: number, h: number, w: number, sway: number, col: string): void {
   ctx.fillStyle = col;
   ctx.beginPath(); ctx.moveTo(x - w, base);
   ctx.quadraticCurveTo(x - w * 1.1, base - h * 0.45, x + sway * 0.4, base - h * 0.7);
@@ -489,7 +490,10 @@ export function drawTrialMarker(ctx: Ctx, f: DungeonFloor, gx: number, gy: numbe
     if (tr?.id === 'mirror') drawCrystal(ctx, x, y, ts, 0, 0);
     else if (tr) drawGateSign(ctx, x, y, ts, tr.id, 0, 0, tr.order?.[0]);
   } else if (tl === Tile.EyeGate) drawEyeGate(ctx, x, y, ts, 0, 0, 0, 0, 0);
-  else if (tl === Tile.Chasm) paintChasm(ctx, x, y, ts, { n: false, s: false, w: false, e: false });
+  else if (tl === Tile.Chasm) {
+    if ((f.roomProps ?? []).some((q) => q.kind === 'well' && q.x === gx && q.y === gy)) drawWell(ctx, x, y, ts, 0, f.well?.done ? 1 : 0);
+    else paintChasm(ctx, x, y, ts, { n: false, s: false, w: false, e: false });
+  }
   else if (tl === Tile.DeepWater) paintDeepWater(ctx, x, y, ts, { n: false, s: false, w: false, e: false });
   else {
     const p = (f.roomProps ?? []).find((q) => q.x === gx && q.y === gy);
@@ -499,6 +503,9 @@ export function drawTrialMarker(ctx: Ctx, f: DungeonFloor, gx: number, gy: numbe
     else if (p?.kind === 'trial_twin') { const r = f.rooms.find((q) => q.id === p.roomId); drawTwinPlate(ctx, x, y, ts, !!r && 2 * (p.x - r.x) > r.w - 1, f.trials?.[p.trial ?? -1]?.open ? 1 : 0); }
     else if (p?.kind === 'sarcophagus') { drawSarcophagus(ctx, x, y, ts, p.used ? 1 : 0); if (p.rune !== undefined) drawLidRune(ctx, x, y, ts, p.rune, p.used ? 1 : 0); }
     else if (p?.kind === 'campfire') drawCampfire(ctx, x, y, ts, 0.5, p.used ? 0 : 1);
+    else if (p?.kind === 'well_stone') drawWellStone(ctx, x, y, ts, []);
+    else if (p?.kind === 'great_brazier') drawGreatBrazier(ctx, x, y, ts, 0.5, p.used ? 1 : 0);
+    else if (p?.kind === 'floor_plug') drawFloorPlug(ctx, x, y, ts, 0, p.used ? 1 : 0, 0);
     else if (p?.clan && p.kind === 'clan_envoy') { ctx.fillStyle = CLANS[p.clan].dark; ctx.beginPath(); ctx.arc(x + ts / 2, y + ts / 2, ts * 0.5, 0, TAU); ctx.fill(); drawClanEmblem(ctx, p.clan, x + ts * 0.12, y + ts * 0.12, ts * 0.76); }
     else if (p?.kind === 'clan_plinth') drawPlinth(ctx, x, y, ts, p.clan!, 0.5, p.used ? 1 : 0, 0);
     else if (p?.kind === 'clan_seal') drawSealStone(ctx, x, y, ts, 0.5, p.used ? 1 : 0, p.id);

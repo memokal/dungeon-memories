@@ -1,5 +1,6 @@
 import type { MilestoneId } from './milestones';
 import type { TraitId } from './traits';
+import type { FloorRule } from './links';
 import type { FloorTrial, StagePlan } from './trials';
 
 export enum Tile {
@@ -118,7 +119,9 @@ export type RoomTypeId =
 /** Sınav odasının girişini kapatan engel */
 export type TrialId = 'barricade' | 'flame' | 'plate' | 'lever' | 'runes' | 'chasm' | 'eye' | 'mirror'
   // Bölgelerin kendi sınavları: Mahzen, Sarnıç, Ocaklar, Tapınak, Saray
-  | 'tomb' | 'flood' | 'cast' | 'twin' | 'memory';
+  | 'tomb' | 'flood' | 'cast' | 'twin' | 'memory'
+  /** Bağlı katlar: levhası üst kattaki kuyunun altında */
+  | 'well';
 /** Sınav sandığının türü */
 export type TrialRewardId = 'gear' | 'book' | 'trinket' | 'kit';
 
@@ -186,7 +189,11 @@ export type FloorRoomPropKind =
   | 'trial_tablet'
   | 'trial_lamp'
   | 'trial_mirror'
-  | 'trial_twin';
+  | 'trial_twin'
+  | 'well'
+  | 'well_stone'
+  | 'great_brazier'
+  | 'floor_plug';
 
 export interface FloorRoomProp {
   id: number;
@@ -270,7 +277,7 @@ export const INFO_MARK = 'Bilgi › ';
 
 /** Adı olan nadir düşmanlar */
 export type RareId = 'harun' | 'dipsiz' | 'kel_riza' | 'suskun' | 'dun';
-export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack' | 'search' | 'lock_door' | 'pillar' | 'hide' | 'bait' | 'wet' | 'oil' | 'smoke' | 'float' | 'pit' | 'limp' | 'mood' | 'pack' | 'dread' | 'web' | 'gaze' | 'magnet' | 'gust';
+export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack' | 'search' | 'lock_door' | 'pillar' | 'hide' | 'bait' | 'wet' | 'oil' | 'smoke' | 'float' | 'pit' | 'limp' | 'mood' | 'pack' | 'dread' | 'web' | 'gaze' | 'magnet' | 'gust' | 'well' | 'rule_dark' | 'rule_flood';
 export type TrialTipId = `trial_${TrialId}`;
 
 export interface MerchantOffer {
@@ -980,6 +987,8 @@ export interface SandboxState {
   revealAll: boolean;
   godMode: boolean;
   itemQuality: ItemQuality;
+  /** Test odasından çıktı: rekora yazılmaz */
+  tried?: boolean;
 }
 
 export interface HeroStatsSummary {
@@ -1177,6 +1186,8 @@ export interface Hero {
 export interface TorchLight {
   x: number;
   y: number;
+  /** Karanlık katta sönük meşale */
+  out?: boolean;
 }
 
 export interface LogEntry {
@@ -1277,6 +1288,15 @@ export interface GameEvent {
     | 'corrode'
     | 'light_bounce'
     | 'chasm_fall'
+    | 'well_push'
+    | 'well_stuck'
+    | 'well_drop'
+    | 'well_land'
+    | 'floor_rule'
+    | 'torch_light'
+    | 'torch_douse'
+    | 'great_light'
+    | 'floor_drain'
     | 'clan_oath'
     | 'clan_done'
     | 'clan_plant'
@@ -1406,6 +1426,7 @@ export interface GameEvent {
   surface?: 'stone' | 'water' | 'grass';
   value?: number;
   clan?: ClanId;
+  rule?: FloorRule;
   rare?: RareId;
   trait?: TraitId;
   /** Adımın sesi yok (Duvar Dibi) */
@@ -1583,6 +1604,13 @@ export interface DungeonFloor {
   trials?: FloorTrial[]; // Sınav odaları
   /** Tavandaki delikler: üst kattan buraya bir şey düştü */
   holes?: Array<{ x: number; y: number }>;
+  /** Kuyu: taşın oluğu, taşın sırası, düştü mü */
+  well?: { path: Array<{ x: number; y: number }>; at: number; done?: boolean };
+  /** Kurallı kat: karanlık ya da su basmış. ruleDone: kuralı bozan nesne kullanıldı */
+  rule?: FloorRule;
+  ruleDone?: boolean;
+  /** Su basmış katta suyun altında kalanlar (kare sırası) */
+  sunk?: number[];
   raidSchedule?: FloorRaidSchedule; // Kat baskın zamanlaması (%5 kat / %25 çift baskın)
 }
 

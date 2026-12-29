@@ -1,3 +1,4 @@
+import type { FloorRule } from './links';
 import { BiomeTerrain, FLOOR_PROFILES, getBiome } from './biomes';
 import { BIOME_TRIALS, FloorChestPlan } from './trials';
 import { EnemyKind, PotionColorId, RoomTypeId, Tile } from './types';
@@ -602,6 +603,11 @@ export interface RunFloorPlan {
   chestPlan?: FloorChestPlan;
   /** Bu katta kamp ateşi var */
   camp?: boolean;
+  /** Bu katta kuyu var */
+  well?: boolean;
+  /** Üst katta kuyu vardı: kapısı burada. true: taş düşürüldü */
+  wellGate?: { done: boolean };
+  rule?: FloorRule;
   /** Sınavı çözen iksirlerin bu oyundaki renkleri */
   fireColor?: PotionColorId;
   frostColor?: PotionColorId;

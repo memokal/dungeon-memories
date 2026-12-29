@@ -48,6 +48,7 @@ import { CLANS, FREE_CASTS, HOLD_RANGE, HOLD_TURNS, rollClanPair, SEAL_TURNS, VE
 import { ingredientOf, IngredientId, MEAL_LAST, MEALS, mealFrom, mealLines, mealOf } from './cooking';
 import { fullAffinity, KIND_LORE, loadLore, Lore, saveLore, SHIFTING } from './lore';
 import { HUSH_RADIUS, RARE_CHANCE, RARE_OF_BIOME, RARES, SKULL_BACK, SKULL_TURNS } from './rares';
+import { DARK_ENEMY_SIGHT, DARK_REACH, DARK_SIGHT, FloorRule, lightMap, pushSpot, RULE_INFO, WADE_HIT, WELL_HINT, wellCells } from './links';
 import { BIOME_TRIALS, FloorTrial, isInsideVault, mirrorOf, mirrorSide, plateNeed, rollStagePlan, RUNE_NAMES, StagePlan, stepTwin, traceBeam, TRIAL_GATE, TRIAL_INFO, trialHint } from './trials';
 import { COAT_ROOMS, getFloorProfile, getRegionInfo, pickWeightedEnemy, rollCoatRooms, ROOM_REGISTRY, rollRunRooms, RunFloorPlan } from './rooms';
 import {
@@ -698,7 +699,7 @@ export class GameEngine {
     if (dmg > (h.bestHitDmg ?? 0)) {
       h.bestHitDmg = dmg;
       h.bestHitSource = source;
-      if (this.getGameMode() === 'dungeon') updateRecords({ hitDmg: dmg });
+      if (this.ranked()) updateRecords({ hitDmg: dmg });
     }
   }
 
@@ -723,6 +724,18 @@ export class GameEngine {
     }
   }
 
+  /** Test odasından bağlı bir kata iner: karakter aynı kalır, kat istenen kuralla kurulur. */
+  visitLinkedFloor(kind: 'well' | FloorRule): void {
+    const plan = rollStagePlan(2, undefined, this.state.activePotionColors.map((c) => this.state.potionTable[c]));
+    plan.sign = 0;
+    plan.well = kind === 'well' ? 1 : undefined;
+    plan.rule = kind === 'well' ? undefined : { step: 1, id: kind };
+    this.state.stagePlan = plan;
+    this.state.floor.depth = 6;
+    this.state.floor.well = undefined;
+    this.goDown(false);
+  }
+
   /** Oda havuzu oyun başında seçilir; atölye iki katta bir gelebilir, üçüncü katta mutlaka gelir. */
   private nextFloorPlan(depth: number): RunFloorPlan {
     this.state.runRooms ??= rollRunRooms();
@@ -733,7 +746,9 @@ export class GameEngine {
     if (this.state.stagePlan?.stage !== stage || !this.state.stagePlan.floors) {
       this.state.stagePlan = rollStagePlan(stage, undefined, this.state.activePotionColors.map((c) => this.state.potionTable[c]));
     }
-    return GameEngine.floorPlanFrom(this.state.runRooms, this.state.stagePlan, depth, this.state.potionTable);
+    const up = this.state.floor, plan = GameEngine.floorPlanFrom(this.state.runRooms, this.state.stagePlan, depth, this.state.potionTable);
+    if (up.well && up.depth + 1 === depth) plan.wellGate = { done: !!up.well.done };
+    return plan;
   }
 
   /** Aşama planının bu kata düşen payı */
@@ -744,6 +759,7 @@ export class GameEngine {
       rooms, workshop: sp.workshops[step - 1] ?? null,
       chestPlan: { ...(sp.floors[step - 1] ?? { chests: [], trials: [] }), sign: sp.sign === step - 1 },
       camp: sp.camp === undefined ? undefined : sp.camp === step - 1,
+      well: sp.well === step - 1, rule: sp.rule?.step === step - 1 ? sp.rule.id : undefined,
       fireColor: colorOf('fire'), frostColor: colorOf('frost'), floatColor: colorOf('levitate'), smokeColor: colorOf('smoke'),
     };
   }
@@ -785,6 +801,12 @@ export class GameEngine {
     }
     if (named) return;
     const f = this.state.floor, h = this.state.hero;
+    const stone = f.well && !f.well.done ? f.well.path[f.well.at] : undefined;
+    if (stone && this.wellSeen !== f.depth && this.isVisible(stone.x, stone.y)) {
+      this.wellSeen = f.depth;
+      if (!hasSeenTip('well')) { this.emitTipOnce('well'); return; }
+      if (f.well!.at === 0) this.addLog(INFO_MARK + WELL_HINT, 'memory');
+    }
     if (!hasSeenTip('pit')) {
       for (let y = h.y - 4; y <= h.y + 4; y++) for (let x = h.x - 4; x <= h.x + 4; x++) {
         if (x >= 0 && y >= 0 && x < f.width && y < f.height && f.tiles[y * f.width + x] === Tile.Chasm && this.isVisible(x, y)) { this.emitTipOnce('pit'); return; }
@@ -803,6 +825,7 @@ export class GameEngine {
   }
 
   // 7.5 First-Time Contextual Tip Emitter (shown at most once across sessions!)
+  private wellSeen = 0;
   /** Boşluğun kenarında ilk dokunuş sorar, ikincisi atlar */
   private pitAsk = '';
 
@@ -823,6 +846,9 @@ export class GameEngine {
       wet: 'Islak: Alev tutmaz, ama ayazda hemen donar ve elektrik daha çok çarpar. Birkaç turda kurur.',
       oil: 'Yağ: Basan kayar. Bir kıvılcım bütün birikintiyi tutuşturur.',
       smoke: 'Duman: İçinden ötesi görünmez. Duman arkanda kalırsa kovalayan izini kaybeder.',
+      well: WELL_HINT,
+      rule_dark: RULE_INFO.dark.hint,
+      rule_flood: RULE_INFO.flood.hint,
       pit: 'Boşluk: İttiğin düşman alt kata düşer. Ölmezse yaralı hâlde seni orada bekler. Sen de atlayabilirsin.',
       float: 'Süzülüyorsun: Tuzak, su, yağ, lav ve uçurum altında kalır. Süre bitince neyin üstündeysen ona inersin.',
       bait: 'Yem: Yere bıraktığın ya da attığın et hayvanları çeker. Yerken sana sırtları dönüktür.',
@@ -1751,6 +1777,7 @@ export class GameEngine {
   /** Ateş barikatı yakar; buz ve su sönmez alevi söndürür. */
   private reactGate(x: number, y: number, by: 'fire' | 'frost' | 'water'): void {
     const tile = this.getTile(x, y);
+    if (this.state.floor.rule === 'dark') this.touchTorches(x, y, by === 'fire');
     if (tile === Tile.DeepWater && by === 'frost') {
       const pool = (this.state.floor.trials ?? []).find((q) => q.id === 'flood' && this.isFloodTile(q, x, y));
       if (!pool) return;
@@ -1980,10 +2007,10 @@ export class GameEngine {
       if (t.id === 'barricade' && !t.open && (f.hazards ?? []).some((z) => z.kind === 'fire' && Math.abs(z.x - t.x) + Math.abs(z.y - t.y) === 1) && Math.random() < 0.5) {
         this.reactGate(t.x, t.y, 'fire');
       }
-      if (t.id !== 'plate' || t.solved) return;
+      if ((t.id !== 'plate' && t.id !== 'well') || t.solved) return;
       const plate = (f.roomProps ?? []).find((p) => p.kind === 'trial_plate' && p.trial === i);
       if (!plate) return;
-      const pressed = this.isPlatePressed(plate, plateNeed(t));
+      const pressed = (f.roomProps ?? []).some((p) => p.kind === 'well_stone' && p.x === plate.x && p.y === plate.y) || this.isPlatePressed(plate, plateNeed(t));
       if (pressed && !t.open) {
         const byHero = h.x === plate.x && h.y === plate.y;
         this.openTrialGate(t, byHero ? 'Levha çöktü, demir kapı kalktı. İnersen kapanacak.' : TRIAL_INFO.plate.solved);
@@ -2136,6 +2163,11 @@ export class GameEngine {
   getGameMode(): GameMode {
     if (this.state?.sandbox?.mode) return this.state.sandbox.mode;
     return this.state?.sandbox?.isTestMode ? 'test' : 'dungeon';
+  }
+
+  /** Test odasından çıkan karakter rekora yazılmaz */
+  private ranked(): boolean {
+    return this.getGameMode() === 'dungeon' && !this.state.sandbox?.tried;
   }
 
   restart(difficultyOverride?: GameDifficulty, mode?: GameMode, startDepth = 1, starter?: StarterChoice): void {
@@ -3110,6 +3142,7 @@ export class GameEngine {
       return;
     }
     const sb = this.ensureSandbox();
+    if (this.getGameMode() !== 'dungeon') sb.tried = true;
     sb.mode = 'dungeon';
     sb.isTestMode = false;
     sb.revealAll = false;
@@ -3311,7 +3344,9 @@ export class GameEngine {
         f.visible[i] = open ? 1 : 0;
       }
     } else {
-      computeFOV(f, h.x, h.y, this.getHeroStats().sight);
+      const sight = this.getHeroStats().sight, dark = this.floorRule() === 'dark';
+      this.lit = dark ? lightMap(f, this.state.enemies) : null;
+      computeFOV(f, h.x, h.y, dark ? Math.max(DARK_REACH, sight) : sight, this.lit ? { near: Math.max(DARK_SIGHT, sight - 4), lit: this.lit } : undefined);
     }
 
     for (const e of this.state.enemies) {
@@ -3650,6 +3685,7 @@ export class GameEngine {
     ) {
       return true;
     }
+    if (this.floorRule() === 'dark' && f.torches.some((q) => q.out && q.x === x && q.y === y)) return true;
     const g = this.getItemAt(x, y);
     if (g && g.kind === 'chest') return true;
     const m = f.merchant;
@@ -3665,6 +3701,11 @@ export class GameEngine {
   computePathToInteract(gx: number, gy: number): Point[] {
     const h = this.state.hero;
     const f = this.state.floor;
+    // Kuyu taşına dokununca itilecek tarafa yürünür
+    if (f.well && !f.well.done && f.well.path[f.well.at].x === gx && f.well.path[f.well.at].y === gy) {
+      const s = pushSpot(f.well), p = this.computeHeroPath(s.x, s.y);
+      if (p.length) return p;
+    }
     let bestPath: Point[] = [];
     let bestScore = Infinity;
 
@@ -4847,6 +4888,156 @@ export class GameEngine {
     return true;
   }
 
+  // ==================== BAĞLI KATLAR ====================
+  /** Karanlık katta aydınlık kareler; her görüş yenilemesinde baştan kurulur */
+  lit: Uint8Array | null = null;
+
+  /** Süren kat kuralı; bozan nesne kullanıldıysa yok */
+  floorRule(): FloorRule | undefined {
+    const f = this.state.floor;
+    return f.ruleDone ? undefined : f.rule;
+  }
+
+  private inDark(x: number, y: number): boolean {
+    if (this.floorRule() !== 'dark') return false;
+    this.lit ??= lightMap(this.state.floor, this.state.enemies);
+    return !this.lit[y * this.state.floor.width + x];
+  }
+
+  /** Ateş değen meşale ve ocak yanar, su değen meşale söner. only: yalnız bu kare */
+  private touchTorches(x: number, y: number, fire: boolean, only = false): boolean {
+    const f = this.state.floor;
+    if (f.ruleDone) return false;
+    let hit = false;
+    for (const t of f.torches) {
+      if (!!t.out !== fire || (only ? t.x !== x || t.y !== y : Math.max(Math.abs(t.x - x), Math.abs(t.y - y)) > 1)) continue;
+      t.out = !fire;
+      hit = true;
+      this.emit({ type: fire ? 'torch_light' : 'torch_douse', phase: 'hero', x: t.x, y: t.y });
+      this.addLog(fire ? 'Meşale tutuştu. Işıkta duranı herkes görür.' : 'Meşale cızırdayıp söndü.', fire ? 'good' : 'info');
+    }
+    const pit = fire && !only ? (f.roomProps ?? []).find((p) => p.kind === 'great_brazier' && !p.used && Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= 1) : undefined;
+    if (pit) this.lightGreatBrazier(pit);
+    else if (hit) this.refreshVisionAndEchoes();
+    return hit || !!pit;
+  }
+
+  private lightGreatBrazier(prop: FloorRoomProp): boolean {
+    const f = this.state.floor, h = this.state.hero;
+    if (prop.used || f.ruleDone) return false;
+    if (prop.x !== h.x) h.facing = prop.x > h.x ? 1 : -1;
+    prop.used = true;
+    const woken = f.torches.filter((t) => t.out).map((t) => ({ x: t.x, y: t.y }));
+    for (const t of f.torches) t.out = false;
+    // Işığın değdiği her yer haritaya işlenir
+    lightMap(f, this.state.enemies).forEach((on, i) => { if (on && f.tiles[i] !== Tile.Void) f.explored[i] = 1; });
+    f.ruleDone = true;
+    this.lit = null;
+    this.emit({ type: 'great_light', phase: 'hero', x: prop.x, y: prop.y, propId: prop.id, areaTiles: woken });
+    this.addLog(RULE_INFO.dark.done, 'good');
+    this.refreshVisionAndEchoes();
+    return true;
+  }
+
+  private pullPlug(prop: FloorRoomProp): boolean {
+    const f = this.state.floor, h = this.state.hero;
+    if (prop.used || f.ruleDone) return false;
+    if (prop.x !== h.x) h.facing = prop.x > h.x ? 1 : -1;
+    prop.used = true;
+    const dry: Point[] = [];
+    // Taşkının suyu da eski birikintiler de aynı gidere akar; sınavın derin suyu kalır.
+    const pools = (f.trials ?? []).filter((q) => q.id === 'flood' && !q.open);
+    for (let i = 0; i < f.tiles.length; i++) {
+      const x = i % f.width, y = Math.floor(i / f.width), t = f.tiles[i] as Tile;
+      if ((t !== Tile.Water && t !== Tile.FrozenWater) || pools.some((q) => this.isFloodTile(q, x, y))) continue;
+      this.setTile(x, y, Tile.Floor);
+      dry.push({ x, y });
+    }
+    let left = 0;
+    for (const i of f.sunk ?? []) {
+      const x = i % f.width, y = Math.floor(i / f.width);
+      if (this.getItemAt(x, y) || !isWalkableTile(this.getTile(x, y))) continue;
+      this.state.groundItems.push({ id: this.state.nextEntityId++, kind: 'gold', visual: 'gold', name: 'Altın Kesesi', desc: 'Suyun altında kalmış.', x, y, power: randInt(10, 18) * f.depth });
+      left++;
+    }
+    f.ruleDone = true;
+    for (const en of this.state.enemies) if (en.submerged && !isWaterMaterial(this.getTile(en.x, en.y))) en.submerged = false;
+    this.emit({ type: 'floor_drain', phase: 'hero', x: prop.x, y: prop.y, propId: prop.id, areaTiles: dry });
+    this.addLog(RULE_INFO.flood.done + (left ? ' Dipte altın keseleri parlıyor.' : ''), 'good');
+    this.refreshVisionAndEchoes();
+    this.emitNoise(prop.x, prop.y, 9);
+    return true;
+  }
+
+  /** Taş oluğu boyunca bir kare kayar, sen de peşinden. Önündeki canavarı da sürükler. */
+  private pushWellStone(prop: FloorRoomProp): boolean {
+    const f = this.state.floor, h = this.state.hero, w = f.well;
+    if (!w || w.done) return false;
+    const a = w.path[w.at], b = w.path[w.at + 1], dx = b.x - a.x, dy = b.y - a.y, s = pushSpot(w);
+    if (a.x !== h.x) h.facing = a.x > h.x ? 1 : -1;
+    if (h.x !== s.x || h.y !== s.y) {
+      this.emit({ type: 'well_stuck', phase: 'hero', x: a.x, y: a.y, targetX: s.x, targetY: s.y });
+      this.addLog('Taş yalnız oluğu boyunca kayar. İşaretli yerden it.', 'info');
+      return false;
+    }
+    const foe = this.getEnemyAt(b.x, b.y);
+    if (foe) {
+      if (this.isHeroAlly(foe)) { this.addLog(`Taşın önünde ${foe.name} duruyor.`, 'info'); return false; }
+      this.provokeEnemy(foe);
+      this.shove(foe, dx, dy, 1);
+    }
+    const last = w.at + 2 >= w.path.length, tile = this.getTile(b.x, b.y);
+    if (this.getEnemyAt(b.x, b.y) || (tile !== Tile.Chasm && (!isWalkableTile(tile) || tile === Tile.DoorClosed))) {
+      this.emit({ type: 'well_stuck', phase: 'hero', x: a.x, y: a.y });
+      this.addLog('Taşın önü kapalı.', 'warn');
+      return !!foe;
+    }
+    if (this.webAt(b.x, b.y)) this.dropWeb(b.x, b.y);
+    for (const it of this.looseItemsAt(b.x, b.y)) this.flingItem(it, a.x, a.y, 'air');
+    this.setTile(a.x, a.y, Tile.Floor);
+    const fromX = h.x, fromY = h.y;
+    h.x = a.x;
+    h.y = a.y;
+    w.at++;
+    const drop = last || tile === Tile.Chasm;
+    this.emit({ type: drop ? 'well_drop' : 'well_push', phase: 'hero', x: b.x, y: b.y, fromX: a.x, fromY: a.y, targetX: fromX, targetY: fromY, propId: prop.id });
+    if (drop) {
+      w.done = true;
+      f.roomProps = (f.roomProps ?? []).filter((p) => p !== prop);
+      for (const p of f.roomProps) if (p.kind === 'well') p.used = true;
+      this.addLog('Taş kuyuya yuvarlandı. Aşağıda ağır bir şey yerine oturdu.', 'memory');
+      this.emitNoise(b.x, b.y, 6);
+    } else {
+      prop.x = b.x;
+      prop.y = b.y;
+      this.setTile(b.x, b.y, Tile.TrialStone);
+      this.emitNoise(b.x, b.y, 4);
+    }
+    this.refreshVisionAndEchoes();
+    return true;
+  }
+
+  /** Üst kattan düşen taş levhasına oturmuş, kapısını açmış olarak bulunur. */
+  private landWellStone(): void {
+    const f = this.state.floor, i = (f.trials ?? []).findIndex((t) => t.id === 'well'), t = f.trials?.[i];
+    const plate = t && (f.roomProps ?? []).find((p) => p.kind === 'trial_plate' && p.trial === i);
+    if (!t || !plate) {
+      // Kapıya yer çıkmadı: taş boşa gitmesin, düştüğü yerde altın dolu bir kovuk açar.
+      const at = this.landSpot(f.stairsX, f.stairsY, f.width, f.height);
+      this.state.groundItems.push({ id: this.state.nextEntityId++, kind: 'gold', visual: 'gold', name: 'Altın Kesesi', desc: 'Düşen taşın kırdığı zeminden çıktı.', x: at.x, y: at.y, power: randInt(24, 40) * f.depth });
+      (f.holes ??= []).push({ x: at.x, y: at.y });
+      return;
+    }
+    this.setTile(plate.x, plate.y, Tile.TrialStone);
+    f.roomProps!.push({ id: this.state.nextEntityId++, kind: 'well_stone', x: plate.x, y: plate.y, roomId: plate.roomId, used: true, under: Tile.Floor });
+    (f.holes ??= []).push({ x: plate.x, y: plate.y });
+    t.open = true;
+    t.seen = true;
+    this.setTile(t.x, t.y, Tile.Floor);
+    this.emit({ type: 'well_land', phase: 'hero', x: plate.x, y: plate.y, targetX: t.x, targetY: t.y });
+    this.addLog('Düşürdüğün taş bir levhaya oturmuş. Bu katta bir kapı açık bekliyor.', 'good');
+  }
+
   /** Alt kata gidenlerin kutusu; kat değişince içindekiler yerini alır */
   private belowBox(): NonNullable<GameState['below']> {
     const f = this.state.floor;
@@ -4981,7 +5172,7 @@ export class GameEngine {
         queue.push({ x, y });
       }
     }
-    const props = new Set((f.roomProps ?? []).map((p) => p.y * f.width + p.x));
+    const props = new Set([...(f.roomProps ?? []), ...wellCells(f.well)].map((p) => p.y * f.width + p.x));
     // Yansıma ve Anı odası sınavına kalsın; klan eşyası adımların önünü kesmesin.
     const kept = f.rooms.filter((r) => (f.trials ?? []).some((q) => (q.id === 'twin' || q.id === 'memory') && q.room === r.id));
     const busy = (x: number, y: number) => props.has(y * f.width + x) || kept.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || !!this.getEnemyAt(x, y) || !!this.getItemAt(x, y) || (x === h.x && y === h.y)
@@ -6054,7 +6245,7 @@ export class GameEngine {
       return { acted: done, stopAutoWalk: true };
     }
     const propAtTarget = (this.state.floor.roomProps ?? []).find(
-      (p) => (!p.used || p.kind === 'campfire') && p.kind !== 'crumble' && p.kind !== 'mirror_panel' && p.kind !== 'coat_basin' && p.kind !== 'trial_plate' && p.kind !== 'trial_twin' && p.x === nx && p.y === ny
+      (p) => (!p.used || p.kind === 'campfire') && p.kind !== 'crumble' && p.kind !== 'mirror_panel' && p.kind !== 'coat_basin' && p.kind !== 'trial_plate' && p.kind !== 'trial_twin' && p.kind !== 'well' && p.x === nx && p.y === ny
     );
     if (propAtTarget?.kind === 'smelter') return { acted: true, stopAutoWalk: true, openedSmelter: propAtTarget.id };
     if (propAtTarget) {
@@ -6064,6 +6255,12 @@ export class GameEngine {
         return { acted: true, stopAutoWalk: true };
       }
       return { acted: false, stopAutoWalk: true };
+    }
+
+    if (this.floorRule() === 'dark' && this.touchTorches(nx, ny, true, true)) {
+      if (nx !== h.x) h.facing = nx > h.x ? 1 : -1;
+      this.endHeroTurn();
+      return { acted: true, stopAutoWalk: true };
     }
 
     if (this.webAt(nx, ny) && !this.isFloating() && this.getHeroStats().dmgType === 'slash' && this.getItemById(h.equipment.weapon)) {
@@ -9482,6 +9679,9 @@ export class GameEngine {
 
   private interactRoomProp(prop: FloorRoomProp): boolean {
     if (prop.kind.startsWith('trial_')) return this.useTrialProp(prop);
+    if (prop.kind === 'well_stone') return this.pushWellStone(prop);
+    if (prop.kind === 'great_brazier') return this.lightGreatBrazier(prop);
+    if (prop.kind === 'floor_plug') return this.pullPlug(prop);
     if (prop.kind === 'campfire') {
       if (prop.used) this.addLog('Kamp ateşi sönmüş. Yanına bir alev düşerse yeniden yanar.', 'info');
       else this.emit({ type: 'cook_open', phase: 'hero', x: prop.x, y: prop.y });
@@ -10090,10 +10290,12 @@ export class GameEngine {
   }
 
   private goDown(goingRichHard: boolean, fall?: { x: number; y: number }): void {
+    const stoneSent = !!this.state.floor.well?.done;
     const h = this.state.hero, fromW = this.state.floor.width, fromH = this.state.floor.height;
     const nextDepth = Math.max(1, this.state.floor.depth + 1);
     const slip = this.getGameMode() === 'dungeon' ? this.slipXp() : { n: 0, xp: 0 };
     if (this.state.sandbox) {
+      if (this.getGameMode() !== 'dungeon') this.state.sandbox.tried = true;
       this.state.sandbox.mode = 'dungeon';
       this.state.sandbox.isTestMode = false;
     }
@@ -10114,6 +10316,9 @@ export class GameEngine {
       gen.floor.holes = [{ x: at.x, y: at.y }];
     }
     h.timeHistory = [];
+    this.lit = null;
+    this.wellSeen = 0;
+    if (stoneSent) this.landWellStone();
     this.settleFallen();
     for (const ally of carryAllies) {
       let placed = false;
@@ -10152,7 +10357,7 @@ export class GameEngine {
       }
     }
 
-    updateRecords({ depth: nextDepth });
+    if (this.ranked()) updateRecords({ depth: nextDepth });
     this.refreshVisionAndEchoes();
     this.emit({ type: 'stairs', phase: 'hero', x: h.x, y: h.y });
     const reg = getRegionInfo(nextDepth);
@@ -10172,6 +10377,13 @@ export class GameEngine {
       this.addLog(layoutHint[gen.floor.layoutId], 'info');
     }
     if (getFloorStep(nextDepth) === 1) this.addLog(getBiome(nextDepth).intro, 'warn');
+    const rule = this.floorRule();
+    if (rule) {
+      this.emit({ type: 'floor_rule', phase: 'hero', x: h.x, y: h.y, rule });
+      const tip = rule === 'dark' ? 'rule_dark' : 'rule_flood';
+      if (hasSeenTip(tip)) this.addLog(INFO_MARK + RULE_INFO[rule].hint, 'warn');
+      else this.emitTipOnce(tip);
+    }
     if (gen.floor.merchant) {
       this.addLog('Giriş odasında Gezgin Tüccar tezgâhını kurmuş! Altınını harcamak için yanına git.', 'good');
     }
@@ -10185,7 +10397,7 @@ export class GameEngine {
 
   private triggerVictory(): void {
     this.state.victory = true;
-    updateRecords({ depth: 25, victory: true });
+    if (this.ranked()) updateRecords({ depth: 25, victory: true });
     clearSave();
     this.emit({ type: 'victory', phase: 'hero', x: this.state.hero.x, y: this.state.hero.y, text: 'ZAFER!' });
     this.addLog('25. Katı ve Kendi Hatıranı aştın — Zindan Hatıralarını fethettin!', 'memory');
@@ -10988,6 +11200,7 @@ export class GameEngine {
     const h = this.state.hero;
     const st = this.getHeroStats();
     if (attacker?.mood === 'rage') rawDmg = Math.round(rawDmg * RAGE_HIT);
+    if (attacker && !isRanged && this.floorRule() === 'flood' && !this.isFloating() && isWaterMaterial(this.getTile(h.x, h.y))) rawDmg = Math.ceil(rawDmg * WADE_HIT);
     if (attacker) {
       h.lastAttackerId = attacker.id;
       h.lastAttackedTurn = this.state.turn;
@@ -11897,7 +12110,7 @@ export class GameEngine {
     const dist = Math.hypot(dx, dy);
     const moonlit = getBiome(this.state.floor.depth).id === 'moon' && this.isInMoonbeam(h.x, h.y);
     const vRange = (enemy.visionRange ?? 5) + (moonlit ? 3 : 0);
-    if (dist > vRange + 0.35) return false;
+    if (dist > vRange + 0.35 || (dist > DARK_ENEMY_SIGHT + 0.35 && this.inDark(h.x, h.y))) return false;
 
     // Directional front-facing cone check when not already actively engaged in hunting
     const ldx = enemy.lookDx ?? (enemy.facing ?? 1);

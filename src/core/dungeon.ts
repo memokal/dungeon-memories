@@ -14,6 +14,7 @@ import {
   COAT_ROOMS,
 } from './rooms';
 import { WEAPON_OIL_IDS, WEAPON_OILS } from './oils';
+import { applyFloorRule, placeWell } from './links';
 import { bounceDir, carveTrialVault, DIRS, BIOME_TRIALS, FloorChestPlan, FloorTrial, mirrorOf, plateNeed, rollStagePlan, RUNE_NAMES, solveTwin, TRIAL_GATE, TRIAL_POTION } from './trials';
 import {
   ChestTier,
@@ -2781,6 +2782,11 @@ export function generateFloor(
     gates.unshift(own.id);
     if (carve({ kind: 'chest', tier: 'normal', reward: looseRewards[0] })) looseRewards.shift();
   }
+  // Kuyu Kapısı üst katın devamıdır: yeri her şeyden önce ayrılır.
+  if (plan.wellGate) {
+    gates.unshift('well');
+    if (looseRewards.length && carve({ kind: 'chest', tier: 'normal', reward: looseRewards[0] })) looseRewards.shift();
+  }
   /** Kendi odasında duran sandıklar */
   const roomChests = new Map<number, TrialRewardId>();
   if (rooms.some((r) => r.roomType === 'spell_shrine')) {
@@ -2999,8 +3005,10 @@ export function generateFloor(
       }
       return false;
     }
-    if (t.id === 'plate') {
-      const sp = host && stoneSpot(host, front);
+    if (t.id === 'plate' || t.id === 'well') {
+      let sp = host && stoneSpot(host, front);
+      // Kuyunun altı katın herhangi bir yeri olabilir
+      if (t.id === 'well') for (const r of far) if (!sp) sp = stoneSpot(r) ?? undefined;
       if (sp) add('trial_plate', sp);
       t.need = plateWeightFor(depth);
       return !!sp;
@@ -3251,7 +3259,8 @@ export function generateFloor(
       if (sp) items.push(Object.assign(createStarterItem({ id: 'axe' }, nextId++), { x: sp.x, y: sp.y, inStump: true }));
     }
     if (getTile(mid.x, v.y - 1) === Tile.Wall && !t.hut) torches.push({ x: mid.x, y: v.y - 1 });
-    if (t.id !== 'plate' && t.id !== 'cast' && !TRIAL_POTION[t.id]) return;
+    if (t.id === 'well' && plan.wellGate?.done) return;
+    if (t.id !== 'plate' && t.id !== 'well' && t.id !== 'cast' && !TRIAL_POTION[t.id]) return;
     const away = rooms.filter((r) => !inRoom(r, t.x - t.dx, t.y - t.dy) && r.roomType !== 'duelist_hall' && r.roomType !== 'feast_grove' && r !== ownRoom);
     for (const r of [...away.sort(() => Math.random() - 0.5), startRoom]) {
       const sp = freeSpotInRoom(r);
@@ -3261,7 +3270,7 @@ export function generateFloor(
             id: nextId++, kind: 'stone', visual: 'scrap_iron', name: 'Hurda Demir', x: sp.x, y: sp.y,
             desc: 'Kırık kılıçlardan bir yığın. Ocakta erir.', power: 0, weight: 5, rarity: 'common',
           }
-        : t.id === 'plate'
+        : t.id === 'plate' || t.id === 'well'
         ? {
             id: nextId++, kind: 'stone', visual: 'weight_stone', name: 'Ağırlık Taşı', x: sp.x, y: sp.y,
             desc: 'Kulplu bir taş. Bu kattaki levhayı basılı tutacak kadar ağır.', power: 0, weight: plateNeed(t), rarity: 'common',
@@ -4347,7 +4356,7 @@ export function generateFloor(
     near.sort((a, b) => b.s - a.s).slice(0, randInt(3, 5)).forEach(({ x, y }) => { if (!webs.some((w) => w.x === x && w.y === y)) webs.push({ x, y }); });
   }
 
-  return {
+  const out: GeneratedFloorData = {
     floor: {
       depth, width, height, tiles, explored, visible, webs,
       torches, moonShafts, stairsX, stairsY, spawnX, spawnY,
@@ -4386,6 +4395,9 @@ export function generateFloor(
     items,
     nextId,
   };
+  if (plan.well) placeWell(out);
+  if (plan.rule) applyFloorRule(out, plan.rule);
+  return out;
 }
 
 /**

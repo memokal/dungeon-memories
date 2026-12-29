@@ -27,7 +27,7 @@ function prints(ctx: Ctx, cx: number, cy: number, s: number, dx: number, dy: num
 
 /** Parmaklığın ortasındaki alamet: kapının neyle açıldığını söyler. up: kapıyla birlikte kalkar */
 export function drawGateSign(ctx: Ctx, x: number, y: number, ts: number, id: TrialId, up: number, t: number, rune = 0): void {
-  if (id !== 'tomb' && id !== 'cast' && id !== 'twin' && id !== 'memory') return;
+  if (id !== 'tomb' && id !== 'cast' && id !== 'twin' && id !== 'memory' && id !== 'well') return;
   unit(ctx, x, y, ts, () => {
     ctx.beginPath(); ctx.rect(0, 0, 48, 46); ctx.clip();
     ctx.translate(0, -up * 42);
@@ -40,6 +40,14 @@ export function drawGateSign(ctx: Ctx, x: number, y: number, ts: number, id: Tri
       ctx.fillStyle = '#d99a52'; ctx.fillRect(13.5, 13, 21, 2.4);
       ctx.fillStyle = '#6b3f1c'; for (const [bx, by] of [[15, 18], [33, 18], [15, 33], [33, 33]]) { ctx.beginPath(); ctx.arc(bx, by, 1.5, 0, TAU); ctx.fill(); }
       ctx.fillStyle = '#140c08'; ctx.beginPath(); ctx.arc(24, 21.5, 4.2, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.moveTo(22.4, 23); ctx.lineTo(25.6, 23); ctx.lineTo(27, 32.5); ctx.lineTo(21, 32.5); ctx.closePath(); ctx.fill();
+    } else if (id === 'well') {
+      // Kuyudan inen taş, altında levha
+      ctx.fillStyle = '#4c566d'; ctx.beginPath(); ctx.roundRect(11, 9, 26, 29, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#0a0d17'; ctx.beginPath(); ctx.roundRect(14, 12, 20, 23, 2.5); ctx.fill();
+      ctx.fillStyle = '#a4aec6'; ctx.beginPath(); ctx.arc(24, 19.5, 5.6, 0, TAU); ctx.fill(); ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.strokeStyle = '#c79b58'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(19, 20.6); ctx.quadraticCurveTo(24, 22.8, 29, 20.6); ctx.stroke();
+      ctx.strokeStyle = 'rgba(214, 224, 246, 0.6)'; ctx.lineWidth = 1.3; ctx.beginPath(); for (const lx of [19.4, 24, 28.6]) { ctx.moveTo(lx, 26.4); ctx.lineTo(lx, 29); } ctx.stroke();
+      ctx.fillStyle = '#d9a443'; ctx.fillRect(16.5, 31, 15, 2.6);
     } else if (id === 'twin') {
       ctx.fillStyle = '#6f7e9c'; ctx.beginPath(); ctx.arc(24, 23, 14, 0, TAU); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#dbe8f7'; ctx.beginPath(); ctx.arc(24, 23, 10.8, 0, TAU); ctx.fill();

@@ -58,6 +58,7 @@ import { RARES } from './core/rares';
 import { HybridDungeonRenderer } from './render/renderer';
 import { GOLEM_STEP_DUR } from './render/golem';
 import { toneHex } from './render/tone';
+import { RULE_INFO } from './core/links';
 import { RUNE_NAMES } from './core/trials';
 import { drawRuneStone, drawTrialMarker } from './render/trialfx';
 import { drawSmelterScene } from './render/biomefx';
@@ -3297,7 +3298,7 @@ function renderDungeonMap(): void {
   // Bölgenin sınavını çözen nesneler haritada da görünür.
   for (const p of f.roomProps ?? []) {
     if (f.explored[p.y * f.width + p.x] !== 1) continue;
-    if (p.kind === 'valve' || p.kind === 'smelter' || p.kind === 'memory_altar' || p.kind === 'trial_twin' || p.kind === 'sarcophagus') specialTiles.push({ x: p.x, y: p.y, tile: Tile.TrialStone });
+    if (p.kind === 'valve' || p.kind === 'smelter' || p.kind === 'memory_altar' || p.kind === 'trial_twin' || p.kind === 'sarcophagus' || p.kind === 'well_stone') specialTiles.push({ x: p.x, y: p.y, tile: Tile.TrialStone });
   }
 
   const landmarkSz = Math.max(cell * 1.35, 16);
@@ -3539,6 +3540,27 @@ function renderTestPanel(): void {
       startFreshMode('test');
       sfx.searchPing();
     });
+
+    const linkLbl = document.createElement('div');
+    linkLbl.className = 'test-sec-lbl';
+    linkLbl.textContent = 'Bağlı Katlara İn (7. kat)';
+    const linkGrid = document.createElement('div');
+    linkGrid.className = 'test-grid-2';
+    for (const [kind, name] of [['well', 'Kuyu'], ['dark', RULE_INFO.dark.name], ['flood', RULE_INFO.flood.name]] as const) {
+      const b = document.createElement('button');
+      b.className = 'ibtn';
+      b.dataset.link = kind;
+      b.textContent = name;
+      b.addEventListener('click', () => {
+        cancelWalk();
+        testOverlay.classList.remove('show');
+        engine.visitLinkedFloor(kind);
+        renderer.snapToState(engine.state);
+        flushEventsAndSyncUI();
+      });
+      linkGrid.appendChild(b);
+    }
+    if (sb.isTestMode) testPanelBody.append(linkLbl, linkGrid);
 
     const lbl = document.createElement('div');
     lbl.className = 'test-sec-lbl';

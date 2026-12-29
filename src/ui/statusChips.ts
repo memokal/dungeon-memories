@@ -54,6 +54,9 @@ export function getStatusChips(engine: GameEngine): StatusChip[] {
   add(h.hidden, 'grass', 'cloak', 'Saklandın', 'Saklandın', 'Çimenlerin arasındasın. Beklediğin sürece 2 kareden uzaktaki düşmanlar seni göremez.<br>Yürümek ya da vurmak yerini belli eder.');
   const seekers = engine.state.enemies.filter((e) => e.hp > 0 && (e.searchTurns ?? 0) > 0 && Math.hypot(e.x - h.x, e.y - h.y) <= 12);
   add(seekers.length > 0, 'seek', 'heavy', 'Aranıyorsun', 'Aranıyorsun', `<strong>${seekers.length}</strong> düşman izini kaybetti ve seni son gördüğü yerin çevresinde arıyor.<br>${Math.max(0, ...seekers.map((e) => e.searchTurns ?? 0))} tur görünmezsen vazgeçerler. Önce vurursan sürpriz sayılır.`);
+  const rule = engine.floorRule();
+  add(rule === 'dark', 'dark', 'cloak', 'Karanlık Kat', 'Karanlık Kat', 'Meşaleler sönmüş. Karanlıkta durduğun sürece düşmanlar seni ancak dibindeyken görür.<br>Dokunduğun meşale yanar. <strong>Ulu Ocak</strong> bütün katı aydınlatır.');
+  add(rule === 'flood', 'flood', 'chill', 'Su Basmış Kat', 'Su Basmış Kat', 'Suda duran yakın darbeyi ağır yer; sen de, düşman da. Kuru tümsekte dövüş.<br><strong>Tıkacı</strong> çekersen katın suyu boşalır.');
   add(h.lanternBoostTurns > 0, 'lamp', 'light', `Fener ${h.lanternBoostTurns}T`, 'Parlak fener', `3 kare daha uzağı görürsün, ${left(h.lanternBoostTurns)}`);
   add((h.spellReflectTurns ?? 0) > 0, 'mirror', 'light', `Ay Aynası ${h.spellReflectTurns}T`, 'Ay Aynası', `Sana atılan ilk büyü sahibine döner, ${left(h.spellReflectTurns ?? 0)}`);
   add((h.anvilHeartTurns ?? 0) > 0, 'anvil', 'buff', `Örs Kalbi ${h.anvilHeartTurns}T`, 'Örs Kalbi', `+6 Koruma, vuruşların ezer, ${left(h.anvilHeartTurns ?? 0)}<br>Bu sürede yürüyemezsin.`);

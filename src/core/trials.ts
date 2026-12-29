@@ -2,6 +2,7 @@
  * SINAV ODALARI: tek girişli hazine odaları. Girişi bir engel kapatır, çözümü aynı katta durur.
  * Sandıklar aşama planından gelir; böylece her aşama (iki patron arası dört kat) aynı gelişim payını verir.
  */
+import type { FloorRule } from './links';
 import { DiamondQuestId, FloorRoomProp, PotionEffectId, RoomTypeId, Tile, TrialId, TrialRewardId } from './types';
 
 export interface FloorTrial {
@@ -55,7 +56,7 @@ export const TRIAL_POTION: Partial<Record<TrialId, PotionEffectId>> = { barricad
 export const TRIAL_GATE: Record<TrialId, Tile> = {
   barricade: Tile.Barricade, flame: Tile.FlameGate, plate: Tile.IronGate, lever: Tile.IronGate, runes: Tile.IronGate,
   chasm: Tile.Chasm, eye: Tile.EyeGate, mirror: Tile.IronGate,
-  tomb: Tile.IronGate, flood: Tile.DeepWater, cast: Tile.IronGate, twin: Tile.IronGate, memory: Tile.IronGate,
+  tomb: Tile.IronGate, flood: Tile.DeepWater, cast: Tile.IronGate, twin: Tile.IronGate, memory: Tile.IronGate, well: Tile.IronGate,
 };
 
 /** Levhayı basılı tutan en az yük */
@@ -77,10 +78,12 @@ export const TRIAL_INFO: Record<TrialId, { name: string; hint: string; solved: s
   cast: { name: 'Döküm Kapısı', hint: "Döküm Kapısı: Kilidi var, anahtarı yok. Bu kattaki Eritme Ocağı'nda bir metal eşyayı anahtara dök.", solved: 'Döktüğün anahtar kilide oturdu.' },
   twin: { name: 'Yansıma Kapısı', hint: 'Yansıma Kapısı: Aynalı odada yansıman da seninle yürür. İkiniz aynı anda birer levhaya basın.', solved: 'Yansıman da levhaya bastı, kapı açıldı.' },
   memory: { name: 'Anı Kapısı', hint: 'Anı Kapısı: Bu kattaki Anı Sunağı bir yol gösterir. O yolu aynı sırayla yürü.', solved: 'Yolu hatırladın, uzakta bir kapı açıldı.' },
+  well: { name: 'Kuyu Kapısı', hint: 'Kuyu Kapısı: Levhası üst kattaki kuyunun tam altında.', solved: 'Levha çöktü, kapı kalktı.' },
 };
 
 export const trialHint = (t: FloorTrial): string =>
   t.id === 'plate' ? `${TRIAL_INFO.plate.hint} En az ${plateNeed(t)} yük ister. Bu katta o ağırlıkta bir taş da var.`
+    : t.id === 'well' ? (t.open ? 'Kuyu Kapısı: Yukarıdan düşürdüğün taş levhaya oturmuş, kapı açık.' : `Kuyu Kapısı: Levhası üst kattaki kuyunun tam altında, ama taş düşmemiş. En az ${plateNeed(t)} yük de basılı tutar. Bu katta o ağırlıkta bir taş var.`)
     : t.id === 'tomb' && t.order ? `Mezar Kapısı: Üstünde ${RUNE_NAMES[t.order[0]]} işareti var. Kapının kolu, aynı işareti taşıyan lahitin içinde.`
     : TRIAL_INFO[t.id].hint;
 
@@ -108,10 +111,17 @@ export interface StagePlan {
   camp?: number;
   /** Bölge sınavının katı (0-3); eski planlarda yok */
   sign?: number;
+  /** Kuyunun katı (0-2), kapısı bir alttadır; kurallı kat (1-3). Eski planlarda yok */
+  well?: number;
+  rule?: { step: number; id: FloorRule };
   /** Hangi katta hangi atölye var */
   workshops: Array<'forge' | 'armory' | null>;
 }
 
+const WELL_CHANCE = 0.75;
+const RULE_CHANCE = 0.55;
+/** Bölgeye yakışan kural: ocakları su basmaz, sarnıç daha çok taşar */
+const STAGE_RULES: FloorRule[][] = [['dark'], ['flood', 'flood', 'dark'], ['dark'], ['dark', 'flood'], ['dark', 'flood']];
 const CHESTS_PER_FLOOR = 2;
 /** Aşama başına altın sandık sayısı ve elmas sandık ihtimali */
 const GOLD_PER_STAGE = [1, 2, 2, 3, 3];
@@ -160,7 +170,11 @@ export function rollStagePlan(stage: number, forced?: DiamondQuestId, effects?: 
   const [first, second] = shuffled(['forge', 'armory'] as const);
   // Oyunun ilk katı sade kalsın.
   const sign = i === 0 ? 1 + Math.floor(Math.random() * 3) : Math.floor(Math.random() * 4);
-  return { stage, camp: Math.floor(Math.random() * 4), sign, floors, workshops: Math.random() < 0.5 ? [null, first, null, second] : [null, first, second, null] };
+  // Kuyunun kapısı bölge sınavıyla aynı kata düşmez; kurallı kat da ikisinden uzak durur.
+  const well = Math.random() < WELL_CHANCE ? shuffled([0, 1, 2].filter((s) => (i > 0 || s > 0) && s + 1 !== sign))[0] : undefined;
+  const ruleStep = Math.random() < RULE_CHANCE ? shuffled([1, 2, 3].filter((s) => s !== sign && s !== well))[0] : undefined;
+  const rule = ruleStep === undefined ? undefined : { step: ruleStep, id: shuffled(STAGE_RULES[i])[0] };
+  return { stage, well, rule, camp: Math.floor(Math.random() * 4), sign, floors, workshops: Math.random() < 0.5 ? [null, first, null, second] : [null, first, second, null] };
 }
 
 interface GridApi {

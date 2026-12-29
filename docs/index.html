@@ -3789,10 +3789,10 @@
       osc.stop(now + 0.18);
     }
     /** Süzülmüş gürültü: f0 → f1, [at] sn sonra başlar */
-    sweep(f0, f1, dur, peak, at = 0, q = 1.4, type = "bandpass") {
+    sweep(f0, f1, dur, peak, at2 = 0, q = 1.4, type = "bandpass") {
       const ctx = this.getCtx();
       if (!ctx) return;
-      const now = ctx.currentTime + at;
+      const now = ctx.currentTime + at2;
       const src = ctx.createBufferSource();
       src.buffer = this.noiseBuffer(ctx, dur + 0.02);
       const filt = ctx.createBiquadFilter();
@@ -3808,10 +3808,10 @@
       src.start(now);
     }
     /** Tek ton: f0 → f1 */
-    tone(type, f0, f1, dur, peak, at = 0) {
+    tone(type, f0, f1, dur, peak, at2 = 0) {
       const ctx = this.getCtx();
       if (!ctx) return;
-      const now = ctx.currentTime + at;
+      const now = ctx.currentTime + at2;
       const osc = ctx.createOscillator();
       osc.type = type;
       osc.frequency.setValueAtTime(f0, now);
@@ -3831,10 +3831,10 @@
     /** Kasırga: dönen kılıcın uğultusu */
     whirlHum(windup = false) {
       if (windup) this.sweep(420, 260, 0.13, 0.05, 0, 1.1);
-      const at = windup ? 0.13 : 0;
-      this.sweep(300, 980, 0.12, 0.13, at, 2.2);
-      this.sweep(940, 260, 0.13, 0.11, at + 0.09, 2.2);
-      this.tone("triangle", 92, 128, 0.2, 0.06, at);
+      const at2 = windup ? 0.13 : 0;
+      this.sweep(300, 980, 0.12, 0.13, at2, 2.2);
+      this.sweep(940, 260, 0.13, 0.11, at2 + 0.09, 2.2);
+      this.tone("triangle", 92, 128, 0.2, 0.06, at2);
     }
     /** Kasırga sonu: uç taşa sürter */
     swordDrag() {
@@ -3867,9 +3867,9 @@
     gateOpen(id) {
       if (id === "barricade") {
         this.paperBurn();
-        for (const [at, f] of [[0.48, 170], [0.6, 130], [0.74, 105]]) {
-          this.tone("triangle", f, f * 0.55, 0.12, 0.16, at);
-          this.sweep(700, 200, 0.1, 0.12, at, 0.9, "lowpass");
+        for (const [at2, f] of [[0.48, 170], [0.6, 130], [0.74, 105]]) {
+          this.tone("triangle", f, f * 0.55, 0.12, 0.16, at2);
+          this.sweep(700, 200, 0.1, 0.12, at2, 0.9, "lowpass");
         }
       } else if (id === "flame") {
         this.sweep(5200, 900, 0.7, 0.16, 0, 0.7);
@@ -3904,9 +3904,9 @@
     }
     keyTurn(open = false) {
       this.sweep(2600, 1700, 0.05, 0.08, 0, 4);
-      for (const at of open ? [0.1] : [0.13, 0.2]) {
-        this.tone("square", 420, 210, 0.04, 0.06, at);
-        this.sweep(3400, 1500, 0.04, 0.1, at, 3);
+      for (const at2 of open ? [0.1] : [0.13, 0.2]) {
+        this.tone("square", 420, 210, 0.04, 0.06, at2);
+        this.sweep(3400, 1500, 0.04, 0.1, at2, 3);
       }
       this.tone("triangle", open ? 190 : 150, 80, 0.09, 0.16, open ? 0.12 : 0.22);
     }
@@ -4002,7 +4002,7 @@
     }
     levitate() {
       this.sweep(260, 1100, 0.5, 0.09, 0, 1.1);
-      for (const [f, at] of [[392, 0], [494, 0.09], [659, 0.18]]) this.tone("sine", f, f * 1.02, 0.42, 0.05, at);
+      for (const [f, at2] of [[392, 0], [494, 0.09], [659, 0.18]]) this.tone("sine", f, f * 1.02, 0.42, 0.05, at2);
     }
     lightBounce() {
       this.tone("sine", 2093, 2093, 0.34, 0.07);
@@ -4035,6 +4035,61 @@
       this.tone("sine", 120, 38, 0.55, 0.24);
       this.sweep(900, 110, 0.6, 0.2, 0, 0.7, "lowpass");
       for (let i = 0; i < 5; i++) this.sweep(1500 - i * 190, 420, 0.07, 0.08, 0.05 + i * 0.075, 1.6);
+    }
+    /** Oluktaki taş: ağır sürtünme, iki tok vuruş */
+    wellRoll() {
+      this.sweep(180, 330, 0.36, 0.26, 0, 1, "lowpass");
+      this.sweep(1200, 620, 0.26, 0.05, 0.03, 1.8);
+      this.tone("sine", 74, 50, 0.14, 0.16, 0.02);
+      this.tone("sine", 66, 44, 0.16, 0.18, 0.24);
+    }
+    /** Taş dibe oturur: boğuk gümbürtü ve yankısı */
+    wellBoom() {
+      this.tone("sine", 70, 28, 0.62, 0.34);
+      this.sweep(380, 70, 0.52, 0.2, 0, 0.7, "lowpass");
+      this.tone("sine", 62, 30, 0.44, 0.1, 0.28);
+      this.sweep(900, 300, 0.16, 0.05, 0.08, 1.4);
+    }
+    /** Karanlık kat: bir esinti, uzakta sönen meşaleler */
+    lightsOut() {
+      this.sweep(620, 130, 1.1, 0.13, 0, 0.7);
+      for (let i = 0; i < 3; i++) this.sweep(3600, 1100, 0.16, 0.04 - i * 8e-3, 0.18 + i * 0.24, 0.8);
+      this.tone("sine", 98, 58, 1, 0.07, 0.3);
+    }
+    /** Su basmış kat: kıyıya vuran ağır su, damlalar */
+    floodFloor() {
+      this.sweep(260, 620, 0.55, 0.16, 0, 0.7, "lowpass");
+      this.sweep(640, 200, 0.75, 0.14, 0.5, 0.7, "lowpass");
+      for (let i = 0; i < 4; i++) this.tone("sine", 520 + i * 173 % 260, 880 + i * 97 % 220, 0.07, 0.045, 0.7 + i * 0.19);
+    }
+    torchCatch(v = 1) {
+      this.sweep(500, 1900, 0.22, 0.13 * v, 0, 0.7);
+      this.sweep(300, 180, 0.4, 0.1 * v, 0.08, 0.8, "lowpass");
+      for (let i = 0; i < 3; i++) this.sweep(2600 + i * 400, 1500, 0.025, 0.06 * v, 0.12 + i * 0.07, 2.4);
+    }
+    torchHiss() {
+      this.sweep(5200, 1700, 0.5, 0.11, 0, 0.8);
+      this.tone("sine", 190, 90, 0.18, 0.05);
+    }
+    greatLight() {
+      this.tone("sine", 92, 58, 0.7, 0.2);
+      this.sweep(240, 1300, 0.55, 0.2, 0, 0.7);
+      this.sweep(420, 210, 0.95, 0.14, 0.35, 0.8, "lowpass");
+      for (let i = 0; i < 6; i++) this.sweep(2300 + i * 710 % 1500, 1200, 0.03, 0.06, 0.2 + i * 0.11, 2.4);
+    }
+    /** Zincir gerilir, tunç kapak kopar */
+    plugPull() {
+      for (let i = 0; i < 4; i++) {
+        this.tone("square", 640 - i * 50, 420, 0.03, 0.03, i * 0.07);
+        this.sweep(3200, 1800, 0.03, 0.06, i * 0.07, 4);
+      }
+      this.tone("triangle", 196, 88, 0.22, 0.22, 0.34);
+      this.sweep(900, 240, 0.2, 0.16, 0.36, 0.8, "lowpass");
+    }
+    floorDrain(dur) {
+      this.sweep(720, 150, dur, 0.24, 0, 0.7, "lowpass");
+      this.sweep(2200, 620, dur * 0.9, 0.05, 0.06, 1);
+      for (let i = 0; i < 7; i++) this.tone("sine", 140 + i * 67 % 120, 330 + i * 91 % 180, 0.1, 0.07, dur * (0.4 + i * 0.1));
     }
     clanOath() {
       for (const d of [0, 0.34]) {
@@ -4130,7 +4185,7 @@
       this.tone("triangle", 1318, 1318, 0.4, 0.045, 0.46);
     }
     cookSizzle() {
-      for (const [at, v] of [[0.34, 0.13], [0.46, 0.1], [0.62, 0.07]]) this.sweep(5200, 3e3, 0.42, v, at, 0.7);
+      for (const [at2, v] of [[0.34, 0.13], [0.46, 0.1], [0.62, 0.07]]) this.sweep(5200, 3e3, 0.42, v, at2, 0.7);
       for (let i = 0; i < 6; i++) this.sweep(2600 + i * 731 % 1800, 1500, 0.035, 0.07, 0.4 + i * 0.075, 2.4);
       this.tone("triangle", 523, 523, 0.26, 0.05, 0.86);
       this.tone("triangle", 784, 784, 0.34, 0.05, 0.96);
@@ -5485,7 +5540,7 @@
   function isWalkableTile(tile2) {
     return tile2 !== 0 /* Void */ && tile2 !== 1 /* Wall */ && tile2 !== 22 /* DoorFrozen */ && tile2 !== 43 /* DoorLocked */ && tile2 !== 44 /* Rubble */ && tile2 !== 16 /* SecretDoor */ && tile2 !== 6 /* Pillar */ && tile2 !== 14 /* ForgeAnvil */ && tile2 !== 24 /* ArmorBench */ && tile2 !== 38 /* CoatBasin */ && tile2 !== 39 /* Barricade */ && tile2 !== 40 /* FlameGate */ && tile2 !== 41 /* IronGate */ && tile2 !== 42 /* TrialStone */ && tile2 !== 45 /* Chasm */ && tile2 !== 47 /* DeepWater */ && tile2 !== 46 /* EyeGate */ && tile2 !== 25 /* ArmorRack */ && tile2 !== 26 /* ArmorRackEmpty */ && tile2 !== 28 /* ArmoryCrate */ && tile2 !== 29 /* ArmoryShields */ && tile2 !== 30 /* BanquetTable */ && tile2 !== 31 /* OrnateChair */ && tile2 !== 17 /* StatueInert */;
   }
-  function computeFOV(floor, ox, oy, radius = 7) {
+  function computeFOV(floor, ox, oy, radius = 7, dark) {
     const { width, height, tiles, visible, explored } = floor;
     visible.fill(0);
     const setVis = (x, y) => {
@@ -5511,7 +5566,7 @@
         if (ix < 0 || iy < 0 || ix >= width || iy >= height) break;
         const distSq = (ix - ox) * (ix - ox) + (iy - oy) * (iy - oy);
         if (distSq > radius * radius + 1) break;
-        setVis(ix, iy);
+        if (!dark || distSq <= dark.near * dark.near + 1 || dark.lit[iy * width + ix]) setVis(ix, iy);
         if ((ix !== ox || iy !== oy) && (isOpaque(tiles[iy * width + ix]) || cloud?.has(iy * width + ix))) break;
       }
     }
@@ -6543,7 +6598,8 @@
     flood: 47 /* DeepWater */,
     cast: 41 /* IronGate */,
     twin: 41 /* IronGate */,
-    memory: 41 /* IronGate */
+    memory: 41 /* IronGate */,
+    well: 41 /* IronGate */
   };
   var plateNeed = (t) => t.need ?? 6;
   var RUNE_NAMES = ["Ay", "G\xF6z", "Alev", "Dal", "Dalga"];
@@ -6560,9 +6616,13 @@
     flood: { name: "Bat\u0131k Kap\u0131", hint: "Bat\u0131k Kap\u0131: Su ge\xE7ilmeyecek kadar derin. Bu kattaki vana suyu \xE7eker, buz da \xFCst\xFCnden ge\xE7irir.", solved: "Su \xE7ekildi, bat\u0131k odan\u0131n yolu a\xE7\u0131ld\u0131." },
     cast: { name: "D\xF6k\xFCm Kap\u0131s\u0131", hint: "D\xF6k\xFCm Kap\u0131s\u0131: Kilidi var, anahtar\u0131 yok. Bu kattaki Eritme Oca\u011F\u0131'nda bir metal e\u015Fyay\u0131 anahtara d\xF6k.", solved: "D\xF6kt\xFC\u011F\xFCn anahtar kilide oturdu." },
     twin: { name: "Yans\u0131ma Kap\u0131s\u0131", hint: "Yans\u0131ma Kap\u0131s\u0131: Aynal\u0131 odada yans\u0131man da seninle y\xFCr\xFCr. \u0130kiniz ayn\u0131 anda birer levhaya bas\u0131n.", solved: "Yans\u0131man da levhaya bast\u0131, kap\u0131 a\xE7\u0131ld\u0131." },
-    memory: { name: "An\u0131 Kap\u0131s\u0131", hint: "An\u0131 Kap\u0131s\u0131: Bu kattaki An\u0131 Suna\u011F\u0131 bir yol g\xF6sterir. O yolu ayn\u0131 s\u0131rayla y\xFCr\xFC.", solved: "Yolu hat\u0131rlad\u0131n, uzakta bir kap\u0131 a\xE7\u0131ld\u0131." }
+    memory: { name: "An\u0131 Kap\u0131s\u0131", hint: "An\u0131 Kap\u0131s\u0131: Bu kattaki An\u0131 Suna\u011F\u0131 bir yol g\xF6sterir. O yolu ayn\u0131 s\u0131rayla y\xFCr\xFC.", solved: "Yolu hat\u0131rlad\u0131n, uzakta bir kap\u0131 a\xE7\u0131ld\u0131." },
+    well: { name: "Kuyu Kap\u0131s\u0131", hint: "Kuyu Kap\u0131s\u0131: Levhas\u0131 \xFCst kattaki kuyunun tam alt\u0131nda.", solved: "Levha \xE7\xF6kt\xFC, kap\u0131 kalkt\u0131." }
   };
-  var trialHint = (t) => t.id === "plate" ? `${TRIAL_INFO.plate.hint} En az ${plateNeed(t)} y\xFCk ister. Bu katta o a\u011F\u0131rl\u0131kta bir ta\u015F da var.` : t.id === "tomb" && t.order ? `Mezar Kap\u0131s\u0131: \xDCst\xFCnde ${RUNE_NAMES[t.order[0]]} i\u015Fareti var. Kap\u0131n\u0131n kolu, ayn\u0131 i\u015Fareti ta\u015F\u0131yan lahitin i\xE7inde.` : TRIAL_INFO[t.id].hint;
+  var trialHint = (t) => t.id === "plate" ? `${TRIAL_INFO.plate.hint} En az ${plateNeed(t)} y\xFCk ister. Bu katta o a\u011F\u0131rl\u0131kta bir ta\u015F da var.` : t.id === "well" ? t.open ? "Kuyu Kap\u0131s\u0131: Yukar\u0131dan d\xFC\u015F\xFCrd\xFC\u011F\xFCn ta\u015F levhaya oturmu\u015F, kap\u0131 a\xE7\u0131k." : `Kuyu Kap\u0131s\u0131: Levhas\u0131 \xFCst kattaki kuyunun tam alt\u0131nda, ama ta\u015F d\xFC\u015Fmemi\u015F. En az ${plateNeed(t)} y\xFCk de bas\u0131l\u0131 tutar. Bu katta o a\u011F\u0131rl\u0131kta bir ta\u015F var.` : t.id === "tomb" && t.order ? `Mezar Kap\u0131s\u0131: \xDCst\xFCnde ${RUNE_NAMES[t.order[0]]} i\u015Fareti var. Kap\u0131n\u0131n kolu, ayn\u0131 i\u015Fareti ta\u015F\u0131yan lahitin i\xE7inde.` : TRIAL_INFO[t.id].hint;
+  var WELL_CHANCE = 0.75;
+  var RULE_CHANCE = 0.55;
+  var STAGE_RULES = [["dark"], ["flood", "flood", "dark"], ["dark"], ["dark", "flood"], ["dark", "flood"]];
   var CHESTS_PER_FLOOR = 2;
   var GOLD_PER_STAGE = [1, 2, 2, 3, 3];
   var DIAMOND_CHANCE = [0.1, 0.25, 0.5, 0.75, 1];
@@ -6598,7 +6658,10 @@
     });
     const [first, second] = shuffled(["forge", "armory"]);
     const sign2 = i === 0 ? 1 + Math.floor(Math.random() * 3) : Math.floor(Math.random() * 4);
-    return { stage, camp: Math.floor(Math.random() * 4), sign: sign2, floors, workshops: Math.random() < 0.5 ? [null, first, null, second] : [null, first, second, null] };
+    const well = Math.random() < WELL_CHANCE ? shuffled([0, 1, 2].filter((s) => (i > 0 || s > 0) && s + 1 !== sign2))[0] : void 0;
+    const ruleStep = Math.random() < RULE_CHANCE ? shuffled([1, 2, 3].filter((s) => s !== sign2 && s !== well))[0] : void 0;
+    const rule = ruleStep === void 0 ? void 0 : { step: ruleStep, id: shuffled(STAGE_RULES[i])[0] };
+    return { stage, well, rule, camp: Math.floor(Math.random() * 4), sign: sign2, floors, workshops: Math.random() < 0.5 ? [null, first, null, second] : [null, first, second, null] };
   }
   var DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0]];
   function bounceDir(dx, dy, lean) {
@@ -7679,6 +7742,167 @@
   var MOON_BONUS = 0.35;
   var BLOOD_HEAL_SHARE = 0.08;
   var BLOOD_HP_COST = 0.15;
+
+  // src/core/links.ts
+  var DARK_SIGHT = 3;
+  var DARK_REACH = 9;
+  var DARK_ENEMY_SIGHT = 2.6;
+  var TORCH_REACH = 4.6;
+  var WADE_HIT = 1.3;
+  var RULE_INFO = {
+    dark: { name: "Karanl\u0131k Kat", hint: "Karanl\u0131k Kat: Me\u015Faleler s\xF6nm\xFC\u015F. Sen az g\xF6r\xFCrs\xFCn, karanl\u0131kta onlar da seni. Dokundu\u011Fun me\u015Fale yanar. Ulu Ocak b\xFCt\xFCn kat\u0131 ayd\u0131nlat\u0131r.", done: "Ulu Ocak tutu\u015Ftu, me\u015Faleler s\u0131rayla yand\u0131." },
+    flood: { name: "Su Basm\u0131\u015F Kat", hint: "Su Basm\u0131\u015F Kat: Suda duran darbeyi a\u011F\u0131r yer; sen de, onlar da. Kuru t\xFCmsekte d\xF6v\xFC\u015F. Ate\u015F suda tutmaz. T\u0131kac\u0131 \xE7ekersen kat bo\u015Fal\u0131r.", done: "T\u0131ka\xE7 \xE7\u0131kt\u0131, b\xFCt\xFCn kat\u0131n suyu \xE7ekildi." }
+  };
+  var WELL_HINT = "Kuyu: Ta\u015F\u0131 olu\u011Fu boyunca iterek kuyuya d\xFC\u015F\xFCr. Alt kattaki bir kap\u0131n\u0131n levhas\u0131na oturur.";
+  var near8 = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+  var near4 = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+  var at = (f, x, y) => x < 0 || y < 0 || x >= f.width || y >= f.height ? 0 /* Void */ : f.tiles[y * f.width + x];
+  var put = (f, x, y, t) => {
+    f.tiles[y * f.width + x] = t;
+  };
+  function busyCells(g) {
+    const f = g.floor, out = /* @__PURE__ */ new Set(), add = (p) => {
+      if (p?.x !== void 0 && p.y !== void 0) out.add(`${p.x},${p.y}`);
+    };
+    add({ x: f.spawnX, y: f.spawnY });
+    add({ x: f.stairsX, y: f.stairsY });
+    add(f.altStairs);
+    add(f.merchant);
+    add(f.weaponMaster);
+    for (const l of [f.roomProps, f.emberVents, f.webs, g.items, g.enemies]) for (const p of l ?? []) add(p);
+    for (const t of f.trials ?? []) {
+      add(t);
+      add({ x: t.x - t.dx, y: t.y - t.dy });
+      for (const p of t.path ?? []) add(p);
+    }
+    return out;
+  }
+  function roomy(f, busy, x, y) {
+    const here = at(f, x, y);
+    if (here !== 2 /* Floor */ && here !== 9 /* Grass */ && here !== 19 /* GrassTrampled */ && here !== 3 /* Water */ || busy.has(`${x},${y}`)) return false;
+    return near8.every(([dx, dy]) => {
+      const t = at(f, x + dx, y + dy);
+      return isWalkableTile(t) && t !== 7 /* StairsDown */ && t !== 4 /* DoorClosed */;
+    });
+  }
+  function openCells(f) {
+    const seen = new Uint8Array(f.tiles.length), q = [f.spawnY * f.width + f.spawnX];
+    seen[q[0]] = 1;
+    while (q.length) {
+      const c = q.pop();
+      for (const o of [1, -1, f.width, -f.width]) if (!seen[c + o] && isWalkableTile(f.tiles[c + o])) {
+        seen[c + o] = 1;
+        q.push(c + o);
+      }
+    }
+    return seen;
+  }
+  var PLAIN_ROOMS = /* @__PURE__ */ new Set(["standard", "pillar_arena", "monster_sanctuary", "exit", "overgrown_grove", "submerged_chamber"]);
+  var BUSY_ROOMS = /* @__PURE__ */ new Set(["forge", "armory", "master_hut", "spell_shrine", "smelter_room", "feast_grove", "crumbling_floor", "mirror_corridor", "memory_chamber"]);
+  var ruledRoom = (f, r) => (f.trials ?? []).some((t) => t.room === r.id) || (f.roomProps ?? []).some((p) => (p.kind === "trial_lamp" || p.kind === "trial_mirror") && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h);
+  function placeWell(g, rnd2 = Math.random) {
+    const f = g.floor, busy = busyCells(g);
+    const plans = [];
+    for (const r of f.rooms) {
+      if (!PLAIN_ROOMS.has(r.roomType) || ruledRoom(f, r)) continue;
+      for (let y = r.y + 1; y < r.y + r.h - 1; y++) for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
+        if (!roomy(f, busy, x, y)) continue;
+        for (const [dx, dy] of near4) for (const side of [-1, 1]) for (let a = 1; a <= 3; a++) for (let b = 1; b <= 3; b++) {
+          const path2 = [{ x, y }];
+          for (let i = 1; i <= a; i++) path2.push({ x: x + dx * i, y: y + dy * i });
+          const c = path2[a], ex = dy * side, ey = dx * side;
+          for (let i = 1; i <= b; i++) path2.push({ x: c.x + ex * i, y: c.y + ey * i });
+          if (a + b < 3 || !path2.every((p) => roomy(f, busy, p.x, p.y))) continue;
+          if ([{ x: x - dx, y: y - dy }, { x: c.x - ex, y: c.y - ey }].some((p) => !isWalkableTile(at(f, p.x, p.y)) || at(f, p.x, p.y) === 10 /* TrapHidden */ || busy.has(`${p.x},${p.y}`))) continue;
+          plans.push({ path: path2, room: r.id, s: Math.min(a + b, 5) + rnd2() * 2.5 });
+        }
+      }
+    }
+    const best = plans.sort((p, q) => q.s - p.s)[0];
+    if (!best) return false;
+    const stone = best.path[0], hole = best.path[best.path.length - 1];
+    put(f, stone.x, stone.y, 42 /* TrialStone */);
+    put(f, hole.x, hole.y, 45 /* Chasm */);
+    (f.roomProps ?? (f.roomProps = [])).push(
+      { id: g.nextId++, kind: "well", x: hole.x, y: hole.y, roomId: best.room },
+      { id: g.nextId++, kind: "well_stone", x: stone.x, y: stone.y, roomId: best.room }
+    );
+    f.well = { path: best.path, at: 0 };
+    return true;
+  }
+  function pushSpot(w) {
+    const a = w.path[w.at], b = w.path[w.at + 1];
+    return { x: 2 * a.x - b.x, y: 2 * a.y - b.y };
+  }
+  function wellCells(w) {
+    return w ? [...w.path, ...w.path.slice(0, -1).map((_, at2) => pushSpot({ path: w.path, at: at2 }))] : [];
+  }
+  function placeSwitch(g, kind, rnd2) {
+    const f = g.floor, busy = busyCells(g), open = openCells(f);
+    for (const p of wellCells(f.well)) busy.add(`${p.x},${p.y}`);
+    const spots = [];
+    for (const r of f.rooms) {
+      if (r.roomType === "start" || BUSY_ROOMS.has(r.roomType) || ruledRoom(f, r)) continue;
+      const spare = PLAIN_ROOMS.has(r.roomType) && r.roomType !== "exit" ? 0 : -14;
+      for (let y = r.y + 1; y < r.y + r.h - 1; y++) for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
+        if (!open[y * f.width + x] || !roomy(f, busy, x, y)) continue;
+        const mid = Math.hypot(x - (r.x + r.w / 2), y - (r.y + r.h / 2));
+        spots.push({ x, y, room: r.id, s: Math.min(18, Math.hypot(x - f.spawnX, y - f.spawnY)) - mid * 1.2 + rnd2() * 6 + spare });
+      }
+    }
+    const best = spots.sort((a, b) => b.s - a.s)[0];
+    if (!best) return false;
+    put(f, best.x, best.y, 42 /* TrialStone */);
+    (f.roomProps ?? (f.roomProps = [])).push({ id: g.nextId++, kind, x: best.x, y: best.y, roomId: best.room });
+    return true;
+  }
+  function applyFloorRule(g, rule, rnd2 = Math.random) {
+    const f = g.floor;
+    if (!placeSwitch(g, rule === "dark" ? "great_brazier" : "floor_plug", rnd2)) return false;
+    f.rule = rule;
+    if (rule === "dark") {
+      const home = f.rooms.find((r) => r.roomType === "start");
+      for (const t of f.torches) t.out = !(home && t.x >= home.x && t.x < home.x + home.w && t.y >= home.y - 1 && t.y <= home.y + home.h);
+      return true;
+    }
+    const busy = busyCells(g), dry = new Set(busy);
+    for (const p of wellCells(f.well)) dry.add(`${p.x},${p.y}`);
+    const mounds = [{ x: f.spawnX, y: f.spawnY, r: 1.5 }, { x: f.stairsX, y: f.stairsY, r: 1.5 }];
+    for (const r of f.rooms) for (let i = 0; i < 1 + Math.floor(r.w * r.h / 34); i++) mounds.push({ x: r.x + rnd2() * r.w, y: r.y + rnd2() * r.h, r: 0.9 + rnd2() * 0.9 });
+    const skip = f.rooms.filter((r) => ruledRoom(f, r) || ["forge", "armory", "master_hut", "spell_shrine", "smelter_room"].includes(r.roomType));
+    const inside = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+    const wet = [];
+    for (let y = 1; y < f.height - 1; y++) for (let x = 1; x < f.width - 1; x++) {
+      if (at(f, x, y) !== 2 /* Floor */ || dry.has(`${x},${y}`)) continue;
+      if (skip.some((r) => inside(r, x, y)) || (f.trials ?? []).some((t) => inside(t.vault, x, y))) continue;
+      if (mounds.some((m) => Math.hypot(m.x - x, m.y - y) <= m.r)) continue;
+      put(f, x, y, 3 /* Water */);
+      wet.push(y * f.width + x);
+    }
+    const open = openCells(f), far = wet.filter((i) => open[i] && Math.hypot(i % f.width - f.spawnX, Math.floor(i / f.width) - f.spawnY) > 6);
+    f.sunk = [0, 1, 2].map(() => far[Math.floor(rnd2() * far.length)]).filter((i) => i !== void 0);
+    f.emberVents = [];
+    return true;
+  }
+  function lightMap(f, enemies) {
+    const lit = new Uint8Array(f.width * f.height);
+    const glow = (x, y, r, wall = false) => {
+      const oy = wall ? y + 1 : y;
+      lit[y * f.width + x] = 1;
+      for (let cy = Math.max(0, Math.floor(oy - r)); cy <= Math.min(f.height - 1, Math.ceil(oy + r)); cy++) for (let cx = Math.max(0, Math.floor(x - r)); cx <= Math.min(f.width - 1, Math.ceil(x + r)); cx++) {
+        if (!lit[cy * f.width + cx] && Math.hypot(cx - x, cy - oy) <= r && hasLineOfSight(f, x, oy, cx, cy)) lit[cy * f.width + cx] = 1;
+      }
+    };
+    for (const t of f.torches) if (!t.out) glow(t.x, t.y, TORCH_REACH, true);
+    for (const p of f.roomProps ?? []) if (p.kind === "campfire" && !p.used || p.kind === "smelter" || p.kind === "memory_altar") glow(p.x, p.y, 2.6);
+    for (const z of f.hazards ?? []) if (z.kind === "fire") glow(z.x, z.y, 2.2);
+    for (const s of f.moonShafts) glow(s.x, s.y, 1.6);
+    for (const z of f.lightZones ?? []) glow(z.cx, z.cy, 3);
+    for (const t of f.trials ?? []) if (at(f, t.x, t.y) === 40 /* FlameGate */) glow(t.x, t.y, 2.2);
+    if (f.merchant) glow(f.merchant.x, f.merchant.y, 2.8);
+    for (const e of enemies) if (e.hp > 0 && (e.burnTurns ?? 0) > 0) glow(e.x, e.y, 2);
+    return lit;
+  }
 
   // src/core/dungeon.ts
   var WEAPON_CURSES = ["disorient", "dull", "blink", "volatile", "loud_steps"];
@@ -11174,6 +11398,10 @@
       gates.unshift(own.id);
       if (carve({ kind: "chest", tier: "normal", reward: looseRewards[0] })) looseRewards.shift();
     }
+    if (plan.wellGate) {
+      gates.unshift("well");
+      if (looseRewards.length && carve({ kind: "chest", tier: "normal", reward: looseRewards[0] })) looseRewards.shift();
+    }
     const roomChests = /* @__PURE__ */ new Map();
     if (rooms.some((r) => r.roomType === "spell_shrine")) {
       const drop2 = ["book", "trinket", "gear", "kit"].find((r) => looseRewards.includes(r));
@@ -11342,9 +11570,9 @@
       const front = { x: t.x - t.dx, y: t.y - t.dy };
       const host = rooms.find((r) => inRoom(r, front.x, front.y));
       const far = rooms.filter((r) => r !== host && r.roomType !== "start" && r.roomType !== "duelist_hall" && r.roomType !== "master_hut").sort((a, b) => Math.hypot(b.cx - t.x, b.cy - t.y) - Math.hypot(a.cx - t.x, a.cy - t.y));
-      const add = (kind, at, rune) => {
-        if (kind !== "trial_plate") setTile(at.x, at.y, 42 /* TrialStone */);
-        trialProps.push({ id: nextId++, kind, x: at.x, y: at.y, roomId: host?.id ?? 0, trial: ti, rune });
+      const add = (kind, at2, rune) => {
+        if (kind !== "trial_plate") setTile(at2.x, at2.y, 42 /* TrialStone */);
+        trialProps.push({ id: nextId++, kind, x: at2.x, y: at2.y, roomId: host?.id ?? 0, trial: ti, rune });
       };
       if (t.id === "lever") {
         for (const r of far) {
@@ -11356,8 +11584,11 @@
         }
         return false;
       }
-      if (t.id === "plate") {
-        const sp = host && stoneSpot(host, front);
+      if (t.id === "plate" || t.id === "well") {
+        let sp = host && stoneSpot(host, front);
+        if (t.id === "well") {
+          for (const r of far) if (!sp) sp = stoneSpot(r) ?? void 0;
+        }
         if (sp) add("trial_plate", sp);
         t.need = plateWeightFor(depth);
         return !!sp;
@@ -11407,12 +11638,12 @@
       const cells = [];
       for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (getTile(x, y) === 2 /* Floor */ && !occupied.has(`${x},${y}`)) cells.push({ x, y });
       const doors = cells.filter((c) => [[0, -1], [0, 1], [-1, 0], [1, 0]].some(([dx, dy]) => !inRoom(r, c.x + dx, c.y + dy) && isWalkableTile(getTile(c.x + dx, c.y + dy))));
-      const roomy = cells.filter((c) => [-1, 0, 1].every((oy) => [-1, 0, 1].every((ox) => isWalkableTile(getTile(c.x + ox, c.y + oy)) && getTile(c.x + ox, c.y + oy) !== 4 /* DoorClosed */)));
-      if (!doors.length || !roomy.length) return false;
+      const roomy2 = cells.filter((c) => [-1, 0, 1].every((oy) => [-1, 0, 1].every((ox) => isWalkableTile(getTile(c.x + ox, c.y + oy)) && getTile(c.x + ox, c.y + oy) !== 4 /* DoorClosed */)));
+      if (!doors.length || !roomy2.length) return false;
       let best = null;
       for (let n = 0; n < 90; n++) {
         const pillars = [];
-        for (const c of [...roomy].sort(() => Math.random() - 0.5)) {
+        for (const c of [...roomy2].sort(() => Math.random() - 0.5)) {
           if (pillars.length >= 1 + n % 2) break;
           if (pillars.every((p) => Math.max(Math.abs(p.x - c.x), Math.abs(p.y - c.y)) >= 3)) pillars.push(c);
         }
@@ -11443,9 +11674,9 @@
       const ok = (x, y) => inRoom(r, x, y) && getTile(x, y) === 2 /* Floor */ && !occupied.has(`${x},${y}`) && (x !== r.cx || y !== r.cy);
       let best = [];
       for (let n = 0; n < 80 && best.length < 8; n++) {
-        const at = { x: randInt(r.x, r.x + r.w - 1), y: randInt(r.y, r.y + r.h - 1) };
-        if (!ok(at.x, at.y)) continue;
-        const path2 = [at];
+        const at2 = { x: randInt(r.x, r.x + r.w - 1), y: randInt(r.y, r.y + r.h - 1) };
+        if (!ok(at2.x, at2.y)) continue;
+        const path2 = [at2];
         while (path2.length < 8) {
           const c = path2[path2.length - 1];
           const next = [[0, -1], [0, 1], [-1, 0], [1, 0]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })).filter((p) => ok(p.x, p.y) && path2.slice(0, -1).every((q) => Math.abs(q.x - p.x) + Math.abs(q.y - p.y) > 1));
@@ -11464,7 +11695,7 @@
     };
     const placeMirrors = (t, host, front, add) => {
       const clear = (x, y) => inRoom(host, x, y) && getTile(x, y) === 2 /* Floor */ && (!occupied.has(`${x},${y}`) || x === front.x && y === front.y);
-      const roomy = (p) => {
+      const roomy2 = (p) => {
         if (!clear(p.x, p.y) || p.x === front.x && p.y === front.y) return false;
         for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
           const q = getTile(p.x + ox, p.y + oy);
@@ -11472,32 +11703,32 @@
         }
         return true;
       };
-      const at = (p, d, n) => ({ x: p.x + d[0] * n, y: p.y + d[1] * n });
-      const leg = (p, d, n) => Array.from({ length: n }, (_, i) => at(p, d, i + 1));
+      const at2 = (p, d, n) => ({ x: p.x + d[0] * n, y: p.y + d[1] * n });
+      const leg = (p, d, n) => Array.from({ length: n }, (_, i) => at2(p, d, i + 1));
       const apart = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) >= 2;
       const back = (d) => [-d[0] || 0, -d[1] || 0];
-      const lean = (into, out2) => {
+      const lean = (into, out3) => {
         const b = bounceDir(into[0], into[1], 0);
-        return b[0] === out2[0] && b[1] === out2[1] ? 0 : 1;
+        return b[0] === out3[0] && b[1] === out3[1] ? 0 : 1;
       };
       const plans = [];
-      const out = [-t.dx || 0, -t.dy || 0];
+      const out2 = [-t.dx || 0, -t.dy || 0];
       for (let k = 2; k <= 7; k++) {
-        const m1 = at(t, out, k), p1 = leg(t, out, k);
+        const m1 = at2(t, out2, k), p1 = leg(t, out2, k);
         if (!p1.every((p) => clear(p.x, p.y))) break;
-        if (!roomy(m1)) continue;
+        if (!roomy2(m1)) continue;
         for (const side of [1, -1]) {
-          const s = [out[1] * side || 0, out[0] * side || 0];
+          const s = [out2[1] * side || 0, out2[0] * side || 0];
           for (let m = 2; m <= 6; m++) {
-            const m2 = at(m1, s, m), p2 = leg(m1, s, m);
+            const m2 = at2(m1, s, m), p2 = leg(m1, s, m);
             if (!p2.every((p) => clear(p.x, p.y))) break;
-            if (!roomy(m2)) continue;
-            const l1 = lean(back(s), back(out));
+            if (!roomy2(m2)) continue;
+            const l1 = lean(back(s), back(out2));
             plans.push({ lamp: m2, aim: back(s), mirrors: [{ ...m1, lean: l1 }], path: [...p1, ...p2], score: Math.random() });
-            for (const q of [out, back(out)]) for (let n = 2; n <= 5; n++) {
-              const lamp = at(m2, q, n), p3 = leg(m2, q, n);
+            for (const q of [out2, back(out2)]) for (let n = 2; n <= 5; n++) {
+              const lamp = at2(m2, q, n), p3 = leg(m2, q, n);
               if (!p3.every((p) => clear(p.x, p.y))) break;
-              if (!roomy(lamp) || !apart(lamp, m1) || !apart(lamp, front)) continue;
+              if (!roomy2(lamp) || !apart(lamp, m1) || !apart(lamp, front)) continue;
               plans.push({ lamp, aim: back(q), mirrors: [{ ...m1, lean: l1 }, { ...m2, lean: lean(back(q), back(s)) }], path: [...p1, ...p2, ...p3], score: 2 + Math.random() });
             }
           }
@@ -11591,7 +11822,8 @@
         if (sp) items.push(Object.assign(createStarterItem({ id: "axe" }, nextId++), { x: sp.x, y: sp.y, inStump: true }));
       }
       if (getTile(mid.x, v.y - 1) === 1 /* Wall */ && !t.hut) torches.push({ x: mid.x, y: v.y - 1 });
-      if (t.id !== "plate" && t.id !== "cast" && !TRIAL_POTION[t.id]) return;
+      if (t.id === "well" && plan.wellGate?.done) return;
+      if (t.id !== "plate" && t.id !== "well" && t.id !== "cast" && !TRIAL_POTION[t.id]) return;
       const away = rooms.filter((r) => !inRoom(r, t.x - t.dx, t.y - t.dy) && r.roomType !== "duelist_hall" && r.roomType !== "feast_grove" && r !== ownRoom);
       for (const r of [...away.sort(() => Math.random() - 0.5), startRoom]) {
         const sp = freeSpotInRoom(r);
@@ -11607,7 +11839,7 @@
           power: 0,
           weight: 5,
           rarity: "common"
-        } : t.id === "plate" ? {
+        } : t.id === "plate" || t.id === "well" ? {
           id: nextId++,
           kind: "stone",
           visual: "weight_stone",
@@ -11840,7 +12072,7 @@
     }
     const campSpot = (r, grove) => {
       if (!grove) return stoneSpot(r);
-      const out = [];
+      const out2 = [];
       for (let y = r.y + 1; y < r.y + r.h - 1; y++) {
         for (let x = r.x + 1; x < r.x + r.w - 1; x++) {
           if (occupied.has(`${x},${y}`) || getTile(x, y) !== 35 /* Meadow */ && getTile(x, y) !== 2 /* Floor */) continue;
@@ -11849,10 +12081,10 @@
             const t = getTile(x + ox, y + oy);
             if (!isWalkableTile(t) || t === 7 /* StairsDown */ || t === 4 /* DoorClosed */ || isWaterMaterial(t)) open = false;
           }
-          if (open) out.push({ x, y });
+          if (open) out2.push({ x, y });
         }
       }
-      const sp = out.length ? pick(out) : null;
+      const sp = out2.length ? pick(out2) : null;
       if (sp) occupied.add(`${sp.x},${sp.y}`);
       return sp;
     };
@@ -11877,10 +12109,10 @@
       if (grove) continue;
       const near = [[1, 0], [-1, 0], [0, 1], [1, 1], [-1, 1]].sort(() => Math.random() - 0.5);
       for (const food of ["raw_meat", "mushroom", "herb"].slice().sort(() => Math.random() - 0.5).slice(0, 2)) {
-        const at = near.map(([ox, oy]) => ({ x: sp.x + ox, y: sp.y + oy })).find((p) => !occupied.has(`${p.x},${p.y}`) && isWalkableTile(getTile(p.x, p.y)));
-        if (!at) break;
-        occupied.add(`${at.x},${at.y}`);
-        items.push(createFoodItem(nextId++, food, 1, at.x, at.y));
+        const at2 = near.map(([ox, oy]) => ({ x: sp.x + ox, y: sp.y + oy })).find((p) => !occupied.has(`${p.x},${p.y}`) && isWalkableTile(getTile(p.x, p.y)));
+        if (!at2) break;
+        occupied.add(`${at2.x},${at2.y}`);
+        items.push(createFoodItem(nextId++, food, 1, at2.x, at2.y));
         campHasFood = true;
       }
     }
@@ -12007,9 +12239,9 @@
       const r = plainRooms[0] ?? exitRoom, sp = freeSpotInRoom(r);
       return sp ? { ...sp, room: r } : null;
     };
-    const addGuard = (at, strong) => {
+    const addGuard = (at2, strong) => {
       const around = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
-      const side = around.map(([ox, oy]) => ({ x: at.x + ox, y: at.y + oy })).find((p) => isWalkableTile(getTile(p.x, p.y)) && !occupied.has(`${p.x},${p.y}`));
+      const side = around.map(([ox, oy]) => ({ x: at2.x + ox, y: at2.y + oy })).find((p) => isWalkableTile(getTile(p.x, p.y)) && !occupied.has(`${p.x},${p.y}`));
       if (!side) return null;
       occupied.add(`${side.x},${side.y}`);
       const tough = [...profile.enemyWeights].sort((a, b) => KIND_SPECS[b.kind].threat - KIND_SPECS[a.kind].threat)[0].kind;
@@ -12566,7 +12798,7 @@
         if (!webs.some((w) => w.x === x && w.y === y)) webs.push({ x, y });
       });
     }
-    return {
+    const out = {
       floor: {
         depth,
         width,
@@ -12616,6 +12848,9 @@
       items,
       nextId
     };
+    if (plan.well) placeWell(out);
+    if (plan.rule) applyFloorRule(out, plan.rule);
+    return out;
   }
   function generateBossFloor(depth, startEntityId, difficulty, activePotionColors, activeScrollGlyphs) {
     const width = 30;
@@ -13392,11 +13627,11 @@
         const edge = 0.62 + 0.38 * sm(Math.min(v - v0, v1 - v) / 0.55);
         const h = rise * ts * (0.7 + 0.1 * Math.sin(v * 3.1 + t * 6)) * edge;
         const lead = 0.34 + 0.09 * Math.sin(v * 2.3 + t * 5) + rise * 0.1;
-        const at = (d) => [cx + (dx * d + px * v) * ts, cy + (dy * d + py * v) * ts];
-        const c = at(lead);
+        const at2 = (d) => [cx + (dx * d + px * v) * ts, cy + (dy * d + py * v) * ts];
+        const c = at2(lead);
         crest.push([c[0], c[1] - h]);
-        foot.push(at(lead + 0.1 + 0.05 * Math.sin(v * 4 + t * 7)));
-        rear.push(at(-1.42 - 0.1 * Math.sin(v * 2.7 + 1)));
+        foot.push(at2(lead + 0.1 + 0.05 * Math.sin(v * 4 + t * 7)));
+        rear.push(at2(-1.42 - 0.1 * Math.sin(v * 2.7 + 1)));
       }
       const poly3 = (p, q) => {
         ctx.beginPath();
@@ -17885,9 +18120,9 @@
     c.quadraticCurveTo(hx - 9, hy + 1, hx - 12, hy + 7);
     c.closePath();
     fill(c, vg2(c, hy - 15, hy + 7, hi, mix2("#8f9cc6", "#bdbcbc", s)), 3);
-    const at = (a, b) => [lp(b[0], a[0], s), lp(b[1], a[1], s)], reach = up * 9 - back * 13, drop2 = up * 12 - back * 16;
+    const at2 = (a, b) => [lp(b[0], a[0], s), lp(b[1], a[1], s)], reach = up * 9 - back * 13, drop2 = up * 12 - back * 16;
     const arm = (sh, el, ha, el2, ha2, col) => {
-      const e = at(el, [el2[0] + reach * 0.5, el2[1] + drop2 * 0.4]), h = at(ha, [ha2[0] + reach, ha2[1] + drop2]);
+      const e = at2(el, [el2[0] + reach * 0.5, el2[1] + drop2 * 0.4]), h = at2(ha, [ha2[0] + reach, ha2[1] + drop2]);
       limb2(c, [sh, e, h], 5.8, col, ink);
       c.save();
       c.translate(...h);
@@ -18208,8 +18443,8 @@
           const off = rnd(seed, i) - 0.5, st = rnd(seed, 20 + i) * 0.22, u = c01((p - st) / 0.66);
           if (u <= 0 || u >= 1) continue;
           const head = eo(u) * L, tail = Math.max(0, head - L * 0.42 * (1 - u * 0.5)), wide = (d) => off * (0.25 + d / L * 1.15);
-          const at = (d, w) => css2(x + 0.5 + Math.cos(a) * (0.45 + d) + nx * w, y + 0.55 + Math.sin(a) * (0.45 + d) + ny * w);
-          const A = at(tail, wide(tail)), M = at((head + tail) / 2, wide((head + tail) / 2) + Math.sin(u * 9 + i) * 0.1), B = at(head, wide(head));
+          const at2 = (d, w) => css2(x + 0.5 + Math.cos(a) * (0.45 + d) + nx * w, y + 0.55 + Math.sin(a) * (0.45 + d) + ny * w);
+          const A = at2(tail, wide(tail)), M = at2((head + tail) / 2, wide((head + tail) / 2) + Math.sin(u * 9 + i) * 0.1), B = at2(head, wide(head));
           const hot = i % 3 !== 2, al = Math.sin(u * Math.PI);
           c.lineWidth = ts * (hot ? 0.13 : 0.085) * (0.6 + 0.5 * u);
           c.strokeStyle = hot ? `rgba(255, ${Math.round(150 - u * 70)}, 52, ${(al * 0.62).toFixed(2)})` : `rgba(222, 208, 196, ${(al * 0.5).toFixed(2)})`;
@@ -18341,7 +18576,7 @@
       layer: "top",
       draw: (c, css2, ts, p) => {
         const [ax, ay] = css2(fromX + 0.5, fromY + 0.5), [mx, my] = css2(aimX + 0.5, aimY + 0.5), [bx, by] = css2(x + 0.5, y + 0.46);
-        const at = (u) => [(1 - u) * (1 - u) * ax + 2 * u * (1 - u) * mx + u * u * bx, (1 - u) * (1 - u) * ay + 2 * u * (1 - u) * my + u * u * by];
+        const at2 = (u) => [(1 - u) * (1 - u) * ax + 2 * u * (1 - u) * mx + u * u * bx, (1 - u) * (1 - u) * ay + 2 * u * (1 - u) * my + u * u * by];
         c.save();
         c.lineCap = "round";
         const h = eo(p / 0.5), tl = eo((p - 0.3) / 0.7);
@@ -18350,8 +18585,8 @@
           c.strokeStyle = `rgba(190, 230, 255, ${(0.75 * (i / 12) * (1 - p * 0.6)).toFixed(2)})`;
           c.lineWidth = ts * 0.05;
           c.beginPath();
-          c.moveTo(...at(u));
-          c.lineTo(...at(v));
+          c.moveTo(...at2(u));
+          c.lineTo(...at2(v));
           c.stroke();
         }
         if (p > 0.45) for (let i = 0; i < 6; i++) {
@@ -20327,7 +20562,7 @@
     moon: ["rgba(150, 200, 255, 0.26)", 2],
     blood: ["rgba(255, 50, 76, 0.20)", 1.6]
   };
-  function drawOilAura(ctx, oil, at, t, out) {
+  function drawOilAura(ctx, oil, at2, t, out) {
     const a0 = ctx.globalAlpha;
     ctx.save();
     ctx.lineCap = "round";
@@ -20337,38 +20572,38 @@
       ctx.lineWidth = 2.6;
       ctx.globalAlpha = a0 * 0.85;
       ctx.beginPath();
-      ctx.moveTo(85.6, at(0.12));
-      ctx.quadraticCurveTo(88, at(0.5), 84, at(0.96));
+      ctx.moveTo(85.6, at2(0.12));
+      ctx.quadraticCurveTo(88, at2(0.5), 84, at2(0.96));
       ctx.stroke();
       ctx.strokeStyle = "#dcffa4";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(86, at(0.45));
-      ctx.lineTo(85.4, at(0.72));
+      ctx.moveTo(86, at2(0.45));
+      ctx.lineTo(85.4, at2(0.72));
       ctx.stroke();
       for (let i = 0; i < 2; i++) {
         const u = (t * 0.55 + i * 0.5) % 1, hang = Math.min(1, u / 0.45), fall = Math.max(0, (u - 0.45) / 0.55);
         ctx.globalAlpha = a0 * (1 - fall);
-        oval(ctx, 87 - i * 2.4, at(0.36 + i * 0.4) + fall * fall * 17, 1.7 * hang, 2.5 * hang, "#a6ee55");
+        oval(ctx, 87 - i * 2.4, at2(0.36 + i * 0.4) + fall * fall * 17, 1.7 * hang, 2.5 * hang, "#a6ee55");
       }
     } else if (oil === "ember") {
       if (out) {
         for (let i = 0; i < 2; i++) {
           const u = (t * 0.45 + i * 0.5) % 1;
           ctx.globalAlpha = a0 * 0.3 * Math.sin(u * Math.PI);
-          oval(ctx, 84 + Math.sin(t * 2 + i * 3) * 2, at(0.5 + u * 0.5) - u * 8, 2.4 + u * 2.6, 2 + u * 2, "#a8adb8");
+          oval(ctx, 84 + Math.sin(t * 2 + i * 3) * 2, at2(0.5 + u * 0.5) - u * 8, 2.4 + u * 2.6, 2 + u * 2, "#a8adb8");
         }
       } else {
         ctx.strokeStyle = "#ff7a2c";
         ctx.lineWidth = 2.6;
         ctx.globalAlpha = a0 * (0.75 + 0.2 * Math.sin(t * 9));
         ctx.beginPath();
-        ctx.moveTo(82, at(0.16));
-        ctx.lineTo(82, at(0.95));
+        ctx.moveTo(82, at2(0.16));
+        ctx.lineTo(82, at2(0.95));
         ctx.stroke();
-        const len = Math.abs(at(1) - at(0));
+        const len = Math.abs(at2(1) - at2(0));
         for (let i = 0; i < 5; i++) {
-          const y = at(0.22 + i * 0.17), h = Math.min(9, len * 0.2) * (0.7 + 0.35 * Math.sin(t * 10 + i * 2.1));
+          const y = at2(0.22 + i * 0.17), h = Math.min(9, len * 0.2) * (0.7 + 0.35 * Math.sin(t * 10 + i * 2.1));
           const s = i % 2 ? 1 : -1;
           ctx.globalAlpha = a0 * 0.9;
           shape(ctx, [[82 + s * 3, y + 2.5], [82 + s * (4.6 + Math.sin(t * 8 + i)), y - h], [82, y - 1.5]], i % 2 ? "#ffc65a" : "#ff8a32", false);
@@ -20379,8 +20614,8 @@
       ctx.lineWidth = 2.2;
       ctx.globalAlpha = a0 * 0.62;
       ctx.beginPath();
-      ctx.moveTo(82, at(0.1));
-      ctx.lineTo(82, at(0.96));
+      ctx.moveTo(82, at2(0.1));
+      ctx.lineTo(82, at2(0.96));
       ctx.stroke();
       const u = t * 0.55 % 1.35;
       if (u < 1) {
@@ -20388,8 +20623,8 @@
         ctx.lineWidth = 3.2;
         ctx.globalAlpha = a0 * Math.sin(u * Math.PI);
         ctx.beginPath();
-        ctx.moveTo(82, at(Math.max(0.1, u - 0.09)));
-        ctx.lineTo(82, at(Math.min(0.96, u + 0.09)));
+        ctx.moveTo(82, at2(Math.max(0.1, u - 0.09)));
+        ctx.lineTo(82, at2(Math.min(0.96, u + 0.09)));
         ctx.stroke();
       }
     } else {
@@ -20400,7 +20635,7 @@
       const pts = [[82, 0.1], [84, 0.28], [80.4, 0.44], [83.8, 0.62], [81, 0.78], [82.4, 0.94]];
       const line2 = () => {
         ctx.beginPath();
-        pts.forEach(([x, u], i) => i ? ctx.lineTo(x, at(u)) : ctx.moveTo(x, at(u)));
+        pts.forEach(([x, u], i) => i ? ctx.lineTo(x, at2(u)) : ctx.moveTo(x, at2(u)));
         ctx.stroke();
       };
       line2();
@@ -23360,8 +23595,8 @@
     const drawWeaponAura = () => {
       const gy = isHeavy2H ? isSwordVisual ? 60 : 44 : 58;
       const top = isDaggerVisual2 ? 26 : isStaffVisual ? 16 : 14;
-      const at = (u) => gy + (top - gy) * u + br;
-      if (gear.weaponOil) drawOilAura(ctx, gear.weaponOil, at, t, !!gear.oilOut);
+      const at2 = (u) => gy + (top - gy) * u + br;
+      if (gear.weaponOil) drawOilAura(ctx, gear.weaponOil, at2, t, !!gear.oilOut);
       if (gear.overflow && isStaffVisual) drawOverflowAura(ctx, 82, 17 + br, t);
       if (gear.weaponCoat) {
         const col = COAT_COLORS[gear.weaponCoat];
@@ -23371,15 +23606,15 @@
         ctx.strokeStyle = col;
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(85.5, at(0.05));
-        ctx.quadraticCurveTo(88.5, at(0.5), 84, at(0.96));
+        ctx.moveTo(85.5, at2(0.05));
+        ctx.quadraticCurveTo(88.5, at2(0.5), 84, at2(0.96));
         ctx.stroke();
         for (let i = 0; i < 2; i++) {
           const u = (t * 0.7 + i * 0.5) % 1;
           ctx.globalAlpha = Math.sin(u * Math.PI) * 0.8;
           ctx.fillStyle = col;
           ctx.beginPath();
-          ctx.arc(86 + Math.sin(t * 6 + i * 3) * 2.4, at(0.2 + u * 0.8), 1.5, 0, Math.PI * 2);
+          ctx.arc(86 + Math.sin(t * 6 + i * 3) * 2.4, at2(0.2 + u * 0.8), 1.5, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
@@ -23392,10 +23627,10 @@
           if (u1 <= u0) continue;
           const j = (k) => Math.sin(t * 34 + i * 2.7 + k * 4.1) * 5;
           ctx.beginPath();
-          ctx.moveTo(82 + j(0), at(u0));
-          ctx.lineTo(82 + j(1), at(u0 + (u1 - u0) * 0.35));
-          ctx.lineTo(82 + j(2), at(u0 + (u1 - u0) * 0.68));
-          ctx.lineTo(82 + j(3) * 0.6, at(u1));
+          ctx.moveTo(82 + j(0), at2(u0));
+          ctx.lineTo(82 + j(1), at2(u0 + (u1 - u0) * 0.35));
+          ctx.lineTo(82 + j(2), at2(u0 + (u1 - u0) * 0.68));
+          ctx.lineTo(82 + j(3) * 0.6, at2(u1));
           ctx.strokeStyle = "rgba(94, 230, 255, 0.85)";
           ctx.lineWidth = 2.6;
           ctx.stroke();
@@ -23412,14 +23647,14 @@
         ctx.strokeStyle = `rgba(255, 226, 122, ${(0.34 * gPulse).toFixed(2)})`;
         ctx.lineWidth = 11;
         ctx.beginPath();
-        ctx.moveTo(82, at(0.05));
-        ctx.lineTo(82, at(0.95));
+        ctx.moveTo(82, at2(0.05));
+        ctx.lineTo(82, at2(0.95));
         ctx.stroke();
         ctx.strokeStyle = `rgba(255, 250, 206, ${(0.75 * gPulse).toFixed(2)})`;
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(82, at(0.05));
-        ctx.lineTo(82, at(0.95));
+        ctx.moveTo(82, at2(0.05));
+        ctx.lineTo(82, at2(0.95));
         ctx.stroke();
         ctx.restore();
       }
@@ -32831,11 +33066,11 @@
     }
     ctx.restore();
   }
-  function steam(ctx, at) {
+  function steam(ctx, at2) {
     ctx.strokeStyle = "rgba(255, 245, 220, 0.72)";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    for (const [x, y] of at) {
+    for (const [x, y] of at2) {
       ctx.moveTo(x, y);
       ctx.quadraticCurveTo(x - 2.4, y - 4, x + 1, y - 7.4);
     }
@@ -35626,8 +35861,8 @@
       const k = c01((this.u - a) / (b - a)), go = this.u >= a && this.u < b, n = Math.floor((this.u - a) / pace);
       return { x: lerp(x0, x1, k), go, walkFrame: go ? n % 2 + 1 : 0, walkPhase: go ? (this.u - a) / (pace * 2) % 1 : 0 };
     }
-    fx(fx, at) {
-      const a = this.u - at;
+    fx(fx, at2) {
+      const a = this.u - at2;
       if (a < 0 || a >= fx.dur) return;
       this.c.save();
       fx.draw(this.c, css, TS, a / fx.dur, a, this.t);
@@ -36061,8 +36296,8 @@
         if (age < PILLAR_FALL_HIT) return;
         const q = c01((age - PILLAR_FALL_HIT) / 0.44);
         for (let i = 0; i < 14; i++) {
-          const at = i % 5 / 5 * len, a = rnd(seed, i) * TAU, d = ts * (0.15 + 0.6 * rnd(seed, i + 30)) * eo(q);
-          const bx = px + dx * at * ts + Math.cos(a) * d, by = py + dy * at * ts + Math.sin(a) * d * 0.55;
+          const at2 = i % 5 / 5 * len, a = rnd(seed, i) * TAU, d = ts * (0.15 + 0.6 * rnd(seed, i + 30)) * eo(q);
+          const bx = px + dx * at2 * ts + Math.cos(a) * d, by = py + dy * at2 * ts + Math.sin(a) * d * 0.55;
           if (i % 2) oval(ctx, bx, by - ts * 0.22 * q, ts * (0.1 + 0.16 * q), ts * (0.07 + 0.11 * q), `rgba(150, 160, 186, ${(0.42 * (1 - q)).toFixed(2)})`);
           else {
             ctx.save();
@@ -37392,12 +37627,16 @@
       /** Ölünce de kalan bilgi. Deneme odalarında kopyası kullanılır, saklanmaz. */
       __publicField(this, "lore", loadLore());
       // 7.5 First-Time Contextual Tip Emitter (shown at most once across sessions!)
+      __publicField(this, "wellSeen", 0);
       /** Boşluğun kenarında ilk dokunuş sorar, ikincisi atlar */
       __publicField(this, "pitAsk", "");
       /** Çizim, aynı turun olaylarını sıraya koyarken bunu okur (kahraman → dünya → büyü sonucu). */
       __publicField(this, "eventStage");
       /** Kahramana gelen dolaylı hasarın çıktığı yer (ör. patlayan iskelet) */
       __publicField(this, "hurtOrigin", null);
+      // ==================== BAĞLI KATLAR ====================
+      /** Karanlık katta aydınlık kareler; her görüş yenilemesinde baştan kurulur */
+      __publicField(this, "lit", null);
       /** Bu ölümü kimse fark etmedi · bu büyü can aldı */
       __publicField(this, "quietKill", false);
       __publicField(this, "spellKilled", false);
@@ -37781,7 +38020,7 @@
       if (dmg > (h.bestHitDmg ?? 0)) {
         h.bestHitDmg = dmg;
         h.bestHitSource = source;
-        if (this.getGameMode() === "dungeon") updateRecords({ hitDmg: dmg });
+        if (this.ranked()) updateRecords({ hitDmg: dmg });
       }
     }
     scoreItemValue(it) {
@@ -37803,6 +38042,17 @@
         h.bestItemName = it.name;
       }
     }
+    /** Test odasından bağlı bir kata iner: karakter aynı kalır, kat istenen kuralla kurulur. */
+    visitLinkedFloor(kind) {
+      const plan = rollStagePlan(2, void 0, this.state.activePotionColors.map((c) => this.state.potionTable[c]));
+      plan.sign = 0;
+      plan.well = kind === "well" ? 1 : void 0;
+      plan.rule = kind === "well" ? void 0 : { step: 1, id: kind };
+      this.state.stagePlan = plan;
+      this.state.floor.depth = 6;
+      this.state.floor.well = void 0;
+      this.goDown(false);
+    }
     /** Oda havuzu oyun başında seçilir; atölye iki katta bir gelebilir, üçüncü katta mutlaka gelir. */
     nextFloorPlan(depth) {
       var _a;
@@ -37812,7 +38062,9 @@
       if (this.state.stagePlan?.stage !== stage || !this.state.stagePlan.floors) {
         this.state.stagePlan = rollStagePlan(stage, void 0, this.state.activePotionColors.map((c) => this.state.potionTable[c]));
       }
-      return _GameEngine.floorPlanFrom(this.state.runRooms, this.state.stagePlan, depth, this.state.potionTable);
+      const up = this.state.floor, plan = _GameEngine.floorPlanFrom(this.state.runRooms, this.state.stagePlan, depth, this.state.potionTable);
+      if (up.well && up.depth + 1 === depth) plan.wellGate = { done: !!up.well.done };
+      return plan;
     }
     /** Aşama planının bu kata düşen payı */
     static floorPlanFrom(rooms, sp, depth, table) {
@@ -37823,6 +38075,8 @@
         workshop: sp.workshops[step - 1] ?? null,
         chestPlan: { ...sp.floors[step - 1] ?? { chests: [], trials: [] }, sign: sp.sign === step - 1 },
         camp: sp.camp === void 0 ? void 0 : sp.camp === step - 1,
+        well: sp.well === step - 1,
+        rule: sp.rule?.step === step - 1 ? sp.rule.id : void 0,
         fireColor: colorOf("fire"),
         frostColor: colorOf("frost"),
         floatColor: colorOf("levitate"),
@@ -37864,6 +38118,15 @@
       }
       if (named) return;
       const f = this.state.floor, h = this.state.hero;
+      const stone = f.well && !f.well.done ? f.well.path[f.well.at] : void 0;
+      if (stone && this.wellSeen !== f.depth && this.isVisible(stone.x, stone.y)) {
+        this.wellSeen = f.depth;
+        if (!hasSeenTip("well")) {
+          this.emitTipOnce("well");
+          return;
+        }
+        if (f.well.at === 0) this.addLog(INFO_MARK + WELL_HINT, "memory");
+      }
       if (!hasSeenTip("pit")) {
         for (let y = h.y - 4; y <= h.y + 4; y++) for (let x = h.x - 4; x <= h.x + 4; x++) {
           if (x >= 0 && y >= 0 && x < f.width && y < f.height && f.tiles[y * f.width + x] === 45 /* Chasm */ && this.isVisible(x, y)) {
@@ -37900,6 +38163,9 @@
         wet: "Islak: Alev tutmaz, ama ayazda hemen donar ve elektrik daha \xE7ok \xE7arpar. Birka\xE7 turda kurur.",
         oil: "Ya\u011F: Basan kayar. Bir k\u0131v\u0131lc\u0131m b\xFCt\xFCn birikintiyi tutu\u015Fturur.",
         smoke: "Duman: \u0130\xE7inden \xF6tesi g\xF6r\xFCnmez. Duman arkanda kal\u0131rsa kovalayan izini kaybeder.",
+        well: WELL_HINT,
+        rule_dark: RULE_INFO.dark.hint,
+        rule_flood: RULE_INFO.flood.hint,
         pit: "Bo\u015Fluk: \u0130tti\u011Fin d\xFC\u015Fman alt kata d\xFC\u015Fer. \xD6lmezse yaral\u0131 h\xE2lde seni orada bekler. Sen de atlayabilirsin.",
         float: "S\xFCz\xFCl\xFCyorsun: Tuzak, su, ya\u011F, lav ve u\xE7urum alt\u0131nda kal\u0131r. S\xFCre bitince neyin \xFCst\xFCndeysen ona inersin.",
         bait: "Yem: Yere b\u0131rakt\u0131\u011F\u0131n ya da att\u0131\u011F\u0131n et hayvanlar\u0131 \xE7eker. Yerken sana s\u0131rtlar\u0131 d\xF6n\xFCkt\xFCr.",
@@ -38849,6 +39115,7 @@
     /** Ateş barikatı yakar; buz ve su sönmez alevi söndürür. */
     reactGate(x, y, by) {
       const tile2 = this.getTile(x, y);
+      if (this.state.floor.rule === "dark") this.touchTorches(x, y, by === "fire");
       if (tile2 === 47 /* DeepWater */ && by === "frost") {
         const pool = (this.state.floor.trials ?? []).find((q) => q.id === "flood" && this.isFloodTile(q, x, y));
         if (!pool) return;
@@ -39009,10 +39276,10 @@
     }
     /** Gösterilen yol aynı sırayla yürünür; yanlış adım yolu siler, ilk üç yanlışta bir yankı uyanır. */
     walkMemory(t, r, from, inside) {
-      const h = this.state.hero, path2 = t.path ?? [], at = t.progress ?? 0;
-      const next = path2[at];
+      const h = this.state.hero, path2 = t.path ?? [], at2 = t.progress ?? 0;
+      const next = path2[at2];
       if (inside && next && next.x === h.x && next.y === h.y && !this.isFloating()) {
-        t.progress = at + 1;
+        t.progress = at2 + 1;
         this.emit({ type: "memory_step", phase: "hero", x: h.x, y: h.y, good: true, value: t.progress });
         if (t.progress >= path2.length) {
           for (const p of this.state.floor.roomProps ?? []) if (p.kind === "memory_altar" && p.roomId === r.id) p.used = true;
@@ -39020,9 +39287,9 @@
         }
         return;
       }
-      if (!at) return;
+      if (!at2) return;
       t.progress = 0;
-      this.emit({ type: "memory_step", phase: "hero", x: h.x, y: h.y, good: false, areaTiles: path2.slice(0, at), fromX: from?.x, fromY: from?.y });
+      this.emit({ type: "memory_step", phase: "hero", x: h.x, y: h.y, good: false, areaTiles: path2.slice(0, at2), fromX: from?.x, fromY: from?.y });
       if ((t.echoes ?? 0) >= 3) {
         this.addLog("Yanl\u0131\u015F ad\u0131m. Yol silindi, ba\u015Ftan y\xFCr\xFC.", "warn");
         return;
@@ -39071,10 +39338,10 @@
         if (t.id === "barricade" && !t.open && (f.hazards ?? []).some((z) => z.kind === "fire" && Math.abs(z.x - t.x) + Math.abs(z.y - t.y) === 1) && Math.random() < 0.5) {
           this.reactGate(t.x, t.y, "fire");
         }
-        if (t.id !== "plate" || t.solved) return;
+        if (t.id !== "plate" && t.id !== "well" || t.solved) return;
         const plate = (f.roomProps ?? []).find((p) => p.kind === "trial_plate" && p.trial === i);
         if (!plate) return;
-        const pressed = this.isPlatePressed(plate, plateNeed(t));
+        const pressed = (f.roomProps ?? []).some((p) => p.kind === "well_stone" && p.x === plate.x && p.y === plate.y) || this.isPlatePressed(plate, plateNeed(t));
         if (pressed && !t.open) {
           const byHero = h.x === plate.x && h.y === plate.y;
           this.openTrialGate(t, byHero ? "Levha \xE7\xF6kt\xFC, demir kap\u0131 kalkt\u0131. \u0130nersen kapanacak." : TRIAL_INFO.plate.solved);
@@ -39090,11 +39357,11 @@
     useTrialProp(prop) {
       const t = this.state.floor.trials?.[prop.trial ?? -1];
       if (!t) return false;
-      const at = { x: prop.x, y: prop.y };
+      const at2 = { x: prop.x, y: prop.y };
       if (prop.x !== this.state.hero.x) this.state.hero.facing = prop.x > this.state.hero.x ? 1 : -1;
       if (prop.kind === "trial_lever") {
         prop.used = true;
-        this.emit({ type: "trial_lever", phase: "hero", ...at });
+        this.emit({ type: "trial_lever", phase: "hero", ...at2 });
         this.openTrialGate(t);
         return true;
       }
@@ -39102,19 +39369,19 @@
       if (prop.kind === "trial_mirror") {
         if (t.open) return false;
         prop.rune = 1 - (prop.rune ?? 0);
-        this.emit({ type: "mirror_turn", phase: "hero", ...at, rune: prop.rune, propId: prop.id });
+        this.emit({ type: "mirror_turn", phase: "hero", ...at2, rune: prop.rune, propId: prop.id });
         return true;
       }
       const order = t.order ?? [];
       if (prop.kind === "trial_tablet") {
         this.addLog(`Kitabe: ${order.map((r) => RUNE_NAMES[r]).join(", sonra ")}.`, "memory");
-        this.emit({ type: "trial_tablet", phase: "hero", ...at, runes: order });
+        this.emit({ type: "trial_tablet", phase: "hero", ...at2, runes: order });
         return true;
       }
       if (t.open) return false;
       const runes = (this.state.floor.roomProps ?? []).filter((p) => p.kind === "trial_rune" && p.trial === prop.trial);
       const good = order[t.progress ?? 0] === prop.rune;
-      this.emit({ type: "trial_rune", phase: "hero", ...at, rune: prop.rune, good });
+      this.emit({ type: "trial_rune", phase: "hero", ...at2, rune: prop.rune, good });
       if (good) {
         prop.used = true;
         t.progress = (t.progress ?? 0) + 1;
@@ -39202,7 +39469,7 @@
       const h = this.state.hero;
       h.guard = void 0;
       if (enemy.x !== h.x) h.facing = enemy.x > h.x ? 1 : -1;
-      const at = { x: enemy.x, y: enemy.y };
+      const at2 = { x: enemy.x, y: enemy.y };
       const res = this.rollWeaponSkillHit(enemy, { flatDmgBonus: 2, dmgLabel: "KAR\u015EILIK", skipAttackEvent: true });
       this.emit({
         type: "weapon_counter",
@@ -39210,10 +39477,10 @@
         spellId: skillId,
         fromX: h.x,
         fromY: h.y,
-        x: at.x,
-        y: at.y,
-        targetX: at.x,
-        targetY: at.y,
+        x: at2.x,
+        y: at2.y,
+        targetX: at2.x,
+        targetY: at2.y,
         actorId: enemy.id,
         enemyKind: enemy.kind,
         weaponVisual: this.getItemById(h.equipment.weapon)?.visual,
@@ -39230,6 +39497,10 @@
     getGameMode() {
       if (this.state?.sandbox?.mode) return this.state.sandbox.mode;
       return this.state?.sandbox?.isTestMode ? "test" : "dungeon";
+    }
+    /** Test odasından çıkan karakter rekora yazılmaz */
+    ranked() {
+      return this.getGameMode() === "dungeon" && !this.state.sandbox?.tried;
     }
     restart(difficultyOverride, mode, startDepth = 1, starter) {
       this.events = [];
@@ -39794,7 +40065,7 @@
       this.addLog(`Son nefesini i\xE7ine \xE7ektin (+${gain} Can).`, "good");
     }
     /** Büyü bitince: öldürdüyse yeniden hazır, silaha elementi geçer */
-    afterSpell(spellId, element, paid, at) {
+    afterSpell(spellId, element, paid, at2) {
       const h = this.state.hero, killed = this.spellKilled;
       this.spellKilled = false;
       if (!this.state.alive) return;
@@ -39803,7 +40074,7 @@
         h.mp += back;
         if (wait) delete h.spellCooldowns[spellId];
         if (back || wait) {
-          this.fireTrait("rekindle", { element, spellId, value: back, targetX: at.x, targetY: at.y });
+          this.fireTrait("rekindle", { element, spellId, value: back, targetX: at2.x, targetY: at2.y });
           this.addLog(wait ? `Yeniden Tutu\u015F: +${back} Mana, b\xFCy\xFCn hemen haz\u0131r.` : `Yeniden Tutu\u015F: +${back} Mana.`, "good");
           saveGame(this.state);
         }
@@ -40112,6 +40383,7 @@
         return;
       }
       const sb = this.ensureSandbox();
+      if (this.getGameMode() !== "dungeon") sb.tried = true;
       sb.mode = "dungeon";
       sb.isTestMode = false;
       sb.revealAll = false;
@@ -40296,7 +40568,9 @@
           f.visible[i] = open ? 1 : 0;
         }
       } else {
-        computeFOV(f, h.x, h.y, this.getHeroStats().sight);
+        const sight = this.getHeroStats().sight, dark = this.floorRule() === "dark";
+        this.lit = dark ? lightMap(f, this.state.enemies) : null;
+        computeFOV(f, h.x, h.y, dark ? Math.max(DARK_REACH, sight) : sight, this.lit ? { near: Math.max(DARK_SIGHT, sight - 4), lit: this.lit } : void 0);
       }
       for (const e of this.state.enemies) {
         if (e.hp <= 0) continue;
@@ -40590,6 +40864,7 @@
       if (t === 14 /* ForgeAnvil */ || t === 24 /* ArmorBench */ || t === 38 /* CoatBasin */ || t === 39 /* Barricade */ || t === 40 /* FlameGate */ || t === 41 /* IronGate */ || t === 46 /* EyeGate */ || (t === 45 /* Chasm */ || t === 47 /* DeepWater */) && !this.isFloating() || t === 42 /* TrialStone */ || t === 43 /* DoorLocked */ || t === 44 /* Rubble */ || t === 25 /* ArmorRack */ || t === 28 /* ArmoryCrate */ || t === 29 /* ArmoryShields */ || t === 17 /* StatueInert */ || t === 22 /* DoorFrozen */) {
         return true;
       }
+      if (this.floorRule() === "dark" && f.torches.some((q) => q.out && q.x === x && q.y === y)) return true;
       const g = this.getItemAt(x, y);
       if (g && g.kind === "chest") return true;
       const m = f.merchant;
@@ -40604,6 +40879,10 @@
     computePathToInteract(gx, gy) {
       const h = this.state.hero;
       const f = this.state.floor;
+      if (f.well && !f.well.done && f.well.path[f.well.at].x === gx && f.well.path[f.well.at].y === gy) {
+        const s = pushSpot(f.well), p = this.computeHeroPath(s.x, s.y);
+        if (p.length) return p;
+      }
       let bestPath = [];
       let bestScore = Infinity;
       const dirs = [
@@ -41718,6 +41997,147 @@
       } else if (!defer) this.onEnemyKilled(en, "trap");
       return true;
     }
+    /** Süren kat kuralı; bozan nesne kullanıldıysa yok */
+    floorRule() {
+      const f = this.state.floor;
+      return f.ruleDone ? void 0 : f.rule;
+    }
+    inDark(x, y) {
+      if (this.floorRule() !== "dark") return false;
+      this.lit ?? (this.lit = lightMap(this.state.floor, this.state.enemies));
+      return !this.lit[y * this.state.floor.width + x];
+    }
+    /** Ateş değen meşale ve ocak yanar, su değen meşale söner. only: yalnız bu kare */
+    touchTorches(x, y, fire, only = false) {
+      const f = this.state.floor;
+      if (f.ruleDone) return false;
+      let hit = false;
+      for (const t of f.torches) {
+        if (!!t.out !== fire || (only ? t.x !== x || t.y !== y : Math.max(Math.abs(t.x - x), Math.abs(t.y - y)) > 1)) continue;
+        t.out = !fire;
+        hit = true;
+        this.emit({ type: fire ? "torch_light" : "torch_douse", phase: "hero", x: t.x, y: t.y });
+        this.addLog(fire ? "Me\u015Fale tutu\u015Ftu. I\u015F\u0131kta duran\u0131 herkes g\xF6r\xFCr." : "Me\u015Fale c\u0131z\u0131rday\u0131p s\xF6nd\xFC.", fire ? "good" : "info");
+      }
+      const pit = fire && !only ? (f.roomProps ?? []).find((p) => p.kind === "great_brazier" && !p.used && Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= 1) : void 0;
+      if (pit) this.lightGreatBrazier(pit);
+      else if (hit) this.refreshVisionAndEchoes();
+      return hit || !!pit;
+    }
+    lightGreatBrazier(prop) {
+      const f = this.state.floor, h = this.state.hero;
+      if (prop.used || f.ruleDone) return false;
+      if (prop.x !== h.x) h.facing = prop.x > h.x ? 1 : -1;
+      prop.used = true;
+      const woken = f.torches.filter((t) => t.out).map((t) => ({ x: t.x, y: t.y }));
+      for (const t of f.torches) t.out = false;
+      lightMap(f, this.state.enemies).forEach((on, i) => {
+        if (on && f.tiles[i] !== 0 /* Void */) f.explored[i] = 1;
+      });
+      f.ruleDone = true;
+      this.lit = null;
+      this.emit({ type: "great_light", phase: "hero", x: prop.x, y: prop.y, propId: prop.id, areaTiles: woken });
+      this.addLog(RULE_INFO.dark.done, "good");
+      this.refreshVisionAndEchoes();
+      return true;
+    }
+    pullPlug(prop) {
+      const f = this.state.floor, h = this.state.hero;
+      if (prop.used || f.ruleDone) return false;
+      if (prop.x !== h.x) h.facing = prop.x > h.x ? 1 : -1;
+      prop.used = true;
+      const dry = [];
+      const pools = (f.trials ?? []).filter((q) => q.id === "flood" && !q.open);
+      for (let i = 0; i < f.tiles.length; i++) {
+        const x = i % f.width, y = Math.floor(i / f.width), t = f.tiles[i];
+        if (t !== 3 /* Water */ && t !== 18 /* FrozenWater */ || pools.some((q) => this.isFloodTile(q, x, y))) continue;
+        this.setTile(x, y, 2 /* Floor */);
+        dry.push({ x, y });
+      }
+      let left = 0;
+      for (const i of f.sunk ?? []) {
+        const x = i % f.width, y = Math.floor(i / f.width);
+        if (this.getItemAt(x, y) || !isWalkableTile(this.getTile(x, y))) continue;
+        this.state.groundItems.push({ id: this.state.nextEntityId++, kind: "gold", visual: "gold", name: "Alt\u0131n Kesesi", desc: "Suyun alt\u0131nda kalm\u0131\u015F.", x, y, power: randInt2(10, 18) * f.depth });
+        left++;
+      }
+      f.ruleDone = true;
+      for (const en of this.state.enemies) if (en.submerged && !isWaterMaterial(this.getTile(en.x, en.y))) en.submerged = false;
+      this.emit({ type: "floor_drain", phase: "hero", x: prop.x, y: prop.y, propId: prop.id, areaTiles: dry });
+      this.addLog(RULE_INFO.flood.done + (left ? " Dipte alt\u0131n keseleri parl\u0131yor." : ""), "good");
+      this.refreshVisionAndEchoes();
+      this.emitNoise(prop.x, prop.y, 9);
+      return true;
+    }
+    /** Taş oluğu boyunca bir kare kayar, sen de peşinden. Önündeki canavarı da sürükler. */
+    pushWellStone(prop) {
+      const f = this.state.floor, h = this.state.hero, w = f.well;
+      if (!w || w.done) return false;
+      const a = w.path[w.at], b = w.path[w.at + 1], dx = b.x - a.x, dy = b.y - a.y, s = pushSpot(w);
+      if (a.x !== h.x) h.facing = a.x > h.x ? 1 : -1;
+      if (h.x !== s.x || h.y !== s.y) {
+        this.emit({ type: "well_stuck", phase: "hero", x: a.x, y: a.y, targetX: s.x, targetY: s.y });
+        this.addLog("Ta\u015F yaln\u0131z olu\u011Fu boyunca kayar. \u0130\u015Faretli yerden it.", "info");
+        return false;
+      }
+      const foe2 = this.getEnemyAt(b.x, b.y);
+      if (foe2) {
+        if (this.isHeroAlly(foe2)) {
+          this.addLog(`Ta\u015F\u0131n \xF6n\xFCnde ${foe2.name} duruyor.`, "info");
+          return false;
+        }
+        this.provokeEnemy(foe2);
+        this.shove(foe2, dx, dy, 1);
+      }
+      const last = w.at + 2 >= w.path.length, tile2 = this.getTile(b.x, b.y);
+      if (this.getEnemyAt(b.x, b.y) || tile2 !== 45 /* Chasm */ && (!isWalkableTile(tile2) || tile2 === 4 /* DoorClosed */)) {
+        this.emit({ type: "well_stuck", phase: "hero", x: a.x, y: a.y });
+        this.addLog("Ta\u015F\u0131n \xF6n\xFC kapal\u0131.", "warn");
+        return !!foe2;
+      }
+      if (this.webAt(b.x, b.y)) this.dropWeb(b.x, b.y);
+      for (const it of this.looseItemsAt(b.x, b.y)) this.flingItem(it, a.x, a.y, "air");
+      this.setTile(a.x, a.y, 2 /* Floor */);
+      const fromX = h.x, fromY = h.y;
+      h.x = a.x;
+      h.y = a.y;
+      w.at++;
+      const drop2 = last || tile2 === 45 /* Chasm */;
+      this.emit({ type: drop2 ? "well_drop" : "well_push", phase: "hero", x: b.x, y: b.y, fromX: a.x, fromY: a.y, targetX: fromX, targetY: fromY, propId: prop.id });
+      if (drop2) {
+        w.done = true;
+        f.roomProps = (f.roomProps ?? []).filter((p) => p !== prop);
+        for (const p of f.roomProps) if (p.kind === "well") p.used = true;
+        this.addLog("Ta\u015F kuyuya yuvarland\u0131. A\u015Fa\u011F\u0131da a\u011F\u0131r bir \u015Fey yerine oturdu.", "memory");
+        this.emitNoise(b.x, b.y, 6);
+      } else {
+        prop.x = b.x;
+        prop.y = b.y;
+        this.setTile(b.x, b.y, 42 /* TrialStone */);
+        this.emitNoise(b.x, b.y, 4);
+      }
+      this.refreshVisionAndEchoes();
+      return true;
+    }
+    /** Üst kattan düşen taş levhasına oturmuş, kapısını açmış olarak bulunur. */
+    landWellStone() {
+      const f = this.state.floor, i = (f.trials ?? []).findIndex((t2) => t2.id === "well"), t = f.trials?.[i];
+      const plate = t && (f.roomProps ?? []).find((p) => p.kind === "trial_plate" && p.trial === i);
+      if (!t || !plate) {
+        const at2 = this.landSpot(f.stairsX, f.stairsY, f.width, f.height);
+        this.state.groundItems.push({ id: this.state.nextEntityId++, kind: "gold", visual: "gold", name: "Alt\u0131n Kesesi", desc: "D\xFC\u015Fen ta\u015F\u0131n k\u0131rd\u0131\u011F\u0131 zeminden \xE7\u0131kt\u0131.", x: at2.x, y: at2.y, power: randInt2(24, 40) * f.depth });
+        (f.holes ?? (f.holes = [])).push({ x: at2.x, y: at2.y });
+        return;
+      }
+      this.setTile(plate.x, plate.y, 42 /* TrialStone */);
+      f.roomProps.push({ id: this.state.nextEntityId++, kind: "well_stone", x: plate.x, y: plate.y, roomId: plate.roomId, used: true, under: 2 /* Floor */ });
+      (f.holes ?? (f.holes = [])).push({ x: plate.x, y: plate.y });
+      t.open = true;
+      t.seen = true;
+      this.setTile(t.x, t.y, 2 /* Floor */);
+      this.emit({ type: "well_land", phase: "hero", x: plate.x, y: plate.y, targetX: t.x, targetY: t.y });
+      this.addLog("D\xFC\u015F\xFCrd\xFC\u011F\xFCn ta\u015F bir levhaya oturmu\u015F. Bu katta bir kap\u0131 a\xE7\u0131k bekliyor.", "good");
+    }
     /** Alt kata gidenlerin kutusu; kat değişince içindekiler yerini alır */
     belowBox() {
       const f = this.state.floor;
@@ -41795,17 +42215,17 @@
       this.state.below = void 0;
       if (b.depth !== f.depth) return;
       for (const { en, x, y, turn } of b.foes) {
-        const at = this.landSpot(x, y, b.w, b.h);
-        Object.assign(en, { x: at.x, y: at.y, echoX: null, echoY: null, fallen: true, charging: false, sawHeroLastTurn: false, state: "wandering", allyGroup: void 0, passiveUntilHit: false });
+        const at2 = this.landSpot(x, y, b.w, b.h);
+        Object.assign(en, { x: at2.x, y: at2.y, echoX: null, echoY: null, fallen: true, charging: false, sawHeroLastTurn: false, state: "wandering", allyGroup: void 0, passiveUntilHit: false });
         en.frozenTurns = en.burnTurns = en.floatTurns = en.pinTurns = 0;
         en.stunTurns = this.state.turn - turn <= 10 ? 3 : 0;
         this.state.enemies.push(en);
-        (f.holes ?? (f.holes = [])).push({ x: at.x, y: at.y });
+        (f.holes ?? (f.holes = [])).push({ x: at2.x, y: at2.y });
       }
       for (const { it, x, y } of b.items) {
-        const at = this.landSpot(x, y, b.w, b.h);
-        this.state.groundItems.push(Object.assign(it, { x: at.x, y: at.y }));
-        if (!(f.holes ?? []).some((o) => Math.hypot(o.x - at.x, o.y - at.y) < 2)) (f.holes ?? (f.holes = [])).push({ x: at.x, y: at.y });
+        const at2 = this.landSpot(x, y, b.w, b.h);
+        this.state.groundItems.push(Object.assign(it, { x: at2.x, y: at2.y }));
+        if (!(f.holes ?? []).some((o) => Math.hypot(o.x - at2.x, o.y - at2.y) < 2)) (f.holes ?? (f.holes = [])).push({ x: at2.x, y: at2.y });
       }
     }
     /** Ağır yaratığın yumruğu kahramanı bir kare iter: arkası duvarsa çarpar, boşluksa düşer. */
@@ -41848,7 +42268,7 @@
           queue.push({ x, y });
         }
       }
-      const props = new Set((f.roomProps ?? []).map((p) => p.y * f.width + p.x));
+      const props = new Set([...f.roomProps ?? [], ...wellCells(f.well)].map((p) => p.y * f.width + p.x));
       const kept = f.rooms.filter((r) => (f.trials ?? []).some((q) => (q.id === "twin" || q.id === "memory") && q.room === r.id));
       const busy = (x, y) => props.has(y * f.width + x) || kept.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || !!this.getEnemyAt(x, y) || !!this.getItemAt(x, y) || x === h.x && y === h.y || f.merchant?.x === x && f.merchant.y === y || f.weaponMaster?.x === x && f.weaponMaster.y === y || (f.emberVents ?? []).some((v) => v.x === x && v.y === y);
       return queue.filter((c) => plain.has(this.getTile(c.x, c.y)) && !busy(c.x, c.y)).map((c) => {
@@ -41938,10 +42358,10 @@
       } else if (depth === 24 && spots.length) {
         this.setUpDen(rival, spots[0], near(spots[0].x, spots[0].y, 3));
       } else if (Math.random() < CLAN_PATROL) {
-        const at = ground2.filter((g) => g.d >= 10).sort(() => Math.random() - 0.5)[0];
-        if (!at) return;
-        this.spawnClan(rival, at.x, at.y);
-        for (const g of near(at.x, at.y, c.rank >= 1 ? 2 : 1)) this.spawnClan(rival, g.x, g.y);
+        const at2 = ground2.filter((g) => g.d >= 10).sort(() => Math.random() - 0.5)[0];
+        if (!at2) return;
+        this.spawnClan(rival, at2.x, at2.y);
+        for (const g of near(at2.x, at2.y, c.rank >= 1 ? 2 : 1)) this.spawnClan(rival, g.x, g.y);
         this.addLog(`Duvarda taze bir i\u015Faret var: ${CLANS[rival].name} bu katta geziyor.`, "warn");
       }
     }
@@ -42054,8 +42474,8 @@
       const rival = this.getRivalClan();
       if (!rival) return;
       const h = this.state.hero;
-      const at = this.clanGround(h).map((g) => ({ ...g, r: Math.hypot(g.x - cx, g.y - cy) })).filter((g) => g.r >= 5 && g.r <= 11).sort((a, b) => Math.abs(a.r - 7) - Math.abs(b.r - 7) + (Math.random() - 0.5) * 3).slice(0, n);
-      for (const g of at) Object.assign(this.spawnClan(rival, g.x, g.y), { state: "hunting", lastSeenX: h.x, lastSeenY: h.y });
+      const at2 = this.clanGround(h).map((g) => ({ ...g, r: Math.hypot(g.x - cx, g.y - cy) })).filter((g) => g.r >= 5 && g.r <= 11).sort((a, b) => Math.abs(a.r - 7) - Math.abs(b.r - 7) + (Math.random() - 0.5) * 3).slice(0, n);
+      for (const g of at2) Object.assign(this.spawnClan(rival, g.x, g.y), { state: "hunting", lastSeenX: h.x, lastSeenY: h.y });
     }
     tickClans() {
       const c = this.state.clans, t = c?.task, h = this.state.hero;
@@ -42876,7 +43296,7 @@
         return { acted: done, stopAutoWalk: true };
       }
       const propAtTarget = (this.state.floor.roomProps ?? []).find(
-        (p) => (!p.used || p.kind === "campfire") && p.kind !== "crumble" && p.kind !== "mirror_panel" && p.kind !== "coat_basin" && p.kind !== "trial_plate" && p.kind !== "trial_twin" && p.x === nx && p.y === ny
+        (p) => (!p.used || p.kind === "campfire") && p.kind !== "crumble" && p.kind !== "mirror_panel" && p.kind !== "coat_basin" && p.kind !== "trial_plate" && p.kind !== "trial_twin" && p.kind !== "well" && p.x === nx && p.y === ny
       );
       if (propAtTarget?.kind === "smelter") return { acted: true, stopAutoWalk: true, openedSmelter: propAtTarget.id };
       if (propAtTarget) {
@@ -42886,6 +43306,11 @@
           return { acted: true, stopAutoWalk: true };
         }
         return { acted: false, stopAutoWalk: true };
+      }
+      if (this.floorRule() === "dark" && this.touchTorches(nx, ny, true, true)) {
+        if (nx !== h.x) h.facing = nx > h.x ? 1 : -1;
+        this.endHeroTurn();
+        return { acted: true, stopAutoWalk: true };
       }
       if (this.webAt(nx, ny) && !this.isFloating() && this.getHeroStats().dmgType === "slash" && this.getItemById(h.equipment.weapon)) {
         this.dropWeb(nx, ny);
@@ -46218,6 +46643,9 @@
     }
     interactRoomProp(prop) {
       if (prop.kind.startsWith("trial_")) return this.useTrialProp(prop);
+      if (prop.kind === "well_stone") return this.pushWellStone(prop);
+      if (prop.kind === "great_brazier") return this.lightGreatBrazier(prop);
+      if (prop.kind === "floor_plug") return this.pullPlug(prop);
       if (prop.kind === "campfire") {
         if (prop.used) this.addLog("Kamp ate\u015Fi s\xF6nm\xFC\u015F. Yan\u0131na bir alev d\xFC\u015Ferse yeniden yanar.", "info");
         else this.emit({ type: "cook_open", phase: "hero", x: prop.x, y: prop.y });
@@ -46791,10 +47219,12 @@
       this.goDown(!!(alt && h.x === alt.x && h.y === alt.y));
     }
     goDown(goingRichHard, fall) {
+      const stoneSent = !!this.state.floor.well?.done;
       const h = this.state.hero, fromW = this.state.floor.width, fromH = this.state.floor.height;
       const nextDepth = Math.max(1, this.state.floor.depth + 1);
       const slip = this.getGameMode() === "dungeon" ? this.slipXp() : { n: 0, xp: 0 };
       if (this.state.sandbox) {
+        if (this.getGameMode() !== "dungeon") this.state.sandbox.tried = true;
         this.state.sandbox.mode = "dungeon";
         this.state.sandbox.isTestMode = false;
       }
@@ -46808,12 +47238,15 @@
       h.x = gen.floor.spawnX;
       h.y = gen.floor.spawnY;
       if (fall) {
-        const at = this.landSpot(fall.x, fall.y, fromW, fromH);
-        h.x = at.x;
-        h.y = at.y;
-        gen.floor.holes = [{ x: at.x, y: at.y }];
+        const at2 = this.landSpot(fall.x, fall.y, fromW, fromH);
+        h.x = at2.x;
+        h.y = at2.y;
+        gen.floor.holes = [{ x: at2.x, y: at2.y }];
       }
       h.timeHistory = [];
+      this.lit = null;
+      this.wellSeen = 0;
+      if (stoneSent) this.landWellStone();
       this.settleFallen();
       for (const ally of carryAllies) {
         let placed = false;
@@ -46823,8 +47256,8 @@
               const ax = h.x + dx;
               const ay = h.y + dy;
               if (ax === h.x && ay === h.y) continue;
-              const at = this.getTile(ax, ay);
-              if (!isWalkableTile(at) || at === 4 /* DoorClosed */ || this.getEnemyAt(ax, ay)) continue;
+              const at2 = this.getTile(ax, ay);
+              if (!isWalkableTile(at2) || at2 === 4 /* DoorClosed */ || this.getEnemyAt(ax, ay)) continue;
               ally.x = ax;
               ally.y = ay;
               ally.echoX = ax;
@@ -46848,7 +47281,7 @@
           mirror.hp = mirror.maxHp;
         }
       }
-      updateRecords({ depth: nextDepth });
+      if (this.ranked()) updateRecords({ depth: nextDepth });
       this.refreshVisionAndEchoes();
       this.emit({ type: "stairs", phase: "hero", x: h.x, y: h.y });
       const reg = getRegionInfo(nextDepth);
@@ -46868,6 +47301,13 @@
         this.addLog(layoutHint[gen.floor.layoutId], "info");
       }
       if (getFloorStep(nextDepth) === 1) this.addLog(getBiome(nextDepth).intro, "warn");
+      const rule = this.floorRule();
+      if (rule) {
+        this.emit({ type: "floor_rule", phase: "hero", x: h.x, y: h.y, rule });
+        const tip = rule === "dark" ? "rule_dark" : "rule_flood";
+        if (hasSeenTip(tip)) this.addLog(INFO_MARK + RULE_INFO[rule].hint, "warn");
+        else this.emitTipOnce(tip);
+      }
       if (gen.floor.merchant) {
         this.addLog("Giri\u015F odas\u0131nda Gezgin T\xFCccar tezg\xE2h\u0131n\u0131 kurmu\u015F! Alt\u0131n\u0131n\u0131 harcamak i\xE7in yan\u0131na git.", "good");
       }
@@ -46880,7 +47320,7 @@
     }
     triggerVictory() {
       this.state.victory = true;
-      updateRecords({ depth: 25, victory: true });
+      if (this.ranked()) updateRecords({ depth: 25, victory: true });
       clearSave();
       this.emit({ type: "victory", phase: "hero", x: this.state.hero.x, y: this.state.hero.y, text: "ZAFER!" });
       this.addLog("25. Kat\u0131 ve Kendi Hat\u0131ran\u0131 a\u015Ft\u0131n \u2014 Zindan Hat\u0131ralar\u0131n\u0131 fethettin!", "memory");
@@ -47651,6 +48091,7 @@
       const h = this.state.hero;
       const st = this.getHeroStats();
       if (attacker?.mood === "rage") rawDmg = Math.round(rawDmg * RAGE_HIT);
+      if (attacker && !isRanged && this.floorRule() === "flood" && !this.isFloating() && isWaterMaterial(this.getTile(h.x, h.y))) rawDmg = Math.ceil(rawDmg * WADE_HIT);
       if (attacker) {
         h.lastAttackerId = attacker.id;
         h.lastAttackedTurn = this.state.turn;
@@ -48514,7 +48955,7 @@
       const dist = Math.hypot(dx, dy);
       const moonlit = getBiome(this.state.floor.depth).id === "moon" && this.isInMoonbeam(h.x, h.y);
       const vRange = (enemy.visionRange ?? 5) + (moonlit ? 3 : 0);
-      if (dist > vRange + 0.35) return false;
+      if (dist > vRange + 0.35 || dist > DARK_ENEMY_SIGHT + 0.35 && this.inDark(h.x, h.y)) return false;
       const ldx = enemy.lookDx ?? (enemy.facing ?? 1);
       const ldy = enemy.lookDy ?? 0;
       const lLen = Math.hypot(ldx, ldy) || 1;
@@ -50411,7 +50852,7 @@
     ctx.restore();
   }
   function drawGateSign(ctx, x, y, ts, id, up, t, rune = 0) {
-    if (id !== "tomb" && id !== "cast" && id !== "twin" && id !== "memory") return;
+    if (id !== "tomb" && id !== "cast" && id !== "twin" && id !== "memory" && id !== "well") return;
     unit3(ctx, x, y, ts, () => {
       ctx.beginPath();
       ctx.rect(0, 0, 48, 46);
@@ -50463,6 +50904,38 @@
         ctx.lineTo(21, 32.5);
         ctx.closePath();
         ctx.fill();
+      } else if (id === "well") {
+        ctx.fillStyle = "#4c566d";
+        ctx.beginPath();
+        ctx.roundRect(11, 9, 26, 29, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#0a0d17";
+        ctx.beginPath();
+        ctx.roundRect(14, 12, 20, 23, 2.5);
+        ctx.fill();
+        ctx.fillStyle = "#a4aec6";
+        ctx.beginPath();
+        ctx.arc(24, 19.5, 5.6, 0, TAU);
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.strokeStyle = "#c79b58";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(19, 20.6);
+        ctx.quadraticCurveTo(24, 22.8, 29, 20.6);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(214, 224, 246, 0.6)";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        for (const lx of [19.4, 24, 28.6]) {
+          ctx.moveTo(lx, 26.4);
+          ctx.lineTo(lx, 29);
+        }
+        ctx.stroke();
+        ctx.fillStyle = "#d9a443";
+        ctx.fillRect(16.5, 31, 15, 2.6);
       } else if (id === "twin") {
         ctx.fillStyle = "#6f7e9c";
         ctx.beginPath();
@@ -51172,18 +51645,18 @@
       this.fresh = true;
     }
     /** Şişe kırılana kadar bekler, sonra ortadan dışa yayılır. */
-    hold(tiles, kind, cx, cy, at) {
-      for (const p of tiles) this.pending.set(`${p.x},${p.y},${kind}`, at + Math.hypot(p.x - cx, p.y - cy) * (kind === "smoke" ? 0.09 : 0.06));
+    hold(tiles, kind, cx, cy, at2) {
+      for (const p of tiles) this.pending.set(`${p.x},${p.y},${kind}`, at2 + Math.hypot(p.x - cx, p.y - cy) * (kind === "smoke" ? 0.09 : 0.06));
     }
-    holdRain(cx, cy, at) {
-      this.pending.set(`r${cx},${cy}`, at);
+    holdRain(cx, cy, at2) {
+      this.pending.set(`r${cx},${cy}`, at2);
     }
-    holdLift(id, at) {
-      this.lifts.set(id, { k: this.lifts.get(id)?.k ?? 0, wait: at });
+    holdLift(id, at2) {
+      this.lifts.set(id, { k: this.lifts.get(id)?.k ?? 0, wait: at2 });
     }
     /** Kuraldan silinen tabaka, onu silen esinti ya da su varana kadar görünür. */
-    linger(at) {
-      for (const v of this.films.values()) v.hang = at;
+    linger(at2) {
+      for (const v of this.films.values()) v.hang = at2;
     }
     /** Süzülmenin 0-1 arası yüksekliği. Kahramanın kimliği -1. */
     lift(id, on, dt) {
@@ -51707,7 +52180,7 @@
       layer: "top",
       draw: (ctx, css2, ts, p, age) => {
         const [fx, fy] = css2(x + 0.5, y + 0.3), [px, py] = css2(hx + 0.5, hy + 0.25);
-        const put = (cv, cx, cy, s, a) => {
+        const put2 = (cv, cx, cy, s, a) => {
           ctx.globalAlpha = a;
           ctx.drawImage(cv, cx - s / 2, cy - s / 2, s, s);
         };
@@ -51715,7 +52188,7 @@
           const u = c01((age - i * 0.09) / 0.34);
           if (u <= 0 || age > 0.62 + i * 0.09) return;
           const gone = c01((age - 0.4 - i * 0.09) / 0.2);
-          put(cv, px + (fx - px) * u + (i - (raw.length - 1) / 2) * ts * 0.2 * u, py + (fy - py) * u - Math.sin(u * Math.PI) * ts * 0.42, ts * 0.42 * (1 - 0.35 * gone), Math.min(1, u * 4) * (1 - gone));
+          put2(cv, px + (fx - px) * u + (i - (raw.length - 1) / 2) * ts * 0.2 * u, py + (fy - py) * u - Math.sin(u * Math.PI) * ts * 0.42, ts * 0.42 * (1 - 0.35 * gone), Math.min(1, u * 4) * (1 - gone));
         });
         for (let i = 0; i < 9; i++) {
           const u = c01((age - 0.42 - i * 0.055) / 0.62);
@@ -51725,7 +52198,7 @@
           oval(ctx, fx + (rnd(i, 3) - 0.5) * ts * 0.62, fy - ts * 0.1 - u * ts * 0.85, r, r * 0.82, "#e9edf4");
         }
         const k = eo((age - 0.78) / 0.24), back = sm((age - 1.16) / 0.42);
-        if (k > 0) put(done, fx + (px - fx) * back, fy - ts * 0.52 + (py - fy + ts * 0.4) * back - Math.sin(back * Math.PI) * ts * 0.18, ts * 0.72 * k * (1 - 0.45 * back), Math.min(1, k * 1.4) * (1 - sm((p - 0.88) / 0.12)));
+        if (k > 0) put2(done, fx + (px - fx) * back, fy - ts * 0.52 + (py - fy + ts * 0.4) * back - Math.sin(back * Math.PI) * ts * 0.18, ts * 0.72 * k * (1 - 0.45 * back), Math.min(1, k * 1.4) * (1 - sm((p - 0.88) / 0.12)));
         ctx.globalAlpha = 1;
       }
     };
@@ -51754,8 +52227,447 @@
     };
   }
 
-  // src/render/trialfx.ts
+  // src/render/linkfx.ts
   function unit4(ctx, x, y, ts, draw) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(ts / 48, ts / 48);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    draw();
+    ctx.restore();
+  }
+  function drawWellRail(ctx, css2, ts, path2, alpha) {
+    const line2 = () => {
+      ctx.beginPath();
+      path2.forEach((p, i) => {
+        const [x, y] = css2(p.x + 0.5, p.y + 0.56);
+        if (i) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+      });
+    };
+    for (const p of path2) {
+      const a = alpha(p.x, p.y);
+      if (a <= 0) continue;
+      const [px, py] = css2(p.x, p.y);
+      ctx.save();
+      ctx.globalAlpha *= a;
+      ctx.beginPath();
+      ctx.rect(px, py, ts, ts);
+      ctx.clip();
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      for (const [w, col] of [[0.66, "rgba(8, 10, 18, 0.75)"], [0.58, "#5d6880"], [0.47, "#0d111d"], [0.4, "#1b2233"]]) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = ts * w;
+        line2();
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "rgba(138, 152, 184, 0.30)";
+      ctx.lineWidth = Math.max(1, ts * 0.05);
+      ctx.setLineDash([ts * 0.16, ts * 0.12]);
+      line2();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  function drawPushMark(ctx, x, y, ts, dx, dy, t, hint) {
+    const cx = x + ts * 0.5, cy = y + ts * 0.5;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(Math.atan2(dy, dx));
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let i = 0; i < 2; i++) {
+      const u = (t * 0.7 + i * 0.5) % 1, o = ts * (-0.22 + 0.3 * u + 0.06 * hint), a = Math.sin(u * Math.PI) * (0.55 + 0.45 * hint);
+      for (const [w, col] of [[0.13, `rgba(8, 10, 18, ${(0.7 * a).toFixed(2)})`], [0.07, `rgba(240, 208, 138, ${a.toFixed(2)})`]]) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = ts * w;
+        ctx.beginPath();
+        ctx.moveTo(o - ts * 0.08, -ts * 0.17);
+        ctx.lineTo(o + ts * 0.09, 0);
+        ctx.lineTo(o - ts * 0.08, ts * 0.17);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  function drawWell(ctx, x, y, ts, t, fed) {
+    unit4(ctx, x, y, ts, () => {
+      ctx.fillStyle = "rgba(6, 8, 14, 0.5)";
+      ctx.beginPath();
+      ctx.ellipse(24, 27, 23.5, 20.5, 0, 0, TAU);
+      ctx.fill();
+      const stones = (from, to) => {
+        for (let i = from; i < to; i++) {
+          const a = (i + 0.5) / 12 * TAU, sx = 24 + Math.cos(a) * 19.2, sy = 26 + Math.sin(a) * 16;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(Math.atan2(Math.sin(a) * 16, Math.cos(a) * 19.2) + Math.PI / 2);
+          ctx.fillStyle = ["#7d879f", "#687289", "#737d95"][i % 3];
+          ctx.beginPath();
+          ctx.roundRect(-5.2, -3.7, 10.4, 7.4, 2.2);
+          ctx.fill();
+          ctx.lineWidth = 1.7;
+          ctx.stroke();
+          ctx.fillStyle = "rgba(214, 224, 246, 0.35)";
+          ctx.fillRect(-3.4, -2.6, 6.8, 1.3);
+          ctx.restore();
+        }
+      };
+      stones(6, 12);
+      ctx.fillStyle = "#03040a";
+      ctx.beginPath();
+      ctx.ellipse(24, 27, 15.4, 12.4, 0, 0, TAU);
+      ctx.fill();
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(24, 27, 15.4, 12.4, 0, 0, TAU);
+      ctx.clip();
+      for (let r = 0; r < 3; r++) for (let i = 0; i < 7; i++) {
+        ctx.fillStyle = `rgba(92, 104, 132, ${(0.62 - r * 0.2).toFixed(2)})`;
+        ctx.fillRect(7 + i * 5.6 + r % 2 * 2.8 - 2.8, 14.4 + r * 3.7 + Math.abs(i - 3) * 0.7, 4.9, 3);
+      }
+      if (fed > 0) {
+        const g = ctx.createRadialGradient(24, 32, 0, 24, 32, 9);
+        g.addColorStop(0, `rgba(196, 210, 244, ${(0.42 * fed * (0.9 + 0.1 * Math.sin(t * 1.7))).toFixed(2)})`);
+        g.addColorStop(1, "rgba(196, 210, 244, 0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(8, 20, 32, 22);
+      }
+      ctx.restore();
+      stones(0, 6);
+    });
+  }
+  var DENTS = Array.from({ length: 11 }, (_, i) => {
+    const z = 1 - 2 * (i + 0.5) / 11, a = i * 2.4, r = Math.sqrt(1 - z * z);
+    return [Math.cos(a) * r, Math.sin(a) * r, z];
+  });
+  function drawWellStone(ctx, x, y, ts, rolls, size = 1, dim = 0) {
+    const cx = x + ts * 0.5, cy = y + ts * 0.44, r = ts * 0.4 * size;
+    if (size === 1) oval(ctx, cx, y + ts * 0.8, r * 1.02, r * 0.36, "rgba(4, 6, 12, 0.55)");
+    ctx.save();
+    ctx.translate(cx, cy);
+    const g = ctx.createRadialGradient(-r * 0.36, -r * 0.42, r * 0.1, 0, 0, r * 1.06);
+    g.addColorStop(0, "#b4bdd2");
+    g.addColorStop(0.5, "#7f89a2");
+    g.addColorStop(1, "#444d64");
+    ctx.fillStyle = g;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.5, ts * 0.045);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    const turn = (v) => {
+      let [vx, vy, vz] = v;
+      for (const [dx, dy, u] of rolls) {
+        const a = u * 2.5, c = Math.cos(a), s = Math.sin(a);
+        if (dx) [vx, vz] = [vx * c + vz * s * dx, vz * c - vx * s * dx];
+        if (dy) [vy, vz] = [vy * c + vz * s * dy, vz * c - vy * s * dy];
+      }
+      return [vx, vy, vz];
+    };
+    const band = Array.from({ length: 33 }, (_, i) => turn([Math.cos(i / 32 * TAU), 0.12, Math.sin(i / 32 * TAU)]));
+    for (const [col, w] of [[INK, 0.3], ["#8a6a3a", 0.2], ["#c79b58", 0.07]]) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = r * w;
+      ctx.beginPath();
+      let on = false;
+      for (const [bx, by, bz] of band) {
+        if (bz < -0.05) {
+          on = false;
+          continue;
+        }
+        if (on) ctx.lineTo(bx * r, by * r);
+        else ctx.moveTo(bx * r, by * r);
+        on = true;
+      }
+      ctx.stroke();
+    }
+    DENTS.forEach((d, i) => {
+      const [vx, vy, vz] = turn(d);
+      if (vz < 0.12) return;
+      ctx.fillStyle = `rgba(38, 44, 62, ${(0.55 * vz).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(vx * r, vy * r, r * (0.07 + 0.05 * rnd(i, 3)), r * 0.07 * (0.5 + 0.5 * vz), Math.atan2(vy, vx), 0, TAU);
+      ctx.fill();
+    });
+    if (dim > 0) {
+      ctx.fillStyle = `rgba(3, 4, 10, ${dim.toFixed(2)})`;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+    }
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.5, ts * 0.045);
+    ctx.stroke();
+    ctx.restore();
+  }
+  var WELL_ROLL = 0.22;
+  var WELL_DROP = 0.3;
+  var WELL_BOOM = 0.98;
+  function fxWellDrop(x0, y0, x1, y1, rolls) {
+    const dx = x1 - x0, dy = y1 - y0;
+    return {
+      age: 0,
+      dur: WELL_BOOM + 0.62,
+      layer: "floor",
+      draw: (ctx, css2, ts, _p, age) => {
+        const u = sm(age / WELL_DROP), f = c01((age - WELL_DROP - 0.05) / 0.42);
+        if (f < 1) {
+          const q = f * f, [px, py] = css2(x0 + dx * u, y0 + dy * u);
+          ctx.save();
+          if (f > 0) {
+            const [wx2, wy2] = css2(x1, y1);
+            ctx.beginPath();
+            ctx.rect(wx2 - ts, wy2 - ts, ts * 3, ts * 1.56);
+            ctx.ellipse(wx2 + ts * 0.5, wy2 + ts * 0.5625, ts * 0.32, ts * 0.258, 0, 0, Math.PI);
+            ctx.clip();
+          }
+          drawWellStone(ctx, px, py + ts * 0.22 * q, ts, [...rolls, [dx, dy, u + 0.5 * f]], 1 - 0.6 * q, 0.9 * q);
+          ctx.restore();
+        }
+        const b = age - WELL_BOOM;
+        if (b < 0) return;
+        const [wx, wy] = css2(x1, y1);
+        for (let i = 0; i < 8; i++) {
+          const v = c01((b - 0.02 * i) / 0.55);
+          if (v <= 0 || v >= 1) continue;
+          oval(ctx, wx + ts * (0.26 + 0.07 * i + (rnd(i, 4) - 0.5) * 0.2 * v), wy + ts * (0.56 - (0.35 + 0.45 * rnd(i, 2)) * eo(v)), ts * (0.05 + 0.1 * v), ts * (0.045 + 0.08 * v), `rgba(170, 178, 200, ${(0.42 * (1 - v)).toFixed(2)})`);
+        }
+      }
+    };
+  }
+  function drawGreatBrazier(ctx, x, y, ts, t, k) {
+    unit4(ctx, x, y, ts, () => {
+      oval(ctx, 24, 42.5, 20, 5.2, "rgba(4, 6, 12, 0.55)");
+      ctx.fillStyle = "#59637a";
+      ctx.beginPath();
+      ctx.roundRect(9, 36, 30, 8, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#8791a9";
+      ctx.fillRect(11, 37.2, 26, 1.8);
+      for (const [a, b] of [[15, 12], [33, 36], [24, 24]]) {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(a, 24);
+        ctx.lineTo(b, 37);
+        ctx.stroke();
+        ctx.strokeStyle = "#6a4a2c";
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(a, 24);
+        ctx.lineTo(b, 37);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.fillStyle = "#2a1c14";
+      ctx.beginPath();
+      ctx.ellipse(24, 16, 19, 6.4, 0, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      for (let i = 0; i < 9; i++) {
+        const cx = 10.5 + i * 3.4, cy = 15.2 + 2.2 * Math.sin(i * 2.3), hot = k * (0.75 + 0.25 * Math.sin(t * 3 + i * 1.7));
+        ctx.fillStyle = `rgb(${Math.round(38 + 208 * hot)}, ${Math.round(36 + 92 * hot)}, ${Math.round(40 - 6 * hot)})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 2.7, 2, i, 0, TAU);
+        ctx.fill();
+      }
+      if (k > 0.02) {
+        for (let i = 0; i < 4; i++) {
+          const px = [13, 34, 19, 27][i], w = Math.sin(t * (5.2 + i * 1.1) + i * 2.3), h = ([22, 21, 34, 38][i] + 3.5 * w) * k;
+          flame2(ctx, px, 17, h, [6, 6, 8, 8.6][i], w * 3, "#c8401c");
+          flame2(ctx, px, 17, h * 0.7, [4.2, 4.2, 5.8, 6.2][i], w * 2.2, "#f08a2c");
+          flame2(ctx, px, 17, h * 0.4, [2.4, 2.4, 3.6, 4][i], w * 1.3, "#ffd98a");
+        }
+        for (let i = 0; i < 6; i++) {
+          const u = (t * (0.4 + 0.14 * rnd(i, 4)) + rnd(i, 6)) % 1;
+          ctx.fillStyle = `rgba(255, 192, 104, ${((1 - u) * 0.9 * k).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(12 + 24 * rnd(i, 1) + Math.sin(t * 2 + i * 2) * 3.4, 6 - u * 34, 1.5 * (1 - u * 0.5), 0, TAU);
+          ctx.fill();
+        }
+      }
+      ctx.fillStyle = "#a8743c";
+      ctx.beginPath();
+      ctx.moveTo(5, 16);
+      ctx.bezierCurveTo(8, 33, 40, 33, 43, 16);
+      ctx.bezierCurveTo(38, 23.6, 10, 23.6, 5, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "#e0ab66";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(9, 20.4);
+      ctx.bezierCurveTo(14, 25.4, 34, 25.4, 39, 20.4);
+      ctx.stroke();
+      ctx.fillStyle = "#5c3c1e";
+      for (const bx of [15, 24, 33]) {
+        ctx.beginPath();
+        ctx.arc(bx, 26 - Math.abs(bx - 24) * 0.14, 1.4, 0, TAU);
+        ctx.fill();
+      }
+    });
+  }
+  function drawFloorPlug(ctx, x, y, ts, t, k, flow) {
+    unit4(ctx, x, y, ts, () => {
+      ctx.fillStyle = "#4c566d";
+      ctx.beginPath();
+      ctx.ellipse(24, 28, 22, 17, 0, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#7c879f";
+      ctx.beginPath();
+      ctx.ellipse(24, 27, 20, 15, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = "#04060c";
+      ctx.beginPath();
+      ctx.ellipse(24, 28, 16.6, 12.4, 0, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      if (flow > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(24, 28, 16.6, 12.4, 0, 0, TAU);
+        ctx.clip();
+        ctx.fillStyle = `rgba(48, 132, 176, ${(0.85 * flow).toFixed(2)})`;
+        ctx.fillRect(6, 14, 36, 28);
+        for (let i = 0; i < 4; i++) {
+          const r = 16 * (1 - (t * 0.9 + i / 4) % 1), a = t * 7 + i * 1.7;
+          ctx.strokeStyle = `rgba(196, 240, 252, ${(0.75 * flow).toFixed(2)})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(24, 28, r, r * 0.74, 0, a, a + 2.4);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      const lift2 = eo(c01(k / 0.45)), lay = sm((k - 0.35) / 0.65);
+      ctx.save();
+      ctx.translate(24 + 13 * lay, 27 - 9 * lift2 + 1 * lay);
+      ctx.rotate(0.55 * lay);
+      ctx.scale(1, 1 - 0.18 * lay);
+      if (lift2 > 0.02) {
+        ctx.fillStyle = "#5a3d1e";
+        ctx.beginPath();
+        ctx.ellipse(0, 3.4, 15.8, 11.6, 0, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#a9783f";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 15.8, 11.6, 0, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "#d6a869";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(0, -0.6, 12.6, 8.8, 0, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = "#6d4a24";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-11, 0);
+      ctx.lineTo(11, 0);
+      ctx.moveTo(0, -8);
+      ctx.lineTo(0, 8);
+      ctx.stroke();
+      const up = 1 - 0.55 * (1 - lift2);
+      for (const [col, w] of [[INK, 5], ["#c9d3e6", 2.4]]) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.ellipse(0, -5.4 * up, 5.8, 6.4 * up, 0, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#7f8aa3";
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(-3, -1.6, 6, 3.6, 1.4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+  function fxTorchSteam(x, y) {
+    return {
+      age: 0,
+      dur: 0.8,
+      layer: "top",
+      draw: (ctx, css2, ts, p) => {
+        const [px, py] = css2(x + 0.5, y + 0.42);
+        for (let i = 0; i < 6; i++) {
+          const u = c01((p - 0.06 * i) / 0.7);
+          if (u <= 0 || u >= 1) continue;
+          oval(ctx, px + ts * ((rnd(i, 3) - 0.5) * 0.34 + Math.sin(u * 4 + i) * 0.05), py - ts * 0.72 * eo(u), ts * (0.06 + 0.11 * u), ts * (0.05 + 0.09 * u), `rgba(196, 206, 226, ${(0.5 * Math.sin(u * Math.PI)).toFixed(2)})`);
+        }
+      }
+    };
+  }
+  function drawDarkSign(ctx, s) {
+    ctx.fillStyle = "#070911";
+    ctx.beginPath();
+    ctx.roundRect(s * 0.06, s * 0.06, s * 0.88, s * 0.88, s * 0.12);
+    ctx.fill();
+    const g = ctx.createRadialGradient(s * 0.5, s * 0.58, 0, s * 0.5, s * 0.58, s * 0.4);
+    g.addColorStop(0, "rgba(255, 190, 104, 0.75)");
+    g.addColorStop(1, "rgba(255, 150, 60, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.roundRect(s * 0.06, s * 0.06, s * 0.88, s * 0.88, s * 0.12);
+    ctx.fill();
+    unit4(ctx, 0, 0, s, () => {
+      ctx.fillStyle = "#6e7b99";
+      ctx.beginPath();
+      ctx.roundRect(20, 33, 8, 7, 2);
+      ctx.fill();
+      ctx.stroke();
+      flame2(ctx, 24, 34, 19, 6.4, 1.4, "#e2622b");
+      flame2(ctx, 24, 34, 12.6, 4.4, 1, "#ffb04a");
+      flame2(ctx, 24, 34, 7, 2.6, 0.5, "#fff0bd");
+    });
+  }
+  function drawFloodSign(ctx, s) {
+    unit4(ctx, 0, 0, s, () => {
+      ctx.fillStyle = "#12344e";
+      ctx.beginPath();
+      ctx.roundRect(3, 3, 42, 42, 6);
+      ctx.fill();
+      ctx.fillStyle = "#2f79a8";
+      ctx.fillRect(3, 25, 42, 12);
+      ctx.beginPath();
+      ctx.roundRect(3, 32, 42, 13, [0, 0, 6, 6]);
+      ctx.fill();
+      ctx.fillStyle = "#6f7a92";
+      ctx.beginPath();
+      ctx.moveTo(13, 30);
+      ctx.quadraticCurveTo(24, 12, 35, 30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "#a9e2f5";
+      ctx.lineWidth = 2.2;
+      for (const [a, b] of [[7, 33], [24, 36], [12, 41], [30, 41]]) {
+        ctx.beginPath();
+        ctx.moveTo(a, b);
+        ctx.quadraticCurveTo(a + 4, b - 3.4, a + 8, b);
+        ctx.stroke();
+      }
+    });
+  }
+
+  // src/render/trialfx.ts
+  function unit5(ctx, x, y, ts, draw) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(ts / 48, ts / 48);
@@ -51805,7 +52717,7 @@
     }
   }
   function drawWoodDoor(ctx, x, y, ts, hit = 0) {
-    unit4(ctx, x, y, ts, () => {
+    unit5(ctx, x, y, ts, () => {
       ctx.fillStyle = "#1a100a";
       ctx.beginPath();
       ctx.roundRect(2, 1, 44, 46, 2);
@@ -51963,7 +52875,7 @@
     ctx.fill();
   }
   function drawCampfire(ctx, x, y, ts, t, k = 1) {
-    unit4(ctx, x, y, ts, () => {
+    unit5(ctx, x, y, ts, () => {
       ctx.fillStyle = "rgba(12, 10, 12, 0.55)";
       ctx.beginPath();
       ctx.ellipse(24, 36, 19, 8.6, 0, 0, TAU);
@@ -52028,7 +52940,7 @@
     });
   }
   function drawFlameGate(ctx, x, y, ts, t, k = 1) {
-    unit4(ctx, x, y, ts, () => {
+    unit5(ctx, x, y, ts, () => {
       ctx.fillStyle = "#1a1c26";
       ctx.beginPath();
       ctx.roundRect(3, 34, 42, 11, 3);
@@ -52049,7 +52961,7 @@
     });
   }
   function drawIronGate(ctx, x, y, ts, up = 0) {
-    unit4(ctx, x, y, ts, () => {
+    unit5(ctx, x, y, ts, () => {
       ctx.fillStyle = "#10131c";
       ctx.fillRect(2, 41, 44, 4);
       ctx.save();
@@ -52121,7 +53033,7 @@
   }
   var RUNE_LIT = "#8fe9ff";
   function drawRuneStone(ctx, x, y, ts, rune, lit, shake = 0) {
-    unit4(ctx, x + shake * ts * 0.05, y, ts, () => {
+    unit5(ctx, x + shake * ts * 0.05, y, ts, () => {
       oval(ctx, 24, 43, 15, 4, "rgba(4, 6, 10, 0.55)");
       const g = ctx.createLinearGradient(10, 0, 38, 0);
       g.addColorStop(0, "#7d88a2");
@@ -52153,7 +53065,7 @@
     });
   }
   function drawTablet(ctx, x, y, ts, order) {
-    unit4(ctx, x, y, ts, () => {
+    unit5(ctx, x, y, ts, () => {
       oval(ctx, 24, 44, 17, 4, "rgba(4, 6, 10, 0.55)");
       const g = ctx.createLinearGradient(0, 2, 0, 44);
       g.addColorStop(0, "#9a917c");
@@ -52177,7 +53089,7 @@
     });
   }
   function drawLever(ctx, x, y, ts, pull) {
-    unit4(ctx, x, y, ts, () => {
+    unit5(ctx, x, y, ts, () => {
       oval(ctx, 24, 43, 15, 4, "rgba(4, 6, 10, 0.55)");
       ctx.fillStyle = "#4a546c";
       ctx.beginPath();
@@ -52217,7 +53129,7 @@
     });
   }
   function drawSarcophagus(ctx, x, y, ts, open, glow) {
-    unit4(ctx, x, y, ts, () => {
+    unit5(ctx, x, y, ts, () => {
       ctx.fillStyle = "#4a5469";
       ctx.beginPath();
       ctx.roundRect(8, 5, 32, 39, 3.5);
@@ -52269,7 +53181,7 @@
     });
   }
   function drawPlate(ctx, x, y, ts, down) {
-    unit4(ctx, x, y, ts, () => {
+    unit5(ctx, x, y, ts, () => {
       ctx.fillStyle = "#12151e";
       ctx.beginPath();
       ctx.roundRect(5, 11, 38, 31, 4);
@@ -52332,7 +53244,7 @@
     }
   }
   function drawEyeGate(ctx, x, y, ts, up, lid, lx, ly, t) {
-    unit4(ctx, x, y, ts, () => {
+    unit5(ctx, x, y, ts, () => {
       ctx.fillStyle = "#10131c";
       ctx.fillRect(1, 41, 46, 5);
       ctx.save();
@@ -52415,7 +53327,7 @@
     });
   }
   function drawCrystal(ctx, x, y, ts, lit, t) {
-    unit4(ctx, x, y, ts, () => {
+    unit5(ctx, x, y, ts, () => {
       const gem = () => {
         ctx.beginPath();
         ctx.moveTo(24, -9);
@@ -52464,7 +53376,7 @@
     });
   }
   function drawLamp(ctx, x, y, ts, dx, dy, t) {
-    unit4(ctx, x, y, ts, () => {
+    unit5(ctx, x, y, ts, () => {
       oval(ctx, 24, 43, 15, 4, "rgba(4, 6, 10, 0.55)");
       ctx.fillStyle = "#4a546c";
       ctx.beginPath();
@@ -52498,7 +53410,7 @@
     });
   }
   function drawMirror(ctx, x, y, ts, turn, lit) {
-    unit4(ctx, x, y, ts, () => {
+    unit5(ctx, x, y, ts, () => {
       oval(ctx, 24, 42, 17, 5, "rgba(4, 6, 10, 0.55)");
       ctx.fillStyle = "#3f485d";
       ctx.beginPath();
@@ -52542,12 +53454,12 @@
   }
   function drawBeam(ctx, css2, ts, pts, len, t) {
     if (pts.length < 2 || len <= 0) return;
-    const at = [];
+    const at2 = [];
     let left = len;
     for (let i = 1; i < pts.length && left > 0; i++) {
       const a = pts[i - 1], b = pts[i], d = Math.abs(b.x - a.x) + Math.abs(b.y - a.y), u = Math.min(1, left / d);
-      if (i === 1) at.push(css2(a.x + 0.5, a.y + 0.43));
-      at.push(css2(a.x + (b.x - a.x) * u + 0.5, a.y + (b.y - a.y) * u + 0.43));
+      if (i === 1) at2.push(css2(a.x + 0.5, a.y + 0.43));
+      at2.push(css2(a.x + (b.x - a.x) * u + 0.5, a.y + (b.y - a.y) * u + 0.43));
       left -= d;
     }
     ctx.save();
@@ -52558,11 +53470,11 @@
       ctx.strokeStyle = col;
       ctx.lineWidth = ts * lw * w;
       ctx.beginPath();
-      at.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      at2.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
       ctx.stroke();
     }
-    for (let i = 1; i < at.length; i++) {
-      const [ax, ay] = at[i - 1], [bx, by] = at[i], n = Math.ceil(Math.hypot(bx - ax, by - ay) / ts);
+    for (let i = 1; i < at2.length; i++) {
+      const [ax, ay] = at2[i - 1], [bx, by] = at2[i], n = Math.ceil(Math.hypot(bx - ax, by - ay) / ts);
       for (let j = 0; j < n; j++) {
         const u = (rnd(i, j) + t * 0.05) % 1, o = Math.sin(t * 0.9 + j * 2.1 + i) * ts * 0.09;
         oval(ctx, ax + (bx - ax) * u + (by === ay ? 0 : o), ay + (by - ay) * u + (by === ay ? o : 0), 1.1, 1.1, `rgba(255, 250, 230, ${(0.8 * Math.sin(u * Math.PI)).toFixed(2)})`);
@@ -52571,7 +53483,7 @@
     ctx.restore();
   }
   function meltBars(ctx, x, y, ts, p) {
-    unit4(ctx, x, y, ts, () => {
+    unit5(ctx, x, y, ts, () => {
       ctx.fillStyle = "#10131c";
       ctx.fillRect(2, 41, 44, 4);
       ctx.fillStyle = `rgba(150, 190, 50, ${(0.8 * sm(p / 0.3) * (1 - sm((p - 0.75) / 0.25))).toFixed(2)})`;
@@ -52619,8 +53531,10 @@
       if (tr?.id === "mirror") drawCrystal(ctx, x, y, ts, 0, 0);
       else if (tr) drawGateSign(ctx, x, y, ts, tr.id, 0, 0, tr.order?.[0]);
     } else if (tl === 46 /* EyeGate */) drawEyeGate(ctx, x, y, ts, 0, 0, 0, 0, 0);
-    else if (tl === 45 /* Chasm */) paintChasm(ctx, x, y, ts, { n: false, s: false, w: false, e: false });
-    else if (tl === 47 /* DeepWater */) paintDeepWater(ctx, x, y, ts, { n: false, s: false, w: false, e: false });
+    else if (tl === 45 /* Chasm */) {
+      if ((f.roomProps ?? []).some((q) => q.kind === "well" && q.x === gx && q.y === gy)) drawWell(ctx, x, y, ts, 0, f.well?.done ? 1 : 0);
+      else paintChasm(ctx, x, y, ts, { n: false, s: false, w: false, e: false });
+    } else if (tl === 47 /* DeepWater */) paintDeepWater(ctx, x, y, ts, { n: false, s: false, w: false, e: false });
     else {
       const p = (f.roomProps ?? []).find((q) => q.x === gx && q.y === gy);
       if (p?.kind === "valve") drawValve(ctx, x, y, ts, p.used ? 1 : 0);
@@ -52633,6 +53547,9 @@
         drawSarcophagus(ctx, x, y, ts, p.used ? 1 : 0);
         if (p.rune !== void 0) drawLidRune(ctx, x, y, ts, p.rune, p.used ? 1 : 0);
       } else if (p?.kind === "campfire") drawCampfire(ctx, x, y, ts, 0.5, p.used ? 0 : 1);
+      else if (p?.kind === "well_stone") drawWellStone(ctx, x, y, ts, []);
+      else if (p?.kind === "great_brazier") drawGreatBrazier(ctx, x, y, ts, 0.5, p.used ? 1 : 0);
+      else if (p?.kind === "floor_plug") drawFloorPlug(ctx, x, y, ts, 0, p.used ? 1 : 0, 0);
       else if (p?.clan && p.kind === "clan_envoy") {
         ctx.fillStyle = CLANS[p.clan].dark;
         ctx.beginPath();
@@ -52761,7 +53678,7 @@
         if (id === "barricade") {
           ctx.save();
           ctx.globalAlpha = 1 - sm((p - 0.6) / 0.4);
-          unit4(ctx, px, py, ts, () => {
+          unit5(ctx, px, py, ts, () => {
             for (let i = 0; i < 5; i++) {
               const f = broken ? eo((p - 0.02 * i) / 0.6) : eo((p - 0.42 - i * 0.04) / 0.4);
               const far = (rnd(seed, i) - 0.5) * (broken ? 44 : 12);
@@ -52771,7 +53688,7 @@
           ctx.restore();
           if (broken) return;
           const heat = sm(p / 0.18) * (1 - sm((p - 0.72) / 0.28));
-          if (heat > 0.02) unit4(ctx, px, py, ts, () => {
+          if (heat > 0.02) unit5(ctx, px, py, ts, () => {
             for (let i = 0; i < 6; i++) {
               const w = Math.sin(age * (9 + rnd(seed, i) * 4) + i * 2.2);
               flame2(ctx, 6 + i * 7.4, 45, (30 + 12 * rnd(seed, i + 4) + 5 * w) * heat, 6, w * 3, "#d2461c");
@@ -53007,7 +53924,7 @@
   var WIND_OUT = 0.14;
   function fxWindReturn(ax, ay, hx, hy, element) {
     const dx = ax - hx, dy = ay - hy, d = Math.hypot(dx, dy) || 1, a0 = Math.atan2(dy, dx), r = Math.min(0.62, d * 0.5);
-    const at = (age) => {
+    const at2 = (age) => {
       if (age < WIND_IN) {
         const q2 = mix5(d, r, age / WIND_IN);
         return [hx + Math.cos(a0) * q2, hy + Math.sin(a0) * q2, a0 + Math.PI];
@@ -53024,14 +53941,14 @@
       dur: WIND_IN + WIND_TURN + WIND_OUT,
       layer: "top",
       draw: (ctx, css2, ts, _p, age) => {
-        const [x, y, rot] = at(age), [px, py] = css2(x + 0.5, y + 0.45);
+        const [x, y, rot] = at2(age), [px, py] = css2(x + 0.5, y + 0.45);
         if (age > WIND_IN) {
           ctx.strokeStyle = "rgba(190, 250, 228, 0.6)";
           ctx.lineWidth = ts * 0.05;
           ctx.lineCap = "round";
           ctx.beginPath();
           for (let i = 0; i <= 6; i++) {
-            const [qx, qy] = at(Math.max(WIND_IN, age - i * 0.012)), [sx, sy] = css2(qx + 0.5, qy + 0.45);
+            const [qx, qy] = at2(Math.max(WIND_IN, age - i * 0.012)), [sx, sy] = css2(qx + 0.5, qy + 0.45);
             if (i) ctx.lineTo(sx, sy);
             else ctx.moveTo(sx, sy);
           }
@@ -53176,7 +54093,7 @@
   function drawSoulThread(ctx, x1, y1, x2, y2, ts, t, k) {
     if (k <= 0) return;
     const len = Math.hypot(x2 - x1, y2 - y1), mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + Math.min(ts * 0.42, len * 0.16) + Math.sin(t * 2.1 + x1) * ts * 0.05;
-    const at = (u) => {
+    const at2 = (u) => {
       const v = 1 - u;
       return [v * v * x1 + 2 * v * u * mx + u * u * x2, v * v * y1 + 2 * v * u * my + u * u * y2];
     };
@@ -53189,14 +54106,14 @@
       ctx.lineWidth = Math.max(1, ts * w);
       ctx.beginPath();
       for (let i = 0; i <= end; i++) {
-        const [x, y] = at(i / n);
+        const [x, y] = at2(i / n);
         if (i) ctx.lineTo(x, y);
         else ctx.moveTo(x, y);
       }
       ctx.stroke();
     }
     if (k >= 1) for (let i = 0; i < 2; i++) {
-      const [x, y] = at((t * 0.35 + i * 0.5) % 1);
+      const [x, y] = at2((t * 0.35 + i * 0.5) % 1);
       oval(ctx, x, y, ts * 0.045, ts * 0.045, "#eedcff");
     }
     ctx.restore();
@@ -53880,6 +54797,16 @@
       /** Yeni açılan lav ve suyun altındaki eski zemin; efekt vardıkça çekilir */
       __publicField(this, "tileCovers", []);
       __publicField(this, "shownTiles", null);
+      /** Kuyu taşının oluktaki son yuvarlanışı ve itme işaretinin parlaması */
+      __publicField(this, "wellRoll", { age: 9, hint: 0 });
+      /** Kuyuya düşen taş: ağzın üstüne, kuyuyla birlikte çizilir */
+      __publicField(this, "wellFall", null);
+      /** Meşalelerin alevi 0-1; eksi değer beklemede */
+      __publicField(this, "torchEase", /* @__PURE__ */ new Map());
+      /** Karanlık katın perdesi 0-1 */
+      __publicField(this, "darkEase", 0);
+      __publicField(this, "darkCanvas", null);
+      __publicField(this, "plugFlow", 0);
       /** Sınav nesnelerinin 0-1 geçişi (engeller eksi anahtarla) */
       __publicField(this, "trialEase", /* @__PURE__ */ new Map());
       /** Kilitteki anahtar ya da moloz: eksi değer beklemede, 1 yerleşmiş */
@@ -54066,6 +54993,11 @@
       this.tileCovers = [];
       this.shownTiles = null;
       this.trialEase.clear();
+      this.torchEase.clear();
+      this.darkEase = 0;
+      this.plugFlow = 0;
+      this.wellRoll = { age: 9, hint: 0 };
+      this.wellFall = null;
       this.blockEase.clear();
       this.tileShake.clear();
       this.hideEase = 0;
@@ -54597,20 +55529,20 @@
       const counterAt = /* @__PURE__ */ new Map();
       for (const [id, ce] of counterEvs) {
         const k = ce.spellId === "spear_brace" ? "brace_hit" : "parry_hit";
-        const at = enemyAt(ce) + COUNTER_LEAD[k] + SKILL_TIMING[k].hit;
-        counterAt.set(id, at);
+        const at2 = enemyAt(ce) + COUNTER_LEAD[k] + SKILL_TIMING[k].hit;
+        counterAt.set(id, at2);
         const v = this.enemyVis.get(id);
-        if (v) v.holdStatusTimer = Math.max(v.holdStatusTimer, at);
-        this.guardHold = Math.max(this.guardHold, at);
+        if (v) v.holdStatusTimer = Math.max(v.holdStatusTimer, at2);
+        this.guardHold = Math.max(this.guardHold, at2);
       }
       const lastDecoyHit = events.filter((e) => e.type === "decoy_hit").pop();
       const decoyGoneAt = lastDecoyHit ? enemyAt(lastDecoyHit) + 0.24 : worldAt;
       events.forEach((ev, i) => {
-        const at = ev.type === "wind_return" ? enemyAt(ev) + WIND_IN + WIND_TURN + WIND_OUT : ev.type === "soul_pain" ? worldAt + PAIN_RUN : ev.type === "damage" && ev.element === void 0 && events.slice(0, i).some((q) => q.type === "decoy_burst" && Math.max(Math.abs(q.x - ev.x), Math.abs(q.y - ev.y)) <= 1) ? decoyGoneAt : void 0;
-        if (at === void 0 || ev.actorId === void 0) return;
-        counterAt.set(ev.actorId, Math.max(at, counterAt.get(ev.actorId) ?? 0));
+        const at2 = ev.type === "wind_return" ? enemyAt(ev) + WIND_IN + WIND_TURN + WIND_OUT : ev.type === "soul_pain" ? worldAt + PAIN_RUN : ev.type === "damage" && ev.element === void 0 && events.slice(0, i).some((q) => q.type === "decoy_burst" && Math.max(Math.abs(q.x - ev.x), Math.abs(q.y - ev.y)) <= 1) ? decoyGoneAt : void 0;
+        if (at2 === void 0 || ev.actorId === void 0) return;
+        counterAt.set(ev.actorId, Math.max(at2, counterAt.get(ev.actorId) ?? 0));
         const v = this.enemyVis.get(ev.actorId);
-        if (v) v.holdStatusTimer = Math.max(v.holdStatusTimer, at);
+        if (v) v.holdStatusTimer = Math.max(v.holdStatusTimer, at2);
       });
       const heroHitAt = (ev) => ev.stage === "world" ? counterAt.get(ev.actorId ?? -1) ?? worldAt : (ev.actorId !== void 0 ? impactDelayByActor.get(ev.actorId) : void 0) ?? (maxHeroImpactDelay > 0 ? maxHeroImpactDelay : 0.12);
       if (maxHeroImpactDelay > 0) {
@@ -54686,13 +55618,13 @@
           });
         } else if (ev.type === "gate_open" && ev.trial) {
           const id = ev.trial;
-          const at = ev.stage === "world" ? id === "plate" ? Math.max(0.1, shatterBaseDelay) : worldAt : events.some((q) => q.type === "throw") ? shatterBaseDelay : id === "lever" ? 0.2 : id === "mirror" ? 0.34 : id === "tomb" && !ev.broken ? SARC_OPEN + 0.38 : id === "cast" && !ev.broken ? 0.52 : id === "twin" || id === "memory" ? 0.3 : id === "flood" ? 0.55 : mainEv ? mainImpact : 0.06;
+          const at2 = ev.stage === "world" ? id === "plate" ? Math.max(0.1, shatterBaseDelay) : worldAt : events.some((q) => q.type === "throw") ? shatterBaseDelay : id === "lever" ? 0.2 : id === "mirror" ? 0.34 : id === "tomb" && !ev.broken ? SARC_OPEN + 0.38 : id === "cast" && !ev.broken ? 0.52 : id === "twin" || id === "memory" ? 0.3 : id === "flood" ? 0.55 : mainEv ? mainImpact : 0.06;
           const tr = (state.floor.trials ?? []).find((q) => q.x === ev.x && q.y === ev.y);
           if (id === "flood") {
             const pool = ev.areaTiles ?? [], far = pool[pool.length - 1] ?? ev;
-            this.coverTiles("water", state, pool, far.x, far.y, at);
-            this.addFx(fxDrainSwirl(ev.x + (tr?.dx ?? 0), ev.y + (tr?.dy ?? 0), 0.9), at);
-            this.schedule(at, () => {
+            this.coverTiles("water", state, pool, far.x, far.y, at2);
+            this.addFx(fxDrainSwirl(ev.x + (tr?.dx ?? 0), ev.y + (tr?.dy ?? 0), 0.9), at2);
+            this.schedule(at2, () => {
               sfx.gateOpen(id);
               this.triggerShake(0, 1, 1.4, 0.3);
             });
@@ -54702,11 +55634,11 @@
             this.heroInteractTimer = 0.24;
             sfx.keyTurn(true);
           }
-          const fx = fxGate(ev.x, ev.y, id, at, ev.broken, tr?.dx, tr?.dy, tr?.order?.[0]);
+          const fx = fxGate(ev.x, ev.y, id, at2, ev.broken, tr?.dx, tr?.dy, tr?.order?.[0]);
           if (id === "chasm") fx.layer = "floor";
           this.addFx(fx);
-          if (id === "cast" && !ev.broken) this.addFx(fxKeyInLock(ev.x, ev.y, at, (c, s) => drawItemIcon(c, "key_cast", s)));
-          this.schedule(at, () => {
+          if (id === "cast" && !ev.broken) this.addFx(fxKeyInLock(ev.x, ev.y, at2, (c, s) => drawItemIcon(c, "key_cast", s)));
+          this.schedule(at2, () => {
             if (ev.broken) {
               if (id === "barricade") sfx.woodSplit();
               else sfx.acidSizzle(true);
@@ -54727,9 +55659,9 @@
           else if (ev.itemVisual) this.keyOuts.push({ x: ev.x, y: ev.y, visual: ev.itemVisual, age: 0 });
         } else if (ev.type === "door_bash" || ev.type === "door_break" || ev.type === "rubble_clear") {
           const byHero = ev.phase === "hero", dx = ev.x - (ev.fromX ?? ev.x), dy = ev.y - (ev.fromY ?? ev.y);
-          const at = byHero ? 0.12 : enemyAt(ev), hit = byHero ? at : at + 0.16;
+          const at2 = byHero ? 0.12 : enemyAt(ev), hit = byHero ? at2 : at2 + 0.16;
           if (byHero) this.heroInteractTimer = 0.24;
-          else this.schedule(at, () => {
+          else this.schedule(at2, () => {
             const evis = this.enemyVis.get(ev.actorId ?? -1);
             if (evis) evis.lunge = { dx: dx * 0.36, dy: dy * 0.36, age: 0, duration: 0.32 };
           });
@@ -54754,6 +55686,71 @@
             }
             this.addFx(fxDust(ev.x + 0.5, ev.y + 0.85, dx, dy, ev.type === "door_break" ? 8 : 3, 1.1));
           });
+        } else if (ev.type === "well_push" || ev.type === "well_drop") {
+          const fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y, dx = ev.x - fx, dy = ev.y - fy;
+          this.heroInteractTimer = 0.3;
+          this.heroWalkTimer = 0.16;
+          this.heroStepToggle = this.heroStepToggle === 1 ? 2 : 1;
+          sfx.wellRoll();
+          this.addFx(fxDust(fx + 0.5, fy + 0.86, -dx, -dy, 5, 0.8), 0.05);
+          if (ev.type === "well_push") this.wellRoll = { age: 0, hint: 0 };
+          else {
+            this.wellFall = { fx: fxWellDrop(fx, fy, ev.x, ev.y, this.wellRolls(state.floor, (state.floor.well?.at ?? 1) - 1)), age: 0 };
+            this.schedule(WELL_DROP + 0.05, () => sfx.fallAway());
+            this.schedule(WELL_BOOM, () => {
+              sfx.wellBoom();
+              this.triggerShake(0, 1, 3.4, 0.3);
+            });
+          }
+        } else if (ev.type === "well_stuck") {
+          this.heroInteractTimer = 0.24;
+          sfx.plateTick();
+          this.wellRoll.hint = ev.targetX === void 0 ? 0 : 1;
+          this.tileShake.set(`${ev.x},${ev.y}`, { age: 0, dx: Math.sign(ev.x - state.hero.x), dy: Math.sign(ev.y - state.hero.y) });
+        } else if (ev.type === "well_land") {
+          this.schedule(0.75, () => {
+            sfx.wellBoom();
+            this.triggerShake(0, 1, 1.6, 0.25);
+          });
+          this.schedule(1.35, () => sfx.gateOpen("plate"));
+        } else if (ev.type === "floor_rule") {
+          this.darkEase = 0;
+          this.schedule(0.35, () => ev.rule === "dark" ? sfx.lightsOut() : sfx.floodFloor());
+        } else if (ev.type === "torch_light" || ev.type === "torch_douse") {
+          const at2 = events.some((q) => q.type === "potion_shatter") ? bottleAt(ev) + 0.05 : ev.stage === "world" ? worldAt : mainEv ? mainImpact : 0.14, key = ev.y * state.floor.width + ev.x;
+          if (!mainEv) this.heroInteractTimer = 0.24;
+          if (ev.type === "torch_light") {
+            this.torchEase.set(key, -at2);
+            this.schedule(at2, () => {
+              sfx.torchCatch();
+              this.spawnBurst(ev.x + 0.5, ev.y + 0.4, "#ffb04a", 6);
+            });
+          } else {
+            this.torchEase.set(key, 1 + at2);
+            this.schedule(at2, () => sfx.torchHiss());
+            this.addFx(fxTorchSteam(ev.x, ev.y), at2);
+          }
+        } else if (ev.type === "great_light") {
+          this.heroInteractTimer = 0.24;
+          const list = (ev.areaTiles ?? []).map((p) => ({ ...p, d: Math.hypot(p.x - ev.x, p.y - ev.y) })).sort((a, b) => a.d - b.d);
+          this.schedule(0.14, () => {
+            sfx.greatLight();
+            this.spawnBurst(ev.x + 0.5, ev.y + 0.2, "#ffb04a", 12);
+          });
+          list.forEach((p, i) => {
+            const at2 = 0.45 + p.d * 0.05;
+            this.torchEase.set(p.y * state.floor.width + p.x, -at2);
+            if (i < 7) this.schedule(at2, () => sfx.torchCatch(1 - i * 0.12));
+          });
+        } else if (ev.type === "floor_drain") {
+          this.heroInteractTimer = 0.24;
+          const dry = ev.areaTiles ?? [], at2 = 0.5, span = Math.min(1.1, Math.max(0, ...dry.map((p) => Math.hypot(p.x - ev.x, p.y - ev.y))) * 0.05);
+          sfx.plugPull();
+          this.plugFlow = at2 + span + 0.55;
+          this.coverTiles("water", state, dry, ev.x, ev.y, at2, span);
+          this.schedule(at2, () => sfx.floorDrain(span + 0.6));
+          for (let i = 0; i < 3; i++) this.addFx(fxDrainSwirl(ev.x, ev.y, 2.6 - i * 0.5), at2 + i * 0.42);
+          this.triggerShake(0, 1, 1.4, 0.3);
         } else if (ev.type === "pillar_push") {
           this.heroInteractTimer = 0.24;
           sfx.stoneGrind();
@@ -54814,9 +55811,9 @@
           this.addFx(fxDrainSwirl(ev.x, ev.y, 2.1), 0.4);
           if (dry.length) this.schedule(0.45, () => sfx.gateOpen("flood"));
         } else if (ev.type === "flood_freeze") {
-          const at = events.some((q) => q.type === "potion_shatter") ? bottleAt(ev) + 0.05 : mainEv ? mainImpact : 0.08;
-          this.coverTiles("water", state, ev.areaTiles ?? [], ev.x, ev.y, at);
-          this.schedule(at, () => sfx.iceSpread());
+          const at2 = events.some((q) => q.type === "potion_shatter") ? bottleAt(ev) + 0.05 : mainEv ? mainImpact : 0.08;
+          this.coverTiles("water", state, ev.areaTiles ?? [], ev.x, ev.y, at2);
+          this.schedule(at2, () => sfx.iceSpread());
         } else if (ev.type === "washed_out") {
           const x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y;
           this.heroPath = { delay: 0.12, age: 0, dur: 0.34, x0, y0, mx: (x0 + ev.x) / 2, my: (y0 + ev.y) / 2 + 0.25, x1: ev.x, y1: ev.y, facing: state.hero.facing ?? 1, ghosts: false };
@@ -54843,46 +55840,46 @@
             this.schedule(0.1, () => sfx.memoryBreak());
           }
         } else if (ev.type === "twin_on" || ev.type === "twin_off") {
-          const at = this.twinVis && ev.type === "twin_off" ? { x: this.twinVis.x, y: this.twinVis.y } : ev;
-          this.addFx(fxTwinGlass(at.x, at.y, ev.type === "twin_on"));
+          const at2 = this.twinVis && ev.type === "twin_off" ? { x: this.twinVis.x, y: this.twinVis.y } : ev;
+          this.addFx(fxTwinGlass(at2.x, at2.y, ev.type === "twin_on"));
           sfx.twinGlass(ev.type === "twin_on");
         } else if (ev.type === "mirror_turn") {
           this.heroInteractTimer = 0.24;
           sfx.mirrorTurn();
         } else if (ev.type === "film_burst" && ev.film) {
-          const at = events.some((q) => q.type === "potion_shatter") ? bottleAt(ev) + 0.05 : mainEv ? mainImpact : 0.08, film = ev.film;
-          this.films.hold(ev.areaTiles ?? [{ x: ev.x, y: ev.y }], film, ev.x, ev.y, at);
-          if (film === "smoke" || film === "steam") this.holdSight(state, at);
-          this.schedule(at, () => {
+          const at2 = events.some((q) => q.type === "potion_shatter") ? bottleAt(ev) + 0.05 : mainEv ? mainImpact : 0.08, film = ev.film;
+          this.films.hold(ev.areaTiles ?? [{ x: ev.x, y: ev.y }], film, ev.x, ev.y, at2);
+          if (film === "smoke" || film === "steam") this.holdSight(state, at2);
+          this.schedule(at2, () => {
             if (film === "oil") sfx.oilSplat();
             else if (film === "acid") sfx.acidSizzle(false);
             else sfx.smokePuff();
           });
         } else if (ev.type === "rain_start") {
-          const at = bottleAt(ev) + 0.1;
-          this.films.holdRain(ev.x, ev.y, at);
-          this.films.linger(at + 0.25);
-          this.schedule(at, () => sfx.rainStart());
+          const at2 = bottleAt(ev) + 0.1;
+          this.films.holdRain(ev.x, ev.y, at2);
+          this.films.linger(at2 + 0.25);
+          this.schedule(at2, () => sfx.rainStart());
         } else if (ev.type === "water_spray") {
-          const at = mainEv ? mainImpact : 0.08;
-          this.addFx(fxSpray(ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.areaTiles ?? []), at);
-          this.schedule(at + 0.06, () => sfx.waterSpray());
-          this.schedule(at + 0.34, () => {
+          const at2 = mainEv ? mainImpact : 0.08;
+          this.addFx(fxSpray(ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.areaTiles ?? []), at2);
+          this.schedule(at2 + 0.06, () => sfx.waterSpray());
+          this.schedule(at2 + 0.34, () => {
             for (const p of ev.areaTiles ?? []) this.addMark(state, p.x, p.y, "wet", 0.8, 6);
           });
         } else if (ev.type === "wind_clear") {
-          const at = mainEv ? mainImpact : 0.06;
-          this.films.linger(at + 0.08);
-          this.addFx(fxWindSweep(ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.x, ev.y), at);
+          const at2 = mainEv ? mainImpact : 0.06;
+          this.films.linger(at2 + 0.08);
+          this.addFx(fxWindSweep(ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.x, ev.y), at2);
         } else if (ev.type === "levitate") {
-          const thrown = events.some((q) => q.type === "potion_shatter"), at = thrown ? bottleAt(ev) + 0.08 : 0.16;
-          this.films.holdLift(ev.target === "hero" ? -1 : ev.actorId ?? 0, at);
-          this.addFx(fxLiftOff(ev.x, ev.y), at);
-          this.schedule(at, () => sfx.levitate());
+          const thrown = events.some((q) => q.type === "potion_shatter"), at2 = thrown ? bottleAt(ev) + 0.08 : 0.16;
+          this.films.holdLift(ev.target === "hero" ? -1 : ev.actorId ?? 0, at2);
+          this.addFx(fxLiftOff(ev.x, ev.y), at2);
+          this.schedule(at2, () => sfx.levitate());
         } else if (ev.type === "corrode") {
-          const at = events.some((q) => q.type === "potion_shatter") ? bottleAt(ev) + 0.12 : 0.1, ate = ev.target === "hero" || (ev.value ?? 0) > 0;
-          this.addFx(fxCorrode(ev.x, ev.y, ate), at);
-          this.schedule(at, () => {
+          const at2 = events.some((q) => q.type === "potion_shatter") ? bottleAt(ev) + 0.12 : 0.1, ate = ev.target === "hero" || (ev.value ?? 0) > 0;
+          this.addFx(fxCorrode(ev.x, ev.y, ate), at2);
+          this.schedule(at2, () => {
             sfx.acidSizzle(false);
             if (ev.target !== "hero") this.startReact(ev.actorId, "stagger", 1, 0.6);
             if (ate) this.pushFloat({ x: ev.x + 0.5, y: ev.y, text: `-${ev.value ?? 3} A\u015EINMA`, color: "#cdea72", age: 0, duration: 1 });
@@ -54899,9 +55896,9 @@
             if (vis) this.addFx(fxItemPlunge(ev.x, ev.y, (c, s) => drawItemIcon(c, vis, s)), mainEv ? mainImpact : 0.05);
             this.schedule(mainEv ? mainImpact : 0.05, () => sfx.fallAway());
           } else {
-            const at = events.some((q) => q.type === "floor_collapse") ? worldAt + 0.1 : heroHitAt(ev), seen = ev.actorId !== void 0 ? this.enemyVis.get(ev.actorId) : void 0;
-            this.schedule(at + 0.16, () => sfx.fallAway());
-            this.schedule(at + 0.92, () => sfx.farThud(!!ev.survived));
+            const at2 = events.some((q) => q.type === "floor_collapse") ? worldAt + 0.1 : heroHitAt(ev), seen = ev.actorId !== void 0 ? this.enemyVis.get(ev.actorId) : void 0;
+            this.schedule(at2 + 0.16, () => sfx.fallAway());
+            this.schedule(at2 + 0.92, () => sfx.farThud(!!ev.survived));
             if (ev.survived && ev.enemyKind) this.dyingGhosts.push({
               id: ev.actorId ?? -1,
               kind: ev.enemyKind,
@@ -54909,8 +55906,8 @@
               y: seen?.y ?? ev.fromY ?? ev.y,
               facing: ev.facing ?? 1,
               age: 0,
-              impactTime: at,
-              duration: at + 0.75,
+              impactTime: at2,
+              duration: at2 + 0.75,
               recoilX: 0,
               recoilY: 0,
               burned: false,
@@ -54936,9 +55933,9 @@
             this.schedule(0.75, () => sfx.clanLeave());
           }
         } else if (ev.type === "clan_done" && ev.clan) {
-          const at = mainEv ? mainImpact + 0.25 : 0.2;
-          this.addFx(fxClanMark(ev.x, ev.y - 0.4, ev.clan, false), at);
-          this.schedule(at, () => sfx.clanDone(!!ev.proper));
+          const at2 = mainEv ? mainImpact + 0.25 : 0.2;
+          this.addFx(fxClanMark(ev.x, ev.y - 0.4, ev.clan, false), at2);
+          this.schedule(at2, () => sfx.clanDone(!!ev.proper));
         } else if (ev.type === "clan_plant") {
           this.schedule(0.18, () => {
             sfx.bannerPlant();
@@ -54951,38 +55948,38 @@
         } else if (ev.type === "clan_box") {
           this.schedule(0.05, () => sfx.strongbox());
         } else if (ev.type === "clan_blast") {
-          const at = enemyAt(ev) + 0.2, bv = this.enemyVis.get(ev.actorId ?? -1);
-          if (bv) this.schedule(at - 0.2, () => {
+          const at2 = enemyAt(ev) + 0.2, bv = this.enemyVis.get(ev.actorId ?? -1);
+          if (bv) this.schedule(at2 - 0.2, () => {
             bv.castDuration = bv.castTimer = 0.34;
           });
-          this.addFx(fxClanBlast(ev.x, ev.y, ev.element ?? "fire", !!ev.value), at);
-          this.schedule(at, () => sfx.clanBlast(ev.element ?? "fire"));
+          this.addFx(fxClanBlast(ev.x, ev.y, ev.element ?? "fire", !!ev.value), at2);
+          this.schedule(at2, () => sfx.clanBlast(ev.element ?? "fire"));
         } else if (ev.type === "clan_blink") {
-          const at = enemyAt(ev);
-          this.addFx(fxClanBlink(ev.fromX ?? ev.x, ev.fromY ?? ev.y, false), at);
-          this.addFx(fxClanBlink(ev.x, ev.y, true), at + 0.24);
-          this.schedule(at, () => sfx.clanBlink());
+          const at2 = enemyAt(ev);
+          this.addFx(fxClanBlink(ev.fromX ?? ev.x, ev.fromY ?? ev.y, false), at2);
+          this.addFx(fxClanBlink(ev.x, ev.y, true), at2 + 0.24);
+          this.schedule(at2, () => sfx.clanBlink());
           const bv = this.enemyVis.get(ev.actorId ?? -1);
           if (bv) {
-            bv.holdPosTimer = Math.max(bv.holdPosTimer, at + 0.24);
-            this.schedule(at + 0.24, () => {
+            bv.holdPosTimer = Math.max(bv.holdPosTimer, at2 + 0.24);
+            this.schedule(at2 + 0.24, () => {
               bv.x = ev.x;
               bv.y = ev.y;
             });
           }
         } else if (ev.type === "clan_veil") {
-          const at = ev.target === "hero" ? mainImpact + 0.12 : enemyAt(ev);
-          this.addFx(fxVeil(ev.x, ev.y, !!ev.value), at);
-          this.schedule(at, () => sfx.clanVeil(!!ev.value));
+          const at2 = ev.target === "hero" ? mainImpact + 0.12 : enemyAt(ev);
+          this.addFx(fxVeil(ev.x, ev.y, !!ev.value), at2);
+          this.schedule(at2, () => sfx.clanVeil(!!ev.value));
         } else if (ev.type === "clan_guard") {
-          const at = ev.phase === "enemy" ? enemyAt(ev) : heroHitAt(ev);
-          if (ev.phase === "hero") this.addFx(fxShieldClang(ev.x, ev.y, Math.sign(ev.x - state.hero.x) || 1), at);
-          this.schedule(at, () => sfx.shieldClang(ev.phase === "hero", !!ev.text));
-          if (ev.text) this.schedule(at, () => this.pushFloat({ x: ev.x + 0.5, y: ev.y + 0.1, text: ev.text, color: "#ffe082", age: 0, duration: 0.9 }));
+          const at2 = ev.phase === "enemy" ? enemyAt(ev) : heroHitAt(ev);
+          if (ev.phase === "hero") this.addFx(fxShieldClang(ev.x, ev.y, Math.sign(ev.x - state.hero.x) || 1), at2);
+          this.schedule(at2, () => sfx.shieldClang(ev.phase === "hero", !!ev.text));
+          if (ev.text) this.schedule(at2, () => this.pushFloat({ x: ev.x + 0.5, y: ev.y + 0.1, text: ev.text, color: "#ffe082", age: 0, duration: 0.9 }));
         } else if (ev.type === "clan_stand") {
-          const at = enemyPhaseDelay + lastSlot + 0.18;
-          this.addFx(fxStandFast(ev.x, ev.y), at);
-          this.schedule(at, () => sfx.standFast());
+          const at2 = enemyPhaseDelay + lastSlot + 0.18;
+          this.addFx(fxStandFast(ev.x, ev.y), at2);
+          this.schedule(at2, () => sfx.standFast());
         } else if (ev.type === "clan_join" && ev.clan) {
           this.addFx(fxClanMark(ev.x, ev.y - 0.4, ev.clan, false), 0.5);
           this.addFx(fxVeil(ev.x, ev.y, true), 0.4);
@@ -54992,15 +55989,15 @@
           sfx.speedDash();
           this.addFx(fxDust(x0 + 0.5, y0 + 0.9, x0 - ev.x, y0 - ev.y, 4, 0.7));
         } else if (ev.type === "hero_shoved") {
-          const x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y, at = enemyAt(ev) + 0.22, wall = ev.into === "wall";
+          const x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y, at2 = enemyAt(ev) + 0.22, wall = ev.into === "wall";
           const x1 = ev.targetX ?? (wall ? x0 : ev.x), y1 = ev.targetY ?? (wall ? y0 : ev.y), far = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)), over = far ? 1.2 : 0.62;
-          this.heroPath = { delay: at, age: 0, dur: (wall ? 0.24 : 0.2) + 0.06 * Math.max(0, far - 1), x0, y0, mx: wall ? x1 + (ev.x - x1) * over : (x0 + x1) / 2, my: wall ? y1 + (ev.y - y1) * over : (y0 + y1) / 2, x1, y1, facing: state.hero.facing ?? 1, ghosts: far > 1 };
-          this.schedule(at, () => {
+          this.heroPath = { delay: at2, age: 0, dur: (wall ? 0.24 : 0.2) + 0.06 * Math.max(0, far - 1), x0, y0, mx: wall ? x1 + (ev.x - x1) * over : (x0 + x1) / 2, my: wall ? y1 + (ev.y - y1) * over : (y0 + y1) / 2, x1, y1, facing: state.hero.facing ?? 1, ghosts: far > 1 };
+          this.schedule(at2, () => {
             sfx.skid();
             this.addFx(fxDust(x0 + 0.5, y0 + 0.9, x0 - ev.x, y0 - ev.y, 5, 0.9));
           });
-          if (far > 1) this.addFx(fxDust(x1 + 0.5, y1 + 0.9, x0 - x1, y0 - y1, 5, 0.9), at + 0.14);
-          if (wall) this.schedule(at + 0.1 + 0.06 * Math.max(0, far - 1), () => {
+          if (far > 1) this.addFx(fxDust(x1 + 0.5, y1 + 0.9, x0 - x1, y0 - y1, 5, 0.9), at2 + 0.14);
+          if (wall) this.schedule(at2 + 0.1 + 0.06 * Math.max(0, far - 1), () => {
             sfx.rubbleHit();
             this.triggerShake(ev.x - x0, ev.y - y0, 2.2, 0.18);
           });
@@ -55054,10 +56051,10 @@
         } else if (ev.type === "item_fling" && ev.droppedItemId !== void 0 && ev.itemVisual) {
           const water2 = ev.element === "water";
           const x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y;
-          const at = ev.flung === "gust" ? enemyAt(ev) + 0.16 : ev.flung === "belly" ? heroHitAt(ev) + 0.1 : ev.stage === "world" ? worldAt : mainEv ? mainImpact : 0.05;
+          const at2 = ev.flung === "gust" ? enemyAt(ev) + 0.16 : ev.flung === "belly" ? heroHitAt(ev) + 0.1 : ev.stage === "world" ? worldAt : mainEv ? mainImpact : 0.05;
           if (ev.flung === "gust") {
             const slot = VISUAL_SLOT_HEAD.has(ev.itemVisual) ? "head" : "body";
-            this.gearHold = { slot, visual: ev.itemVisual, quality: ev.itemQuality, left: at };
+            this.gearHold = { slot, visual: ev.itemVisual, quality: ev.itemQuality, left: at2 };
           }
           this.itemFlights.set(ev.droppedItemId, {
             unseen: !!ev.flung,
@@ -55065,7 +56062,7 @@
             y0,
             x1: ev.x,
             y1: ev.y,
-            delay: at + this.itemFlights.size % 4 * 0.05,
+            delay: at2 + this.itemFlights.size % 4 * 0.05,
             age: 0,
             dur: water2 ? 0.42 : 0.34 + 0.07 * Math.hypot(ev.x - x0, ev.y - y0),
             slide: water2,
@@ -55073,7 +56070,7 @@
             visual: ev.itemVisual,
             quality: ev.itemQuality ?? -1
           });
-          if (!water2) this.schedule(at, () => sfx.throwWhoosh());
+          if (!water2) this.schedule(at2, () => sfx.throwWhoosh());
         } else if (ev.type === "potion_shatter") {
           const shatterAt = bottleAt(ev);
           const colMap = {
@@ -56201,9 +57198,9 @@
             else sfx.castChannelTick(elem);
           }
         } else if (ev.type === "spell_cast_interrupt") {
-          const at = enemyPhaseDelay + (slotByActor.size > 0 ? lastSlot + 0.22 : 0);
-          if (this.castView) this.castView.release = at;
-          this.schedule(at, () => {
+          const at2 = enemyPhaseDelay + (slotByActor.size > 0 ? lastSlot + 0.22 : 0);
+          if (this.castView) this.castView.release = at2;
+          this.schedule(at2, () => {
             this.heroCastAnim = null;
             sfx.telegraphWarn();
             this.triggerShake(1, 0, 3.2, 0.12);
@@ -56316,10 +57313,10 @@
             this.bendGrassAround(state, ev.x, ev.y, 2);
           });
         } else if (ev.type === "golem_shatter") {
-          const at = ev.phase === "enemy" ? enemyPhaseDelay + lastSlot + 0.16 : 0.05;
-          this.golemLinger = at;
-          this.addFx(fxGolemFall(ev.x, ev.y), at);
-          this.schedule(at, () => {
+          const at2 = ev.phase === "enemy" ? enemyPhaseDelay + lastSlot + 0.16 : 0.05;
+          this.golemLinger = at2;
+          this.addFx(fxGolemFall(ev.x, ev.y), at2);
+          this.schedule(at2, () => {
             sfx.boulderCrack();
             this.triggerShake(0, 1, 5.2, 0.2);
             this.addFx(fxDust(ev.x + 0.5, ev.y + 0.88, 0, 0, 8, 1.3), 0.16);
@@ -56372,14 +57369,14 @@
         } else if (ev.type === "chain_lightning") {
           const pts = ev.chainPoints ?? [{ x: ev.fromX ?? state.hero.x, y: ev.fromY ?? state.hero.y }, { x: ev.x, y: ev.y }];
           const cast2 = ev === mainEv;
-          const at = cast2 ? mainImpact : Math.max(0.02, maxHeroImpactDelay);
+          const at2 = cast2 ? mainImpact : Math.max(0.02, maxHeroImpactDelay);
           if (cast2) this.beginCast("chain_lightning", "electric", lead, 0);
-          this.schedule(at, () => {
+          this.schedule(at2, () => {
             sfx.castSpell("electric");
             this.addFx(fxChainBolt(pts, !cast2));
             if (!cast2 && ev.text) this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.05, text: ev.text, color: "#7ef4ff", age: 0, duration: 0.85 });
           });
-          for (let ci = 1; ci < pts.length; ci++) this.schedule(at + ci * BOLT_HOP, () => {
+          for (let ci = 1; ci < pts.length; ci++) this.schedule(at2 + ci * BOLT_HOP, () => {
             this.spawnMaterialBurst(pts[ci].x + 0.5, pts[ci].y + 0.45, "spark", cast2 ? 8 : 5, "#6be8ff");
             if (cast2) this.addMark(state, pts[ci].x, pts[ci].y, "scorch", 0.45, 10);
           });
@@ -56506,15 +57503,15 @@
           this.beginCast("stone_rampart", "earth", heroStart, 0);
           this.holdSight(state, mainImpact);
           (ev.areaTiles ?? []).forEach((p, i) => {
-            const at = mainImpact + (p.x === ev.x && p.y === ev.y ? 0 : 0.07);
-            this.blockEase.set(`${p.x},${p.y}`, -at);
-            this.schedule(at, () => {
+            const at2 = mainImpact + (p.x === ev.x && p.y === ev.y ? 0 : 0.07);
+            this.blockEase.set(`${p.x},${p.y}`, -at2);
+            this.schedule(at2, () => {
               sfx.stoneSet(i);
               this.addFx(fxDust(p.x + 0.5, p.y + 0.9, 0, 0, 7, 1.3));
               this.spawnMaterialBurst(p.x + 0.5, p.y + 0.8, "stone", 6, "#b8a07a");
               this.bendGrassAround(state, p.x, p.y, 1);
             });
-            this.schedule(at + 0.26, () => this.addMark(state, p.x, p.y, "crack", 1.1));
+            this.schedule(at2 + 0.26, () => this.addMark(state, p.x, p.y, "crack", 1.1));
           });
           this.schedule(mainImpact, () => {
             sfx.rampartRise();
@@ -56535,16 +57532,16 @@
             this.addFx(fxDust(ev.x + 0.5, ev.y + 0.88, 0, 0, 9, 1.5));
           });
         } else if (ev.type === "wind_return") {
-          const at = enemyAt(ev), fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y;
-          this.schedule(at, () => {
+          const at2 = enemyAt(ev), fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y;
+          this.schedule(at2, () => {
             const v = this.enemyVis.get(ev.actorId ?? -1);
             if (v) v.lunge = { dx: Math.sign(ev.x - fx) * 0.24, dy: Math.sign(ev.y - fy) * 0.2, age: 0, duration: 0.32 };
             if (ev.element) sfx.castSpell(ev.element);
             else sfx.bowShoot();
             this.addFx(fxWindReturn(fx, fy, ev.x, ev.y, ev.element));
           });
-          this.schedule(at + WIND_IN, () => sfx.windTurn());
-          this.schedule(at + WIND_IN + WIND_TURN + WIND_OUT, () => this.landBlow(ev, state, { x: fx, y: fy, dx: fx - ev.x, dy: fy - ev.y, react: "pierce", color: "#9bf5d8" }));
+          this.schedule(at2 + WIND_IN, () => sfx.windTurn());
+          this.schedule(at2 + WIND_IN + WIND_TURN + WIND_OUT, () => this.landBlow(ev, state, { x: fx, y: fy, dx: fx - ev.x, dy: fy - ev.y, react: "pierce", color: "#9bf5d8" }));
         } else if (ev.type === "storm_rod") {
           this.beginCast("storm_rod", "electric", heroStart, 0);
           for (const r of state.floor.rods ?? []) if (!this.fieldAge.has(r.id)) this.fieldAge.set(r.id, -(mainImpact - 0.12));
@@ -56557,11 +57554,11 @@
             this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.7, "spark", 8, "#7ef4ff");
           });
         } else if (ev.type === "rod_strike") {
-          const byFoe = ev.phase === "enemy", at = byFoe ? enemyPhaseDelay + lastSlot + 0.06 : worldAt, pts = [...ev.chainPoints ?? []];
+          const byFoe = ev.phase === "enemy", at2 = byFoe ? enemyPhaseDelay + lastSlot + 0.06 : worldAt, pts = [...ev.chainPoints ?? []];
           if (pts.length < 2 || !pts.some((p) => state.floor.visible[p.y * state.floor.width + p.x] === 1)) continue;
           const tip = byFoe ? pts.length - 1 : 0;
           pts[tip] = { x: pts[tip].x, y: pts[tip].y - 0.68 };
-          this.schedule(Math.max(0, at - 0.03), () => {
+          this.schedule(Math.max(0, at2 - 0.03), () => {
             sfx.sparkZap();
             this.addFx(fxChainBolt(pts));
             pts.forEach((p, i) => {
@@ -56580,8 +57577,8 @@
             sfx.decoyChime();
           });
         } else if (ev.type === "decoy_hit") {
-          const at = enemyAt(ev), dx = ev.x - (ev.fromX ?? ev.x), dy = ev.y - (ev.fromY ?? ev.y);
-          this.schedule(at, () => {
+          const at2 = enemyAt(ev), dx = ev.x - (ev.fromX ?? ev.x), dy = ev.y - (ev.fromY ?? ev.y);
+          this.schedule(at2, () => {
             const v = this.enemyVis.get(ev.actorId ?? -1);
             if (v) v.lunge = { dx: ev.ranged ? Math.sign(dx) * 0.2 : dx * 0.42, dy: ev.ranged ? Math.sign(dy) * 0.2 : dy * 0.42, age: 0, duration: 0.32 };
             if (ev.ranged) {
@@ -56589,7 +57586,7 @@
               this.projectiles.push({ x1: (ev.fromX ?? ev.x) + 0.5, y1: (ev.fromY ?? ev.y) + 0.45, x2: ev.x + 0.5, y2: ev.y + 0.45, color: "#ffd666", age: 0, duration: 0.14, kind: "arrow", quality: -2, isBolt: false, tintColor: "#a63242" });
             } else sfx.monsterAttack(ev.enemyKind ?? "rat");
           });
-          this.schedule(at + 0.15, () => {
+          this.schedule(at2 + 0.15, () => {
             sfx.decoyChime(true);
             if (this.decoyVis) {
               this.decoyVis.hit = 0;
@@ -56742,13 +57739,13 @@
           this.schedule(mainImpact, () => onBeatComplete?.());
         } else if (ev.type === "weapon_counter") {
           const parry = ev.spellId !== "spear_brace", id = parry ? "parry_hit" : "brace_hit";
-          const at = enemyAt(ev), dx = ev.x - state.hero.x, dy = ev.y - state.hero.y;
-          this.schedule(at, () => {
+          const at2 = enemyAt(ev), dx = ev.x - state.hero.x, dy = ev.y - state.hero.y;
+          this.schedule(at2, () => {
             sfx.monsterAttack(ev.enemyKind ?? "rat");
             const v = this.enemyVis.get(ev.actorId ?? -1);
             if (v) v.lunge = { dx: -Math.sign(dx) * (parry ? 0.42 : 0.72), dy: -Math.sign(dy) * (parry ? 0.42 : 0.72), age: 0, duration: 0.32 };
           });
-          this.schedule(at + COUNTER_LEAD[id], () => {
+          this.schedule(at2 + COUNTER_LEAD[id], () => {
             this.beginSkill(id, 0, dx, dy, parry ? 0 : 0.52);
             if (!parry) {
               sfx.swordSwing();
@@ -57071,9 +58068,9 @@
           });
         } else if (ev.type === "enemy_mood") {
           const dead = ev.targetX !== void 0 ? events.find((q) => q.type === "enemy_death" && q.x === ev.targetX && q.y === ev.targetY) : void 0;
-          const at = dead ? heroHitAt(dead) + 0.16 : enemyPhaseDelay, v = this.enemyVis.get(ev.actorId ?? -1), dir = (ev.targetX ?? state.hero.x) >= ev.x ? 1 : -1;
-          if (v) v.mood.wait = Math.max(v.mood.wait, at);
-          this.schedule(at, () => {
+          const at2 = dead ? heroHitAt(dead) + 0.16 : enemyPhaseDelay, v = this.enemyVis.get(ev.actorId ?? -1), dir = (ev.targetX ?? state.hero.x) >= ev.x ? 1 : -1;
+          if (v) v.mood.wait = Math.max(v.mood.wait, at2);
+          this.schedule(at2, () => {
             const rage = ev.mood === "rage";
             sfx.monsterMood(ev.enemyKind ?? "rat", rage);
             if (v) startBeat(v.mood, rage ? "roar" : "flinch", dir);
@@ -57085,17 +58082,17 @@
         } else if (ev.type === "rare_seen" && ev.rare) {
           this.schedule(mainImpact + 0.1, () => sfx.rareMotif(ev.rare));
         } else if (ev.type === "harun_skull") {
-          const at = heroHitAt(ev), v = this.enemyVis.get(ev.actorId ?? -1);
-          this.addFx(fxBones(ev.x, ev.y, false), at);
-          this.dyingGhosts.push({ id: ev.actorId ?? -1, kind: "skeleton", rare: "harun", x: ev.x, y: ev.y, facing: ev.facing ?? 1, age: 0, impactTime: at, duration: at + 0.62, recoilX: 0, recoilY: 0, burned: false, deathBurstPlayed: true });
+          const at2 = heroHitAt(ev), v = this.enemyVis.get(ev.actorId ?? -1);
+          this.addFx(fxBones(ev.x, ev.y, false), at2);
+          this.dyingGhosts.push({ id: ev.actorId ?? -1, kind: "skeleton", rare: "harun", x: ev.x, y: ev.y, facing: ev.facing ?? 1, age: 0, impactTime: at2, duration: at2 + 0.62, recoilX: 0, recoilY: 0, burned: false, deathBurstPlayed: true });
           if (v) {
             v.x = ev.x;
             v.y = ev.y;
             v.roll = 0;
-            v.skullWait = at + 0.1;
-            v.holdPosTimer = Math.max(v.holdPosTimer, at + 0.12);
+            v.skullWait = at2 + 0.1;
+            v.holdPosTimer = Math.max(v.holdPosTimer, at2 + 0.12);
           }
-          this.schedule(at, () => sfx.skullRoll());
+          this.schedule(at2, () => sfx.skullRoll());
         } else if (ev.type === "harun_rise") {
           const v = this.enemyVis.get(ev.actorId ?? -1);
           this.addFx(fxBones(ev.x, ev.y, true), enemyPhaseDelay);
@@ -57115,12 +58112,12 @@
           this.addFx(fxTraitGain(ev.x, ev.y, ev.trait), 0.12);
           this.schedule(0.12, () => sfx.traitGain());
         } else if (ev.type === "trait_hear") {
-          const at = enemyPhaseDelay + 0.05;
-          this.addFx(fxHear(ev.x, ev.y, state.hero.x, state.hero.y), at);
-          if (events.find((q) => q.type === "trait_hear") === ev) this.schedule(at, () => sfx.farSteps());
+          const at2 = enemyPhaseDelay + 0.05;
+          this.addFx(fxHear(ev.x, ev.y, state.hero.x, state.hero.y), at2);
+          if (events.find((q) => q.type === "trait_hear") === ev) this.schedule(at2, () => sfx.farSteps());
         } else if (ev.type === "trial_solved" || ev.type === "slip_past") {
-          const slip = ev.type === "slip_past", at = slip ? 0.9 : 0.35;
-          this.schedule(at, () => {
+          const slip = ev.type === "slip_past", at2 = slip ? 0.9 : 0.35;
+          this.schedule(at2, () => {
             if (slip) sfx.slipPast();
             else sfx.trialSolved();
             this.pushFloat({ x: state.hero.x + 0.5, y: state.hero.y - 0.1, text: `+${ev.value} TP`, color: slip ? "#c3d2f6" : "#ffe588", age: 0, duration: 1.35 });
@@ -57131,78 +58128,78 @@
           this.addFx(fxHushed(ev.x, ev.y));
           sfx.hushedWord();
         } else if (ev.type === "dun_rewind" && ev.areaTiles) {
-          const at = enemyPhaseDelay + lastSlot, v = this.enemyVis.get(ev.actorId ?? -1), [a, b] = ev.areaTiles;
-          if (v) v.holdPosTimer = Math.max(v.holdPosTimer, at + 0.2);
-          this.addFx(fxRewind([[ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.x, ev.y], [a.x, a.y, b.x, b.y]]), at);
-          if (a.x !== b.x || a.y !== b.y) this.heroPath = { delay: at + 0.2, age: 0, dur: 0.42, x0: a.x, y0: a.y, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, x1: b.x, y1: b.y, facing: state.hero.facing ?? 1, ghosts: true };
-          this.schedule(at, () => sfx.rewind());
+          const at2 = enemyPhaseDelay + lastSlot, v = this.enemyVis.get(ev.actorId ?? -1), [a, b] = ev.areaTiles;
+          if (v) v.holdPosTimer = Math.max(v.holdPosTimer, at2 + 0.2);
+          this.addFx(fxRewind([[ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.x, ev.y], [a.x, a.y, b.x, b.y]]), at2);
+          if (a.x !== b.x || a.y !== b.y) this.heroPath = { delay: at2 + 0.2, age: 0, dur: 0.42, x0: a.x, y0: a.y, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, x1: b.x, y1: b.y, facing: state.hero.facing ?? 1, ghosts: true };
+          this.schedule(at2, () => sfx.rewind());
         } else if (ev.type === "bellows_gust") {
-          const at = enemyAt(ev), fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y, end = ev.areaTiles?.[ev.areaTiles.length - 1] ?? { x: ev.x, y: ev.y }, v = this.enemyVis.get(ev.actorId ?? -1), n = Math.max(Math.abs(end.x - fx), Math.abs(end.y - fy));
+          const at2 = enemyAt(ev), fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y, end = ev.areaTiles?.[ev.areaTiles.length - 1] ?? { x: ev.x, y: ev.y }, v = this.enemyVis.get(ev.actorId ?? -1), n = Math.max(Math.abs(end.x - fx), Math.abs(end.y - fy));
           if (v) {
-            v.late.wait = at;
-            this.schedule(at, () => {
+            v.late.wait = at2;
+            this.schedule(at2, () => {
               v.late.act = 1;
             });
           }
-          this.addFx(fxGust(fx, fy, Math.sign(end.x - fx), Math.sign(end.y - fy), n), at + 0.04);
-          this.schedule(at, () => {
+          this.addFx(fxGust(fx, fy, Math.sign(end.x - fx), Math.sign(end.y - fy), n), at2 + 0.04);
+          this.schedule(at2, () => {
             sfx.bellowsGust();
             this.triggerShake(end.x - fx, end.y - fy, 1.6, 0.2);
           });
-          this.holdHazards(state, (ev.areaTiles ?? []).slice(0, 2), at + 0.14);
+          this.holdHazards(state, (ev.areaTiles ?? []).slice(0, 2), at2 + 0.14);
         } else if (ev.type === "bellows_burst") {
-          const at = heroHitAt(ev), v = this.enemyVis.get(ev.actorId ?? -1);
-          if (v) v.late.wait = at;
-          this.addFx(fxBellowsBurst(ev.x, ev.y), at);
-          this.schedule(at, () => {
+          const at2 = heroHitAt(ev), v = this.enemyVis.get(ev.actorId ?? -1);
+          if (v) v.late.wait = at2;
+          this.addFx(fxBellowsBurst(ev.x, ev.y), at2);
+          this.schedule(at2, () => {
             sfx.bellowsBurst();
             this.triggerShake(0, 1, 2.2, 0.16);
           });
-          this.holdHazards(state, [{ x: ev.x, y: ev.y }], at + 0.06);
+          this.holdHazards(state, [{ x: ev.x, y: ev.y }], at2 + 0.06);
         } else if (ev.type === "magnet_pull") {
-          const at = enemyAt(ev), v = this.enemyVis.get(ev.actorId ?? -1);
+          const at2 = enemyAt(ev), v = this.enemyVis.get(ev.actorId ?? -1);
           if (v) {
-            v.late.wait = at;
-            this.schedule(at, () => {
+            v.late.wait = at2;
+            this.schedule(at2, () => {
               v.late.act = 1;
             });
           }
-          this.addFx(fxMagnetPull(ev.x, ev.y, ev.fromX ?? ev.x, ev.fromY ?? ev.y), at);
-          this.schedule(at, () => sfx.magnetPull(ev.value ?? 1));
+          this.addFx(fxMagnetPull(ev.x, ev.y, ev.fromX ?? ev.x, ev.fromY ?? ev.y), at2);
+          this.schedule(at2, () => sfx.magnetPull(ev.value ?? 1));
         } else if (ev.type === "magnet_dead") {
-          const at = ev.actorId !== void 0 && impactDelayByActor.has(ev.actorId) ? heroHitAt(ev) : enemyAt(ev), v = this.enemyVis.get(ev.actorId ?? -1);
-          if (v) v.late.wait = at;
-          this.addFx(fxMagnetDead(ev.x, ev.y), at + 0.1);
-          this.schedule(at + 0.05, () => sfx.magnetDead());
+          const at2 = ev.actorId !== void 0 && impactDelayByActor.has(ev.actorId) ? heroHitAt(ev) : enemyAt(ev), v = this.enemyVis.get(ev.actorId ?? -1);
+          if (v) v.late.wait = at2;
+          this.addFx(fxMagnetDead(ev.x, ev.y), at2 + 0.1);
+          this.schedule(at2 + 0.05, () => sfx.magnetDead());
         } else if (ev.type === "magnet_catch") {
-          const at = heroHitAt(ev);
-          this.addFx(fxMagnetCatch(ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.targetX ?? ev.x, ev.targetY ?? ev.y, ev.x, ev.y), Math.max(0, at - 0.2));
-          this.schedule(at, () => sfx.magnetCatch());
+          const at2 = heroHitAt(ev);
+          this.addFx(fxMagnetCatch(ev.fromX ?? ev.x, ev.fromY ?? ev.y, ev.targetX ?? ev.x, ev.targetY ?? ev.y, ev.x, ev.y), Math.max(0, at2 - 0.2));
+          this.schedule(at2, () => sfx.magnetCatch());
         } else if (ev.type === "maiden_freeze") {
-          const at = enemyPhaseDelay;
-          this.addFx(fxMarbleDust(ev.x, ev.y), at + 0.12);
-          this.schedule(at, () => sfx.marbleFreeze());
+          const at2 = enemyPhaseDelay;
+          this.addFx(fxMarbleDust(ev.x, ev.y), at2 + 0.12);
+          this.schedule(at2, () => sfx.marbleFreeze());
         } else if (ev.type === "web_shot") {
-          const at = enemyAt(ev), fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y, fly = 0.12 + 0.03 * Math.hypot(ev.x - fx, ev.y - fy), v = this.enemyVis.get(ev.actorId ?? -1);
+          const at2 = enemyAt(ev), fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y, fly = 0.12 + 0.03 * Math.hypot(ev.x - fx, ev.y - fy), v = this.enemyVis.get(ev.actorId ?? -1);
           if (v) {
-            v.late.wait = at;
-            this.schedule(at, () => {
+            v.late.wait = at2;
+            this.schedule(at2, () => {
               v.late.act = 1;
             });
           }
-          this.addFx(fxWebShot(fx, fy, ev.x, ev.y, fly), at + 0.1);
-          this.webs.hold(ev.areaTiles ?? [{ x: ev.x, y: ev.y }], at + 0.1 + fly);
-          this.schedule(at + 0.08, () => sfx.silkShot());
+          this.addFx(fxWebShot(fx, fy, ev.x, ev.y, fly), at2 + 0.1);
+          this.webs.hold(ev.areaTiles ?? [{ x: ev.x, y: ev.y }], at2 + 0.1 + fly);
+          this.schedule(at2 + 0.08, () => sfx.silkShot());
         } else if (ev.type === "web_catch") {
           const shot = events.find((q) => q.type === "web_shot" && q.x === ev.x && q.y === ev.y), shove = events.find((q) => q.type === "hero_shoved");
-          const at = shot ? enemyAt(shot) + 0.1 + 0.12 + 0.03 * Math.hypot(ev.x - (shot.fromX ?? ev.x), ev.y - (shot.fromY ?? ev.y)) : ev.phase === "hero" ? 0.12 : ev.target === "hero" && shove ? enemyAt(shove) + 0.42 : enemyPhaseDelay + 0.14;
-          this.webs.linger([{ x: ev.x, y: ev.y }], at);
-          if (ev.target === "hero") this.heroWeb.wait = at;
+          const at2 = shot ? enemyAt(shot) + 0.1 + 0.12 + 0.03 * Math.hypot(ev.x - (shot.fromX ?? ev.x), ev.y - (shot.fromY ?? ev.y)) : ev.phase === "hero" ? 0.12 : ev.target === "hero" && shove ? enemyAt(shove) + 0.42 : enemyPhaseDelay + 0.14;
+          this.webs.linger([{ x: ev.x, y: ev.y }], at2);
+          if (ev.target === "hero") this.heroWeb.wait = at2;
           else {
             const v = this.enemyVis.get(ev.actorId ?? -1);
-            if (v) v.late.wait = Math.max(v.late.wait, at);
+            if (v) v.late.wait = Math.max(v.late.wait, at2);
           }
-          this.schedule(at, () => sfx.webCatch());
+          this.schedule(at2, () => sfx.webCatch());
         } else if (ev.type === "web_cut") {
           this.heroInteractTimer = 0.24;
           this.webs.linger([{ x: ev.x, y: ev.y }], 0.1, true);
@@ -57327,7 +58324,7 @@
         this.hazardFadeIn.set(key, -delay / 0.22);
       }
     }
-    coverTiles(kind, state, all, cx, cy, delay) {
+    coverTiles(kind, state, all, cx, cy, delay, span = 0) {
       const f = state.floor, shown = this.shownTiles;
       if (!shown || shown.length !== f.tiles.length) return;
       const tiles = all.filter((p) => shown[p.y * f.width + p.x] !== f.tiles[p.y * f.width + p.x] && (kind === "door" || shown[p.y * f.width + p.x] === 47 /* DeepWater */ || isWalkableTile(shown[p.y * f.width + p.x])));
@@ -57342,7 +58339,60 @@
         g.drawImage(this.floorCacheCanvas, p.x * PIX_TILE, p.y * PIX_TILE, PIX_TILE, PIX_TILE, i * PIX_TILE, 0, PIX_TILE, PIX_TILE);
         map.set(`${p.x},${p.y}`, { i, d: Math.hypot(p.x - cx, p.y - cy) });
       });
-      this.tileCovers.push({ kind, delay, age: 0, cx, cy, img, tiles: map });
+      this.tileCovers.push({ kind, delay, age: 0, cx, cy, span, img, tiles: map });
+    }
+    /** Taşın at'inci kareye varana dek döndüğü yönler */
+    wellRolls(f, at2) {
+      const p = f.well?.path ?? [];
+      return p.slice(0, at2).map((a, i) => [p[i + 1].x - a.x, p[i + 1].y - a.y, 1]);
+    }
+    /** Karanlık kat: bütün sahnenin üstüne inen perde, ışıkların çevresinde yumuşakça açılır. */
+    drawDarkness(ctx, state, css2, t, dt) {
+      const f = state.floor, goal = f.rule === "dark" && !f.ruleDone ? 1 : 0;
+      this.darkEase = goal ? Math.min(1, this.darkEase + dt / 1.1) : Math.max(0, this.darkEase - dt / 1.5);
+      if (this.darkEase <= 0.01) return;
+      const k = this.darkEase * this.darkEase * (3 - 2 * this.darkEase), q = 5, ts = this.tileCssPx;
+      const c = this.darkCanvas ?? (this.darkCanvas = document.createElement("canvas")), w = Math.ceil(this.cssW / q) + 1, h = Math.ceil(this.cssH / q) + 1;
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+      }
+      const g = c.getContext("2d");
+      if (!g) return;
+      g.globalCompositeOperation = "source-over";
+      g.clearRect(0, 0, w, h);
+      g.fillStyle = `rgba(3, 4, 11, ${(0.74 * k).toFixed(3)})`;
+      g.fillRect(0, 0, w, h);
+      g.globalCompositeOperation = "destination-out";
+      const open = (x, y, r, a) => {
+        const [px, py] = css2(x, y), rr = r * ts / q, cx = px / q, cy = py / q;
+        if (a <= 0 || rr < 1 || cx + rr < 0 || cy + rr < 0 || cx - rr > w || cy - rr > h) return;
+        const grad = g.createRadialGradient(cx, cy, 0, cx, cy, rr);
+        grad.addColorStop(0, `rgba(0, 0, 0, ${a.toFixed(3)})`);
+        grad.addColorStop(0.55, `rgba(0, 0, 0, ${(a * 0.86).toFixed(3)})`);
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        g.fillStyle = grad;
+        g.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
+      };
+      const seen = (x, y) => f.visible[y * f.width + x] === 1, near = state.hero.lanternBoostTurns > 0 ? DARK_SIGHT + 3 : DARK_SIGHT;
+      open(this.heroVisX + 0.5, this.heroVisY + 0.5, near + 1.5 + 0.08 * Math.sin(t * 6.3) + 0.05 * Math.sin(t * 9.7), 1);
+      for (const tr of f.torches) if (seen(tr.x, tr.y)) open(tr.x + 0.5, tr.y + 1.2, TORCH_REACH + 1 + 0.12 * Math.sin(t * 7 + tr.x), Math.max(0, Math.min(1, this.torchEase.get(tr.y * f.width + tr.x) ?? (tr.out ? 0 : 1))));
+      for (const p of f.roomProps ?? []) {
+        if (!seen(p.x, p.y)) continue;
+        if (p.kind === "campfire") open(p.x + 0.5, p.y + 0.5, 3.4, this.trialEase.get(p.id) ?? (p.used ? 0 : 1));
+        else if (p.kind === "smelter" || p.kind === "memory_altar") open(p.x + 0.5, p.y + 0.5, 3.4, 0.9);
+        else if (p.kind === "great_brazier") open(p.x + 0.5, p.y + 0.4, 1.3 + 9 * (this.trialEase.get(p.id) ?? 0), 0.7);
+      }
+      for (const z of f.hazards ?? []) if (z.kind === "fire" && seen(z.x, z.y)) open(z.x + 0.5, z.y + 0.5, 3, 0.95);
+      for (const s of f.moonShafts) if (seen(s.x, s.y)) open(s.x + 0.5, s.y + 0.5, 2.6, 0.9);
+      for (const z of f.lightZones ?? []) open(z.cx + 0.5, z.cy + 0.5, 4, 1);
+      for (const tr of f.trials ?? []) if (f.tiles[tr.y * f.width + tr.x] === 40 /* FlameGate */ && seen(tr.x, tr.y)) open(tr.x + 0.5, tr.y + 0.5, 3, 0.95);
+      if (f.merchant && seen(f.merchant.x, f.merchant.y)) open(f.merchant.x + 0.5, f.merchant.y + 0.5, 3.6, 0.95);
+      for (const e of state.enemies) if (e.hp > 0 && (e.burnTurns ?? 0) > 0 && seen(e.x, e.y)) open(e.x + 0.5, e.y + 0.5, 2.8, 0.9);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(c, 0, 0, w * q, h * q);
+      ctx.restore();
     }
     inGrove(f, gx, gy) {
       return f.rooms.some((r) => r.roomType === "feast_grove" && gx >= r.x && gx < r.x + r.w && gy >= r.y && gy < r.y + r.h);
@@ -57576,7 +58626,7 @@
       if (this.golemLinger > 0) this.golemLinger = Math.max(0, this.golemLinger - dt);
       for (const lv of this.tileCovers) if (lv.delay > 0) lv.delay -= dt;
       else lv.age += dt;
-      this.tileCovers = this.tileCovers.filter((lv) => lv.age < 0.56);
+      this.tileCovers = this.tileCovers.filter((lv) => lv.age < 0.56 + lv.span);
       if (!this.shownTiles || this.shownTiles.length !== state.floor.tiles.length) this.shownTiles = new Uint8Array(state.floor.tiles.length);
       this.shownTiles.set(state.floor.tiles);
     }
@@ -57589,7 +58639,7 @@
         return;
       }
       if (lv.kind === "water") {
-        const u2 = Math.max(0, Math.min(1, lv.age / 0.45));
+        const u2 = Math.max(0, Math.min(1, (lv.age - Math.max(0, lv.span - e.d * 0.05)) / 0.45));
         ctx.save();
         ctx.globalAlpha = 1 - u2 * u2 * (3 - 2 * u2);
         ctx.drawImage(lv.img, e.i * PIX_TILE, 0, PIX_TILE, PIX_TILE, px, py, PIX_TILE, PIX_TILE);
@@ -57831,25 +58881,25 @@
       if (d && d.age > 0 && mine(d.x, d.y)) drawLightDecoy(ctx, d.art, ...css2(d.x, d.y), ts, t, Math.min(1, d.age / 0.42), d.hit, d.hitDx);
     }
     /** Huy işledi. at: darbenin ya da düşman sırasının anı */
-    playTrait(ev, state, at) {
+    playTrait(ev, state, at2) {
       const id = ev.trait, h = state.hero, tx = ev.targetX ?? ev.x, ty = ev.targetY ?? ev.y, fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y;
       const face = h.facing === -1 ? -1 : 1;
       const pop = (delay) => this.addFx(fxTraitPop(h.x, h.y, id), delay);
       if (id === "ram") {
         const dx = Math.sign(tx - ev.x), dy = Math.sign(ty - ev.y);
         this.addFx(fxRamRun(fx, fy, ev.x, ev.y));
-        this.addFx(fxRamHit(tx, ty, dx, dy), at);
-        this.schedule(at, () => {
+        this.addFx(fxRamHit(tx, ty, dx, dy), at2);
+        this.schedule(at2, () => {
           sfx.ramHit();
           this.triggerShake(dx, dy, 2, 0.14);
         });
-        pop(at + 0.05);
+        pop(at2 + 0.05);
       } else if (id === "brace" && ev.actorId === void 0) {
         this.addFx(fxPlant(ev.x, ev.y));
         sfx.plant();
       } else if (id === "brace") {
-        this.addFx(fxBrace(ev.x, ev.y, Math.sign(fx - ev.x), Math.sign(fy - ev.y)), at + 0.03);
-        this.schedule(at + 0.12, () => sfx.braceHold());
+        this.addFx(fxBrace(ev.x, ev.y, Math.sign(fx - ev.x), Math.sign(fy - ev.y)), at2 + 0.03);
+        this.schedule(at2 + 0.12, () => sfx.braceHold());
       } else if (id === "harvest") {
         this.breaths.delete(`${ev.x},${ev.y}`);
         this.addFx(fxBreathIn(ev.x, ev.y), 0.1);
@@ -57861,24 +58911,24 @@
         pop(0.1);
       } else if (id === "fade") {
         const e = state.enemies.find((q) => q.id === ev.actorId), dx = e ? ev.x - e.x : 1, dy = e ? ev.y - e.y : 0, seen = (x, y) => state.floor.visible[y * state.floor.width + x] === 1;
-        if (seen(ev.x, ev.y)) this.addFx(fxTracks(ev.x, ev.y, dx || (dy ? 0 : 1), dy), at);
+        if (seen(ev.x, ev.y)) this.addFx(fxTracks(ev.x, ev.y, dx || (dy ? 0 : 1), dy), at2);
         if (e && seen(e.x, e.y)) {
-          this.addFx(fxForget(e.x, e.y), at + 0.1);
-          this.schedule(at + 0.1, () => sfx.forget());
+          this.addFx(fxForget(e.x, e.y), at2 + 0.1);
+          this.schedule(at2 + 0.1, () => sfx.forget());
         }
       } else if (id === "trapfoot") {
         this.addFx(fxTickle(ev.x, ev.y), 0.16);
         this.schedule(0.16, () => sfx.trapTickle());
       } else if (id === "hushkill") {
-        this.addFx(fxHushKill(tx, ty), at + 0.04);
-        this.schedule(at + 0.04, () => sfx.hushKill());
+        this.addFx(fxHushKill(tx, ty), at2 + 0.04);
+        this.schedule(at2 + 0.04, () => sfx.hushKill());
       } else if (id === "rekindle") {
-        this.addFx(fxRekindle(ev.x, ev.y, tx, ty, ev.element ?? "fire"), at + 0.22);
-        this.schedule(at + 0.22, () => sfx.rekindle());
-        if (ev.value) this.schedule(at + 0.75, () => this.pushFloat({ x: ev.x + 0.5, y: ev.y, text: `+${ev.value} MANA`, color: "#8fc0ff", age: 0, duration: 1 }));
+        this.addFx(fxRekindle(ev.x, ev.y, tx, ty, ev.element ?? "fire"), at2 + 0.22);
+        this.schedule(at2 + 0.22, () => sfx.rekindle());
+        if (ev.value) this.schedule(at2 + 0.75, () => this.pushFloat({ x: ev.x + 0.5, y: ev.y, text: `+${ev.value} MANA`, color: "#8fc0ff", age: 0, duration: 1 }));
       } else if (id === "spellblade") {
-        this.addFx(fxBladeBurst(ev.element ?? "fire", ev.x, ev.y, Math.sign(ev.x - fx), Math.sign(ev.y - fy)), at);
-        this.schedule(at, () => sfx.bladeBurst(ev.element ?? "fire"));
+        this.addFx(fxBladeBurst(ev.element ?? "fire", ev.x, ev.y, Math.sign(ev.x - fx), Math.sign(ev.y - fy)), at2);
+        this.schedule(at2, () => sfx.bladeBurst(ev.element ?? "fire"));
       } else if (id === "bloodcast") {
         this.addFx(fxBloodPay(ev.x, ev.y, face, ev.value ?? 2));
         sfx.bloodPay();
@@ -57948,10 +58998,10 @@
       }
       this.drawSceneFx(ctx, css2, t, "top");
     }
-    holdSight(state, at) {
+    holdSight(state, at2) {
       const s = this.lastSeen;
       if (!s || s.floor !== state.floor) return;
-      this.sightHold = { floor: s.floor, seen: Uint8Array.from(s.seen), left: at + 0.48 };
+      this.sightHold = { floor: s.floor, seen: Uint8Array.from(s.seen), left: at2 + 0.48 };
     }
     render(state, t, rawDt) {
       const f = state.floor, real = f.visible;
@@ -58229,7 +59279,9 @@
         const px = wOffX + torch.x * PIX_TILE;
         const py = wOffY + torch.y * PIX_TILE;
         if (px < -PIX_TILE || px > wW + PIX_TILE || py < -PIX_TILE || py > wH + PIX_TILE) continue;
-        this.drawPixelBrazier(wCtx, px, py, torch.x, t, f.visible[idx] === 1);
+        const goal = torch.out ? 0 : 1, was = this.torchEase.get(idx) ?? goal, k = goal ? Math.min(1, was + dt / (was < 0 ? 1 : 0.45)) : Math.max(0, was - dt / (was > 1 ? 1 : 0.35));
+        this.torchEase.set(idx, k);
+        this.drawPixelBrazier(wCtx, px, py, torch.x, t, f.visible[idx] === 1, Math.max(0, Math.min(1, k)));
       }
       for (const drain of f.sewerDrains ?? []) {
         const idx = drain.y * f.width + drain.x;
@@ -58834,6 +59886,16 @@
           });
         }
       }
+      this.wellRoll.age += dt;
+      this.wellRoll.hint = Math.max(0, this.wellRoll.hint - dt / 1.1);
+      this.plugFlow = Math.max(0, this.plugFlow - dt);
+      if (f.well) {
+        drawWellRail(ctx, tileToCss, this.tileCssPx, f.well.path, (x, y) => f.explored[y * f.width + x] !== 1 ? 0 : f.visible[y * f.width + x] === 1 ? 1 : 0.42);
+        if (!f.well.done && this.wellRoll.age > WELL_ROLL) {
+          const s = pushSpot(f.well), a = f.well.path[f.well.at];
+          if (f.visible[s.y * f.width + s.x] === 1 && (state.hero.x !== s.x || state.hero.y !== s.y) && Math.hypot(state.hero.x - s.x, state.hero.y - s.y) < 5.5) drawPushMark(ctx, ...tileToCss(s.x, s.y), this.tileCssPx, a.x - s.x, a.y - s.y, t, this.wellRoll.hint);
+        }
+      }
       for (const prop of f.roomProps ?? []) {
         const idx = prop.y * f.width + prop.x;
         if (f.explored[idx] !== 1) continue;
@@ -58889,6 +59951,29 @@
             this.castHeat = Math.max(0, this.castHeat - dt / 1.2);
             drawSmelter(ctx, px, py, ts, t, 1 - k, Math.sin(this.castHeat * Math.PI));
           }
+        } else if (prop.kind === "well") {
+          const was = this.trialEase.get(prop.id) ?? (prop.used ? 1 : -WELL_BOOM / 0.8), fed = prop.used ? Math.min(1, was + dt / 0.8) : was;
+          this.trialEase.set(prop.id, fed);
+          drawWell(ctx, px, py, ts, t, Math.max(0, fed));
+          if (this.wellFall) {
+            this.wellFall.age += dt;
+            const { fx, age } = this.wellFall;
+            if (age >= fx.dur) this.wellFall = null;
+            else fx.draw(ctx, tileToCss, ts, age / fx.dur, age, t);
+          }
+        } else if (prop.kind === "well_stone") {
+          const w = prop.used ? void 0 : f.well, u = Math.min(1, this.wellRoll.age / WELL_ROLL), k = 1 - (1 - u) * (1 - u), sh = this.tileShake.get(`${prop.x},${prop.y}`);
+          const jolt = sh && sh.age > 0 ? Math.sin(sh.age * 62) * Math.exp(-sh.age * 13) * ts * 0.05 : 0;
+          if (w && w.at > 0 && k < 1) {
+            const a = w.path[w.at - 1], b = w.path[w.at], rolls = this.wellRolls(f, w.at);
+            rolls[rolls.length - 1][2] = k;
+            drawWellStone(ctx, ...tileToCss(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k), ts, rolls);
+          } else drawWellStone(ctx, px + jolt * (sh?.dx || 0), py + jolt * (sh?.dy || 0), ts, w ? this.wellRolls(f, w.at) : []);
+        } else if (prop.kind === "great_brazier" || prop.kind === "floor_plug") {
+          const goal = prop.used ? 1 : 0, was = this.trialEase.get(prop.id) ?? goal, k = Math.min(goal, was + dt / (prop.kind === "floor_plug" ? 0.55 : 0.7));
+          this.trialEase.set(prop.id, k);
+          if (prop.kind === "great_brazier") drawGreatBrazier(ctx, px, py, ts, t, k);
+          else drawFloorPlug(ctx, px, py, ts, t, k, k < 0.6 ? 0 : Math.min(1, this.plugFlow / 0.5));
         } else if (prop.kind === "mirror_panel") {
           drawSilverMirror(ctx, px, py, ts, t + prop.id);
         } else if (prop.kind === "lectern") {
@@ -59698,7 +60783,7 @@
       };
       const visibleLights = [{ x: this.heroVisX + 0.5, y: this.heroVisY + 0.5 }];
       for (const torch of f.torches) {
-        if (f.visible[torch.y * f.width + torch.x] === 1) visibleLights.push({ x: torch.x + 0.5, y: torch.y + 0.5 });
+        if (!torch.out && f.visible[torch.y * f.width + torch.x] === 1) visibleLights.push({ x: torch.x + 0.5, y: torch.y + 0.5 });
       }
       for (const sh of f.moonShafts) {
         if (f.visible[sh.y * f.width + sh.x] === 1) visibleLights.push({ x: sh.x + 0.5, y: sh.y + 0.5 });
@@ -61442,6 +62527,7 @@
         }
         ctx.restore();
       }
+      this.drawDarkness(ctx, state, tileToCss, t, dt);
       for (const shaft of f.moonShafts) {
         if (f.visible[shaft.y * f.width + shaft.x] !== 1) continue;
         const [sx, sy] = tileToCss(shaft.x + 0.5, shaft.y + 0.5);
@@ -61485,9 +62571,10 @@
       const lanternRad = state.hero.lanternBoostTurns > 0 ? 180 : 128;
       drawGlow(hpx, hpy, lanternRad * fp, "rgba(255, 192, 92, 0.17)");
       for (const torch of f.torches) {
-        if (f.visible[torch.y * f.width + torch.x] !== 1) continue;
+        const lit = Math.max(0, Math.min(1, this.torchEase.get(torch.y * f.width + torch.x) ?? (torch.out ? 0 : 1)));
+        if (lit <= 0 || f.visible[torch.y * f.width + torch.x] !== 1) continue;
         const seed = torch.x * 13.7 + torch.y * 7.3;
-        const flick = 0.88 + 0.1 * Math.sin(t * 11.5 + seed) + 0.06 * Math.cos(t * 19.2 + seed * 1.4);
+        const flick = lit * (0.88 + 0.1 * Math.sin(t * 11.5 + seed) + 0.06 * Math.cos(t * 19.2 + seed * 1.4));
         const [tx, ty] = tileToCss(torch.x + 0.5, torch.y + 0.55);
         drawGlow(tx + Math.sin(t * 14 + seed) * 2, ty - 4, 44 * flick, `rgba(255, 178, 72, ${(0.28 * flick).toFixed(2)})`);
         drawGlow(tx, ty + 14, 108 * flick, `rgba(255, 146, 48, ${(0.22 * flick).toFixed(2)})`);
@@ -61498,6 +62585,11 @@
         drawGlow(bx, by, 1.9 * this.tileCssPx * (0.94 + 0.06 * Math.sin(t * 9)), "rgba(255, 132, 48, 0.34)");
       }
       for (const p of f.roomProps ?? []) {
+        if (p.kind === "great_brazier" && f.visible[p.y * f.width + p.x] === 1) {
+          const k = this.trialEase.get(p.id) ?? (p.used ? 1 : 0), [gx, gy] = tileToCss(p.x + 0.5, p.y + 0.4);
+          if (k > 0.02) drawGlow(gx, gy, this.tileCssPx * (3.8 + 0.14 * Math.sin(t * 5.1)) * (0.4 + 0.6 * k), `rgba(255, 150, 62, ${(0.32 * k).toFixed(3)})`);
+          continue;
+        }
         if (p.kind === "campfire" && f.visible[p.y * f.width + p.x] === 1) {
           const k = this.trialEase.get(p.id) ?? (p.used ? 0 : 1), [gx, gy] = tileToCss(p.x + 0.5, p.y + 0.6);
           if (k > 0.02) drawGlow(gx, gy, this.tileCssPx * (2.7 + 0.12 * Math.sin(t * 5.3 + p.id) + 0.08 * Math.sin(t * 8.1)) * (0.5 + 0.5 * k), `rgba(255, 150, 70, ${(0.26 * k).toFixed(3)})`);
@@ -62036,8 +63128,8 @@
       const dec = f.decals?.[k];
       const decCode = dec === "ash" ? 1 : dec === "ice_shards" ? 2 : 0;
       const rev = (f.revealedRacks ?? []).includes(k) ? 1 : 0;
-      const at = (x, y) => x < 0 || y < 0 || x >= f.width || y >= f.height ? 0 : f.tiles[y * f.width + x] | 0;
-      const adjMask = at(gx, gy - 1) & 31 | (at(gx, gy + 1) & 31) << 5 | (at(gx - 1, gy) & 31) << 10 | (at(gx + 1, gy) & 31) << 15;
+      const at2 = (x, y) => x < 0 || y < 0 || x >= f.width || y >= f.height ? 0 : f.tiles[y * f.width + x] | 0;
+      const adjMask = at2(gx, gy - 1) & 31 | (at2(gx, gy + 1) & 31) << 5 | (at2(gx - 1, gy) & 31) << 10 | (at2(gx + 1, gy) & 31) << 15;
       return t << 24 ^ decCode << 21 ^ rev << 20 ^ adjMask;
     }
     // 5.8 Very dark subterranean carved rock backdrop outside rooms (replaces flat pitch-black #030408!)
@@ -62358,12 +63450,13 @@
         return near === 15 /* ForgeFloor */ || near === 37 /* ShrineFloor */ ? near : 2 /* Floor */;
       };
       const ground2 = (tx, ty) => [1, -1, f.width, -f.width].some((o) => f.tiles[ty * f.width + tx + o] === 35 /* Meadow */) ? 35 /* Meadow */ : 2 /* Floor */;
-      const at = (tx, ty) => {
+      const at2 = (tx, ty) => {
         if (tx < 0 || ty < 0 || tx >= f.width || ty >= f.height) return 0 /* Void */;
         const tl = f.tiles[ty * f.width + tx];
         return tl === 38 /* CoatBasin */ ? under(tx, ty) : tl === 43 /* DoorLocked */ ? 4 /* DoorClosed */ : tl === 42 /* TrialStone */ ? ground2(tx, ty) : tl >= 39 /* Barricade */ ? 2 /* Floor */ : tl;
       };
       if (tile2 === 38 /* CoatBasin */) tile2 = under(gx, gy);
+      if (tile2 === 45 /* Chasm */ && f.roomProps?.some((p) => p.kind === "well" && p.x === gx && p.y === gy)) tile2 = 2 /* Floor */;
       if (tile2 === 45 /* Chasm */) {
         const pit = (tx, ty) => f.tiles[ty * f.width + tx] === 45 /* Chasm */;
         paintChasm(ctx, x, y, ts, { n: pit(gx, gy - 1), s: pit(gx, gy + 1), w: pit(gx - 1, gy), e: pit(gx + 1, gy) });
@@ -62382,18 +63475,18 @@
       else if (tile2 >= 39 /* Barricade */) tile2 = 2 /* Floor */;
       const isOpen = (tt) => tt !== 0 /* Void */ && tt !== 1 /* Wall */ && tt !== 16 /* SecretDoor */;
       if (tile2 === 1 /* Wall */ || tile2 === 16 /* SecretDoor */) {
-        const n = isOpen(at(gx, gy - 1));
-        const s = isOpen(at(gx, gy + 1));
+        const n = isOpen(at2(gx, gy - 1));
+        const s = isOpen(at2(gx, gy + 1));
         if (f.trials?.some((q) => q.hut && gx >= q.vault.x - 1 && gx <= q.vault.x + q.vault.w && gy >= q.vault.y - 1 && gy <= q.vault.y + q.vault.h)) {
           paintLogWall(ctx, x, y, ts, s);
           return;
         }
-        const w = isOpen(at(gx - 1, gy));
-        const e = isOpen(at(gx + 1, gy));
-        const nw = isOpen(at(gx - 1, gy - 1));
-        const ne = isOpen(at(gx + 1, gy - 1));
-        const sw = isOpen(at(gx - 1, gy + 1));
-        const se = isOpen(at(gx + 1, gy + 1));
+        const w = isOpen(at2(gx - 1, gy));
+        const e = isOpen(at2(gx + 1, gy));
+        const nw = isOpen(at2(gx - 1, gy - 1));
+        const ne = isOpen(at2(gx + 1, gy - 1));
+        const sw = isOpen(at2(gx - 1, gy + 1));
+        const se = isOpen(at2(gx + 1, gy + 1));
         const drawHorizRim = (ly) => {
           ctx.fillStyle = "#8693b3";
           ctx.fillRect(x, ly, ts, 5);
@@ -62522,7 +63615,7 @@
           ctx.fillStyle = "#c99d4a";
           ctx.fillRect(x + 2, y + 2, 2, 2);
           ctx.fillRect(x + ts - 4, y + 2, 2, 2);
-          const isEdge = at(gx - 1, gy) === 1 /* Wall */ || at(gx + 1, gy) === 1 /* Wall */ || at(gx, gy - 1) === 1 /* Wall */ || at(gx, gy + 1) === 1 /* Wall */;
+          const isEdge = at2(gx - 1, gy) === 1 /* Wall */ || at2(gx + 1, gy) === 1 /* Wall */ || at2(gx, gy - 1) === 1 /* Wall */ || at2(gx, gy + 1) === 1 /* Wall */;
           if (isEdge || h > 0.6) {
             const em = 0.5 + 0.38 * Math.sin(t * 3.8 + gx * 1.3 + gy);
             ctx.fillStyle = `rgba(255, 118, 36, ${em.toFixed(2)})`;
@@ -62667,22 +63760,22 @@
       if (decor && (tile2 === 2 /* Floor */ || tile2 === 15 /* ForgeFloor */ || tile2 === 23 /* ArmoryFloor */ || tile2 === 9 /* Grass */)) {
         this.drawRoomDecorProp(ctx, x, y, decor);
       }
-      if (at(gx, gy - 1) === 1 /* Wall */) {
+      if (at2(gx, gy - 1) === 1 /* Wall */) {
         ctx.fillStyle = "rgba(3,4,8,0.52)";
         ctx.fillRect(x, y, ts, 4);
       }
-      if (at(gx - 1, gy) === 1 /* Wall */) {
+      if (at2(gx - 1, gy) === 1 /* Wall */) {
         ctx.fillStyle = "rgba(3,4,8,0.32)";
         ctx.fillRect(x, y, 3, ts);
       }
-      if (at(gx + 1, gy) === 1 /* Wall */) {
+      if (at2(gx + 1, gy) === 1 /* Wall */) {
         ctx.fillStyle = "rgba(3,4,8,0.32)";
         ctx.fillRect(x + ts - 3, y, 3, ts);
       }
       if (tile2 === 3 /* Water */ || tile2 === 20 /* WaterHeal */ || tile2 === 21 /* WaterMana */) {
         const isWet = (tt) => tt === 3 /* Water */ || tt === 20 /* WaterHeal */ || tt === 21 /* WaterMana */ || tt === 18 /* FrozenWater */;
-        const wN = isWet(at(gx, gy - 1)), wS = isWet(at(gx, gy + 1));
-        const wW = isWet(at(gx - 1, gy)), wE = isWet(at(gx + 1, gy));
+        const wN = isWet(at2(gx, gy - 1)), wS = isWet(at2(gx, gy + 1));
+        const wW = isWet(at2(gx - 1, gy)), wE = isWet(at2(gx + 1, gy));
         const pN = wN ? 0 : 2, pS = wS ? 0 : 2, pW = wW ? 0 : 2, pE = wE ? 0 : 2;
         const rim = tile2 === 20 /* WaterHeal */ ? "#4d1324" : tile2 === 21 /* WaterMana */ ? "#112957" : "#123a47";
         const body = tile2 === 20 /* WaterHeal */ ? "#8c223f" : tile2 === 21 /* WaterMana */ ? "#1e529e" : "#1e5c6e";
@@ -62698,8 +63791,8 @@
         if (!wE) ctx.fillRect(x + ts - 4, y + (wN ? 0 : 3), 1, ts - (wN ? 0 : 3) - (wS ? 0 : 3));
       } else if (tile2 === 18 /* FrozenWater */) {
         const isWet = (tt) => tt === 3 /* Water */ || tt === 20 /* WaterHeal */ || tt === 21 /* WaterMana */ || tt === 18 /* FrozenWater */;
-        const wN = isWet(at(gx, gy - 1)), wS = isWet(at(gx, gy + 1));
-        const wW = isWet(at(gx - 1, gy)), wE = isWet(at(gx + 1, gy));
+        const wN = isWet(at2(gx, gy - 1)), wS = isWet(at2(gx, gy + 1));
+        const wW = isWet(at2(gx - 1, gy)), wE = isWet(at2(gx + 1, gy));
         const pN = wN ? 0 : 2, pS = wS ? 0 : 2, pW = wW ? 0 : 2, pE = wE ? 0 : 2;
         ctx.fillStyle = "#3a84a8";
         ctx.fillRect(x + pW, y + pN, ts - pW - pE, ts - pN - pS);
@@ -62795,7 +63888,7 @@
         ctx.fillRect(x + 13, y + 16, 6, 2);
         ctx.fillRect(x + 8, y + 11, 4, 1);
       } else if (tile2 === 4 /* DoorClosed */) {
-        const horiz = at(gx - 1, gy) === 1 /* Wall */ && at(gx + 1, gy) === 1 /* Wall */;
+        const horiz = at2(gx - 1, gy) === 1 /* Wall */ && at2(gx + 1, gy) === 1 /* Wall */;
         if (horiz) {
           ctx.fillStyle = "#8693b3";
           ctx.fillRect(x, y, ts, 4);
@@ -62869,7 +63962,7 @@
           }
         }
       } else if (tile2 === 5 /* DoorOpen */) {
-        const horiz = at(gx - 1, gy) === 1 /* Wall */ && at(gx + 1, gy) === 1 /* Wall */;
+        const horiz = at2(gx - 1, gy) === 1 /* Wall */ && at2(gx + 1, gy) === 1 /* Wall */;
         if (horiz) {
           ctx.fillStyle = "#3b4460";
           ctx.fillRect(x + 3, y + 8, ts - 6, 8);
@@ -62906,7 +63999,7 @@
           ctx.fillRect(x + 13, y + 4, 2, 1);
         }
       } else if (tile2 === 22 /* DoorFrozen */) {
-        const horiz = at(gx - 1, gy) === 1 /* Wall */ && at(gx + 1, gy) === 1 /* Wall */;
+        const horiz = at2(gx - 1, gy) === 1 /* Wall */ && at2(gx + 1, gy) === 1 /* Wall */;
         if (horiz) {
           ctx.fillStyle = "#8693b3";
           ctx.fillRect(x, y, ts, 4);
@@ -63151,8 +64244,8 @@
           ctx.fillRect(x + 10, y + 2, 4, 4);
         }
       } else if (tile2 === 30 /* BanquetTable */) {
-        const tW = at(gx - 1, gy) === 30 /* BanquetTable */, tE = at(gx + 1, gy) === 30 /* BanquetTable */;
-        const tN = at(gx, gy - 1) === 30 /* BanquetTable */, tS = at(gx, gy + 1) === 30 /* BanquetTable */;
+        const tW = at2(gx - 1, gy) === 30 /* BanquetTable */, tE = at2(gx + 1, gy) === 30 /* BanquetTable */;
+        const tN = at2(gx, gy - 1) === 30 /* BanquetTable */, tS = at2(gx, gy + 1) === 30 /* BanquetTable */;
         const l = tW ? 0 : 2, r = tE ? 0 : 2, tp = tN ? 0 : 3, bt = tS ? 0 : 4;
         ctx.fillStyle = "rgba(3,4,8,0.58)";
         ctx.fillRect(x + l, y + ts - 4, ts - l - r, 4);
@@ -63206,8 +64299,8 @@
       } else if (tile2 === 27 /* CarpetRed */) {
         const inBossArena = (f.rooms ?? []).some((rm) => rm.roomType === "boss_arena" && gx >= rm.x && gx < rm.x + rm.w && gy >= rm.y && gy < rm.y + rm.h);
         const bId = getBiome(f.depth).id;
-        const cN = at(gx, gy - 1) === 27 /* CarpetRed */, cS = at(gx, gy + 1) === 27 /* CarpetRed */;
-        const cW = at(gx - 1, gy) === 27 /* CarpetRed */, cE = at(gx + 1, gy) === 27 /* CarpetRed */;
+        const cN = at2(gx, gy - 1) === 27 /* CarpetRed */, cS = at2(gx, gy + 1) === 27 /* CarpetRed */;
+        const cW = at2(gx - 1, gy) === 27 /* CarpetRed */, cE = at2(gx + 1, gy) === 27 /* CarpetRed */;
         const darkCol = inBossArena && bId === "moon" ? "#1c183d" : inBossArena && bId === "palace" ? "#1e2c42" : inBossArena && bId === "ember" ? "#361a14" : "#691224";
         const midCol = inBossArena && bId === "moon" ? "#2e2763" : inBossArena && bId === "palace" ? "#2d4466" : inBossArena && bId === "ember" ? "#59251a" : "#8f1b32";
         const trimCol = inBossArena && bId === "moon" ? "#ffe285" : inBossArena && bId === "palace" ? "#9ce6ff" : inBossArena && bId === "ember" ? "#ff9c42" : "#d9ab50";
@@ -63273,13 +64366,21 @@
       ctx.fillStyle = "#d4fbff";
       ctx.fillRect(x + 8, y + 22, 8, 2);
     }
-    drawPixelBrazier(ctx, x, y, seed, t, vis) {
+    drawPixelBrazier(ctx, x, y, seed, t, vis, k = 1) {
       ctx.fillStyle = "#141018";
       ctx.fillRect(x + 9, y + 14, 6, 5);
       ctx.fillStyle = "#6e7b99";
       ctx.fillRect(x + 10, y + 15, 4, 3);
-      if (!vis) return;
+      if (!vis || k <= 0.04) return;
       const fl = (t * 8 + seed | 0) % 2;
+      if (k < 1) {
+        const h = Math.max(1, Math.round(6 * k)), w = Math.max(2, Math.round(6 * k));
+        ctx.fillStyle = "#e85d2a";
+        ctx.fillRect(x + 12 - (w >> 1), y + 14 - h, w, h);
+        ctx.fillStyle = "#ffaa33";
+        ctx.fillRect(x + 11, y + 14 - Math.max(1, h - 1), 2, Math.max(1, h - 1));
+        return;
+      }
       ctx.fillStyle = "#e85d2a";
       ctx.fillRect(x + 9, y + 8 - fl, 6, 6);
       ctx.fillStyle = "#ffaa33";
@@ -63629,6 +64730,7 @@
     },
     flood: (c, s) => drawValve(c, 0, 0, s, 0),
     cast: (c, s) => drawSmelter(c, s * 0.12, s * 0.21, s * 0.78, 0.5, 1),
+    well: (c, s) => drawWell(c, 0, 0, s, 0, 0),
     twin: (c, s) => drawTwinPlate(c, 0, 0, s, true, 1),
     memory: (c, s) => drawMemoryAltar(c, s * 0.08, s * 0.12, s * 0.86, 0, 1)
   };
@@ -63720,6 +64822,17 @@
       { pic: item("key_gold"), title: "Alt\u0131n Sand\u0131k", text: "En az Mitril e\u015Fya ya da 2. seviye kitap. Anahtar\u0131 bir canavar\u0131n belinde, bir bek\xE7inin ba\u015F\u0131nda ya da bir s\u0131nav\u0131n arkas\u0131nda." },
       { pic: item("chest_diamond"), title: "Elmas Sand\u0131k", text: "En az Ay \xC7eli\u011Fi e\u015Fya ya da 3. seviye kitap. \xC7ok nadir, yolu her seferinde ba\u015Fka." },
       { pic: (c, s) => drawIronGate(c, 0, 0, s, 0.35), title: "\u0130\xE7eride kalmak", text: "Her engel i\xE7eriden a\xE7\u0131l\u0131r, kapana k\u0131s\u0131lmazs\u0131n." }
+    ] },
+    { id: "bag", title: "Ba\u011Fl\u0131 Katlar", rows: [
+      { pic: gate.well, title: "Kuyu", text: "Ta\u015F\u0131 olu\u011Fu boyunca iterek kuyuya d\xFC\u015F\xFCr. Yerdeki oklar nereden itece\u011Fini g\xF6sterir. \xD6n\xFCndeki canavar\u0131 da s\xFCr\xFCkler." },
+      { pic: (c, s) => {
+        drawIronGate(c, 0, 0, s);
+        drawGateSign(c, 0, 0, s, "well", 0, 0);
+      }, title: "Kuyu Kap\u0131s\u0131", text: "Alt kattad\u0131r, levhas\u0131 kuyunun tam alt\u0131nda. Ta\u015F\u0131 d\xFC\u015F\xFCrd\xFCysen kap\u0131 a\xE7\u0131k bekler. D\xFC\u015F\xFCrmediysen levhaya a\u011F\u0131r bir e\u015Fya b\u0131rak." },
+      { pic: drawDarkSign, title: "Karanl\u0131k Kat", text: "Me\u015Faleler s\xF6nm\xFC\u015F, az g\xF6r\xFCrs\xFCn. Karanl\u0131kta durursan canavarlar da seni zor g\xF6r\xFCr. I\u015F\u0131kta duran\u0131 herkes g\xF6r\xFCr." },
+      { pic: (c, s) => drawGreatBrazier(c, s * 0.16, s * 0.28, s * 0.68, 0.5, 1), title: "Me\u015Fale ve Ulu Ocak", text: "Dokununca yanar, ate\u015F de yakar. Su me\u015Faleyi s\xF6nd\xFCr\xFCr. Ulu Ocak b\xFCt\xFCn kat\u0131 ayd\u0131nlat\u0131r ve haritaya i\u015Fler." },
+      { pic: drawFloodSign, title: "Su Basm\u0131\u015F Kat", text: "Suda duran yak\u0131n darbeyi a\u011F\u0131r yer; sen de, canavar da. Sen kuru t\xFCmsekte dur, o suda kals\u0131n." },
+      { pic: (c, s) => drawFloorPlug(c, 0, 0, s, 0, 0, 0), title: "T\u0131ka\xE7", text: "\xC7ekince kat\u0131n b\xFCt\xFCn suyu bo\u015Fal\u0131r, dipte kalan alt\u0131n keseleri ortaya \xE7\u0131kar." }
     ] },
     { id: "bolge", title: "B\xF6lge S\u0131navlar\u0131", rows: [
       { pic: gate.tomb, title: "Mahzen: Mezar Kap\u0131s\u0131", text: "Kap\u0131n\u0131n \xFCst\xFCndeki i\u015Fareti akl\u0131nda tut. Lahitlerden ayn\u0131 i\u015Faretli olan\u0131n i\xE7inde bir kol var. \xD6tekilerde ganimet de olabilir, iskelet de." },
@@ -63866,6 +64979,9 @@
     add(h.hidden, "grass", "cloak", "Sakland\u0131n", "Sakland\u0131n", "\xC7imenlerin aras\u0131ndas\u0131n. Bekledi\u011Fin s\xFCrece 2 kareden uzaktaki d\xFC\u015Fmanlar seni g\xF6remez.<br>Y\xFCr\xFCmek ya da vurmak yerini belli eder.");
     const seekers = engine2.state.enemies.filter((e) => e.hp > 0 && (e.searchTurns ?? 0) > 0 && Math.hypot(e.x - h.x, e.y - h.y) <= 12);
     add(seekers.length > 0, "seek", "heavy", "Aran\u0131yorsun", "Aran\u0131yorsun", `<strong>${seekers.length}</strong> d\xFC\u015Fman izini kaybetti ve seni son g\xF6rd\xFC\u011F\xFC yerin \xE7evresinde ar\u0131yor.<br>${Math.max(0, ...seekers.map((e) => e.searchTurns ?? 0))} tur g\xF6r\xFCnmezsen vazge\xE7erler. \xD6nce vurursan s\xFCrpriz say\u0131l\u0131r.`);
+    const rule = engine2.floorRule();
+    add(rule === "dark", "dark", "cloak", "Karanl\u0131k Kat", "Karanl\u0131k Kat", "Me\u015Faleler s\xF6nm\xFC\u015F. Karanl\u0131kta durdu\u011Fun s\xFCrece d\xFC\u015Fmanlar seni ancak dibindeyken g\xF6r\xFCr.<br>Dokundu\u011Fun me\u015Fale yanar. <strong>Ulu Ocak</strong> b\xFCt\xFCn kat\u0131 ayd\u0131nlat\u0131r.");
+    add(rule === "flood", "flood", "chill", "Su Basm\u0131\u015F Kat", "Su Basm\u0131\u015F Kat", "Suda duran yak\u0131n darbeyi a\u011F\u0131r yer; sen de, d\xFC\u015Fman da. Kuru t\xFCmsekte d\xF6v\xFC\u015F.<br><strong>T\u0131kac\u0131</strong> \xE7ekersen kat\u0131n suyu bo\u015Fal\u0131r.");
     add(h.lanternBoostTurns > 0, "lamp", "light", `Fener ${h.lanternBoostTurns}T`, "Parlak fener", `3 kare daha uza\u011F\u0131 g\xF6r\xFCrs\xFCn, ${left(h.lanternBoostTurns)}`);
     add((h.spellReflectTurns ?? 0) > 0, "mirror", "light", `Ay Aynas\u0131 ${h.spellReflectTurns}T`, "Ay Aynas\u0131", `Sana at\u0131lan ilk b\xFCy\xFC sahibine d\xF6ner, ${left(h.spellReflectTurns ?? 0)}`);
     add((h.anvilHeartTurns ?? 0) > 0, "anvil", "buff", `\xD6rs Kalbi ${h.anvilHeartTurns}T`, "\xD6rs Kalbi", `+6 Koruma, vuru\u015Flar\u0131n ezer, ${left(h.anvilHeartTurns ?? 0)}<br>Bu s\xFCrede y\xFCr\xFCyemezsin.`);
@@ -66979,7 +68095,7 @@
     }
     for (const p of f.roomProps ?? []) {
       if (f.explored[p.y * f.width + p.x] !== 1) continue;
-      if (p.kind === "valve" || p.kind === "smelter" || p.kind === "memory_altar" || p.kind === "trial_twin" || p.kind === "sarcophagus") specialTiles.push({ x: p.x, y: p.y, tile: 42 /* TrialStone */ });
+      if (p.kind === "valve" || p.kind === "smelter" || p.kind === "memory_altar" || p.kind === "trial_twin" || p.kind === "sarcophagus" || p.kind === "well_stone") specialTiles.push({ x: p.x, y: p.y, tile: 42 /* TrialStone */ });
     }
     const landmarkSz = Math.max(cell * 1.35, 16);
     const itemSz = Math.max(cell * 1.45, 17);
@@ -67218,6 +68334,26 @@
         startFreshMode("test");
         sfx.searchPing();
       });
+      const linkLbl = document.createElement("div");
+      linkLbl.className = "test-sec-lbl";
+      linkLbl.textContent = "Ba\u011Fl\u0131 Katlara \u0130n (7. kat)";
+      const linkGrid = document.createElement("div");
+      linkGrid.className = "test-grid-2";
+      for (const [kind, name] of [["well", "Kuyu"], ["dark", RULE_INFO.dark.name], ["flood", RULE_INFO.flood.name]]) {
+        const b = document.createElement("button");
+        b.className = "ibtn";
+        b.dataset.link = kind;
+        b.textContent = name;
+        b.addEventListener("click", () => {
+          cancelWalk();
+          testOverlay.classList.remove("show");
+          engine.visitLinkedFloor(kind);
+          renderer.snapToState(engine.state);
+          flushEventsAndSyncUI();
+        });
+        linkGrid.appendChild(b);
+      }
+      if (sb.isTestMode) testPanelBody.append(linkLbl, linkGrid);
       const lbl = document.createElement("div");
       lbl.className = "test-sec-lbl";
       lbl.textContent = sb.isTestMode ? "Odaya / B\xF6lgeye I\u015F\u0131nlan" : `Bu Kattaki Odalar (Kat ${engine.state.floor.depth})`;
@@ -68331,8 +69467,8 @@
       if (spObj?.spellId === "gale_force") {
         if (galePushOrigin === null) {
           const isSelf = tile2.x === h0.x && tile2.y === h0.y;
-          const unit5 = isSelf ? null : engine.getEnemiesAt(tile2.x, tile2.y)[0];
-          if (!isSelf && (!unit5 || !engine.isVisible(tile2.x, tile2.y) || Math.hypot(tile2.x - h0.x, tile2.y - h0.y) > (spObj.range ?? 7) + 0.5)) {
+          const unit6 = isSelf ? null : engine.getEnemiesAt(tile2.x, tile2.y)[0];
+          if (!isSelf && (!unit6 || !engine.isVisible(tile2.x, tile2.y) || Math.hypot(tile2.x - h0.x, tile2.y - h0.y) > (spObj.range ?? 7) + 0.5)) {
             engine.addLog("G\xFC\xE7l\xFC \u0130ttirme i\xE7in g\xF6r\xFCn\xFCr bir d\xFC\u015Fman, dostun veya kendini se\xE7!", "warn");
             syncHUD();
             return;
@@ -68340,7 +69476,7 @@
           galePushOrigin = { x: tile2.x, y: tile2.y };
           if (renderer.aimPreview) renderer.aimPreview.pushOrigin = galePushOrigin;
           sfx.searchPing();
-          const tgtName = isSelf ? "Kendin" : unit5.name;
+          const tgtName = isSelf ? "Kendin" : unit6.name;
           rangedAimText.textContent = `G\xFC\xE7l\xFC \u0130ttirme (${tgtName}): \u0130tmek istedi\u011Fin y\xF6ne dokun!`;
           return;
         } else {

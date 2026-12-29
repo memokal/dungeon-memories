@@ -33,6 +33,8 @@ import {
 } from './traitfx';
 import { makeLateView, drawWeb, drawWebWrap, easeLate, fxBellowsBurst, fxGust, fxMagnetCatch, fxMagnetDead, fxMagnetPull, fxMarbleDust, fxWebBurn, fxWebCut, fxWebShot, isLateMonster, lateStill, LateView, WebLayer } from './lateMonsters';
 import { drawHoleLight, fxFloorCollapse, fxFloorCrack, fxItemPlunge } from './pitfx';
+import { drawFloorPlug, drawGreatBrazier, drawPushMark, drawWell, drawWellRail, drawWellStone, fxTorchSteam, fxWellDrop, WELL_BOOM, WELL_DROP, WELL_ROLL } from './linkfx';
+import { DARK_SIGHT, pushSpot, TORCH_REACH } from '../core/links';
 import { DIRS, traceBeam } from '../core/trials';
 import { GOLEM_FOOTFALL, GOLEM_STEP_DUR, GolemPose, golemSettle, golemTravel } from './golem';
 import { BOTTLE_FREEZE_BREAK, flightPose, fxBottleFreeze, fxPaperBurn, ItemFlight } from './itemfx';
@@ -584,8 +586,18 @@ export class HybridDungeonRenderer {
   private fieldSeen = new Map<number, { kind: 'light' | 'vortex' | 'rod'; cx: number; cy: number }>();
   private dyingFields: Array<{ kind: 'light' | 'vortex' | 'rod'; cx: number; cy: number; age: number }> = [];
   /** Yeni açılan lav ve suyun altındaki eski zemin; efekt vardıkça çekilir */
-  private tileCovers: Array<{ kind: 'lava' | 'water' | 'door'; delay: number; age: number; cx: number; cy: number; img: HTMLCanvasElement; tiles: Map<string, { i: number; d: number }> }> = [];
+  private tileCovers: Array<{ kind: 'lava' | 'water' | 'door'; delay: number; age: number; cx: number; cy: number; span: number; img: HTMLCanvasElement; tiles: Map<string, { i: number; d: number }> }> = [];
   private shownTiles: Uint8Array | null = null;
+  /** Kuyu taşının oluktaki son yuvarlanışı ve itme işaretinin parlaması */
+  private wellRoll = { age: 9, hint: 0 };
+  /** Kuyuya düşen taş: ağzın üstüne, kuyuyla birlikte çizilir */
+  private wellFall: { fx: SceneFx; age: number } | null = null;
+  /** Meşalelerin alevi 0-1; eksi değer beklemede */
+  private torchEase = new Map<number, number>();
+  /** Karanlık katın perdesi 0-1 */
+  private darkEase = 0;
+  private darkCanvas: HTMLCanvasElement | null = null;
+  private plugFlow = 0;
   /** Sınav nesnelerinin 0-1 geçişi (engeller eksi anahtarla) */
   private trialEase = new Map<number, number>();
   /** Kilitteki anahtar ya da moloz: eksi değer beklemede, 1 yerleşmiş */
@@ -786,6 +798,11 @@ export class HybridDungeonRenderer {
     this.tileCovers = [];
     this.shownTiles = null;
     this.trialEase.clear();
+    this.torchEase.clear();
+    this.darkEase = 0;
+    this.plugFlow = 0;
+    this.wellRoll = { age: 9, hint: 0 };
+    this.wellFall = null;
     this.blockEase.clear();
     this.tileShake.clear();
     this.hideEase = 0;
@@ -1488,6 +1505,55 @@ export class HybridDungeonRenderer {
           }
           this.addFx(fxDust(ev.x + 0.5, ev.y + 0.85, dx, dy, ev.type === 'door_break' ? 8 : 3, 1.1));
         });
+      } else if (ev.type === 'well_push' || ev.type === 'well_drop') {
+        const fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y, dx = ev.x - fx, dy = ev.y - fy;
+        this.heroInteractTimer = 0.30;
+        this.heroWalkTimer = 0.16;
+        this.heroStepToggle = this.heroStepToggle === 1 ? 2 : 1;
+        sfx.wellRoll();
+        this.addFx(fxDust(fx + 0.5, fy + 0.86, -dx, -dy, 5, 0.8), 0.05);
+        if (ev.type === 'well_push') this.wellRoll = { age: 0, hint: 0 };
+        else {
+          this.wellFall = { fx: fxWellDrop(fx, fy, ev.x, ev.y, this.wellRolls(state.floor, (state.floor.well?.at ?? 1) - 1)), age: 0 };
+          this.schedule(WELL_DROP + 0.05, () => sfx.fallAway());
+          this.schedule(WELL_BOOM, () => { sfx.wellBoom(); this.triggerShake(0, 1, 3.4, 0.30); });
+        }
+      } else if (ev.type === 'well_stuck') {
+        this.heroInteractTimer = 0.24;
+        sfx.plateTick();
+        this.wellRoll.hint = ev.targetX === undefined ? 0 : 1;
+        this.tileShake.set(`${ev.x},${ev.y}`, { age: 0, dx: Math.sign(ev.x - state.hero.x), dy: Math.sign(ev.y - state.hero.y) });
+      } else if (ev.type === 'well_land') {
+        // Kat açılırken uzaktan: taş oturmuş, kapı kalkmış
+        this.schedule(0.75, () => { sfx.wellBoom(); this.triggerShake(0, 1, 1.6, 0.25); });
+        this.schedule(1.35, () => sfx.gateOpen('plate'));
+      } else if (ev.type === 'floor_rule') {
+        this.darkEase = 0;
+        this.schedule(0.35, () => (ev.rule === 'dark' ? sfx.lightsOut() : sfx.floodFloor()));
+      } else if (ev.type === 'torch_light' || ev.type === 'torch_douse') {
+        const at = events.some((q) => q.type === 'potion_shatter') ? bottleAt(ev) + 0.05 : ev.stage === 'world' ? worldAt : mainEv ? mainImpact : 0.14, key = ev.y * state.floor.width + ev.x;
+        if (!mainEv) this.heroInteractTimer = 0.24;
+        if (ev.type === 'torch_light') { this.torchEase.set(key, -at); this.schedule(at, () => { sfx.torchCatch(); this.spawnBurst(ev.x + 0.5, ev.y + 0.4, '#ffb04a', 6); }); }
+        else { this.torchEase.set(key, 1 + at); this.schedule(at, () => sfx.torchHiss()); this.addFx(fxTorchSteam(ev.x, ev.y), at); }
+      } else if (ev.type === 'great_light') {
+        this.heroInteractTimer = 0.24;
+        const list = (ev.areaTiles ?? []).map((p) => ({ ...p, d: Math.hypot(p.x - ev.x, p.y - ev.y) })).sort((a, b) => a.d - b.d);
+        this.schedule(0.14, () => { sfx.greatLight(); this.spawnBurst(ev.x + 0.5, ev.y + 0.2, '#ffb04a', 12); });
+        // Alev ocaktan dışarı doğru meşale meşale yayılır
+        list.forEach((p, i) => {
+          const at = 0.45 + p.d * 0.05;
+          this.torchEase.set(p.y * state.floor.width + p.x, -at);
+          if (i < 7) this.schedule(at, () => sfx.torchCatch(1 - i * 0.12));
+        });
+      } else if (ev.type === 'floor_drain') {
+        this.heroInteractTimer = 0.24;
+        const dry = ev.areaTiles ?? [], at = 0.50, span = Math.min(1.1, Math.max(0, ...dry.map((p) => Math.hypot(p.x - ev.x, p.y - ev.y))) * 0.05);
+        sfx.plugPull();
+        this.plugFlow = at + span + 0.55;
+        this.coverTiles('water', state, dry, ev.x, ev.y, at, span);
+        this.schedule(at, () => sfx.floorDrain(span + 0.6));
+        for (let i = 0; i < 3; i++) this.addFx(fxDrainSwirl(ev.x, ev.y, 2.6 - i * 0.5), at + i * 0.42);
+        this.triggerShake(0, 1, 1.4, 0.3);
       } else if (ev.type === 'pillar_push') {
         this.heroInteractTimer = 0.24;
         sfx.stoneGrind();
@@ -3870,7 +3936,7 @@ export class HybridDungeonRenderer {
     }
   }
 
-  private coverTiles(kind: 'lava' | 'water' | 'door', state: GameState, all: Array<{ x: number; y: number }>, cx: number, cy: number, delay: number): void {
+  private coverTiles(kind: 'lava' | 'water' | 'door', state: GameState, all: Array<{ x: number; y: number }>, cx: number, cy: number, delay: number, span = 0): void {
     const f = state.floor, shown = this.shownTiles;
     if (!shown || shown.length !== f.tiles.length) return;
     const tiles = all.filter((p) => shown[p.y * f.width + p.x] !== f.tiles[p.y * f.width + p.x] && (kind === 'door' || shown[p.y * f.width + p.x] === Tile.DeepWater || isWalkableTile(shown[p.y * f.width + p.x] as Tile)));
@@ -3884,7 +3950,57 @@ export class HybridDungeonRenderer {
       g.drawImage(this.floorCacheCanvas, p.x * PIX_TILE, p.y * PIX_TILE, PIX_TILE, PIX_TILE, i * PIX_TILE, 0, PIX_TILE, PIX_TILE);
       map.set(`${p.x},${p.y}`, { i, d: Math.hypot(p.x - cx, p.y - cy) });
     });
-    this.tileCovers.push({ kind, delay, age: 0, cx, cy, img, tiles: map });
+    this.tileCovers.push({ kind, delay, age: 0, cx, cy, span, img, tiles: map });
+  }
+
+  /** Taşın at'inci kareye varana dek döndüğü yönler */
+  private wellRolls(f: GameState['floor'], at: number): Array<[number, number, number]> {
+    const p = f.well?.path ?? [];
+    return p.slice(0, at).map((a, i): [number, number, number] => [p[i + 1].x - a.x, p[i + 1].y - a.y, 1]);
+  }
+
+  /** Karanlık kat: bütün sahnenin üstüne inen perde, ışıkların çevresinde yumuşakça açılır. */
+  private drawDarkness(ctx: CanvasRenderingContext2D, state: GameState, css: (x: number, y: number) => [number, number], t: number, dt: number): void {
+    const f = state.floor, goal = f.rule === 'dark' && !f.ruleDone ? 1 : 0;
+    this.darkEase = goal ? Math.min(1, this.darkEase + dt / 1.1) : Math.max(0, this.darkEase - dt / 1.5);
+    if (this.darkEase <= 0.01) return;
+    const k = this.darkEase * this.darkEase * (3 - 2 * this.darkEase), q = 5, ts = this.tileCssPx;
+    const c = (this.darkCanvas ??= document.createElement('canvas')), w = Math.ceil(this.cssW / q) + 1, h = Math.ceil(this.cssH / q) + 1;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = `rgba(3, 4, 11, ${(0.74 * k).toFixed(3)})`;
+    g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'destination-out';
+    const open = (x: number, y: number, r: number, a: number) => {
+      const [px, py] = css(x, y), rr = (r * ts) / q, cx = px / q, cy = py / q;
+      if (a <= 0 || rr < 1 || cx + rr < 0 || cy + rr < 0 || cx - rr > w || cy - rr > h) return;
+      const grad = g.createRadialGradient(cx, cy, 0, cx, cy, rr);
+      grad.addColorStop(0, `rgba(0, 0, 0, ${a.toFixed(3)})`); grad.addColorStop(0.55, `rgba(0, 0, 0, ${(a * 0.86).toFixed(3)})`); grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      g.fillStyle = grad; g.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
+    };
+    const seen = (x: number, y: number) => f.visible[y * f.width + x] === 1, near = state.hero.lanternBoostTurns > 0 ? DARK_SIGHT + 3 : DARK_SIGHT;
+    open(this.heroVisX + 0.5, this.heroVisY + 0.5, near + 1.5 + 0.08 * Math.sin(t * 6.3) + 0.05 * Math.sin(t * 9.7), 1);
+    for (const tr of f.torches) if (seen(tr.x, tr.y)) open(tr.x + 0.5, tr.y + 1.2, TORCH_REACH + 1 + 0.12 * Math.sin(t * 7 + tr.x), Math.max(0, Math.min(1, this.torchEase.get(tr.y * f.width + tr.x) ?? (tr.out ? 0 : 1))));
+    for (const p of f.roomProps ?? []) {
+      if (!seen(p.x, p.y)) continue;
+      if (p.kind === 'campfire') open(p.x + 0.5, p.y + 0.5, 3.4, this.trialEase.get(p.id) ?? (p.used ? 0 : 1));
+      else if (p.kind === 'smelter' || p.kind === 'memory_altar') open(p.x + 0.5, p.y + 0.5, 3.4, 0.9);
+      // Sönük ocağın közü uzaktan seçilir: katta aranacak yeri belli eder
+      else if (p.kind === 'great_brazier') open(p.x + 0.5, p.y + 0.4, 1.3 + 9 * (this.trialEase.get(p.id) ?? 0), 0.7);
+    }
+    for (const z of f.hazards ?? []) if (z.kind === 'fire' && seen(z.x, z.y)) open(z.x + 0.5, z.y + 0.5, 3, 0.95);
+    for (const s of f.moonShafts) if (seen(s.x, s.y)) open(s.x + 0.5, s.y + 0.5, 2.6, 0.9);
+    for (const z of f.lightZones ?? []) open(z.cx + 0.5, z.cy + 0.5, 4, 1);
+    for (const tr of f.trials ?? []) if (f.tiles[tr.y * f.width + tr.x] === Tile.FlameGate && seen(tr.x, tr.y)) open(tr.x + 0.5, tr.y + 0.5, 3, 0.95);
+    if (f.merchant && seen(f.merchant.x, f.merchant.y)) open(f.merchant.x + 0.5, f.merchant.y + 0.5, 3.6, 0.95);
+    for (const e of state.enemies) if (e.hp > 0 && (e.burnTurns ?? 0) > 0 && seen(e.x, e.y)) open(e.x + 0.5, e.y + 0.5, 2.8, 0.9);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(c, 0, 0, w * q, h * q);
+    ctx.restore();
   }
 
   private inGrove(f: GameState['floor'], gx: number, gy: number): boolean {
@@ -4143,7 +4259,7 @@ export class HybridDungeonRenderer {
     }
     if (this.golemLinger > 0) this.golemLinger = Math.max(0, this.golemLinger - dt);
     for (const lv of this.tileCovers) if (lv.delay > 0) lv.delay -= dt; else lv.age += dt;
-    this.tileCovers = this.tileCovers.filter((lv) => lv.age < 0.56);
+    this.tileCovers = this.tileCovers.filter((lv) => lv.age < 0.56 + lv.span);
     if (!this.shownTiles || this.shownTiles.length !== state.floor.tiles.length) this.shownTiles = new Uint8Array(state.floor.tiles.length);
     this.shownTiles.set(state.floor.tiles as ArrayLike<number>);
   }
@@ -4158,7 +4274,8 @@ export class HybridDungeonRenderer {
       return;
     }
     if (lv.kind === 'water') {
-      const u = Math.max(0, Math.min(1, lv.age / 0.45));
+      // span: uzaktaki su önce çekilir, sırayla gidere varır
+      const u = Math.max(0, Math.min(1, (lv.age - Math.max(0, lv.span - e.d * 0.05)) / 0.45));
       ctx.save();
       ctx.globalAlpha = 1 - u * u * (3 - 2 * u);
       ctx.drawImage(lv.img, e.i * PIX_TILE, 0, PIX_TILE, PIX_TILE, px, py, PIX_TILE, PIX_TILE);
@@ -4802,7 +4919,9 @@ export class HybridDungeonRenderer {
       const px = wOffX + torch.x * PIX_TILE;
       const py = wOffY + torch.y * PIX_TILE;
       if (px < -PIX_TILE || px > wW + PIX_TILE || py < -PIX_TILE || py > wH + PIX_TILE) continue;
-      this.drawPixelBrazier(wCtx, px, py, torch.x, t, f.visible[idx] === 1);
+      const goal = torch.out ? 0 : 1, was = this.torchEase.get(idx) ?? goal, k = goal ? Math.min(1, was + dt / (was < 0 ? 1 : 0.45)) : Math.max(0, was - dt / (was > 1 ? 1 : 0.35));
+      this.torchEase.set(idx, k);
+      this.drawPixelBrazier(wCtx, px, py, torch.x, t, f.visible[idx] === 1, Math.max(0, Math.min(1, k)));
     }
 
     // Wall-mounted Sewer Drain Grates pouring water into rooms!
@@ -5414,6 +5533,16 @@ export class HybridDungeonRenderer {
         });
       }
     }
+    this.wellRoll.age += dt;
+    this.wellRoll.hint = Math.max(0, this.wellRoll.hint - dt / 1.1);
+    this.plugFlow = Math.max(0, this.plugFlow - dt);
+    if (f.well) {
+      drawWellRail(ctx, tileToCss, this.tileCssPx, f.well.path, (x, y) => (f.explored[y * f.width + x] !== 1 ? 0 : f.visible[y * f.width + x] === 1 ? 1 : 0.42));
+      if (!f.well.done && this.wellRoll.age > WELL_ROLL) {
+        const s = pushSpot(f.well), a = f.well.path[f.well.at];
+        if (f.visible[s.y * f.width + s.x] === 1 && (state.hero.x !== s.x || state.hero.y !== s.y) && Math.hypot(state.hero.x - s.x, state.hero.y - s.y) < 5.5) drawPushMark(ctx, ...tileToCss(s.x, s.y), this.tileCssPx, a.x - s.x, a.y - s.y, t, this.wellRoll.hint);
+      }
+    }
     for (const prop of f.roomProps ?? []) {
       const idx = prop.y * f.width + prop.x;
       if (f.explored[idx] !== 1) continue;
@@ -5461,6 +5590,29 @@ export class HybridDungeonRenderer {
           this.castHeat = Math.max(0, this.castHeat - dt / 1.2);
           drawSmelter(ctx, px, py, ts, t, 1 - k, Math.sin(this.castHeat * Math.PI));
         }
+      } else if (prop.kind === 'well') {
+        const was = this.trialEase.get(prop.id) ?? (prop.used ? 1 : -WELL_BOOM / 0.8), fed = prop.used ? Math.min(1, was + dt / 0.8) : was;
+        this.trialEase.set(prop.id, fed);
+        drawWell(ctx, px, py, ts, t, Math.max(0, fed));
+        if (this.wellFall) {
+          this.wellFall.age += dt;
+          const { fx, age } = this.wellFall;
+          if (age >= fx.dur) this.wellFall = null;
+          else fx.draw(ctx, tileToCss, ts, age / fx.dur, age, t);
+        }
+      } else if (prop.kind === 'well_stone') {
+        const w = prop.used ? undefined : f.well, u = Math.min(1, this.wellRoll.age / WELL_ROLL), k = 1 - (1 - u) * (1 - u), sh = this.tileShake.get(`${prop.x},${prop.y}`);
+        const jolt = sh && sh.age > 0 ? Math.sin(sh.age * 62) * Math.exp(-sh.age * 13) * ts * 0.05 : 0;
+        if (w && w.at > 0 && k < 1) {
+          const a = w.path[w.at - 1], b = w.path[w.at], rolls = this.wellRolls(f, w.at);
+          rolls[rolls.length - 1][2] = k;
+          drawWellStone(ctx, ...tileToCss(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k), ts, rolls);
+        } else drawWellStone(ctx, px + jolt * (sh?.dx || 0), py + jolt * (sh?.dy || 0), ts, w ? this.wellRolls(f, w.at) : []);
+      } else if (prop.kind === 'great_brazier' || prop.kind === 'floor_plug') {
+        const goal = prop.used ? 1 : 0, was = this.trialEase.get(prop.id) ?? goal, k = Math.min(goal, was + dt / (prop.kind === 'floor_plug' ? 0.55 : 0.7));
+        this.trialEase.set(prop.id, k);
+        if (prop.kind === 'great_brazier') drawGreatBrazier(ctx, px, py, ts, t, k);
+        else drawFloorPlug(ctx, px, py, ts, t, k, k < 0.6 ? 0 : Math.min(1, this.plugFlow / 0.5));
       } else if (prop.kind === 'mirror_panel') {
         drawSilverMirror(ctx, px, py, ts, t + prop.id);
       } else if (prop.kind === 'lectern') {
@@ -6212,7 +6364,7 @@ export class HybridDungeonRenderer {
     // 5.4 Light-aware directional ground shadow helper (casts short soft shadow AWAY from nearest torch/moon/lantern!)
     const visibleLights: Array<{ x: number; y: number }> = [{ x: this.heroVisX + 0.5, y: this.heroVisY + 0.5 }];
     for (const torch of f.torches) {
-      if (f.visible[torch.y * f.width + torch.x] === 1) visibleLights.push({ x: torch.x + 0.5, y: torch.y + 0.5 });
+      if (!torch.out && f.visible[torch.y * f.width + torch.x] === 1) visibleLights.push({ x: torch.x + 0.5, y: torch.y + 0.5 });
     }
     for (const sh of f.moonShafts) {
       if (f.visible[sh.y * f.width + sh.x] === 1) visibleLights.push({ x: sh.x + 0.5, y: sh.y + 0.5 });
@@ -7813,6 +7965,8 @@ export class HybridDungeonRenderer {
       ctx.restore();
     }
 
+    this.drawDarkness(ctx, state, tileToCss, t, dt);
+
     // 5.4 Soft-Feathered Moonlight Shafts + Illuminated Silver Floor Pool + Dust Motes!
     for (const shaft of f.moonShafts) {
       if (f.visible[shaft.y * f.width + shaft.x] !== 1) continue;
@@ -7863,9 +8017,10 @@ export class HybridDungeonRenderer {
     drawGlow(hpx, hpy, lanternRad * fp, 'rgba(255, 192, 92, 0.17)');
 
     for (const torch of f.torches) {
-      if (f.visible[torch.y * f.width + torch.x] !== 1) continue;
+      const lit = Math.max(0, Math.min(1, this.torchEase.get(torch.y * f.width + torch.x) ?? (torch.out ? 0 : 1)));
+      if (lit <= 0 || f.visible[torch.y * f.width + torch.x] !== 1) continue;
       const seed = torch.x * 13.7 + torch.y * 7.3;
-      const flick = 0.88 + 0.10 * Math.sin(t * 11.5 + seed) + 0.06 * Math.cos(t * 19.2 + seed * 1.4);
+      const flick = lit * (0.88 + 0.10 * Math.sin(t * 11.5 + seed) + 0.06 * Math.cos(t * 19.2 + seed * 1.4));
       const [tx, ty] = tileToCss(torch.x + 0.5, torch.y + 0.55);
       // Crisp flickering amber reflection right across the stone wall face!
       drawGlow(tx + Math.sin(t * 14 + seed) * 2, ty - 4, 44 * flick, `rgba(255, 178, 72, ${(0.28 * flick).toFixed(2)})`);
@@ -7879,6 +8034,11 @@ export class HybridDungeonRenderer {
       drawGlow(bx, by, 1.9 * this.tileCssPx * (0.94 + 0.06 * Math.sin(t * 9)), 'rgba(255, 132, 48, 0.34)');
     }
     for (const p of f.roomProps ?? []) {
+      if (p.kind === 'great_brazier' && f.visible[p.y * f.width + p.x] === 1) {
+        const k = this.trialEase.get(p.id) ?? (p.used ? 1 : 0), [gx, gy] = tileToCss(p.x + 0.5, p.y + 0.4);
+        if (k > 0.02) drawGlow(gx, gy, this.tileCssPx * (3.8 + 0.14 * Math.sin(t * 5.1)) * (0.4 + 0.6 * k), `rgba(255, 150, 62, ${(0.32 * k).toFixed(3)})`);
+        continue;
+      }
       if (p.kind === 'campfire' && f.visible[p.y * f.width + p.x] === 1) {
         const k = this.trialEase.get(p.id) ?? (p.used ? 0 : 1), [gx, gy] = tileToCss(p.x + 0.5, p.y + 0.6);
         if (k > 0.02) drawGlow(gx, gy, this.tileCssPx * (2.7 + 0.12 * Math.sin(t * 5.3 + p.id) + 0.08 * Math.sin(t * 8.1)) * (0.5 + 0.5 * k), `rgba(255, 150, 70, ${(0.26 * k).toFixed(3)})`);
@@ -8730,6 +8890,7 @@ export class HybridDungeonRenderer {
     };
     if (tile === Tile.CoatBasin) tile = under(gx, gy);
     // Engeller ve sınav taşları zeminin üstüne ayrıca çizilir.
+    if (tile === Tile.Chasm && f.roomProps?.some((p) => p.kind === 'well' && p.x === gx && p.y === gy)) tile = Tile.Floor;
     if (tile === Tile.Chasm) {
       const pit = (tx: number, ty: number) => f.tiles[ty * f.width + tx] === Tile.Chasm;
       paintChasm(ctx, x, y, ts, { n: pit(gx, gy - 1), s: pit(gx, gy + 1), w: pit(gx - 1, gy), e: pit(gx + 1, gy) });
@@ -9490,11 +9651,18 @@ export class HybridDungeonRenderer {
     ctx.fillRect(x + 8, y + 22, 8, 2);
   }
 
-  private drawPixelBrazier(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, t: number, vis: boolean): void {
+  private drawPixelBrazier(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, t: number, vis: boolean, k = 1): void {
     ctx.fillStyle = '#141018'; ctx.fillRect(x + 9, y + 14, 6, 5);
     ctx.fillStyle = '#6e7b99'; ctx.fillRect(x + 10, y + 15, 4, 3);
-    if (!vis) return;
+    if (!vis || k <= 0.04) return;
     const fl = ((t * 8 + seed) | 0) % 2;
+    if (k < 1) {
+      // Alev fitilden büyür ya da fitile çekilir
+      const h = Math.max(1, Math.round(6 * k)), w = Math.max(2, Math.round(6 * k));
+      ctx.fillStyle = '#e85d2a'; ctx.fillRect(x + 12 - (w >> 1), y + 14 - h, w, h);
+      ctx.fillStyle = '#ffaa33'; ctx.fillRect(x + 11, y + 14 - Math.max(1, h - 1), 2, Math.max(1, h - 1));
+      return;
+    }
     ctx.fillStyle = '#e85d2a'; ctx.fillRect(x + 9, y + 8 - fl, 6, 6);
     ctx.fillStyle = '#ffaa33'; ctx.fillRect(x + 10, y + 7 - fl, 4, 6);
     ctx.fillStyle = '#fff5bd'; ctx.fillRect(x + 11, y + 8 - fl, 2, 3);

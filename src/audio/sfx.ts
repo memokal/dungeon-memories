@@ -1576,6 +1576,20 @@ class SoundEngine {
   }
   floorCrack(): void { for (let i = 0; i < 4; i++) this.sweep(2100 - i * 330, 800, 0.045, 0.10, i * 0.055, 2.0); this.tone('triangle', 150, 96, 0.16, 0.07, 0.02); }
   floorCollapse(): void { this.tone('sine', 120, 38, 0.55, 0.24); this.sweep(900, 110, 0.60, 0.20, 0, 0.7, 'lowpass'); for (let i = 0; i < 5; i++) this.sweep(1500 - i * 190, 420, 0.07, 0.08, 0.05 + i * 0.075, 1.6); }
+  /** Oluktaki taş: ağır sürtünme, iki tok vuruş */
+  wellRoll(): void { this.sweep(180, 330, 0.36, 0.26, 0, 1.0, 'lowpass'); this.sweep(1200, 620, 0.26, 0.05, 0.03, 1.8); this.tone('sine', 74, 50, 0.14, 0.16, 0.02); this.tone('sine', 66, 44, 0.16, 0.18, 0.24); }
+  /** Taş dibe oturur: boğuk gümbürtü ve yankısı */
+  wellBoom(): void { this.tone('sine', 70, 28, 0.62, 0.34); this.sweep(380, 70, 0.52, 0.20, 0, 0.7, 'lowpass'); this.tone('sine', 62, 30, 0.44, 0.10, 0.28); this.sweep(900, 300, 0.16, 0.05, 0.08, 1.4); }
+  /** Karanlık kat: bir esinti, uzakta sönen meşaleler */
+  lightsOut(): void { this.sweep(620, 130, 1.10, 0.13, 0, 0.7); for (let i = 0; i < 3; i++) this.sweep(3600, 1100, 0.16, 0.04 - i * 0.008, 0.18 + i * 0.24, 0.8); this.tone('sine', 98, 58, 1.0, 0.07, 0.3); }
+  /** Su basmış kat: kıyıya vuran ağır su, damlalar */
+  floodFloor(): void { this.sweep(260, 620, 0.55, 0.16, 0, 0.7, 'lowpass'); this.sweep(640, 200, 0.75, 0.14, 0.5, 0.7, 'lowpass'); for (let i = 0; i < 4; i++) this.tone('sine', 520 + ((i * 173) % 260), 880 + ((i * 97) % 220), 0.07, 0.045, 0.7 + i * 0.19); }
+  torchCatch(v = 1): void { this.sweep(500, 1900, 0.22, 0.13 * v, 0, 0.7); this.sweep(300, 180, 0.40, 0.10 * v, 0.08, 0.8, 'lowpass'); for (let i = 0; i < 3; i++) this.sweep(2600 + i * 400, 1500, 0.025, 0.06 * v, 0.12 + i * 0.07, 2.4); }
+  torchHiss(): void { this.sweep(5200, 1700, 0.50, 0.11, 0, 0.8); this.tone('sine', 190, 90, 0.18, 0.05); }
+  greatLight(): void { this.tone('sine', 92, 58, 0.70, 0.20); this.sweep(240, 1300, 0.55, 0.20, 0, 0.7); this.sweep(420, 210, 0.95, 0.14, 0.35, 0.8, 'lowpass'); for (let i = 0; i < 6; i++) this.sweep(2300 + ((i * 710) % 1500), 1200, 0.03, 0.06, 0.2 + i * 0.11, 2.4); }
+  /** Zincir gerilir, tunç kapak kopar */
+  plugPull(): void { for (let i = 0; i < 4; i++) { this.tone('square', 640 - i * 50, 420, 0.03, 0.03, i * 0.07); this.sweep(3200, 1800, 0.03, 0.06, i * 0.07, 4); } this.tone('triangle', 196, 88, 0.22, 0.22, 0.34); this.sweep(900, 240, 0.20, 0.16, 0.36, 0.8, 'lowpass'); }
+  floorDrain(dur: number): void { this.sweep(720, 150, dur, 0.24, 0, 0.7, 'lowpass'); this.sweep(2200, 620, dur * 0.9, 0.05, 0.06, 1); for (let i = 0; i < 7; i++) this.tone('sine', 140 + ((i * 67) % 120), 330 + ((i * 91) % 180), 0.10, 0.07, dur * (0.4 + i * 0.1)); }
   clanOath(): void { for (const d of [0, 0.34]) { this.tone('sine', 92, 40, 0.5, 0.30, d); this.sweep(300, 90, 0.3, 0.14, d, 0.7, 'lowpass'); } [196, 294, 392].forEach((f, i) => this.tone('triangle', f, f, 1.1, 0.07, 0.42 + i * 0.05)); }
   clanLeave(): void { this.sweep(1500, 220, 0.7, 0.13, 0, 0.8); this.tone('triangle', 220, 131, 0.6, 0.06, 0.06); }
   clanDone(proper: boolean): void { (proper ? [294, 392, 494, 587] : [294, 392]).forEach((f, i) => { this.tone('triangle', f, f, 0.5, 0.10, i * 0.11); this.tone('sine', f / 2, f / 2, 0.5, 0.08, i * 0.11); }); this.tone('sine', 98, 46, 0.4, 0.2); }

@@ -9,10 +9,11 @@ import { drawCoatBasin } from '../render/coatfx';
 import { drawFloatIcon, FloatIcon } from '../render/floatfx';
 import { drawClanEmblem, drawPlinth } from '../render/clanfx';
 import { drawRubble, drawSearchMark } from '../render/escapefx';
+import { drawDarkSign, drawFloodSign, drawFloorPlug, drawGreatBrazier, drawWell } from '../render/linkfx';
 import { drawCampfire, drawEyeGate, drawFlameGate, drawIronGate, drawLever, drawMirror, drawPlate, drawRuneStone, drawSarcophagus, drawWoodDoor, paintChasm } from '../render/trialfx';
 import { drawMoodSigns, LOW_HEAD, makeMoodView, MoodPart, poseMood } from '../render/moodfx';
 import { drawWeb } from '../render/lateMonsters';
-import { drawLidRune, drawMemoryAltar, drawSmelter, drawTwinPlate, drawValve } from '../render/biomefx';
+import { drawGateSign, drawLidRune, drawMemoryAltar, drawSmelter, drawTwinPlate, drawValve } from '../render/biomefx';
 
 type Ctx = CanvasRenderingContext2D;
 type Pic = (ctx: Ctx, s: number) => void;
@@ -60,7 +61,7 @@ const gate: Record<TrialId, Pic> = {
   chasm: (c, s) => paintChasm(c, 0, 0, s, { n: false, s: false, w: false, e: false }), eye: (c, s) => drawEyeGate(c, 0, 0, s, 0, 0, 0, 0.3, 0),
   mirror: (c, s) => drawMirror(c, 0, 0, s, 0, true),
   tomb: (c, s) => { drawSarcophagus(c, 0, 0, s, 0); drawLidRune(c, 0, 0, s, 1, 0); }, flood: (c, s) => drawValve(c, 0, 0, s, 0),
-  cast: (c, s) => drawSmelter(c, s * 0.12, s * 0.21, s * 0.78, 0.5, 1), twin: (c, s) => drawTwinPlate(c, 0, 0, s, true, 1), memory: (c, s) => drawMemoryAltar(c, s * 0.08, s * 0.12, s * 0.86, 0, 1),
+  cast: (c, s) => drawSmelter(c, s * 0.12, s * 0.21, s * 0.78, 0.5, 1), well: (c, s) => drawWell(c, 0, 0, s, 0, 0), twin: (c, s) => drawTwinPlate(c, 0, 0, s, true, 1), memory: (c, s) => drawMemoryAltar(c, s * 0.08, s * 0.12, s * 0.86, 0, 1),
 };
 
 /** Pişirilmemiş yemek: yalnız gölgesi görünür */
@@ -143,6 +144,14 @@ const pages = (recipes: readonly MealId[]): Page[] => [
     { pic: item('key_gold'), title: 'Altın Sandık', text: 'En az Mitril eşya ya da 2. seviye kitap. Anahtarı bir canavarın belinde, bir bekçinin başında ya da bir sınavın arkasında.' },
     { pic: item('chest_diamond'), title: 'Elmas Sandık', text: 'En az Ay Çeliği eşya ya da 3. seviye kitap. Çok nadir, yolu her seferinde başka.' },
     { pic: (c, s) => drawIronGate(c, 0, 0, s, 0.35), title: 'İçeride kalmak', text: 'Her engel içeriden açılır, kapana kısılmazsın.' },
+  ] },
+  { id: 'bag', title: 'Bağlı Katlar', rows: [
+    { pic: gate.well, title: 'Kuyu', text: 'Taşı oluğu boyunca iterek kuyuya düşür. Yerdeki oklar nereden iteceğini gösterir. Önündeki canavarı da sürükler.' },
+    { pic: (c, s) => { drawIronGate(c, 0, 0, s); drawGateSign(c, 0, 0, s, 'well', 0, 0); }, title: 'Kuyu Kapısı', text: 'Alt kattadır, levhası kuyunun tam altında. Taşı düşürdüysen kapı açık bekler. Düşürmediysen levhaya ağır bir eşya bırak.' },
+    { pic: drawDarkSign, title: 'Karanlık Kat', text: 'Meşaleler sönmüş, az görürsün. Karanlıkta durursan canavarlar da seni zor görür. Işıkta duranı herkes görür.' },
+    { pic: (c, s) => drawGreatBrazier(c, s * 0.16, s * 0.28, s * 0.68, 0.5, 1), title: 'Meşale ve Ulu Ocak', text: 'Dokununca yanar, ateş de yakar. Su meşaleyi söndürür. Ulu Ocak bütün katı aydınlatır ve haritaya işler.' },
+    { pic: drawFloodSign, title: 'Su Basmış Kat', text: 'Suda duran yakın darbeyi ağır yer; sen de, canavar da. Sen kuru tümsekte dur, o suda kalsın.' },
+    { pic: (c, s) => drawFloorPlug(c, 0, 0, s, 0, 0, 0), title: 'Tıkaç', text: 'Çekince katın bütün suyu boşalır, dipte kalan altın keseleri ortaya çıkar.' },
   ] },
   { id: 'bolge', title: 'Bölge Sınavları', rows: [
     { pic: gate.tomb, title: 'Mahzen: Mezar Kapısı', text: 'Kapının üstündeki işareti aklında tut. Lahitlerden aynı işaretli olanın içinde bir kol var. Ötekilerde ganimet de olabilir, iskelet de.' },

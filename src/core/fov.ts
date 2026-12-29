@@ -76,7 +76,8 @@ export function isWalkableTile(tile: Tile): boolean {
   );
 }
 
-export function computeFOV(floor: DungeonFloor, ox: number, oy: number, radius = 7): void {
+/** dark: karanlık katta near uzaklığından ötesi yalnız ışık varsa görünür */
+export function computeFOV(floor: DungeonFloor, ox: number, oy: number, radius = 7, dark?: { near: number; lit: Uint8Array }): void {
   const { width, height, tiles, visible, explored } = floor;
   visible.fill(0);
 
@@ -107,7 +108,7 @@ export function computeFOV(floor: DungeonFloor, ox: number, oy: number, radius =
       const distSq = (ix - ox) * (ix - ox) + (iy - oy) * (iy - oy);
       if (distSq > radius * radius + 1) break;
 
-      setVis(ix, iy);
+      if (!dark || distSq <= dark.near * dark.near + 1 || dark.lit[iy * width + ix]) setVis(ix, iy);
       if ((ix !== ox || iy !== oy) && (isOpaque(tiles[iy * width + ix] as Tile) || cloud?.has(iy * width + ix))) break;
     }
   }
