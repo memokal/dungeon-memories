@@ -1529,7 +1529,7 @@
   #loreToast span canvas { width: 20px; height: 20px; }
   .log-hist-row.info-row { border-left: 2px solid #8a7043; padding-left: 8px; }
   .log-hist-row .log-tag { color: #ffe299; font-weight: 700; margin-right: 4px; }
-  .tt-runes { display: flex; justify-content: center; gap: 16px; padding: 8px 0; }
+  .tt-runes { display: flex; justify-content: center; gap: 8px; padding: 8px 0; }
   .tt-runes div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .tt-runes canvas { width: 56px; height: 56px; }
   .tt-load { list-style: none; margin-top: 8px; border-top: 1px solid rgba(238, 243, 252, 0.12); padding-top: 8px; }
@@ -1821,6 +1821,9 @@
     transition: opacity 0.24s ease, transform 0.24s ease;
     cursor: pointer;
   }
+  .tut-ask { font-size: 13px; line-height: 1.45; color: #d2dcf0; }
+  .tip-card { background: linear-gradient(180deg, #181e30, #0b0e18); border: 1.5px solid var(--gold); border-radius: 6px; padding: 8px 11px; font-size: 11.5px; line-height: 1.38; color: #f4e6c6; }
+  .tip-card strong { color: var(--gold); }
   #tipToast.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
   #tipToast strong { color: var(--gold); }
 
@@ -2244,6 +2247,19 @@
       </div>
     </div>
 
+    <!-- ÖĞRETİCİ SORUSU: başlangıç eşyası seçilirken üstte açılır -->
+    <div class="overlay" id="tutorialOverlay" style="z-index:43;">
+      <div class="rpg-sheet" style="max-width:300px;" role="dialog" aria-labelledby="tutorialTitle">
+        <div class="sheet-head"><h2 id="tutorialTitle">Öğretici olsun mu?</h2></div>
+        <p class="tut-ask">Yeni bir şeyle karşılaşınca üstte böyle bir kart çıkar:</p>
+        <div class="tip-card"><strong>Sürpriz Saldırı:</strong> Seni görmeyen düşmana ilk vuruşun kritik vurur.</div>
+        <div class="act-grid">
+          <button class="ibtn" id="btnTutorialNo">Olmasın</button>
+          <button class="ibtn gold" id="btnTutorialYes">Olsun</button>
+        </div>
+      </div>
+    </div>
+
     <!-- JOURNAL / LOG HISTORY -->
     <div class="overlay" id="journalOverlay">
       <div class="rpg-sheet">
@@ -2300,6 +2316,7 @@
             <label class="vol-row"><span>Müzik</span><input type="range" id="volMusic" min="0" max="100" value="45"><span class="vol-pct" id="volMusicPct">45%</span></label>
           </div>
           <button class="menu-btn" id="btnDifficultyToggle">Zorluk: Normal</button>
+          <button class="menu-btn" id="btnTutorialToggle">Öğretici: Açık</button>
           <div class="ins-desc" style="padding:4px 2px;font-style:normal;">
             <strong>PC Kısayolları:</strong> WASD/Oklar · <strong>Shift</strong> (Hız Adımı) · Space (Bekle) · F (Ara) · G (Yerden Al) · 1–4 (Kemer) · Tab (Sekme) · I (Çanta) · P (Statlar).
           </div>

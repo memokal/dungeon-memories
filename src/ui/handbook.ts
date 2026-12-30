@@ -138,7 +138,7 @@ const pages = (recipes: readonly MealId[]): Page[] => [
     { pic: gate.flame, title: 'Sönmez Alev', text: 'Buz ya da su söndürür.' },
     { pic: gate.plate, title: 'Ağırlık Kapısı', text: 'Levhaya ağır bir silah ya da zırh bırak, kapı açık kalsın. Derin katlar daha ağırını ister.' },
     { pic: gate.lever, title: 'Kollu Kapı', text: 'Kolu katın başka bir odasında bul ve çek.' },
-    { pic: gate.runes, title: 'Rün Kapısı', text: 'Kitabedeki sırayı bul, taşlara o sırayla dokun.' },
+    { pic: gate.runes, title: 'Rün Kapısı', text: 'Kitabedeki sırayı bul, dört taşa o sırayla dokun. Yanlış taş canını yakar, her yanlışta daha çok; sesi de canavarları çeker.' },
     { pic: gate.chasm, title: 'Uçurum', text: 'Süzülerek geçilir. Üstünde süzülme biterse alt kata düşersin. İtilen düşman da düşer.' },
     { pic: gate.eye, title: 'Gözcü Kapı', text: 'Göz seni gördükçe kapalı kalır. Dumanla ya da ışıkla gözünü ört.' },
     { pic: gate.mirror, title: 'Ayna Odası', text: 'Dokununca ayna döner. Işığı kapının üstündeki kristale düşür.' },

@@ -1661,6 +1661,8 @@ export interface DungeonFloor {
 
 export interface GameState {
   version: number;
+  /** Metal zırhlar parça başına +1 malzeme payıyla hesaplandı (eski kayıtlarda yok) */
+  armorPerPiece?: boolean;
   difficulty: GameDifficulty;
   turn: number;
   alive: boolean;

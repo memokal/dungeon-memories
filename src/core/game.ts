@@ -13,6 +13,7 @@ import {
   createShuffledScrollSession,
   createSpellbookItem,
   createStarterItem,
+  regradeArmor,
   MASTERY_SPELLS,
   pickWantedBook,
   setWantedBook,
@@ -48,7 +49,7 @@ import { CLANS, FREE_CASTS, HOLD_RANGE, HOLD_TURNS, rollClanPair, SEAL_TURNS, VE
 import { ingredientOf, IngredientId, MEAL_LAST, MEALS, mealFrom, mealLines, mealOf } from './cooking';
 import { fullAffinity, KIND_LORE, loadLore, Lore, saveLore, SHIFTING } from './lore';
 import { HUSH_RADIUS, RARE_CHANCE, RARE_OF_BIOME, RARES, SKULL_BACK, SKULL_TURNS } from './rares';
-import { DIFFICULTY, HEAL_RAISE, HOOK_REST, MAGE_START_INT, potionHeal, restHeal, WALL_MUFFLE, type DifficultySpec } from './balance';
+import { DIFFICULTY, HEAL_RAISE, HOOK_REST, potionHeal, restHeal, runeShock, WALL_MUFFLE, type DifficultySpec } from './balance';
 import { DARK_ENEMY_SIGHT, DARK_REACH, DARK_SIGHT, FloorRule, lightMap, pushSpot, RULE_INFO, WADE_HIT, WELL_HINT, wellCells } from './links';
 import { BIOME_TRIALS, FloorTrial, isInsideVault, mirrorOf, mirrorSide, plateNeed, rollStagePlan, RUNE_NAMES, StagePlan, stepTwin, traceBeam, TRIAL_GATE, TRIAL_INFO, trialHint } from './trials';
 import { COAT_ROOMS, getFloorProfile, getRegionInfo, pickWeightedEnemy, rollCoatRooms, ROOM_REGISTRY, rollRunRooms, RunFloorPlan } from './rooms';
@@ -56,7 +57,7 @@ import {
   FLURRY_POWER, frontArc, getWeaponClassFromVisual, OVERFLOW_LOCK, OVERFLOW_TURNS, sideStep, SUNDER_PROT, WEAPON_SKILL_CATALOG,
 } from './weaponSkills';
 import { BLOOD_HEAL_SHARE, BLOOD_HP_COST, EMBER_SHARE, MOON_BONUS, OIL_TURNS, VENOM_SHARE, WEAPON_OILS } from './oils';
-import { clearSave, hasSeenTip, loadGame, markTipSeen, saveGame, updateRecords } from './save';
+import { clearSave, hasSeenTip, isTipMarked, loadGame, markTipSeen, saveGame, updateRecords } from './save';
 import { buildAllShowcaseItems, generateDummyRoom, generateTestArena, TEST_MONSTER_CELLS } from './testArena';
 import {
   AdjustableStatKey,
@@ -342,6 +343,7 @@ export class GameEngine {
   constructor(existingState?: GameState | null) {
     if (existingState && existingState.alive) {
       this.state = existingState;
+      if (!this.state.armorPerPiece) { regradeArmor(this.state); this.state.armorPerPiece = true; }
       this.adoptOldKnowledge();
       for (const d of this.state.floor.oneWayDoors ?? []) this.dropBolt(d.x, d.y);
       const seats = new Set(this.folkHere.map((n) => n.bodyId));
@@ -398,7 +400,7 @@ export class GameEngine {
     const before = lore.met.length + lore.known.length;
     for (const k of Object.keys(KIND_LORE) as EnemyKind[]) {
       const hits = Object.entries(disc[k] ?? {});
-      if ((hits.length || hasSeenTip(`kind_${k}`)) && !lore.met.includes(k)) lore.met.push(k);
+      if ((hits.length || isTipMarked(`kind_${k}`)) && !lore.met.includes(k)) lore.met.push(k);
       if (hits.some(([, v]) => (v ?? 0) > 1) && !lore.known.includes(k)) lore.known.push(k);
       if (hits.length) lore.tried[k] = { ...lore.tried[k], ...disc[k] };
     }
@@ -615,6 +617,7 @@ export class GameEngine {
 
     const state: GameState = {
       version: 23,
+      armorPerPiece: true,
       difficulty,
       turn: 1,
       alive: true,
@@ -632,7 +635,7 @@ export class GameEngine {
         xp: 0,
         nextXp: 12,
         str: 1,
-        int: learnedSpells.length && !isSandboxFloor ? MAGE_START_INT : 1,
+        int: 1,
         agi: 1,
         statPoints: 0,
         statOffsets: {},
@@ -2275,18 +2278,21 @@ export class GameEngine {
     if (t.open) return false;
     const runes = (this.state.floor.roomProps ?? []).filter((p) => p.kind === 'trial_rune' && p.trial === prop.trial);
     const good = order[t.progress ?? 0] === prop.rune;
-    this.emit({ type: 'trial_rune', phase: 'hero', ...at, rune: prop.rune, good });
     if (good) {
+      this.emit({ type: 'trial_rune', phase: 'hero', ...at, rune: prop.rune, good });
       prop.used = true;
       t.progress = (t.progress ?? 0) + 1;
       if (t.progress >= order.length) this.openTrialGate(t);
       else this.addLog(`${RUNE_NAMES[prop.rune ?? 0]} rünü yandı (${t.progress}/${order.length}).`, 'good');
     } else {
+      const missed = t.missed ?? 0, dmg = Math.max(1, Math.round(this.state.hero.maxHp * runeShock(missed)));
       t.progress = 0;
+      t.missed = missed + 1;
       for (const r of runes) r.used = false;
-      const dmg = randInt(2, 4);
+      this.emit({ type: 'trial_rune', phase: 'hero', ...at, rune: prop.rune, good, value: dmg });
+      this.addLog(`Yanlış taş. Rünler söndü ve seni çarptı (-${dmg} Can). Bir dahaki daha sert çarpar.`, 'danger');
       this.applyRawHpLoss(dmg, 'Rün Çarpması', false);
-      this.addLog(`Yanlış sıra. Rünler söndü ve seni çarptı (-${dmg} Can).`, 'danger');
+      this.emitNoise(prop.x, prop.y, 6 + missed);
     }
     return true;
   }
@@ -5498,12 +5504,14 @@ export class GameEngine {
       || (f.merchant?.x === x && f.merchant.y === y) || (f.weaponMaster?.x === x && f.weaponMaster.y === y) || (f.emberVents ?? []).some((v) => v.x === x && v.y === y);
     return queue.filter((c) => plain.has(this.getTile(c.x, c.y)) && !busy(c.x, c.y)).map((c) => {
       // Çevredeki sekiz kare halka gibi gezilir: yürünür kareler tek parçaysa bu kare kapanınca yol kesilmez
-      const ring = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]].map(([dx, dy]) => {
+      const around = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]].map(([dx, dy]) => {
         const t = this.getTile(c.x + dx, c.y + dy);
-        return isWalkableTile(t) && t !== Tile.StairsDown && t !== Tile.TrapHidden && !props.has((c.y + dy) * f.width + c.x + dx) ? t : -1;
+        return { t: isWalkableTile(t) ? t : -1, clear: t !== Tile.StairsDown && t !== Tile.TrapHidden && !props.has((c.y + dy) * f.width + c.x + dx) };
       });
-      let parts = 0;
-      for (let i = 0; i < 8; i++) if (ring[i] !== -1 && ring[(i + 7) % 8] === -1 && (i % 2 === 0 || ring[(i + 1) % 8] !== -1)) parts++;
+      const ring = around.map((q) => (q.clear ? q.t : -1));
+      const split = (r: number[]) => r.filter((t, i) => t !== -1 && r[(i + 7) % 8] === -1 && (i % 2 === 0 || r[(i + 1) % 8] !== -1)).length;
+      // Tuzaklı ya da eşyalı kare de geçittir: tek yol oradan geçiyorsa önü kapatılmaz
+      const parts = Math.max(split(ring), split(around.map((q) => q.t)));
       const away = Math.max(Math.abs(c.x - f.spawnX), Math.abs(c.y - f.spawnY)) > 1, wide = away && ring.every((t) => t !== -1 && t !== Tile.DoorClosed && t !== Tile.DoorOpen);
       return { ...c, d: dist.get(c.y * f.width + c.x)!, wide, open: away && (wide || (parts === 1 && !ring.includes(Tile.DoorClosed) && !ring.includes(Tile.DoorOpen))) };
     });
@@ -5577,10 +5585,10 @@ export class GameEngine {
           if (i === 0) en.state = 'sleeping';
         });
         this.addLog(`${CLANS[rival].name} kasasını bu katta saklıyor.`, 'memory');
-      } else this.setUpDen(rival, s, near(s.x, s.y, 3));
+      } else this.setUpDen(rival, s, near(s.x, s.y, 24));
     } else if (depth === 24 && spots.length) {
       // Lideri aramadıysan o seni son kapının önünde bekler
-      this.setUpDen(rival, spots[0], near(spots[0].x, spots[0].y, 3));
+      this.setUpDen(rival, spots[0], near(spots[0].x, spots[0].y, 24));
     } else if (Math.random() < CLAN_PATROL) {
       const at = ground.filter((g) => g.d >= 10).sort(() => Math.random() - 0.5)[0];
       if (!at) return;
@@ -5590,12 +5598,14 @@ export class GameEngine {
     }
   }
 
-  private setUpDen(rival: ClanId, s: { x: number; y: number }, by: Array<{ x: number; y: number }>): void {
+  private setUpDen(rival: ClanId, s: { x: number; y: number }, by: Array<{ x: number; y: number; open: boolean }>): void {
     const en = this.spawnClan(rival, s.x, s.y, 'leader');
     en.name = CLANS[rival].leader;
     en.allyGroup = 'clan_den';
-    by.forEach((g, i) => {
-      if (i === 0) { this.putClanProp('clan_flag', rival, g.x, g.y).used = true; return; }
+    // Sancak dikilir ve üstünden geçilmez: yolu kesmeyen bir kare yoksa hiç dikilmez
+    const flag = by.find((g) => g.open);
+    if (flag) this.putClanProp('clan_flag', rival, flag.x, flag.y).used = true;
+    by.filter((g) => g !== flag).slice(0, 2).forEach((g) => {
       const m = this.spawnClan(rival, g.x, g.y);
       m.post = { x: g.x, y: g.y };
       m.allyGroup = 'clan_den';

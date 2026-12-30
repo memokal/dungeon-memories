@@ -23,6 +23,8 @@ export interface FloorTrial {
   /** Rün sınavı: basılacak sıra ve kaçının doğru basıldığı */
   order?: number[];
   progress?: number;
+  /** Kaç yanlış taşa basıldığı: her yanlış bir öncekinden sert çarpar */
+  missed?: number;
   /** Gözcü Kapı: göz kamaştı, kaç tur göremez */
   blind?: number;
   /** Ağırlık Kapısı: levhanın istediği yük (eski kayıtlarda yok) */
@@ -62,14 +64,16 @@ export const TRIAL_GATE: Record<TrialId, Tile> = {
 /** Levhayı basılı tutan en az yük */
 export const plateNeed = (t: FloorTrial): number => t.need ?? 6;
 
-export const RUNE_NAMES = ['Ay', 'Göz', 'Alev', 'Dal', 'Dalga'];
+export const RUNE_NAMES = ['Ay', 'Yıldız', 'Alev', 'Dal', 'Dalga'];
+/** Rün Kapısı'nda basılacak taş sayısı: dört taşın yirmi dört sırası var, deneyerek bulmak pahalı */
+export const RUNE_COUNT = 4;
 
 export const TRIAL_INFO: Record<TrialId, { name: string; hint: string; solved: string }> = {
   barricade: { name: 'Av Kulübesi', hint: 'Av Kulübesi: Kapısı odun. Ateş yakar, balta kırar. Korudaki kütükte bir balta, katın başka bir yerinde bir Ateş İksiri var.', solved: 'Kulübenin kapısı yandı.' },
   flame: { name: 'Sönmez Alev', hint: 'Sönmez Alev: Buz ya da su söndürür. Bu katta bir Buz İksiri var.', solved: 'Alev söndü, yol açık.' },
   plate: { name: 'Ağırlık Kapısı', hint: 'Ağırlık Kapısı: Yerdeki levhaya basınca kalkar, inince kapanır. Üstüne ağır bir silah ya da zırh bırak.', solved: 'Levha basılı kaldı, kapı açık.' },
   lever: { name: 'Kollu Kapı', hint: 'Kollu Kapı: Bu kapıyı açan kol katın başka bir odasında.', solved: 'Uzakta bir kapı gıcırdayarak kalktı.' },
-  runes: { name: 'Rün Kapısı', hint: 'Rün Kapısı: Üç rün taşına doğru sırayla dokun. Sıra bu kattaki bir kitabede yazılı.', solved: 'Rünler sırayla yandı, kapı açık.' },
+  runes: { name: 'Rün Kapısı', hint: 'Rün Kapısı: Rün taşlarına doğru sırayla dokun. Sıra bu kattaki bir kitabede yazılı. Yanlış taş çarpar, her seferinde daha sert.', solved: 'Rünler sırayla yandı, kapı açık.' },
   chasm: { name: 'Uçurum', hint: 'Uçurum: Yalnız süzülerek geçilir. Karşıya varınca bir köprü yükselir. Bu katta bir Süzülme İksiri var.', solved: 'Derinden bir taş köprü yükseldi.' },
   eye: { name: 'Gözcü Kapı', hint: 'Gözcü Kapı: Göz seni gördükçe kapanır, görmeyince açılır. Bu katta bir Duman İksiri var.', solved: 'Göz seni kaybetti, kapı aralandı.' },
   mirror: { name: 'Ayna Odası', hint: 'Ayna Odası: Dokununca ayna döner. Işığı kapının üstündeki kristale düşür.', solved: 'Kristal parladı, kapı açıldı.' },

@@ -32,14 +32,13 @@ import {
   SCROLL_GLYPH_LABELS,
   SCROLL_EFFECT_INFO,
   SCROLL_DROP_WEIGHTS,
-  ACTIVE_SCROLL_EFFECTS,
   CURSE_INFO,
   WEAPON_CURSES,
   GEAR_CURSES,
   DEPTH_LOOT_BANDS,
   computeWeaponGrip,
   isSpearVisual,
-  getArmorPieceMaterialBonus,
+  getArmorMaterialBonus,
   getMaterialWeightBonus,
   getWeaponEffectiveWeight,
 } from './src/core/dungeon.ts';
@@ -70,14 +69,13 @@ window.__DM_REPORT__ = {
   SCROLL_GLYPH_LABELS,
   SCROLL_EFFECT_INFO,
   SCROLL_DROP_WEIGHTS,
-  ACTIVE_SCROLL_EFFECTS,
   CURSE_INFO,
   WEAPON_CURSES,
   GEAR_CURSES,
   DEPTH_LOOT_BANDS,
   computeWeaponGrip,
   isSpearVisual,
-  getArmorPieceMaterialBonus,
+  getArmorMaterialBonus,
   getMaterialWeightBonus,
   getWeaponEffectiveWeight,
 };
@@ -442,9 +440,9 @@ const {
   WEAPON_CATALOG, METAL_ARMOR_CATALOG, THEME_ARMOR_CATALOG, TRINKET_CATALOG,
   RING_VISUALS, RING_VISUAL_LABELS, NECKLACE_VISUALS, NECKLACE_VISUAL_LABELS,
   RING_PASSIVE_CATALOG, NECKLACE_PASSIVE_CATALOG, SPELLBOOK_CATALOG,
-  BOOK_TIER_LABELS, SCROLL_GLYPHS, SCROLL_GLYPH_LABELS, SCROLL_EFFECT_INFO, SCROLL_DROP_WEIGHTS, ACTIVE_SCROLL_EFFECTS,
+  BOOK_TIER_LABELS, SCROLL_GLYPHS, SCROLL_GLYPH_LABELS, SCROLL_EFFECT_INFO, SCROLL_DROP_WEIGHTS,
   CURSE_INFO, WEAPON_CURSES, GEAR_CURSES, DEPTH_LOOT_BANDS,
-  computeWeaponGrip, isSpearVisual, getArmorPieceMaterialBonus, getMaterialWeightBonus, getWeaponEffectiveWeight,
+  computeWeaponGrip, isSpearVisual, getArmorMaterialBonus, getMaterialWeightBonus, getWeaponEffectiveWeight,
 } = window.__DM_REPORT__;
 
 function formatBonusSummary(it) {
@@ -548,10 +546,10 @@ const WEAPON_GROUPS = WEAPON_CLASS_DEFS.map((cls) => ({
 }));
 
 const METAL_SET_META = [
-  { id: 'chain',   name: 'Örme Zincir Seti',  tierTag: 'Hafif 1 · 9 Yük',  badge: 'Bronz+ (-3)',     minQuality: -3, heroWeapon: 'runeblade',        breakpoint: 'Yay (4) zar zor 1 vurur · Kılıç/Balta rahat deler', themeDesc: 'Hafif Metal 1 (en hafif metal): Bronz toplam 3 Sabit Koruma (1/1/1) · 9 Yük (2/5/2). Her malzeme kademesinde +1 (3 → 9).' },
-  { id: 'scale',   name: 'Pullu Öncü Seti',   tierTag: 'Hafif 2 · 11 Yük', badge: 'Çelik+ (-1)',     minQuality: -1, heroWeapon: 'dagger_assassin',  breakpoint: 'Yay (4) tam ENGELLENDİ · Kılıç/Balyoz/Balta deler', themeDesc: 'Hafif Metal 2 (ağır hafif): Bronz 4 Sabit Koruma (1/2/1 · Çelik 6 → Yeşimtaşı 10) · 11 Yük (3/5/3).' },
-  { id: 'plate',   name: 'Şövalye Plaka Seti',tierTag: 'Ağır 1 · 16 Yük',  badge: 'Demir+ (-2)',     minQuality: -2, heroWeapon: 'greatsword',       breakpoint: 'Yay/Asa/Mızrak (4–6) tam ENGELLENDİ · Balyoz/Balta kırar', themeDesc: 'Ağır Metal 1 (dengeli ağır): Bronz 6 Sabit Koruma (2/3/1 · Demir 7 → Yeşimtaşı 12) · 16 Yük (4/8/4).' },
-  { id: 'bastion', name: 'Kale Muhafızı Seti',tierTag: 'Ağır 2 · 21 Yük',  badge: 'Ay Çeliği+ (+1)', minQuality: 1,  heroWeapon: 'battleaxe_double', breakpoint: 'Kılıç (8) dâhil tam ENGELLENDİ · Balyoz/Balta/Zırh Delme/Büyü gerekir', themeDesc: 'Ağır Metal 2 (en ağır zirve): Bronz 8 Sabit Koruma (2/4/2 · Ay Çeliği 12 → Yeşimtaşı 14) · 21 Yük (6/9/6).' },
+  { id: 'chain',   name: 'Örme Zincir Seti',  tierTag: 'Hafif 1 · 9 Yük',  badge: 'Bronz+ (-3)',     minQuality: -3, heroWeapon: 'runeblade',        breakpoint: 'Yay (4) zar zor 1 vurur · Kılıç/Balta rahat deler', themeDesc: 'Hafif Metal 1 (en hafif metal): Bronz toplam 3 Sabit Koruma (1/1/1) · 9 Yük (2/5/2). Her malzeme kademesinde parça başına +1 (3 → 21).' },
+  { id: 'scale',   name: 'Pullu Öncü Seti',   tierTag: 'Hafif 2 · 11 Yük', badge: 'Çelik+ (-1)',     minQuality: -1, heroWeapon: 'dagger_assassin',  breakpoint: 'Yay (4) tam ENGELLENDİ · Kılıç/Balyoz/Balta deler', themeDesc: 'Hafif Metal 2 (ağır hafif): Bronz 4 Sabit Koruma (1/2/1 · Çelik 10 → Yeşimtaşı 22) · 11 Yük (3/5/3).' },
+  { id: 'plate',   name: 'Şövalye Plaka Seti',tierTag: 'Ağır 1 · 16 Yük',  badge: 'Demir+ (-2)',     minQuality: -2, heroWeapon: 'greatsword',       breakpoint: 'Yay/Asa/Mızrak (4–6) tam ENGELLENDİ · Balyoz/Balta kırar', themeDesc: 'Ağır Metal 1 (dengeli ağır): Bronz 6 Sabit Koruma (2/3/1 · Demir 9 → Yeşimtaşı 24) · 16 Yük (4/8/4).' },
+  { id: 'bastion', name: 'Kale Muhafızı Seti',tierTag: 'Ağır 2 · 21 Yük',  badge: 'Ay Çeliği+ (+1)', minQuality: 1,  heroWeapon: 'battleaxe_double', breakpoint: 'Kılıç (8) dâhil tam ENGELLENDİ · Balyoz/Balta/Zırh Delme/Büyü gerekir', themeDesc: 'Ağır Metal 2 (en ağır zirve): Bronz 8 Sabit Koruma (2/4/2 · Ay Çeliği 20 → Yeşimtaşı 26) · 21 Yük (6/9/6).' },
 ];
 const KIND_TO_SLOT = { head: 'Kafa', body: 'Gövde', boots: 'Ayakkabı' };
 const METAL_ARMOR_SETS = METAL_SET_META.map((s) => ({
@@ -560,7 +558,7 @@ const METAL_ARMOR_SETS = METAL_SET_META.map((s) => ({
     ...p,
     slot: KIND_TO_SLOT[p.kind],
     source: p.minQuality >= 1 ? 'Ay Çeliği+ · Kilitli Sandık' : p.minQuality >= -1 ? 'Çelik+ · Sandıklar' : p.minQuality >= -2 ? 'Demir+ · Sandıklar' : 'Genel Ganimet · Sandıklar',
-    role: \`\${p.desc} (Bronz \${p.prot} Sabit Koruma · \${p.weight} Yük · Set her malzeme kademesinde +1 artar.)\`,
+    role: \`\${p.desc} (Bronz \${p.prot} Sabit Koruma · \${p.weight} Yük · Her malzeme kademesinde +1 artar.)\`,
   })),
 }));
 
@@ -607,7 +605,7 @@ const OTHER_GROUPS = [
   {
     title: 'Kadim Sembollü Parşömenler (6 Sembol · 6 Aktif Etki)',
     subtitle: 'Her yeni oyunda 6 kadim sembol rastgele atanır · Büyü gücü gerekmez · Lanetli & Temizleyici etkiler',
-    items: ACTIVE_SCROLL_EFFECTS.map((eff, i) => {
+    items: Object.keys(SCROLL_EFFECT_INFO).map((eff, i) => {
       const info = SCROLL_EFFECT_INFO[eff];
       const glyph = SCROLL_GLYPHS[i];
       return {
@@ -1095,13 +1093,13 @@ function renderMetalArmorSection(root) {
   sec.innerHTML = \`
     <div class="sec-banner">
       <h2>Savaşçı Metal Zırh Setleri — Sabit Koruma (4 Set · 7 Kademeli Zincir)</h2>
-      <span>Seçili Malzeme: <strong style="color:\${mNow.badgeColor}">\${mNow.name}</strong> · Zar yok: yazan Koruma her vuruştan net düşer · Malzeme başına set +1</span>
+      <span>Seçili Malzeme: <strong style="color:\${mNow.badgeColor}">\${mNow.name}</strong> · Zar yok: yazan Koruma her vuruştan net düşer · Malzeme başına parça +1</span>
     </div>
     <div class="rule-bar">
       <strong>Sabit Koruma Dengesi:</strong>
       <span class="rule-chip gd">Rastgele 0–N Zarı Yok (Net Sabit Koruma)</span>
       <span class="rule-chip cy">Bronz Set Toplamları: Örme Zincir 3 · Pullu Öncü 4 · Şövalye Plaka 6 · Kale Muhafızı 8</span>
-      <span class="rule-chip">Aynı kademede silah tavanlarıyla (4..12) 1:1 ölçeklenir (+1 Silah / +1 Set)</span>
+      <span class="rule-chip">Her kademe silaha da her zırh parçasına da +1 verir</span>
     </div>
   \`;
 
@@ -1123,7 +1121,7 @@ function renderMetalArmorSection(root) {
     const totalW = set.pieces.reduce((a, b) => a + b.weight, 0);
     const baseSplit = set.pieces.map((p) => p.prot).join('/');
     const cells = MATERIAL_TIERS.map((q) => {
-      const tot = set.pieces.reduce((sum, p) => sum + p.prot + getArmorPieceMaterialBonus(p.kind, q), 0);
+      const tot = set.pieces.reduce((sum, p) => sum + p.prot + getArmorMaterialBonus(q), 0);
       const isTheo = q < set.minQuality;
       const cls = ['matrix-cell', isTheo ? 'theo' : '', q === previewQ ? 'sel-col' : ''].filter(Boolean).join(' ');
       return \`<td class="\${cls}">\${tot}</td>\`;
@@ -1164,7 +1162,7 @@ function renderMetalArmorSection(root) {
     const totalW = set.pieces.reduce((a, b) => a + b.weight, 0);
     let setProt = 0;
     for (const p of set.pieces) {
-      setProt += p.prot + getArmorPieceMaterialBonus(p.kind, previewQ);
+      setProt += p.prot + getArmorMaterialBonus(previewQ);
     }
     const isTheoSet = previewQ < set.minQuality;
 
@@ -1201,7 +1199,7 @@ function renderMetalArmorSection(root) {
 
     const pWrap = card.querySelector('.set-pieces');
     for (const p of set.pieces) {
-      const val = p.prot + getArmorPieceMaterialBonus(p.kind, previewQ);
+      const val = p.prot + getArmorMaterialBonus(previewQ);
       const row = document.createElement('div');
       row.className = 'piece-row';
       row.innerHTML = \`
@@ -1225,7 +1223,7 @@ function renderMetalArmorSection(root) {
       row.addEventListener('click', () => {
         const minMat = ITEM_MATERIALS[getQualityMaterial(p.minQuality)];
         const allTiers = MATERIAL_TIERS.map((q) => {
-          const bn = getArmorPieceMaterialBonus(p.kind, q);
+          const bn = getArmorMaterialBonus(q);
           return \`\${ITEM_MATERIALS[getQualityMaterial(q)].name}: \${p.prot + bn}\`;
         }).join(' · ');
         openRoleModal({

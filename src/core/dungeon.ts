@@ -16,7 +16,7 @@ import {
 import { WEAPON_OIL_IDS, WEAPON_OILS } from './oils';
 import { DIFFICULTY, HEAL_STOCK, healPrice } from './balance';
 import { applyFloorRule, placeWell } from './links';
-import { bounceDir, carveTrialVault, DIRS, BIOME_TRIALS, FloorChestPlan, FloorTrial, mirrorOf, plateNeed, rollStagePlan, RUNE_NAMES, solveTwin, TRIAL_GATE, TRIAL_POTION } from './trials';
+import { bounceDir, carveTrialVault, DIRS, BIOME_TRIALS, FloorChestPlan, FloorTrial, mirrorOf, plateNeed, rollStagePlan, RUNE_COUNT, RUNE_NAMES, solveTwin, TRIAL_GATE, TRIAL_POTION } from './trials';
 import {
   ChestTier,
   DungeonFloor,
@@ -904,15 +904,25 @@ const METAL_ARMOR_VISUALS = new Set<VisualStyleId>([
   'helm_bastion', 'body_bastion', 'boots_bastion',
 ]);
 
-/**
- * Distributes the Set-level +1/+1 per material tier cleanly across the 3 armor slots:
- *   Body (+1 at Demir & Ay Çeliği), Head (+1 at Çelik & Adamantium), Boots (+1 at Mitril & Yeşimtaşı).
- *   -> Full 3-piece set ALWAYS scales by EXACTLY +1/+1 per tier (+0/+0 Bronz .. +6/+6 Yeşimtaşı), matching weapons 1-to-1!
- */
-export function getArmorPieceMaterialBonus(kind: 'head' | 'body' | 'boots', quality: ItemQuality): number {
-  const step = Math.max(0, quality + 3);
-  const slotOffset = kind === 'body' ? 2 : kind === 'head' ? 1 : 0;
-  return Math.floor((step + slotOffset) / 3);
+/** Zırh parçasının malzeme payı: Bronz 0, her kademede +1 (Yeşimtaşı +6). Silahla aynı kural, her parça kendi başına. */
+export function getArmorMaterialBonus(quality: ItemQuality): number {
+  return Math.max(0, quality + 3);
+}
+
+/** Eski kural payı üç parçaya bölüyordu: Çelik ile Mitril gövde aynı korumayı veriyordu. */
+function getSplitArmorBonus(kind: Item['kind'], quality: ItemQuality): number {
+  return Math.floor((Math.max(0, quality + 3) + (kind === 'body' ? 2 : kind === 'head' ? 1 : 0)) / 3);
+}
+
+/** Eski kayıttaki bütün metal zırhları (çanta, yer, sandık, tüccar, canavar üstü) yeni malzeme payına geçirir. */
+export function regradeArmor(node: unknown): void {
+  if (!node || typeof node !== 'object') return;
+  const it = node as Partial<Item>;
+  if (it.visual && it.quality !== undefined && it.prot !== undefined && METAL_ARMOR_VISUALS.has(it.visual)) {
+    it.prot += getArmorMaterialBonus(it.quality) - getSplitArmorBonus(it.kind!, it.quality);
+    return;
+  }
+  for (const v of Object.values(node)) regradeArmor(v);
 }
 
 /**
@@ -931,7 +941,7 @@ export function getWeaponEffectiveWeight(baseWeight: number, quality: ItemQualit
 /**
  * Applies 7-tier Material & Quality (-3 Bronz .. +3 Yeşimtaşı) onto:
  *  - ALL Weapons (+1/+1 min–max damage per material step from Bronz -3, plus +1 weight per tier at +1/+2/+3!)
- *  - ALL 4 Warrior Metal Armor Sets (+1/+1 SET TOTAL per material step distributed Body -> Head -> Boots!)
+ *  - ALL 4 Warrior Metal Armor Sets (+1 Koruma per material step on EVERY piece)
  *  - Non-metal themed sets (Gezgin, Yıldız, Cübbe, Gece, Gündüz) & Trinkets stay independent!
  */
 export function applyQualityToItem(item: Item, q: ItemQuality): Item {
@@ -968,8 +978,7 @@ export function applyQualityToItem(item: Item, q: ItemQuality): Item {
 
   if (step === 0) return item;
   if (item.prot !== undefined && (item.kind === 'head' || item.kind === 'body' || item.kind === 'boots')) {
-    const bonus = getArmorPieceMaterialBonus(item.kind, clampedQ);
-    item.prot = Math.max(0, item.prot + bonus);
+    item.prot += getArmorMaterialBonus(clampedQ);
   }
   return item;
 }
@@ -3047,7 +3056,7 @@ export function generateFloor(
     }
     if (t.id === 'runes') {
       if (!host) return false;
-      const picks = RUNE_NAMES.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, 3);
+      const picks = RUNE_NAMES.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, RUNE_COUNT);
       const stones = picks.map(() => stoneSpot(host, front));
       const tablet = far.map((r) => ({ r, sp: null as { x: number; y: number } | null }))
         .find((c) => (c.sp = stoneSpot(c.r)) !== null)?.sp;

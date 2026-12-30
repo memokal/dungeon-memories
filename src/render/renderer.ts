@@ -14,7 +14,7 @@ import { INGREDIENTS, MEALS } from '../core/cooking';
 import { BASIN_GLOW, drawCoatBasin, drawPoisonOverlay, fxDrawIn, fxOilHit } from './coatfx';
 import { WEAPON_OILS } from '../core/oils';
 import { doorLeaf, drawDoorCracks, drawDoorGashes, drawHideGrass, drawLockKey, drawPillarCrack, drawRubble, drawSearchMark, drawStump, fxPillarFall, fxRubbleBurst, PILLAR_FALL_HIT } from './escapefx';
-import { drawBeam, drawBloodSeal, drawCampfire, drawCrystal, drawEyeGate, drawFlameGate, drawHutRoof, drawIronGate, drawLamp, drawLever, drawMirror, drawPlate, drawRuneStone, drawSarcophagus, drawTablet, drawWoodDoor, fxBloodPrice, fxGate, fxShardJoin, paintChasm, paintLogWall } from './trialfx';
+import { drawBeam, drawBloodSeal, drawCampfire, drawCrystal, drawEyeGate, drawFlameGate, drawHutRoof, drawIronGate, drawLamp, drawLever, drawMirror, drawPlate, drawRuneStone, drawSarcophagus, drawTablet, drawWoodDoor, fxBloodPrice, fxGate, fxRuneShock, fxShardJoin, paintChasm, paintLogWall, RUNE_SHOCK_AT } from './trialfx';
 import {
   drawCorrosion, drawDrips, drawUpdraft, FilmLayer, fxAwaken, fxCook, fxCorrode, fxFlashBurst, fxLiftOff, fxLightBounce, fxMapReveal, fxMorph, fxSpray, fxWindSweep, liftOffset,
 } from './filmfx';
@@ -1543,7 +1543,7 @@ export class HybridDungeonRenderer {
         sfx.dipWeapon('blood');
       } else if (ev.type === 'shard_join') {
         this.addFx(fxShardJoin(ev.x, ev.y, ev.value === 3));
-        this.schedule(0.3, () => sfx.runeTouch(true, ev.value === 3 ? 4 : 1));
+        this.schedule(0.3, () => sfx.runeTouch(ev.value === 3 ? 4 : 1));
       } else if (ev.type === 'door_lock') {
         const key = `${ev.x},${ev.y}`;
         this.heroInteractTimer = 0.24;
@@ -1938,8 +1938,23 @@ export class HybridDungeonRenderer {
       } else if (ev.type === 'trial_lever') {
         sfx.leverPull();
       } else if (ev.type === 'trial_rune') {
-        if (!ev.good) this.runeShake = 0.35;
-        sfx.runeTouch(!!ev.good, ev.rune ?? 0);
+        this.heroInteractTimer = 0.24;
+        if (ev.good) { sfx.runeTouch(ev.rune ?? 0); continue; }
+        // Boşalan akım kahramana RUNE_SHOCK_AT anında varır: sayı, sarsıntı ve irkilme o anda
+        const dmg = ev.value ?? 1, share = dmg / Math.max(1, state.hero.maxHp), hard = Math.min(1, Math.max(0, (share - 0.2) / 0.5));
+        const hx = state.hero.x, hy = state.hero.y;
+        this.addFx(fxRuneShock(ev.x, ev.y, hx, hy, ev.rune ?? 0, hard));
+        sfx.runeShock(hard);
+        this.schedule(RUNE_SHOCK_AT, () => {
+          this.runeShake = 0.35;
+          sfx.heroHurt();
+          this.heroFlashTimer = 0.06;
+          this.heroReact = { kind: 'crush', age: 0, dur: 0.34, dir: Math.sign(hx - ev.x) || -(state.hero.facing ?? 1), mag: 1 + hard * 0.6 };
+          this.damageVignette = Math.max(this.damageVignette, 0.34 + 0.24 * hard);
+          this.triggerShake(0, 1, 2 + 2.6 * hard, 0.12);
+          this.spawnBurst(hx + 0.5, hy + 0.45, '#ffb466', 5 + Math.round(7 * hard));
+          this.pushFloat({ x: hx + 0.5, y: hy + 0.1, text: `-${dmg}`, color: '#ff5470', age: 0, duration: 0.95 });
+        });
       } else if (ev.type === 'item_burn' && ev.itemVisual) {
         this.addFx(fxPaperBurn(ev.x, ev.y, ev.itemVisual, worldAt));
         this.schedule(worldAt, () => sfx.paperBurn());
@@ -4067,7 +4082,7 @@ export class HybridDungeonRenderer {
         this.spawnBurst(ev.x + 0.5, ev.y + 0.5, '#7ef4ff', 14);
       } else if (ev.type === 'death') {
         // 1.5s Hero Death Choreography (2.4): pause -> drop to knees & weapon falls -> lantern dims -> death overlay!
-        const startDelay = Math.max(0.08, enemyPhaseDelay + lastSlot + 0.20);
+        const startDelay = Math.max(events.some((q) => q.type === 'trial_rune') ? RUNE_SHOCK_AT + 0.14 : 0.08, enemyPhaseDelay + lastSlot + 0.20);
         const deathGear = this.getHeroVisualGear(state);
         const deathFacing = state.hero.facing ?? 1;
         this.heroDeathAnim = {

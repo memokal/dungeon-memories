@@ -1646,9 +1646,18 @@ class SoundEngine {
     this.sweep(900, 420, 0.14, 0.09, 0, 2);
     this.tone('triangle', 240, 95, 0.10, 0.18, 0.14);
   }
-  runeTouch(good: boolean, rune: number): void {
-    if (good) { const f = [392, 440, 523, 587, 659][rune] ?? 440; this.tone('sine', f, f, 0.40, 0.14); this.tone('triangle', f * 2, f * 2, 0.24, 0.05, 0.03); }
-    else { this.tone('sawtooth', 160, 70, 0.26, 0.10); this.sweep(2600, 500, 0.20, 0.12, 0, 3); }
+  runeTouch(rune: number): void {
+    const f = [392, 440, 523, 587, 659][rune] ?? 440;
+    this.tone('sine', f, f, 0.40, 0.14); this.tone('triangle', f * 2, f * 2, 0.24, 0.05, 0.03);
+  }
+  /** Yanlış rün: taş uğuldayarak dolar, akım boşalır, taş cızırdayarak söner */
+  runeShock(hard: number): void {
+    this.tone('sawtooth', 70, 190 + 60 * hard, 0.32, 0.07 + 0.03 * hard);
+    this.sweep(500, 2400, 0.30, 0.06, 0.02, 4);
+    this.sweep(5200, 700, 0.16, 0.20 + 0.10 * hard, 0.31, 0.9);
+    this.tone('square', 220, 48, 0.18, 0.09 + 0.05 * hard, 0.31);
+    this.tone('sine', 88, 34, 0.30, 0.16 + 0.14 * hard, 0.32);
+    this.sweep(3000, 900, 0.46, 0.05, 0.42, 5);
   }
   glassFreeze(): void {
     this.sweep(3200, 5200, 0.34, 0.06, 0, 5);

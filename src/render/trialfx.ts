@@ -240,7 +240,7 @@ export function drawIronGate(ctx: Ctx, x: number, y: number, ts: number, up = 0)
 export function drawRune(ctx: Ctx, rune: number, cx: number, cy: number, r: number): void {
   ctx.beginPath();
   if (rune === 0) { ctx.arc(cx, cy, r, 0.75 * Math.PI, 2.05 * Math.PI); ctx.quadraticCurveTo(cx + r * 0.05, cy + r * 0.25, cx - r * 0.7, cy + r * 0.7); }
-  else if (rune === 1) { ctx.moveTo(cx - r, cy); ctx.quadraticCurveTo(cx, cy - r * 1.1, cx + r, cy); ctx.quadraticCurveTo(cx, cy + r * 1.1, cx - r, cy); ctx.moveTo(cx + r * 0.3, cy); ctx.arc(cx, cy, r * 0.3, 0, TAU); }
+  else if (rune === 1) { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.46 : r * 1.12; ctx.lineTo(cx + Math.cos(a) * q, cy + r * 0.08 + Math.sin(a) * q); } ctx.closePath(); }
   else if (rune === 2) { ctx.moveTo(cx, cy - r); ctx.quadraticCurveTo(cx + r * 1.1, cy + r * 0.2, cx, cy + r); ctx.quadraticCurveTo(cx - r * 1.1, cy + r * 0.2, cx, cy - r); ctx.moveTo(cx, cy + r * 0.6); ctx.lineTo(cx, cy); }
   else if (rune === 3) { ctx.moveTo(cx, cy + r); ctx.lineTo(cx, cy - r); ctx.moveTo(cx, cy + r * 0.3); ctx.lineTo(cx - r * 0.8, cy - r * 0.4); ctx.moveTo(cx, cy); ctx.lineTo(cx + r * 0.8, cy - r * 0.7); }
   else { for (const o of [-0.45, 0.45]) { ctx.moveTo(cx - r, cy + o * r); ctx.quadraticCurveTo(cx - r * 0.5, cy + o * r - r * 0.7, cx, cy + o * r); ctx.quadraticCurveTo(cx + r * 0.5, cy + o * r + r * 0.7, cx + r, cy + o * r); } }
@@ -263,6 +263,64 @@ export function drawRuneStone(ctx: Ctx, x: number, y: number, ts: number, rune: 
   });
 }
 
+/** Yanlış taşın çarpmasının kahramana vardığı an */
+export const RUNE_SHOCK_AT = 0.34;
+/** Yanlış taş: rün kızarır, boşalan akım kahramana atlar, taş tüterek soğur. hard: 0-1, kaçıncı yanlışsa o kadar sert */
+export function fxRuneShock(x0: number, y0: number, x1: number, y1: number, rune: number, hard: number): SceneFx {
+  const seed = x0 * 5.3 + y0 * 2.9, hit = RUNE_SHOCK_AT, end = 0.98;
+  return {
+    age: 0, dur: end, layer: 'top',
+    draw: (ctx, css, ts, _p, age, t) => {
+      const [sx, sy] = css(x0 + 0.5, y0 + 0.5), [hx, hy] = css(x1 + 0.5, y1 + 0.45), flick = Math.floor(t * 28);
+      const heat = sm(age / (hit - 0.06)) * (1 - sm((age - hit - 0.10) / 0.42));
+      const arc = (ax: number, ay: number, bx: number, by: number, n: number, sway: number, key: number) => {
+        ctx.beginPath(); ctx.moveTo(ax, ay);
+        const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+        for (let k = 1; k <= n; k++) { const q = k / n, j = k === n ? 0 : (rnd(flick + key, k) - 0.5) * sway; ctx.lineTo(ax + dx * q - (dy / len) * j, ay + dy * q + (dx / len) * j); }
+      };
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      if (heat > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = heat; ctx.translate(sx, sy); ctx.scale(ts / 48, ts / 48);
+        ctx.strokeStyle = 'rgba(230, 74, 34, 0.42)'; ctx.lineWidth = 6.4; drawRune(ctx, rune, 0, 0, 6.4);
+        ctx.strokeStyle = '#ffb466'; ctx.lineWidth = 2.8; drawRune(ctx, rune, 0, 0, 6.4);
+        ctx.restore();
+        // Akım boşalmadan önce taşın yüzünde gezinir
+        for (let i = 0; i < 2 + Math.round(hard * 2); i++) {
+          const a = rnd(seed + flick, i) * TAU, r = ts * (0.20 + 0.10 * rnd(flick, i + 5));
+          ctx.strokeStyle = `rgba(255, 206, 150, ${(0.8 * heat).toFixed(2)})`; ctx.lineWidth = 1.2;
+          arc(sx + Math.cos(a) * r, sy + Math.sin(a) * r, sx + Math.cos(a + 0.9) * r, sy + Math.sin(a + 0.9) * r, 3, ts * 0.10, i * 7); ctx.stroke();
+        }
+      }
+      const reach = c01((age - hit + 0.05) / 0.05), fade = 1 - c01((age - hit - 0.03) / 0.17);
+      if (reach > 0 && fade > 0) {
+        for (let i = 0; i < (hard > 0.45 ? 2 : 1); i++) {
+          const ex = sx + (hx - sx) * reach, ey = sy + (hy - sy) * reach, w = (i ? 0.6 : 1) * (1 + 0.7 * hard);
+          ctx.strokeStyle = `rgba(232, 92, 44, ${(0.46 * fade).toFixed(2)})`; ctx.lineWidth = 5.4 * w; arc(sx, sy, ex, ey, 6, ts * 0.30, i * 31); ctx.stroke();
+          ctx.strokeStyle = `rgba(255, 238, 214, ${(0.95 * fade).toFixed(2)})`; ctx.lineWidth = 1.8 * w; arc(sx, sy, ex, ey, 6, ts * 0.30, i * 31); ctx.stroke();
+        }
+      }
+      // Akım kahramanın üstünde sönerek dolaşır
+      const linger = c01((age - hit) / 0.04) * (1 - sm((age - hit - 0.08) / 0.36));
+      if (linger > 0.02) for (let i = 0; i < 3 + Math.round(hard * 3); i++) {
+        const ox = (rnd(seed, i) - 0.5) * ts * 0.44, oy = (rnd(seed, i + 9) - 0.6) * ts * 0.62;
+        ctx.strokeStyle = `rgba(255, 196, 132, ${(0.85 * linger).toFixed(2)})`; ctx.lineWidth = 1.4;
+        arc(hx + ox, hy + oy, hx + ox + (rnd(flick, i) - 0.5) * ts * 0.36, hy + oy + ts * (0.10 + 0.14 * rnd(flick, i + 3)), 3, ts * 0.12, i * 13); ctx.stroke();
+      }
+      // Soğuyan taşın dumanı
+      const smoke = c01((age - hit - 0.02) / (end - hit - 0.02));
+      if (smoke > 0) for (let i = 0; i < 4; i++) {
+        const u = c01(smoke * 1.25 - i * 0.08);
+        if (u <= 0 || u >= 1) continue;
+        ctx.fillStyle = `rgba(150, 146, 150, ${(0.34 * Math.sin(u * Math.PI)).toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(sx + (rnd(seed, i + 20) - 0.5) * ts * 0.34 + Math.sin(u * 4 + i) * ts * 0.04, sy - ts * (0.16 + 0.52 * u), ts * (0.05 + 0.09 * u), 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+    },
+  };
+}
+
 /** Kitabe: rünler okunacak sırayla alt alta */
 export function drawTablet(ctx: Ctx, x: number, y: number, ts: number, order: number[]): void {
   unit(ctx, x, y, ts, () => {
@@ -272,8 +330,9 @@ export function drawTablet(ctx: Ctx, x: number, y: number, ts: number, order: nu
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.moveTo(9, 43); ctx.lineTo(9, 8); ctx.quadraticCurveTo(24, -2, 39, 8); ctx.lineTo(39, 43); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#373227'; ctx.beginPath(); ctx.roundRect(13, 8, 22, 32, 2); ctx.fill();
-    ctx.strokeStyle = '#f0ddb0'; ctx.lineWidth = 2;
-    order.forEach((r, i) => drawRune(ctx, r, 24, 13.5 + i * 10.4, 3.9));
+    const many = order.length > 3, gap = many ? 7.7 : 10.4;
+    ctx.strokeStyle = '#f0ddb0'; ctx.lineWidth = many ? 1.6 : 2;
+    order.forEach((r, i) => drawRune(ctx, r, 24, 24 + (i - (order.length - 1) / 2) * gap, many ? 2.9 : 3.9));
   });
 }
 

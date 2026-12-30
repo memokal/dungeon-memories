@@ -1529,7 +1529,7 @@
   #loreToast span canvas { width: 20px; height: 20px; }
   .log-hist-row.info-row { border-left: 2px solid #8a7043; padding-left: 8px; }
   .log-hist-row .log-tag { color: #ffe299; font-weight: 700; margin-right: 4px; }
-  .tt-runes { display: flex; justify-content: center; gap: 16px; padding: 8px 0; }
+  .tt-runes { display: flex; justify-content: center; gap: 8px; padding: 8px 0; }
   .tt-runes div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .tt-runes canvas { width: 56px; height: 56px; }
   .tt-load { list-style: none; margin-top: 8px; border-top: 1px solid rgba(238, 243, 252, 0.12); padding-top: 8px; }
@@ -1821,6 +1821,9 @@
     transition: opacity 0.24s ease, transform 0.24s ease;
     cursor: pointer;
   }
+  .tut-ask { font-size: 13px; line-height: 1.45; color: #d2dcf0; }
+  .tip-card { background: linear-gradient(180deg, #181e30, #0b0e18); border: 1.5px solid var(--gold); border-radius: 6px; padding: 8px 11px; font-size: 11.5px; line-height: 1.38; color: #f4e6c6; }
+  .tip-card strong { color: var(--gold); }
   #tipToast.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
   #tipToast strong { color: var(--gold); }
 
@@ -2244,6 +2247,19 @@
       </div>
     </div>
 
+    <!-- ÖĞRETİCİ SORUSU: başlangıç eşyası seçilirken üstte açılır -->
+    <div class="overlay" id="tutorialOverlay" style="z-index:43;">
+      <div class="rpg-sheet" style="max-width:300px;" role="dialog" aria-labelledby="tutorialTitle">
+        <div class="sheet-head"><h2 id="tutorialTitle">Öğretici olsun mu?</h2></div>
+        <p class="tut-ask">Yeni bir şeyle karşılaşınca üstte böyle bir kart çıkar:</p>
+        <div class="tip-card"><strong>Sürpriz Saldırı:</strong> Seni görmeyen düşmana ilk vuruşun kritik vurur.</div>
+        <div class="act-grid">
+          <button class="ibtn" id="btnTutorialNo">Olmasın</button>
+          <button class="ibtn gold" id="btnTutorialYes">Olsun</button>
+        </div>
+      </div>
+    </div>
+
     <!-- JOURNAL / LOG HISTORY -->
     <div class="overlay" id="journalOverlay">
       <div class="rpg-sheet">
@@ -2300,6 +2316,7 @@
             <label class="vol-row"><span>Müzik</span><input type="range" id="volMusic" min="0" max="100" value="45"><span class="vol-pct" id="volMusicPct">45%</span></label>
           </div>
           <button class="menu-btn" id="btnDifficultyToggle">Zorluk: Normal</button>
+          <button class="menu-btn" id="btnTutorialToggle">Öğretici: Açık</button>
           <div class="ins-desc" style="padding:4px 2px;font-style:normal;">
             <strong>PC Kısayolları:</strong> WASD/Oklar · <strong>Shift</strong> (Hız Adımı) · Space (Bekle) · F (Ara) · G (Yerden Al) · 1–4 (Kemer) · Tab (Sekme) · I (Çanta) · P (Statlar).
           </div>
@@ -4240,15 +4257,19 @@
       this.sweep(900, 420, 0.14, 0.09, 0, 2);
       this.tone("triangle", 240, 95, 0.1, 0.18, 0.14);
     }
-    runeTouch(good, rune) {
-      if (good) {
-        const f = [392, 440, 523, 587, 659][rune] ?? 440;
-        this.tone("sine", f, f, 0.4, 0.14);
-        this.tone("triangle", f * 2, f * 2, 0.24, 0.05, 0.03);
-      } else {
-        this.tone("sawtooth", 160, 70, 0.26, 0.1);
-        this.sweep(2600, 500, 0.2, 0.12, 0, 3);
-      }
+    runeTouch(rune) {
+      const f = [392, 440, 523, 587, 659][rune] ?? 440;
+      this.tone("sine", f, f, 0.4, 0.14);
+      this.tone("triangle", f * 2, f * 2, 0.24, 0.05, 0.03);
+    }
+    /** Yanlış rün: taş uğuldayarak dolar, akım boşalır, taş cızırdayarak söner */
+    runeShock(hard) {
+      this.tone("sawtooth", 70, 190 + 60 * hard, 0.32, 0.07 + 0.03 * hard);
+      this.sweep(500, 2400, 0.3, 0.06, 0.02, 4);
+      this.sweep(5200, 700, 0.16, 0.2 + 0.1 * hard, 0.31, 0.9);
+      this.tone("square", 220, 48, 0.18, 0.09 + 0.05 * hard, 0.31);
+      this.tone("sine", 88, 34, 0.3, 0.16 + 0.14 * hard, 0.32);
+      this.sweep(3e3, 900, 0.46, 0.05, 0.42, 5);
     }
     glassFreeze() {
       this.sweep(3200, 5200, 0.34, 0.06, 0, 5);
@@ -6430,7 +6451,7 @@
   var healPrice = (depth) => 45 + depth * 8;
   var HEAL_RAISE = 1.5;
   var WALL_MUFFLE = 0.6;
-  var MAGE_START_INT = 3;
+  var runeShock = (missed) => 0.2 + 0.1 * missed;
   var HOOK_REST = 5;
   var respawnCap = (first, step) => first ? 3 : 3 + Math.ceil(step / 2);
   var respawnEvery = (first, step) => first ? 45 : 44 - step * 2;
@@ -6722,13 +6743,14 @@
     well: 41 /* IronGate */
   };
   var plateNeed = (t) => t.need ?? 6;
-  var RUNE_NAMES = ["Ay", "G\xF6z", "Alev", "Dal", "Dalga"];
+  var RUNE_NAMES = ["Ay", "Y\u0131ld\u0131z", "Alev", "Dal", "Dalga"];
+  var RUNE_COUNT = 4;
   var TRIAL_INFO = {
     barricade: { name: "Av Kul\xFCbesi", hint: "Av Kul\xFCbesi: Kap\u0131s\u0131 odun. Ate\u015F yakar, balta k\u0131rar. Korudaki k\xFCt\xFCkte bir balta, kat\u0131n ba\u015Fka bir yerinde bir Ate\u015F \u0130ksiri var.", solved: "Kul\xFCbenin kap\u0131s\u0131 yand\u0131." },
     flame: { name: "S\xF6nmez Alev", hint: "S\xF6nmez Alev: Buz ya da su s\xF6nd\xFCr\xFCr. Bu katta bir Buz \u0130ksiri var.", solved: "Alev s\xF6nd\xFC, yol a\xE7\u0131k." },
     plate: { name: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131", hint: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131: Yerdeki levhaya bas\u0131nca kalkar, inince kapan\u0131r. \xDCst\xFCne a\u011F\u0131r bir silah ya da z\u0131rh b\u0131rak.", solved: "Levha bas\u0131l\u0131 kald\u0131, kap\u0131 a\xE7\u0131k." },
     lever: { name: "Kollu Kap\u0131", hint: "Kollu Kap\u0131: Bu kap\u0131y\u0131 a\xE7an kol kat\u0131n ba\u015Fka bir odas\u0131nda.", solved: "Uzakta bir kap\u0131 g\u0131c\u0131rdayarak kalkt\u0131." },
-    runes: { name: "R\xFCn Kap\u0131s\u0131", hint: "R\xFCn Kap\u0131s\u0131: \xDC\xE7 r\xFCn ta\u015F\u0131na do\u011Fru s\u0131rayla dokun. S\u0131ra bu kattaki bir kitabede yaz\u0131l\u0131.", solved: "R\xFCnler s\u0131rayla yand\u0131, kap\u0131 a\xE7\u0131k." },
+    runes: { name: "R\xFCn Kap\u0131s\u0131", hint: "R\xFCn Kap\u0131s\u0131: R\xFCn ta\u015Flar\u0131na do\u011Fru s\u0131rayla dokun. S\u0131ra bu kattaki bir kitabede yaz\u0131l\u0131. Yanl\u0131\u015F ta\u015F \xE7arpar, her seferinde daha sert.", solved: "R\xFCnler s\u0131rayla yand\u0131, kap\u0131 a\xE7\u0131k." },
     chasm: { name: "U\xE7urum", hint: "U\xE7urum: Yaln\u0131z s\xFCz\xFClerek ge\xE7ilir. Kar\u015F\u0131ya var\u0131nca bir k\xF6pr\xFC y\xFCkselir. Bu katta bir S\xFCz\xFClme \u0130ksiri var.", solved: "Derinden bir ta\u015F k\xF6pr\xFC y\xFCkseldi." },
     eye: { name: "G\xF6zc\xFC Kap\u0131", hint: "G\xF6zc\xFC Kap\u0131: G\xF6z seni g\xF6rd\xFCk\xE7e kapan\u0131r, g\xF6rmeyince a\xE7\u0131l\u0131r. Bu katta bir Duman \u0130ksiri var.", solved: "G\xF6z seni kaybetti, kap\u0131 araland\u0131." },
     mirror: { name: "Ayna Odas\u0131", hint: "Ayna Odas\u0131: Dokununca ayna d\xF6ner. I\u015F\u0131\u011F\u0131 kap\u0131n\u0131n \xFCst\xFCndeki kristale d\xFC\u015F\xFCr.", solved: "Kristal parlad\u0131, kap\u0131 a\xE7\u0131ld\u0131." },
@@ -9618,10 +9640,20 @@
     "body_bastion",
     "boots_bastion"
   ]);
-  function getArmorPieceMaterialBonus(kind, quality) {
-    const step = Math.max(0, quality + 3);
-    const slotOffset = kind === "body" ? 2 : kind === "head" ? 1 : 0;
-    return Math.floor((step + slotOffset) / 3);
+  function getArmorMaterialBonus(quality) {
+    return Math.max(0, quality + 3);
+  }
+  function getSplitArmorBonus(kind, quality) {
+    return Math.floor((Math.max(0, quality + 3) + (kind === "body" ? 2 : kind === "head" ? 1 : 0)) / 3);
+  }
+  function regradeArmor(node) {
+    if (!node || typeof node !== "object") return;
+    const it = node;
+    if (it.visual && it.quality !== void 0 && it.prot !== void 0 && METAL_ARMOR_VISUALS.has(it.visual)) {
+      it.prot += getArmorMaterialBonus(it.quality) - getSplitArmorBonus(it.kind, it.quality);
+      return;
+    }
+    for (const v of Object.values(node)) regradeArmor(v);
   }
   function getMaterialWeightBonus(quality) {
     return Math.max(0, quality);
@@ -9661,8 +9693,7 @@
     }
     if (step === 0) return item2;
     if (item2.prot !== void 0 && (item2.kind === "head" || item2.kind === "body" || item2.kind === "boots")) {
-      const bonus = getArmorPieceMaterialBonus(item2.kind, clampedQ);
-      item2.prot = Math.max(0, item2.prot + bonus);
+      item2.prot += getArmorMaterialBonus(clampedQ);
     }
     return item2;
   }
@@ -11785,7 +11816,7 @@
       }
       if (t.id === "runes") {
         if (!host) return false;
-        const picks = RUNE_NAMES.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, 3);
+        const picks = RUNE_NAMES.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, RUNE_COUNT);
         const stones = picks.map(() => stoneSpot(host, front));
         const tablet = far.map((r) => ({ r, sp: null })).find((c) => (c.sp = stoneSpot(c.r)) !== null)?.sp;
         if (!tablet || stones.some((s) => !s)) return false;
@@ -38301,7 +38332,26 @@
     }
     return cur;
   }
+  var TUTORIAL_KEY = "dungeon_memories_tutorial_v1";
+  function tutorialMode() {
+    try {
+      const raw = localStorage.getItem(TUTORIAL_KEY);
+      return raw === "on" || raw === "off" ? raw : "ask";
+    } catch {
+      return "ask";
+    }
+  }
+  function setTutorial(mode) {
+    try {
+      localStorage.setItem(TUTORIAL_KEY, mode);
+      if (mode !== "off") localStorage.removeItem(TIPS_KEY);
+    } catch {
+    }
+  }
   function hasSeenTip(tip) {
+    return tutorialMode() === "off" || isTipMarked(tip);
+  }
+  function isTipMarked(tip) {
     try {
       if (typeof localStorage === "undefined") return true;
       const raw = localStorage.getItem(TIPS_KEY);
@@ -39214,6 +39264,10 @@
       __publicField(this, "stayingStill", false);
       if (existingState && existingState.alive) {
         this.state = existingState;
+        if (!this.state.armorPerPiece) {
+          regradeArmor(this.state);
+          this.state.armorPerPiece = true;
+        }
         this.adoptOldKnowledge();
         for (const d of this.state.floor.oneWayDoors ?? []) this.dropBolt(d.x, d.y);
         const seats = new Set(this.folkHere.map((n) => n.bodyId));
@@ -39266,7 +39320,7 @@
       const before = lore.met.length + lore.known.length;
       for (const k of Object.keys(KIND_LORE)) {
         const hits = Object.entries(disc[k] ?? {});
-        if ((hits.length || hasSeenTip(`kind_${k}`)) && !lore.met.includes(k)) lore.met.push(k);
+        if ((hits.length || isTipMarked(`kind_${k}`)) && !lore.met.includes(k)) lore.met.push(k);
         if (hits.some(([, v]) => (v ?? 0) > 1) && !lore.known.includes(k)) lore.known.push(k);
         if (hits.length) lore.tried[k] = { ...lore.tried[k], ...disc[k] };
       }
@@ -39502,6 +39556,7 @@
       }
       const state = {
         version: 23,
+        armorPerPiece: true,
         difficulty,
         turn: 1,
         alive: true,
@@ -39519,7 +39574,7 @@
           xp: 0,
           nextXp: 12,
           str: 1,
-          int: learnedSpells.length && !isSandboxFloor ? MAGE_START_INT : 1,
+          int: 1,
           agi: 1,
           statPoints: 0,
           statOffsets: {},
@@ -41164,18 +41219,21 @@
       if (t.open) return false;
       const runes = (this.state.floor.roomProps ?? []).filter((p) => p.kind === "trial_rune" && p.trial === prop.trial);
       const good = order[t.progress ?? 0] === prop.rune;
-      this.emit({ type: "trial_rune", phase: "hero", ...at2, rune: prop.rune, good });
       if (good) {
+        this.emit({ type: "trial_rune", phase: "hero", ...at2, rune: prop.rune, good });
         prop.used = true;
         t.progress = (t.progress ?? 0) + 1;
         if (t.progress >= order.length) this.openTrialGate(t);
         else this.addLog(`${RUNE_NAMES[prop.rune ?? 0]} r\xFCn\xFC yand\u0131 (${t.progress}/${order.length}).`, "good");
       } else {
+        const missed = t.missed ?? 0, dmg = Math.max(1, Math.round(this.state.hero.maxHp * runeShock(missed)));
         t.progress = 0;
+        t.missed = missed + 1;
         for (const r of runes) r.used = false;
-        const dmg = randInt2(2, 4);
+        this.emit({ type: "trial_rune", phase: "hero", ...at2, rune: prop.rune, good, value: dmg });
+        this.addLog(`Yanl\u0131\u015F ta\u015F. R\xFCnler s\xF6nd\xFC ve seni \xE7arpt\u0131 (-${dmg} Can). Bir dahaki daha sert \xE7arpar.`, "danger");
         this.applyRawHpLoss(dmg, "R\xFCn \xC7arpmas\u0131", false);
-        this.addLog(`Yanl\u0131\u015F s\u0131ra. R\xFCnler s\xF6nd\xFC ve seni \xE7arpt\u0131 (-${dmg} Can).`, "danger");
+        this.emitNoise(prop.x, prop.y, 6 + missed);
       }
       return true;
     }
@@ -44141,12 +44199,13 @@
       const kept = f.rooms.filter((r) => (f.trials ?? []).some((q) => (q.id === "twin" || q.id === "memory") && q.room === r.id));
       const busy = (x, y) => props.has(y * f.width + x) || kept.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || !!this.getEnemyAt(x, y) || !!this.getItemAt(x, y) || x === h.x && y === h.y || f.merchant?.x === x && f.merchant.y === y || f.weaponMaster?.x === x && f.weaponMaster.y === y || (f.emberVents ?? []).some((v) => v.x === x && v.y === y);
       return queue.filter((c) => plain.has(this.getTile(c.x, c.y)) && !busy(c.x, c.y)).map((c) => {
-        const ring = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]].map(([dx, dy]) => {
+        const around = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]].map(([dx, dy]) => {
           const t = this.getTile(c.x + dx, c.y + dy);
-          return isWalkableTile(t) && t !== 7 /* StairsDown */ && t !== 10 /* TrapHidden */ && !props.has((c.y + dy) * f.width + c.x + dx) ? t : -1;
+          return { t: isWalkableTile(t) ? t : -1, clear: t !== 7 /* StairsDown */ && t !== 10 /* TrapHidden */ && !props.has((c.y + dy) * f.width + c.x + dx) };
         });
-        let parts = 0;
-        for (let i = 0; i < 8; i++) if (ring[i] !== -1 && ring[(i + 7) % 8] === -1 && (i % 2 === 0 || ring[(i + 1) % 8] !== -1)) parts++;
+        const ring = around.map((q) => q.clear ? q.t : -1);
+        const split = (r) => r.filter((t, i) => t !== -1 && r[(i + 7) % 8] === -1 && (i % 2 === 0 || r[(i + 1) % 8] !== -1)).length;
+        const parts = Math.max(split(ring), split(around.map((q) => q.t)));
         const away = Math.max(Math.abs(c.x - f.spawnX), Math.abs(c.y - f.spawnY)) > 1, wide = away && ring.every((t) => t !== -1 && t !== 4 /* DoorClosed */ && t !== 5 /* DoorOpen */);
         return { ...c, d: dist.get(c.y * f.width + c.x), wide, open: away && (wide || parts === 1 && !ring.includes(4 /* DoorClosed */) && !ring.includes(5 /* DoorOpen */)) };
       });
@@ -44223,9 +44282,9 @@
             if (i === 0) en.state = "sleeping";
           });
           this.addLog(`${CLANS[rival].name} kasas\u0131n\u0131 bu katta sakl\u0131yor.`, "memory");
-        } else this.setUpDen(rival, s, near(s.x, s.y, 3));
+        } else this.setUpDen(rival, s, near(s.x, s.y, 24));
       } else if (depth === 24 && spots.length) {
-        this.setUpDen(rival, spots[0], near(spots[0].x, spots[0].y, 3));
+        this.setUpDen(rival, spots[0], near(spots[0].x, spots[0].y, 24));
       } else if (Math.random() < CLAN_PATROL) {
         const at2 = ground2.filter((g) => g.d >= 10).sort(() => Math.random() - 0.5)[0];
         if (!at2) return;
@@ -44238,11 +44297,9 @@
       const en = this.spawnClan(rival, s.x, s.y, "leader");
       en.name = CLANS[rival].leader;
       en.allyGroup = "clan_den";
-      by.forEach((g, i) => {
-        if (i === 0) {
-          this.putClanProp("clan_flag", rival, g.x, g.y).used = true;
-          return;
-        }
+      const flag = by.find((g) => g.open);
+      if (flag) this.putClanProp("clan_flag", rival, flag.x, flag.y).used = true;
+      by.filter((g) => g !== flag).slice(0, 2).forEach((g) => {
         const m = this.spawnClan(rival, g.x, g.y);
         m.post = { x: g.x, y: g.y };
         m.allyGroup = "clan_den";
@@ -55050,11 +55107,11 @@
       ctx.arc(cx, cy, r, 0.75 * Math.PI, 2.05 * Math.PI);
       ctx.quadraticCurveTo(cx + r * 0.05, cy + r * 0.25, cx - r * 0.7, cy + r * 0.7);
     } else if (rune === 1) {
-      ctx.moveTo(cx - r, cy);
-      ctx.quadraticCurveTo(cx, cy - r * 1.1, cx + r, cy);
-      ctx.quadraticCurveTo(cx, cy + r * 1.1, cx - r, cy);
-      ctx.moveTo(cx + r * 0.3, cy);
-      ctx.arc(cx, cy, r * 0.3, 0, TAU);
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.46 : r * 1.12;
+        ctx.lineTo(cx + Math.cos(a) * q, cy + r * 0.08 + Math.sin(a) * q);
+      }
+      ctx.closePath();
     } else if (rune === 2) {
       ctx.moveTo(cx, cy - r);
       ctx.quadraticCurveTo(cx + r * 1.1, cy + r * 0.2, cx, cy + r);
@@ -55110,6 +55167,83 @@
       }
     });
   }
+  var RUNE_SHOCK_AT = 0.34;
+  function fxRuneShock(x0, y0, x1, y1, rune, hard) {
+    const seed = x0 * 5.3 + y0 * 2.9, hit = RUNE_SHOCK_AT, end = 0.98;
+    return {
+      age: 0,
+      dur: end,
+      layer: "top",
+      draw: (ctx, css2, ts, _p, age, t) => {
+        const [sx, sy] = css2(x0 + 0.5, y0 + 0.5), [hx, hy] = css2(x1 + 0.5, y1 + 0.45), flick = Math.floor(t * 28);
+        const heat = sm(age / (hit - 0.06)) * (1 - sm((age - hit - 0.1) / 0.42));
+        const arc2 = (ax, ay, bx, by, n, sway, key) => {
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+          for (let k = 1; k <= n; k++) {
+            const q = k / n, j = k === n ? 0 : (rnd(flick + key, k) - 0.5) * sway;
+            ctx.lineTo(ax + dx * q - dy / len * j, ay + dy * q + dx / len * j);
+          }
+        };
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        if (heat > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = heat;
+          ctx.translate(sx, sy);
+          ctx.scale(ts / 48, ts / 48);
+          ctx.strokeStyle = "rgba(230, 74, 34, 0.42)";
+          ctx.lineWidth = 6.4;
+          drawRune(ctx, rune, 0, 0, 6.4);
+          ctx.strokeStyle = "#ffb466";
+          ctx.lineWidth = 2.8;
+          drawRune(ctx, rune, 0, 0, 6.4);
+          ctx.restore();
+          for (let i = 0; i < 2 + Math.round(hard * 2); i++) {
+            const a = rnd(seed + flick, i) * TAU, r = ts * (0.2 + 0.1 * rnd(flick, i + 5));
+            ctx.strokeStyle = `rgba(255, 206, 150, ${(0.8 * heat).toFixed(2)})`;
+            ctx.lineWidth = 1.2;
+            arc2(sx + Math.cos(a) * r, sy + Math.sin(a) * r, sx + Math.cos(a + 0.9) * r, sy + Math.sin(a + 0.9) * r, 3, ts * 0.1, i * 7);
+            ctx.stroke();
+          }
+        }
+        const reach = c01((age - hit + 0.05) / 0.05), fade = 1 - c01((age - hit - 0.03) / 0.17);
+        if (reach > 0 && fade > 0) {
+          for (let i = 0; i < (hard > 0.45 ? 2 : 1); i++) {
+            const ex = sx + (hx - sx) * reach, ey = sy + (hy - sy) * reach, w = (i ? 0.6 : 1) * (1 + 0.7 * hard);
+            ctx.strokeStyle = `rgba(232, 92, 44, ${(0.46 * fade).toFixed(2)})`;
+            ctx.lineWidth = 5.4 * w;
+            arc2(sx, sy, ex, ey, 6, ts * 0.3, i * 31);
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(255, 238, 214, ${(0.95 * fade).toFixed(2)})`;
+            ctx.lineWidth = 1.8 * w;
+            arc2(sx, sy, ex, ey, 6, ts * 0.3, i * 31);
+            ctx.stroke();
+          }
+        }
+        const linger = c01((age - hit) / 0.04) * (1 - sm((age - hit - 0.08) / 0.36));
+        if (linger > 0.02) for (let i = 0; i < 3 + Math.round(hard * 3); i++) {
+          const ox = (rnd(seed, i) - 0.5) * ts * 0.44, oy = (rnd(seed, i + 9) - 0.6) * ts * 0.62;
+          ctx.strokeStyle = `rgba(255, 196, 132, ${(0.85 * linger).toFixed(2)})`;
+          ctx.lineWidth = 1.4;
+          arc2(hx + ox, hy + oy, hx + ox + (rnd(flick, i) - 0.5) * ts * 0.36, hy + oy + ts * (0.1 + 0.14 * rnd(flick, i + 3)), 3, ts * 0.12, i * 13);
+          ctx.stroke();
+        }
+        const smoke = c01((age - hit - 0.02) / (end - hit - 0.02));
+        if (smoke > 0) for (let i = 0; i < 4; i++) {
+          const u = c01(smoke * 1.25 - i * 0.08);
+          if (u <= 0 || u >= 1) continue;
+          ctx.fillStyle = `rgba(150, 146, 150, ${(0.34 * Math.sin(u * Math.PI)).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(sx + (rnd(seed, i + 20) - 0.5) * ts * 0.34 + Math.sin(u * 4 + i) * ts * 0.04, sy - ts * (0.16 + 0.52 * u), ts * (0.05 + 0.09 * u), 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    };
+  }
   function drawTablet(ctx, x, y, ts, order) {
     unit5(ctx, x, y, ts, () => {
       oval(ctx, 24, 44, 17, 4, "rgba(4, 6, 10, 0.55)");
@@ -55129,9 +55263,10 @@
       ctx.beginPath();
       ctx.roundRect(13, 8, 22, 32, 2);
       ctx.fill();
+      const many = order.length > 3, gap = many ? 7.7 : 10.4;
       ctx.strokeStyle = "#f0ddb0";
-      ctx.lineWidth = 2;
-      order.forEach((r, i) => drawRune(ctx, r, 24, 13.5 + i * 10.4, 3.9));
+      ctx.lineWidth = many ? 1.6 : 2;
+      order.forEach((r, i) => drawRune(ctx, r, 24, 24 + (i - (order.length - 1) / 2) * gap, many ? 2.9 : 3.9));
     });
   }
   function drawLever(ctx, x, y, ts, pull) {
@@ -57759,7 +57894,7 @@
           sfx.dipWeapon("blood");
         } else if (ev.type === "shard_join") {
           this.addFx(fxShardJoin(ev.x, ev.y, ev.value === 3));
-          this.schedule(0.3, () => sfx.runeTouch(true, ev.value === 3 ? 4 : 1));
+          this.schedule(0.3, () => sfx.runeTouch(ev.value === 3 ? 4 : 1));
         } else if (ev.type === "door_lock") {
           const key = `${ev.x},${ev.y}`;
           this.heroInteractTimer = 0.24;
@@ -58238,8 +58373,25 @@
         } else if (ev.type === "trial_lever") {
           sfx.leverPull();
         } else if (ev.type === "trial_rune") {
-          if (!ev.good) this.runeShake = 0.35;
-          sfx.runeTouch(!!ev.good, ev.rune ?? 0);
+          this.heroInteractTimer = 0.24;
+          if (ev.good) {
+            sfx.runeTouch(ev.rune ?? 0);
+            continue;
+          }
+          const dmg = ev.value ?? 1, share = dmg / Math.max(1, state.hero.maxHp), hard = Math.min(1, Math.max(0, (share - 0.2) / 0.5));
+          const hx = state.hero.x, hy = state.hero.y;
+          this.addFx(fxRuneShock(ev.x, ev.y, hx, hy, ev.rune ?? 0, hard));
+          sfx.runeShock(hard);
+          this.schedule(RUNE_SHOCK_AT, () => {
+            this.runeShake = 0.35;
+            sfx.heroHurt();
+            this.heroFlashTimer = 0.06;
+            this.heroReact = { kind: "crush", age: 0, dur: 0.34, dir: Math.sign(hx - ev.x) || -(state.hero.facing ?? 1), mag: 1 + hard * 0.6 };
+            this.damageVignette = Math.max(this.damageVignette, 0.34 + 0.24 * hard);
+            this.triggerShake(0, 1, 2 + 2.6 * hard, 0.12);
+            this.spawnBurst(hx + 0.5, hy + 0.45, "#ffb466", 5 + Math.round(7 * hard));
+            this.pushFloat({ x: hx + 0.5, y: hy + 0.1, text: `-${dmg}`, color: "#ff5470", age: 0, duration: 0.95 });
+          });
         } else if (ev.type === "item_burn" && ev.itemVisual) {
           this.addFx(fxPaperBurn(ev.x, ev.y, ev.itemVisual, worldAt));
           this.schedule(worldAt, () => sfx.paperBurn());
@@ -60520,7 +60672,7 @@
           this.snapToState(state);
           this.spawnBurst(ev.x + 0.5, ev.y + 0.5, "#7ef4ff", 14);
         } else if (ev.type === "death") {
-          const startDelay = Math.max(0.08, enemyPhaseDelay + lastSlot + 0.2);
+          const startDelay = Math.max(events.some((q) => q.type === "trial_rune") ? RUNE_SHOCK_AT + 0.14 : 0.08, enemyPhaseDelay + lastSlot + 0.2);
           const deathGear = this.getHeroVisualGear(state);
           const deathFacing = state.hero.facing ?? 1;
           this.heroDeathAnim = {
@@ -67164,7 +67316,7 @@
       { pic: gate.flame, title: "S\xF6nmez Alev", text: "Buz ya da su s\xF6nd\xFCr\xFCr." },
       { pic: gate.plate, title: "A\u011F\u0131rl\u0131k Kap\u0131s\u0131", text: "Levhaya a\u011F\u0131r bir silah ya da z\u0131rh b\u0131rak, kap\u0131 a\xE7\u0131k kals\u0131n. Derin katlar daha a\u011F\u0131r\u0131n\u0131 ister." },
       { pic: gate.lever, title: "Kollu Kap\u0131", text: "Kolu kat\u0131n ba\u015Fka bir odas\u0131nda bul ve \xE7ek." },
-      { pic: gate.runes, title: "R\xFCn Kap\u0131s\u0131", text: "Kitabedeki s\u0131ray\u0131 bul, ta\u015Flara o s\u0131rayla dokun." },
+      { pic: gate.runes, title: "R\xFCn Kap\u0131s\u0131", text: "Kitabedeki s\u0131ray\u0131 bul, d\xF6rt ta\u015Fa o s\u0131rayla dokun. Yanl\u0131\u015F ta\u015F can\u0131n\u0131 yakar, her yanl\u0131\u015Fta daha \xE7ok; sesi de canavarlar\u0131 \xE7eker." },
       { pic: gate.chasm, title: "U\xE7urum", text: "S\xFCz\xFClerek ge\xE7ilir. \xDCst\xFCnde s\xFCz\xFClme biterse alt kata d\xFC\u015Fersin. \u0130tilen d\xFC\u015Fman da d\xFC\u015Fer." },
       { pic: gate.eye, title: "G\xF6zc\xFC Kap\u0131", text: "G\xF6z seni g\xF6rd\xFCk\xE7e kapal\u0131 kal\u0131r. Dumanla ya da \u0131\u015F\u0131kla g\xF6z\xFCn\xFC \xF6rt." },
       { pic: gate.mirror, title: "Ayna Odas\u0131", text: "Dokununca ayna d\xF6ner. I\u015F\u0131\u011F\u0131 kap\u0131n\u0131n \xFCst\xFCndeki kristale d\xFC\u015F\xFCr." },
@@ -67941,7 +68093,7 @@
   var bestiaryOverlay = document.getElementById("bestiaryOverlay");
   var cookOverlay = document.getElementById("cookOverlay");
   function hasOpenModal() {
-    return bagOverlay.classList.contains("show") || slotPickerOverlay.classList.contains("show") || itemPopupOverlay.classList.contains("show") || forgeOverlay.classList.contains("show") || merchantOverlay.classList.contains("show") || masterOverlay.classList.contains("show") || clanOverlay.classList.contains("show") || traitOverlay.classList.contains("show") || smelterOverlay.classList.contains("show") || chestOverlay.classList.contains("show") || enemyInfoOverlay.classList.contains("show") || mapOverlay.classList.contains("show") || starterPickerOverlay.classList.contains("show") || devMenuOverlay.classList.contains("show") || victoryOverlay.classList.contains("show") || testOverlay.classList.contains("show") || statsOverlay.classList.contains("show") || statInfoOverlay.classList.contains("show") || journalOverlay.classList.contains("show") || menuOverlay.classList.contains("show") || document.getElementById("handbookOverlay").classList.contains("show") || bestiaryOverlay.classList.contains("show") || cookOverlay.classList.contains("show") || mainMenuScreen.classList.contains("show") || exitScreen.classList.contains("show");
+    return bagOverlay.classList.contains("show") || slotPickerOverlay.classList.contains("show") || itemPopupOverlay.classList.contains("show") || forgeOverlay.classList.contains("show") || merchantOverlay.classList.contains("show") || masterOverlay.classList.contains("show") || clanOverlay.classList.contains("show") || traitOverlay.classList.contains("show") || smelterOverlay.classList.contains("show") || chestOverlay.classList.contains("show") || enemyInfoOverlay.classList.contains("show") || mapOverlay.classList.contains("show") || starterPickerOverlay.classList.contains("show") || tutorialOverlay.classList.contains("show") || devMenuOverlay.classList.contains("show") || victoryOverlay.classList.contains("show") || testOverlay.classList.contains("show") || statsOverlay.classList.contains("show") || statInfoOverlay.classList.contains("show") || journalOverlay.classList.contains("show") || menuOverlay.classList.contains("show") || document.getElementById("handbookOverlay").classList.contains("show") || bestiaryOverlay.classList.contains("show") || cookOverlay.classList.contains("show") || mainMenuScreen.classList.contains("show") || exitScreen.classList.contains("show");
   }
   var pendingInteractTarget = null;
   function cancelWalk() {
@@ -68024,13 +68176,14 @@
       tipHideTimer = null;
     }, Math.min(12e3, 4e3 + msg.length * 60));
   }
-  tipToast.addEventListener("click", () => {
+  function hideTipToast() {
     tipToast.classList.remove("show");
     if (tipHideTimer !== null) {
       window.clearTimeout(tipHideTimer);
       tipHideTimer = null;
     }
-  });
+  }
+  tipToast.addEventListener("click", hideTipToast);
   var loreToast = document.getElementById("loreToast");
   var loreQueue = [];
   var loreBusy = false;
@@ -68079,7 +68232,7 @@
     );
     if (evs.length) {
       for (const ev of evs) {
-        if (ev.type === "tip" && ev.text) showTipToast(ev.text);
+        if (ev.type === "tip" && ev.text && tutorialMode() !== "off") showTipToast(ev.text);
         if (ev.type === "trial_tablet" && ev.runes) showTablet(ev.runes);
         if (ev.type === "cook_open") openCook();
         if (ev.type === "lore") {
@@ -70247,6 +70400,7 @@
     deathOverlay.classList.remove("show");
     victoryOverlay.classList.remove("show");
     starterPickerOverlay.classList.remove("show");
+    tutorialAnswered = false;
     modePopover.classList.remove("show");
     cancelWalk();
     speedArmed = false;
@@ -70313,7 +70467,28 @@
   function openStarterPicker() {
     renderStarterPicker();
     starterPickerOverlay.classList.add("show");
+    if (tutorialMode() === "ask" && !tutorialAnswered) tutorialOverlay.classList.add("show");
   }
+  var tutorialOverlay = document.getElementById("tutorialOverlay");
+  var btnTutorialToggle = document.getElementById("btnTutorialToggle");
+  var tutorialAnswered = false;
+  function syncTutorialButton() {
+    btnTutorialToggle.textContent = `\xD6\u011Fretici: ${tutorialMode() === "off" ? "Kapal\u0131" : "A\xE7\u0131k"}`;
+  }
+  function answerTutorial(on) {
+    tutorialAnswered = true;
+    setTutorial(on ? "ask" : "off");
+    syncTutorialButton();
+    tutorialOverlay.classList.remove("show");
+  }
+  document.getElementById("btnTutorialYes").addEventListener("click", () => answerTutorial(true));
+  document.getElementById("btnTutorialNo").addEventListener("click", () => answerTutorial(false));
+  btnTutorialToggle.addEventListener("click", () => {
+    setTutorial(tutorialMode() === "off" ? "on" : "off");
+    if (tutorialMode() === "off") hideTipToast();
+    syncTutorialButton();
+  });
+  syncTutorialButton();
   var mapTransform = { offX: 0, offY: 0, cell: 6 };
   function renderDungeonMap() {
     const f = engine.state.floor;
@@ -71712,8 +71887,8 @@
       masterSub.textContent = "Kay\u0131p Mitril K\u0131l\u0131c\u0131n\u0131 elinde tutuyorsun!";
       info.innerHTML = `<div class="shop-name">Sava\u015F\xE7\u0131 Usta</div><div class="shop-sub" style="white-space:normal;">"Bu benim Mitril K\u0131l\u0131c\u0131m! Onu o canavar\u0131n elinden kurtarm\u0131\u015Fs\u0131n! K\u0131l\u0131c\u0131 teslim et, kar\u015F\u0131l\u0131\u011F\u0131nda sana kadim bir Silah Sanat\u0131 \xF6\u011Freteyim!"</div>`;
     } else if (wm.questAccepted) {
-      masterSub.textContent = carrier ? `Hedef: ${carrier.name} (2\xD7 G\xFC\xE7l\xFC)` : "Kay\u0131p Mitril K\u0131l\u0131c\u0131 bu katta ara";
-      info.innerHTML = `<div class="shop-name">Sava\u015F\xE7\u0131 Usta</div><div class="shop-sub" style="white-space:normal;">${carrier ? `"K\u0131l\u0131c\u0131m\u0131 bu katta dola\u015Fan <strong>${carrier.name}</strong> \xE7ald\u0131 \u2014 s\u0131radan yarat\u0131klardan iki kat g\xFC\xE7l\xFCd\xFCr, dikkatli ol!"` : `"K\u0131l\u0131c\u0131m\u0131 ta\u015F\u0131yan canavar devrilmi\u015F olmal\u0131! Mitril K\u0131l\u0131c\u0131m\u0131 yerde aray\u0131p bana getir."`}</div>`;
+      masterSub.textContent = carrier ? `Hedef: ${carrier.name}` : "Kay\u0131p Mitril K\u0131l\u0131c\u0131 bu katta ara";
+      info.innerHTML = `<div class="shop-name">Sava\u015F\xE7\u0131 Usta</div><div class="shop-sub" style="white-space:normal;">${carrier ? `"K\u0131l\u0131c\u0131m\u0131 bu katta dola\u015Fan <strong>${carrier.name}</strong> \xE7ald\u0131. Di\u011Fer canavarlardan \xE7ok daha g\xFC\xE7l\xFCd\xFCr, dikkatli ol!"` : `"K\u0131l\u0131c\u0131m\u0131 ta\u015F\u0131yan canavar devrilmi\u015F olmal\u0131! Mitril K\u0131l\u0131c\u0131m\u0131 yerde aray\u0131p bana getir."`}</div>`;
     } else {
       masterSub.textContent = "G\xF6rev: Kay\u0131p Mitril K\u0131l\u0131c\u0131 bul ve getir";
       info.innerHTML = `<div class="shop-name">Sava\u015F\xE7\u0131 Usta</div><div class="shop-sub" style="white-space:normal;">"Ho\u015F geldin gezgin. Bu katta dola\u015Fan \xE7ok g\xFC\xE7l\xFC bir canavar Mitril K\u0131l\u0131c\u0131m\u0131 \xE7ald\u0131. Onu yenip k\u0131l\u0131c\u0131m\u0131 bana getirirsen, istedi\u011Fin bir silah t\xFCr\xFCne \xF6zel bir sava\u015F sanat\u0131 \xF6\u011Fretirim!"</div>`;
@@ -72976,6 +73151,8 @@
         merchantOverlay.classList.remove("show");
       } else if (mapOverlay.classList.contains("show")) {
         mapOverlay.classList.remove("show");
+      } else if (tutorialOverlay.classList.contains("show")) {
+        tutorialOverlay.classList.remove("show");
       } else if (starterPickerOverlay.classList.contains("show")) {
         starterPickerOverlay.classList.remove("show");
       } else if (devMenuOverlay.classList.contains("show")) {

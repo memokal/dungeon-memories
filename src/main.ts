@@ -17,7 +17,7 @@ import { WEAPON_SKILL_CATALOG, WEAPON_SKILL_IDS } from './core/weaponSkills';
 import { CLANS } from './core/clans';
 import { CALM, drawClanEmblem, drawClanFigure, drawClanScene } from './render/clanfx';
 import { drawCoatBasin } from './render/coatfx';
-import { hasSavedGame, loadRecords, saveGame } from './core/save';
+import { hasSavedGame, loadRecords, saveGame, setTutorial, tutorialMode } from './core/save';
 import { ALL_ENEMY_KINDS } from './core/testArena';
 import { ClanId, GameEvent,
   AdjustableStatKey,
@@ -573,6 +573,7 @@ function hasOpenModal(): boolean {
     enemyInfoOverlay.classList.contains('show') ||
     mapOverlay.classList.contains('show') ||
     starterPickerOverlay.classList.contains('show') ||
+    tutorialOverlay.classList.contains('show') ||
     devMenuOverlay.classList.contains('show') ||
     victoryOverlay.classList.contains('show') ||
     testOverlay.classList.contains('show') ||
@@ -684,10 +685,11 @@ function showTipToast(msg: string): void {
     tipHideTimer = null;
   }, Math.min(12000, 4000 + msg.length * 60));
 }
-tipToast.addEventListener('click', () => {
+function hideTipToast(): void {
   tipToast.classList.remove('show');
   if (tipHideTimer !== null) { window.clearTimeout(tipHideTimer); tipHideTimer = null; }
-});
+}
+tipToast.addEventListener('click', hideTipToast);
 
 /** Tanınan canavar ya da yeni tarif: kısa bir bildirim, sırayla. Dokunuşları geçirir. */
 const loreToast = document.getElementById('loreToast')!;
@@ -737,7 +739,7 @@ function flushEventsAndSyncUI(): void {
   );
   if (evs.length) {
     for (const ev of evs) {
-      if (ev.type === 'tip' && ev.text) showTipToast(ev.text);
+      if (ev.type === 'tip' && ev.text && tutorialMode() !== 'off') showTipToast(ev.text);
       if (ev.type === 'trial_tablet' && ev.runes) showTablet(ev.runes);
       if (ev.type === 'cook_open') openCook();
       if (ev.type === 'lore') {
@@ -3086,6 +3088,7 @@ function startFreshMode(mode: GameMode, depth = 1, starter?: StarterChoice): voi
   deathOverlay.classList.remove('show');
   victoryOverlay.classList.remove('show');
   starterPickerOverlay.classList.remove('show');
+  tutorialAnswered = false;
   modePopover.classList.remove('show');
   cancelWalk();
   speedArmed = false;
@@ -3159,7 +3162,30 @@ function renderStarterPicker(): void {
 function openStarterPicker(): void {
   renderStarterPicker();
   starterPickerOverlay.classList.add('show');
+  if (tutorialMode() === 'ask' && !tutorialAnswered) tutorialOverlay.classList.add('show');
 }
+
+/** Öğretici sorusu: "Olmasın" denince bir daha sorulmaz, ayarlardan değişir. */
+const tutorialOverlay = document.getElementById('tutorialOverlay')!;
+const btnTutorialToggle = document.getElementById('btnTutorialToggle')!;
+let tutorialAnswered = false;
+function syncTutorialButton(): void {
+  btnTutorialToggle.textContent = `Öğretici: ${tutorialMode() === 'off' ? 'Kapalı' : 'Açık'}`;
+}
+function answerTutorial(on: boolean): void {
+  tutorialAnswered = true;
+  setTutorial(on ? 'ask' : 'off');
+  syncTutorialButton();
+  tutorialOverlay.classList.remove('show');
+}
+document.getElementById('btnTutorialYes')!.addEventListener('click', () => answerTutorial(true));
+document.getElementById('btnTutorialNo')!.addEventListener('click', () => answerTutorial(false));
+btnTutorialToggle.addEventListener('click', () => {
+  setTutorial(tutorialMode() === 'off' ? 'on' : 'off');
+  if (tutorialMode() === 'off') hideTipToast();
+  syncTutorialButton();
+});
+syncTutorialButton();
 
 // =========================================================================
 // INTERACTIVE EXPLORED DUNGEON MAP OVERLAY (M)
@@ -4529,10 +4555,10 @@ function openMasterModal(): void {
     masterSub.textContent = 'Kayıp Mitril Kılıcını elinde tutuyorsun!';
     info.innerHTML = `<div class="shop-name">Savaşçı Usta</div><div class="shop-sub" style="white-space:normal;">"Bu benim Mitril Kılıcım! Onu o canavarın elinden kurtarmışsın! Kılıcı teslim et, karşılığında sana kadim bir Silah Sanatı öğreteyim!"</div>`;
   } else if (wm.questAccepted) {
-    masterSub.textContent = carrier ? `Hedef: ${carrier.name} (2× Güçlü)` : 'Kayıp Mitril Kılıcı bu katta ara';
+    masterSub.textContent = carrier ? `Hedef: ${carrier.name}` : 'Kayıp Mitril Kılıcı bu katta ara';
     info.innerHTML = `<div class="shop-name">Savaşçı Usta</div><div class="shop-sub" style="white-space:normal;">${
       carrier
-        ? `"Kılıcımı bu katta dolaşan <strong>${carrier.name}</strong> çaldı — sıradan yaratıklardan iki kat güçlüdür, dikkatli ol!"`
+        ? `"Kılıcımı bu katta dolaşan <strong>${carrier.name}</strong> çaldı. Diğer canavarlardan çok daha güçlüdür, dikkatli ol!"`
         : `"Kılıcımı taşıyan canavar devrilmiş olmalı! Mitril Kılıcımı yerde arayıp bana getir."`
     }</div>`;
   } else {
@@ -5863,6 +5889,8 @@ window.addEventListener('keydown', (e) => {
       merchantOverlay.classList.remove('show');
     } else if (mapOverlay.classList.contains('show')) {
       mapOverlay.classList.remove('show');
+    } else if (tutorialOverlay.classList.contains('show')) {
+      tutorialOverlay.classList.remove('show');
     } else if (starterPickerOverlay.classList.contains('show')) {
       starterPickerOverlay.classList.remove('show');
     } else if (devMenuOverlay.classList.contains('show')) {

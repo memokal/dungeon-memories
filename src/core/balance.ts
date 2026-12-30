@@ -35,8 +35,8 @@ export const HEAL_RAISE = 1.5;
 /** Duvarın ya da kapalı kapının ardından gelen ses bu kadar kısalır */
 export const WALL_MUFFLE = 0.6;
 
-/** Kitapla başlayanın Zekası: iki büyü atıp yumrukla kalan Büyücü ilk katta ötekilerin üç katı ölüyordu */
-export const MAGE_START_INT = 3;
+/** Rün Kapısı'nda yanlış taş: azami canın payı. İlki beşte bir, her yanlışta onda bir artar. */
+export const runeShock = (missed: number): number => 0.2 + 0.1 * missed;
 
 /** Sarnıç Avcısı zıpkınını attıktan sonra bu kadar tur toplar: sıyrılan kaçabilsin */
 export const HOOK_REST = 5;

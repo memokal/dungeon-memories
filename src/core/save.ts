@@ -49,7 +49,33 @@ export function updateRecords(patch: { depth?: number; hitDmg?: number; victory?
   return cur;
 }
 
+/** Öğretici kartlar. ask: açık, yeni oyunda yine sorulur · on: ayardan açıldı · off: kapalı, bir daha sorulmaz */
+export type TutorialMode = 'ask' | 'on' | 'off';
+const TUTORIAL_KEY = 'dungeon_memories_tutorial_v1';
+
+export function tutorialMode(): TutorialMode {
+  try {
+    const raw = localStorage.getItem(TUTORIAL_KEY);
+    return raw === 'on' || raw === 'off' ? raw : 'ask';
+  } catch {
+    return 'ask';
+  }
+}
+
+/** Açılınca kartlar baştan gösterilir; yoksa hepsini görmüş oyuncu için hiçbir şey değişmezdi. */
+export function setTutorial(mode: TutorialMode): void {
+  try {
+    localStorage.setItem(TUTORIAL_KEY, mode);
+    if (mode !== 'off') localStorage.removeItem(TIPS_KEY);
+  } catch { /* ignore */ }
+}
+
+/** Kart bir daha gösterilmeyecek mi: görülmüş ya da öğretici kapalı */
 export function hasSeenTip(tip: TipId | TrialTipId | `kind_${EnemyKind}`): boolean {
+  return tutorialMode() === 'off' || isTipMarked(tip);
+}
+
+export function isTipMarked(tip: TipId | TrialTipId | `kind_${EnemyKind}`): boolean {
   try {
     if (typeof localStorage === 'undefined') return true;
     const raw = localStorage.getItem(TIPS_KEY);
