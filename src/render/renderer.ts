@@ -12,7 +12,7 @@ import { compactFloatText, drawFloatIcon, FloatIcon } from './floatfx';
 import { INGREDIENTS, MEALS } from '../core/cooking';
 import { BASIN_GLOW, drawCoatBasin, drawPoisonOverlay, fxDrawIn, fxOilHit } from './coatfx';
 import { WEAPON_OILS } from '../core/oils';
-import { drawDoorCracks, drawHideGrass, drawLockKey, drawPillarCrack, drawRubble, drawSearchMark, drawStump, fxPillarFall, fxRubbleBurst, PILLAR_FALL_HIT } from './escapefx';
+import { doorLeaf, drawDoorCracks, drawDoorGashes, drawHideGrass, drawLockKey, drawPillarCrack, drawRubble, drawSearchMark, drawStump, fxPillarFall, fxRubbleBurst, PILLAR_FALL_HIT } from './escapefx';
 import { drawBeam, drawBloodSeal, drawCampfire, drawCrystal, drawEyeGate, drawFlameGate, drawHutRoof, drawIronGate, drawLamp, drawLever, drawMirror, drawPlate, drawRuneStone, drawSarcophagus, drawTablet, drawWoodDoor, fxBloodPrice, fxGate, fxShardJoin, paintChasm, paintLogWall } from './trialfx';
 import {
   drawCorrosion, drawDrips, drawUpdraft, FilmLayer, fxAwaken, fxCook, fxCorrode, fxFlashBurst, fxLiftOff, fxLightBounce, fxMapReveal, fxMorph, fxSpray, fxWindSweep, liftOffset,
@@ -351,6 +351,8 @@ interface DeathRemnant {
 
 interface EnemyVisualState {
   searchEase?: number;
+  /** Usta bu hamlede kızdı: duruşu darbe değince alır */
+  fresh?: boolean;
   mood: MoodView;
   late: LateView;
   /** Harun'un kafatası kaç radyan döndü */
@@ -586,7 +588,7 @@ export class HybridDungeonRenderer {
   private fieldSeen = new Map<number, { kind: 'light' | 'vortex' | 'rod'; cx: number; cy: number }>();
   private dyingFields: Array<{ kind: 'light' | 'vortex' | 'rod'; cx: number; cy: number; age: number }> = [];
   /** Yeni açılan lav ve suyun altındaki eski zemin; efekt vardıkça çekilir */
-  private tileCovers: Array<{ kind: 'lava' | 'water' | 'door'; delay: number; age: number; cx: number; cy: number; span: number; img: HTMLCanvasElement; tiles: Map<string, { i: number; d: number }> }> = [];
+  private tileCovers: Array<{ kind: 'lava' | 'water' | 'door' | 'burnt'; delay: number; age: number; cx: number; cy: number; span: number; side?: boolean; img: HTMLCanvasElement; tiles: Map<string, { i: number; d: number }> }> = [];
   private shownTiles: Uint8Array | null = null;
   /** Kuyu taşının oluktaki son yuvarlanışı ve itme işaretinin parlaması */
   private wellRoll = { age: 9, hint: 0 };
@@ -611,10 +613,13 @@ export class HybridDungeonRenderer {
   /** Kilitteki anahtar ya da moloz: eksi değer beklemede, 1 yerleşmiş */
   private blockEase = new Map<string, number>();
   private tileShake = new Map<string, { age: number; dx: number; dy: number }>();
+  /** Baltayla vurulan kapının görünen yarıkları; hold: son vuruş varana dek kapı yerinde */
+  private doorChops = new Map<string, { n: number; age: number; hold?: number }>();
   private hideEase = 0;
   private keyOuts: Array<{ x: number; y: number; visual: string; age: number }> = [];
   private runeShake = 0;
   /** Usta hareketi önce kendisi gösterir */
+  private masterAt: { x: number; y: number } | null = null;
   private masterDrill: { id: SkillAnimId; age: number; facing: 1 | -1 } | null = null;
   private heroRecoilX = 0;
   private heroRecoilY = 0;
@@ -814,6 +819,7 @@ export class HybridDungeonRenderer {
     this.wellFall = null;
     this.blockEase.clear();
     this.tileShake.clear();
+    this.doorChops.clear();
     this.hideEase = 0;
     this.runeShake = 0;
     this.masterDrill = null;
@@ -1124,6 +1130,7 @@ export class HybridDungeonRenderer {
       case 'cistern_crab':
       case 'cinder_hound':
       case 'memory_echo': return 0.74;
+      case 'weapon_master': return 0.95;
       case 'warden':
       case 'clan_guard': return 0.86;
       case 'clan_adept':
@@ -1286,6 +1293,16 @@ export class HybridDungeonRenderer {
       return mainImpact;
     };
 
+    // Kızan Usta, konuştuğu yerden ve sağlam hâliyle dövüşe girer
+    for (const en of state.enemies) {
+      if (en.kind !== 'weapon_master' || en.passiveUntilHit || this.enemyVis.has(en.id)) continue;
+      const v = this.makeEnemyVis(en), at = this.masterAt ?? en;
+      Object.assign(v, { x: at.x, y: at.y, shownHp: en.maxHp, shownBurn: 0, shownChill: 0, shownFrozen: 0, freezeRise: 0, shownStun: 0, prison: 0, fresh: true });
+      v.mood.k.limp = 0;
+      Object.assign(v.late, { guard: 0, turn: 1, charge: 0 });
+      this.enemyVis.set(en.id, v);
+    }
+
     // Pre-pass: compute exact impact delays for every actor so visuals (HP bar, ice block, burn, enemy step, death & loot) WAIT for impact!
     const impactDelayByActor = new Map<number, number>();
     let maxHeroImpactDelay = 0;
@@ -1345,6 +1362,8 @@ export class HybridDungeonRenderer {
 
     for (const ev of events) if (ev.bumpBy !== undefined) registerImpact(ev.actorId, (impactDelayByActor.get(ev.bumpBy) ?? maxHeroImpactDelay) + 0.10);
 
+    for (const [id, v] of this.enemyVis) if (v.fresh) { v.fresh = undefined; v.late.wait = (impactDelayByActor.get(id) ?? maxHeroImpactDelay) + 0.06; }
+
     const heroBusy = castResult || !mainEv ? 0
       : mainSkill ? SKILL_TIMING[mainSkill].busy
         : mainSpell === 'shock_imbue' ? 0.42 : maxHeroImpactDelay + 0.10;
@@ -1352,7 +1371,7 @@ export class HybridDungeonRenderer {
     // Büyü ele geçince silah parlar, vuruş inince söner
     if (state.hero.bladeCharge?.element !== this.bladeShown && maxHeroImpactDelay > 0) this.bladeWait = Math.max(this.bladeWait, maxHeroImpactDelay + (state.hero.bladeCharge ? 0.22 : 0));
     const enemyAt = (ev: GameEvent): number => enemyPhaseDelay + (slotByActor.get(ev.actorId ?? -1) ?? 0);
-    for (const en of state.enemies) { const v = isLateMonster(en.kind) ? this.enemyVis.get(en.id) : undefined; if (v) v.late.wait = Math.max(v.late.wait, enemyPhaseDelay + (slotByActor.get(en.id) ?? 0)); }
+    for (const en of state.enemies) { const v = isLateMonster(en.kind) || en.kind === 'weapon_master' ? this.enemyVis.get(en.id) : undefined; if (v && !v.fresh) v.late.wait = Math.max(v.late.wait, enemyPhaseDelay + (slotByActor.get(en.id) ?? 0)); }
     /** Dünya sırasındaki etkiler (yanma, zehir, kanama) kahramanın darbesinden sonra gelir */
     const worldAt = hasHeroCombat ? enemyPhaseDelay - 0.02 : castResult ? 0.10 : 0.12;
     const counterAt = new Map<number, number>();
@@ -1456,7 +1475,7 @@ export class HybridDungeonRenderer {
         });
       } else if (ev.type === 'gate_open' && ev.trial) {
         const id = ev.trial;
-        const at = ev.stage === 'world' ? (id === 'plate' ? Math.max(0.10, shatterBaseDelay) : worldAt) : events.some((q) => q.type === 'throw') ? shatterBaseDelay : id === 'lever' ? 0.20 : id === 'mirror' ? 0.34 : id === 'tomb' && !ev.broken ? SARC_OPEN + 0.38 : id === 'cast' && !ev.broken ? 0.52 : id === 'twin' || id === 'memory' ? 0.30 : id === 'flood' ? 0.55 : mainEv ? mainImpact : 0.06;
+        const at = ev.stage === 'world' ? (id === 'plate' ? Math.max(0.10, shatterBaseDelay) : worldAt) : events.some((q) => q.type === 'throw') ? shatterBaseDelay : id === 'lever' ? 0.20 : id === 'mirror' ? 0.34 : id === 'tomb' && !ev.broken ? SARC_OPEN + 0.38 : id === 'cast' && !ev.broken ? 0.52 : id === 'twin' || id === 'memory' ? 0.30 : id === 'flood' ? 0.55 : mainEv ? mainImpact : id === 'barricade' && ev.broken && maxHeroImpactDelay > 0 ? maxHeroImpactDelay : 0.06;
         const tr = (state.floor.trials ?? []).find((q) => q.x === ev.x && q.y === ev.y);
         if (id === 'flood') {
           const pool = ev.areaTiles ?? [], far = pool[pool.length - 1] ?? ev;
@@ -1491,8 +1510,10 @@ export class HybridDungeonRenderer {
         else if (ev.itemVisual) this.keyOuts.push({ x: ev.x, y: ev.y, visual: ev.itemVisual, age: 0 });
       } else if (ev.type === 'door_bash' || ev.type === 'door_break' || ev.type === 'rubble_clear') {
         const byHero = ev.phase === 'hero', dx = ev.x - (ev.fromX ?? ev.x), dy = ev.y - (ev.fromY ?? ev.y);
-        const at = byHero ? 0.12 : enemyAt(ev), hit = byHero ? at : at + 0.16;
-        if (byHero) this.heroInteractTimer = 0.24;
+        const swung = byHero && events.some((q) => q.type === 'hero_attack' && q.x === ev.x && q.y === ev.y);
+        const at = swung ? maxHeroImpactDelay : byHero ? 0.12 : enemyAt(ev), hit = byHero ? at : at + 0.16;
+        if (swung) this.chopSeen(`${ev.x},${ev.y}`, ev.type === 'door_break' ? 0 : Math.round((1 - (ev.left ?? 0)) * 3), hit);
+        else if (byHero) this.heroInteractTimer = 0.24;
         else this.schedule(at, () => {
           const evis = this.enemyVis.get(ev.actorId ?? -1);
           if (evis) evis.lunge = { dx: dx * 0.36, dy: dy * 0.36, age: 0, duration: 0.32 };
@@ -1513,6 +1534,17 @@ export class HybridDungeonRenderer {
             if (ev.good) sfx.doorBash(); else { sfx.rubbleHit(); this.addFx(fxRubbleBurst(ev.x, ev.y, dx, dy, 3)); }
           }
           this.addFx(fxDust(ev.x + 0.5, ev.y + 0.85, dx, dy, ev.type === 'door_break' ? 8 : 3, 1.1));
+        });
+      } else if (ev.type === 'door_burnt') {
+        // Kömürleşen kapı çöker: tahtaları tek tek iner
+        const at = Math.max(0.05, worldAt);
+        if (state.floor.visible[ev.y * state.floor.width + ev.x] !== 1) continue;
+        this.coverTiles('burnt', state, [{ x: ev.x, y: ev.y }], ev.x, ev.y, at, 0.5);
+        this.schedule(at + 0.22, () => sfx.woodCollapse());
+        this.schedule(at + 0.55, () => {
+          this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.75, 'ash', 12);
+          this.addFx(fxDust(ev.x + 0.5, ev.y + 0.85, 0, 0, 7, 1.1));
+          this.triggerShake(0, 1, 1.4, 0.14);
         });
       } else if (ev.type === 'well_push' || ev.type === 'well_drop') {
         const fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y, dx = ev.x - fx, dy = ev.y - fy;
@@ -2430,7 +2462,8 @@ export class HybridDungeonRenderer {
             if (onBeatComplete) onBeatComplete();
             return;
           }
-          const hitMat = this.getEnemyMaterial(ev.enemyKind, false);
+          const plank = ev.actorId === undefined, chips = plank ? (ev.value ? '#cdeefc' : '#a8713c') : undefined;
+          const hitMat = plank ? (ev.value ? 'stone' : 'bone') : this.getEnemyMaterial(ev.enemyKind, false);
           sfx.hitImpact(!!ev.crit || isTwoHanded, dmgKind, hitMat);
           if ((ev.affinity ?? 1) !== 1) sfx.affinityAccent((ev.affinity ?? 1) > 1);
           this.pushFloat({
@@ -2454,8 +2487,8 @@ export class HybridDungeonRenderer {
           // Weakness (affinity > 1): larger, more abundant material chunks shatter off!
           // Resistance (affinity < 1): weapon visibly bounces back + glancing graze mark!
           const aff = ev.affinity ?? 1;
-          const matKind = this.getEnemyMaterial(ev.enemyKind, false);
-          const customCol = ev.enemyKind === 'dummy' ? '#d6b28a' : undefined;
+          const matKind = hitMat;
+          const customCol = chips ?? (ev.enemyKind === 'dummy' ? '#d6b28a' : undefined);
           if (aff > 1) {
             const weakCount = (ev.crit || ev.surprise ? 12 : isTwoHanded ? 11 : 9);
             this.spawnMaterialBurst(tx + 0.5, ty + 0.5, matKind, weakCount, customCol, dx, dy, 1.55);
@@ -2581,6 +2614,7 @@ export class HybridDungeonRenderer {
           statue:         { dur: 0.44, imp: 0.24 },
           duelist:        { dur: 0.36, imp: 0.15 },
           duelist_archer: { dur: 0.38, imp: 0.24 },
+          weapon_master:  { dur: 0.50, imp: 0.20 },
           crypt_archer:   { dur: 0.42, imp: 0.34 },
           spore_sac:      { dur: 0.34, imp: 0.17 },
           grave_priest:   { dur: 0.34, imp: 0.16 },
@@ -2609,6 +2643,18 @@ export class HybridDungeonRenderer {
           memory_self:        { dur: 0.34, imp: 0.18 },
         };
         const spec = atkSpec[ek ?? 'rat'] ?? { dur: 0.30, imp: 0.14 };
+        if (ek === 'weapon_master') {
+          const v = this.enemyVis.get(ev.actorId ?? -1), heavy = !!v && (v.late.charge > 0.4 || ev.zeroReason === 'miss');
+          // Kalkmış sopa, inene dek havada bekler
+          if (heavy) {
+            v!.late.wait = enemyAt(ev) + spec.dur * 0.30;
+            this.schedule(enemyAt(ev) + spec.imp, () => {
+              sfx.staffSlam();
+              this.addFx(fxDust(tx + 0.5, ty + 0.86, dx, dy, 7, 1.1));
+              this.triggerShake(dx, dy, 3.2, 0.14);
+            });
+          }
+        }
 
         this.schedule(enemyAt(ev), () => {
           if (ev.actorId !== undefined) {
@@ -3945,10 +3991,18 @@ export class HybridDungeonRenderer {
     }
   }
 
-  private coverTiles(kind: 'lava' | 'water' | 'door', state: GameState, all: Array<{ x: number; y: number }>, cx: number, cy: number, delay: number, span = 0): void {
+  /** Yarık, balta değince açılır. n 0: son vuruş, kapı o ana dek yarıklarıyla durur */
+  private chopSeen(key: string, n: number, at: number): void {
+    const c = this.doorChops.get(key) ?? { n: n ? n - 1 : 0, age: 9 };
+    this.doorChops.set(key, c);
+    if (!n) c.hold = at;
+    else this.schedule(at, () => this.doorChops.set(key, { n, age: 0 }));
+  }
+
+  private coverTiles(kind: 'lava' | 'water' | 'door' | 'burnt', state: GameState, all: Array<{ x: number; y: number }>, cx: number, cy: number, delay: number, span = 0): void {
     const f = state.floor, shown = this.shownTiles;
     if (!shown || shown.length !== f.tiles.length) return;
-    const tiles = all.filter((p) => shown[p.y * f.width + p.x] !== f.tiles[p.y * f.width + p.x] && (kind === 'door' || shown[p.y * f.width + p.x] === Tile.DeepWater || isWalkableTile(shown[p.y * f.width + p.x] as Tile)));
+    const tiles = all.filter((p) => shown[p.y * f.width + p.x] !== f.tiles[p.y * f.width + p.x] && (kind === 'door' || kind === 'burnt' || shown[p.y * f.width + p.x] === Tile.DeepWater || isWalkableTile(shown[p.y * f.width + p.x] as Tile)));
     if (tiles.length === 0) return;
     const img = document.createElement('canvas');
     img.width = tiles.length * PIX_TILE; img.height = PIX_TILE;
@@ -3959,7 +4013,8 @@ export class HybridDungeonRenderer {
       g.drawImage(this.floorCacheCanvas, p.x * PIX_TILE, p.y * PIX_TILE, PIX_TILE, PIX_TILE, i * PIX_TILE, 0, PIX_TILE, PIX_TILE);
       map.set(`${p.x},${p.y}`, { i, d: Math.hypot(p.x - cx, p.y - cy) });
     });
-    this.tileCovers.push({ kind, delay, age: 0, cx, cy, span, img, tiles: map });
+    const side = kind === 'burnt' && !(f.tiles[cy * f.width + cx - 1] === Tile.Wall && f.tiles[cy * f.width + cx + 1] === Tile.Wall);
+    this.tileCovers.push({ kind, delay, age: 0, cx, cy, span, side, img, tiles: map });
   }
 
   /** Taşın at'inci kareye varana dek döndüğü yönler */
@@ -4280,6 +4335,25 @@ export class HybridDungeonRenderer {
     if (lv.kind === 'door') {
       // Yarıldığı an yerini uçan parçalara bırakır
       if (lv.delay > 0) ctx.drawImage(lv.img, e.i * PIX_TILE, 0, PIX_TILE, PIX_TILE, px, py, PIX_TILE, PIX_TILE);
+      return;
+    }
+    if (lv.kind === 'burnt') {
+      // Taş çerçeve solar; kanat önce kararır, sonra dört dilimi sırayla olduğu yere yığılır
+      const u = lv.delay > 0 ? 0 : lv.age / 1.02, T = PIX_TILE, L = doorLeaf(!!lv.side), sm = (k: number) => { const q = Math.max(0, Math.min(1, k)); return q * q * (3 - 2 * q); };
+      const part = (x: number, y: number, w: number, h: number, dy = 0, dh = h) => { if (w > 0 && h > 0) ctx.drawImage(lv.img, e.i * T + x, y, w, h, px + x, py + y + dy, w, dh); };
+      ctx.save();
+      ctx.globalAlpha = 1 - sm((u - 0.3) / 0.5);
+      part(0, 0, T, L.y); part(0, L.y + L.h, T, T - L.y - L.h); part(0, L.y, L.x, L.h); part(L.x + L.w, L.y, T - L.x - L.w, L.h);
+      ctx.restore();
+      for (let i = 0; i < 4; i++) {
+        const w = L.w / 4, k = Math.max(0, Math.min(1, (u - 0.22 - ((i * 3) % 4) * 0.075) / 0.42)), hh = L.h * (1 - 0.84 * k * k), x = L.x + i * w;
+        ctx.save();
+        ctx.globalAlpha = 1 - sm((k - 0.72) / 0.28);
+        part(x, L.y, w, L.h, L.h - hh, hh);
+        ctx.globalAlpha *= 0.82 * sm(u / 0.24);
+        ctx.fillStyle = '#120c0a'; ctx.fillRect(px + x, py + L.y + L.h - hh, w, hh);
+        ctx.restore();
+      }
       return;
     }
     if (lv.kind === 'water') {
@@ -4772,7 +4846,7 @@ export class HybridDungeonRenderer {
           if (f0.visible[e.y * f0.width + e.x] === 1) sfx.limpDrag();
         }
         easeMood(cur.mood, { limp: limps && live, fear: e.mood === 'fear' && live, rage: e.mood === 'rage' && live, stalk: !!e.stalking && live, cower: !!e.cowed && e.mood !== 'fear' && live }, dt);
-        easeLate(cur.late, { charge: !!e.charging, torn: !!e.torn, hot: (e.hotTurns ?? 0) > 0, stone: (e.stoneTurns ?? 0) > 0, web: !!e.webbed && (e.pinTurns ?? 0) > 0 }, dt);
+        easeLate(cur.late, { charge: !!e.charging, torn: !!e.torn, hot: (e.hotTurns ?? 0) > 0, stone: (e.stoneTurns ?? 0) > 0, web: !!e.webbed && (e.pinTurns ?? 0) > 0, guard: e.kind === 'weapon_master' && !e.passiveUntilHit ? e.facing ?? 1 : undefined }, dt);
         cur.late.bald = e.rare === 'kel_riza';
         cur.rare = e.rare;
         cur.skull = !!e.skullTurns;
@@ -6003,7 +6077,10 @@ export class HybridDungeonRenderer {
       const [px, py] = tileToCss(tr.x, tr.y), ts = this.tileCssPx;
       ctx.save();
       if (f.visible[idx] !== 1) ctx.globalAlpha = 0.42;
-      if (tl === Tile.Barricade) drawWoodDoor(ctx, px, py, ts, 3 - (f.doorHp?.[`${tr.x},${tr.y}`] ?? 3));
+      if (tl === Tile.Barricade) {
+        const at = `${tr.x},${tr.y}`, sh = this.tileShake.get(at), push = sh && sh.age > 0 ? Math.sin(sh.age * 62) * Math.exp(-sh.age * 13) * ts * 0.09 : 0;
+        drawWoodDoor(ctx, px + push * (sh?.dx || 0), py + push * (sh?.dy || 0), ts, this.doorChops.get(at)?.n ?? 3 - (f.doorHp?.[at] ?? 3));
+      }
       else if (tl === Tile.FlameGate) drawFlameGate(ctx, px, py, ts, t);
       else if (tl === Tile.EyeGate) {
         // Göz kahramanı izler; kapı inerken kapağı açılır.
@@ -6034,6 +6111,27 @@ export class HybridDungeonRenderer {
       } else if (b.turns !== undefined) drawRampart(ctx, px + ox, py + oy, this.tileCssPx, k <= 0.001 ? 0 : 1 - (1 - k) * (1 - k), b.hp / b.max, b.x * 3.1 + b.y * 7.3, b.turns <= 3);
       else drawRubble(ctx, px + ox, py + oy, this.tileCssPx, Math.max(0, k), b.hp / b.max, b.x * 3.1 + b.y * 7.3);
       ctx.restore();
+    }
+    // Baltayla vurulan tıkanmış kapı: titrer, her vuruşta bir yarık daha açılır
+    for (const d of f.oneWayDoors ?? []) {
+      const idx = d.y * f.width + d.x, key = `${d.x},${d.y}`, c = this.doorChops.get(key), shut = f.tiles[idx] === Tile.DoorClosed;
+      if (f.tiles[idx] === Tile.DoorFrozen) this.doorChops.delete(key);
+      if (f.explored[idx] !== 1 || (!shut && !c?.hold)) continue;
+      const n = c ? c.n : 3 - Math.min(3, f.doorHp?.[key] ?? 3);
+      if (n <= 0 && !this.tileShake.has(key)) continue;
+      if (!c && n > 0) this.doorChops.set(key, { n, age: 9 });
+      const [px, py] = tileToCss(d.x, d.y), sh = this.tileShake.get(key), ts = this.tileCssPx;
+      const push = sh && sh.age > 0 ? Math.sin(sh.age * 62) * Math.exp(-sh.age * 13) * ts * 0.09 : 0, ox = push * (sh?.dx || 0), oy = push * (sh?.dy || 0);
+      ctx.save();
+      if (f.visible[idx] !== 1) ctx.globalAlpha = 0.42;
+      const side = !(f.tiles[idx - 1] === Tile.Wall && f.tiles[idx + 1] === Tile.Wall), L = doorLeaf(side), q = ts / PIX_TILE;
+      if (push && shut) ctx.drawImage(this.floorCacheCanvas, d.x * PIX_TILE + L.x, d.y * PIX_TILE + L.y, L.w, L.h, px + ox + L.x * q, py + oy + L.y * q, L.w * q, L.h * q);
+      drawDoorGashes(ctx, px + ox, py + oy, ts, n, c ? Math.min(1, c.age / 0.09) : 1, side);
+      ctx.restore();
+    }
+    for (const [key, c] of this.doorChops) {
+      c.age += dt;
+      if (c.hold !== undefined && (c.hold -= dt) <= 0) this.doorChops.delete(key);
     }
     for (const [key, sh] of this.tileShake) if ((sh.age += dt) > 0.4) this.tileShake.delete(key);
     if (state.hero.pillarPush) {
@@ -6431,6 +6529,7 @@ export class HybridDungeonRenderer {
       if (!wVis) ctx.globalAlpha = 0.45;
       if (this.masterDrill && (this.masterDrill.age += dt) >= SKILL_TIMING[this.masterDrill.id].dur) this.masterDrill = null;
       const drill = this.masterDrill;
+      this.masterAt = { x: wm.x, y: wm.y };
       drawEntityAt(wm.x, wm.y, (c) => drawWeaponMasterCraft(c, t, drill ? { id: drill.id, p: drill.age / SKILL_TIMING[drill.id].dur, facing: drill.facing } : undefined));
       if (wVis) {
         const [wx, wy] = tileToCss(wm.x + 0.5, wm.y - 0.14);

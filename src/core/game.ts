@@ -71,6 +71,7 @@ import {
   EquipSlotKey,
   FilmKind,
   FloorRoomProp,
+  OneWayDoor,
   RainField,
   TileFilm,
   GameDifficulty,
@@ -118,6 +119,8 @@ import { BLADE_TURNS, BREATH_HEAL, BREATH_TURNS, KEEN_RANGE, rollTraitOffer, SLI
 
 /** Kilitli kapının dayanımı: iskelet 3, muhafız 2 vuruşta kırar */
 const DOOR_HP = 24;
+/** Odun kapı kaç balta darbesine dayanır */
+const DOOR_CHOPS = 3;
 const RUBBLE_HP = 18;
 const RAMPART_HP = 24;
 /** Taş Sur'un yükselebildiği zeminler. Gizli tuzak da içinde: yoksa önizleme tuzağı ele verirdi. */
@@ -334,6 +337,8 @@ export class GameEngine {
     if (existingState && existingState.alive) {
       this.state = existingState;
       this.adoptOldKnowledge();
+      for (const d of this.state.floor.oneWayDoors ?? []) this.dropBolt(d.x, d.y);
+      if (this.state.floor.weaponMaster) this.state.enemies = this.state.enemies.filter((q) => q.kind !== 'weapon_master');
       if (!this.state.hero.learnedSpells) this.state.hero.learnedSpells = [];
       if (!this.state.scrollTable || !this.state.activeScrollGlyphs) {
         const s = createShuffledScrollSession();
@@ -779,7 +784,7 @@ export class GameEngine {
     if (this.getGameMode() !== 'dungeon') return;
     let met = false, named = false;
     for (const en of this.state.enemies) {
-      if (en.hp <= 0 || en.submerged || !KIND_LORE[en.kind] || this.lore.met.includes(en.kind) || !this.isVisible(en.x, en.y)) continue;
+      if (en.hp <= 0 || en.submerged || (en === this.masterBody && en.passiveUntilHit) || !KIND_LORE[en.kind] || this.lore.met.includes(en.kind) || !this.isVisible(en.x, en.y)) continue;
       this.lore.met.push(en.kind);
       met = true;
     }
@@ -1006,6 +1011,92 @@ export class GameEngine {
     if (!wm) return false;
     const h = this.state.hero;
     return Math.max(Math.abs(h.x - wm.x), Math.abs(h.y - wm.y)) <= 1;
+  }
+
+  /** Saldırı sürerken Usta'nın dövüşen bedeni */
+  private masterBody: Enemy | undefined;
+
+  private get masterCalm(): boolean {
+    return !!this.state.floor.weaponMaster && !this.masterBody;
+  }
+
+  /** Usta bir canavar değildir; yalnız senin saldırın sürerken vurulabilir. Dokunulmadıysa yerine döner. */
+  private withMaster<T>(act: () => T): T {
+    const floor = this.state.floor, wm = floor.weaponMaster!;
+    wm.bodyId ??= this.state.nextEntityId++;
+    const body = createEnemyForDepth('weapon_master', Math.max(1, floor.depth), wm.bodyId, wm.x, wm.y);
+    this.masterBody = body;
+    this.state.enemies.push(body);
+    try {
+      return act();
+    } finally {
+      this.masterBody = undefined;
+      if (this.state.floor !== floor) this.state.enemies = this.state.enemies.filter((e) => e !== body);
+      else if (floor.weaponMaster === wm) {
+        if (!this.masterTouched(body)) this.state.enemies = this.state.enemies.filter((e) => e !== body);
+        else if (body.hp > 0) this.provokeEnemy(body, false);
+        else this.angerMaster(body);
+      }
+    }
+  }
+
+  private masterTouched(b: Enemy): boolean {
+    const wm = this.state.floor.weaponMaster;
+    return !b.passiveUntilHit || b.hp < b.maxHp || !wm || b.x !== wm.x || b.y !== wm.y
+      || [b.burnTurns, b.frozenTurns, b.chillTurns, b.stunTurns, b.poisonTurns, b.bleedTurns, b.confusedTurns, b.blindTurns, b.waterPrisonTurns, b.pinTurns, b.sunderTurns, b.floatTurns].some((n) => (n ?? 0) > 0);
+  }
+
+  /** Senden kalan alev, dalga ya da hortum Usta'ya uzanabilir mi */
+  private masterInReach(): boolean {
+    const f = this.state.floor, wm = f.weaponMaster!, by = (x: number, y: number, r: number) => Math.max(Math.abs(x - wm.x), Math.abs(y - wm.y)) <= r;
+    return (f.hazards ?? []).some((z) => z.hero && by(z.x, z.y, 2)) || (f.fireWaves ?? []).some((w) => by(w.cx, w.cy, 3))
+      || (f.vortices ?? []).some((v) => by(v.cx, v.cy, 4)) || !!f.tsunamis?.length || !!f.rods?.length;
+  }
+
+  /** Saldırıya uğrayan Usta: görev iptal, artık karşında */
+  private angerMaster(en: Enemy): void {
+    const f = this.state.floor, wm = f.weaponMaster;
+    this.addLog(en.hp > 0 ? `${en.name} sopasını kavradı: "Bunu ödeyeceksin!"` : `${en.name} yere yıkıldı.`, 'danger');
+    if (!wm) return;
+    f.weaponMaster = undefined;
+    if (!wm.taughtSkillId) this.addLog('Görevi iptal oldu, sana artık bir şey öğretmez.', 'warn');
+    const sword = [...this.state.hero.inventory, ...this.state.groundItems, ...this.state.enemies.map((e) => e.guaranteedDrop)].find((i) => i?.isQuestMithrilSword);
+    if (sword) {
+      sword.isQuestMithrilSword = undefined;
+      sword.desc = 'Savaşçı Usta’nın kaybettiği kadim Mitril kılıcı. Onu bekleyen kimse kalmadı.';
+    }
+  }
+
+  /** Usta: iki vuruştan sonra sopasını kaldırır, sonraki tur dibindeysen ağır iner. true: turunu harcadı */
+  private masterMove(en: Enemy, d: number): boolean {
+    const h = this.state.hero, near = d <= 1 && h.invisibleTurns <= 0;
+    if (en.charging) {
+      en.charging = false;
+      en.blows = 0;
+      const x = en.aimTargetX ?? h.x, y = en.aimTargetY ?? h.y;
+      en.aimTargetX = en.aimTargetY = undefined;
+      if (near) {
+        if (h.x !== en.x) en.facing = h.x > en.x ? 1 : -1;
+        this.applyPhysicalDamageToHero(Math.round(en.dmg * 1.7), en.dmgType, `${en.name} (Ağır Darbe)`, false, en);
+      } else {
+        this.emit({ type: 'enemy_attack', phase: 'enemy', x, y, fromX: en.x, fromY: en.y, targetX: x, targetY: y, actorId: en.id, enemyKind: en.kind, dmgType: en.dmgType, value: 0, zeroReason: 'miss', text: 'BOŞA GİTTİ' });
+        this.addLog(`${en.name} ağır darbesini boşa indirdi.`, 'good');
+      }
+      return true;
+    }
+    if (!near) return false;
+    if ((en.blows ?? 0) >= 2) {
+      en.charging = true;
+      en.aimTargetX = h.x;
+      en.aimTargetY = h.y;
+      if (h.x !== en.x) en.facing = h.x > en.x ? 1 : -1;
+      this.emitTipOnce('heavy_attack');
+      this.emit({ type: 'telegraph', phase: 'enemy', x: en.x, y: en.y, actorId: en.id, text: 'AĞIR DARBE!' });
+      this.addLog(`${en.name} sopasını başının üstüne kaldırdı! Dibinden çekil.`, 'warn');
+      return true;
+    }
+    en.blows = (en.blows ?? 0) + 1;
+    return false;
   }
 
   hasQuestMithrilSword(): Item | undefined {
@@ -1351,6 +1442,7 @@ export class GameEngine {
   }
 
   useWeaponSkill(skillId: WeaponSkillId, gx?: number, gy?: number): boolean {
+    if (this.masterCalm) return this.withMaster(() => this.useWeaponSkill(skillId, gx, gy));
     if (!this.state.alive) return false;
     const h = this.state.hero;
     if (h.frozenTurns > 0 || (h.stunTurns ?? 0) > 0) {
@@ -1877,20 +1969,8 @@ export class GameEngine {
       }
     }
     if (tile === Tile.Barricade) {
-      const axe = getWeaponFamily(this.getItemById(h.equipment.weapon)?.visual) === 'axe';
-      if (axe || h.golemForm) {
-        const key = `${x},${y}`;
-        const f = this.state.floor;
-        const left = (f.doorHp[key] ?? (h.golemForm ? 1 : 3)) - 1;
-        this.emit({ type: 'hero_attack', phase: 'hero', x, y, fromX: h.x, fromY: h.y, targetX: x, targetY: y, dmgType: h.golemForm ? 'crush' : 'slash', value: 0, text: '' });
-        this.emitNoise(x, y, 8);
-        if (left <= 0) {
-          delete f.doorHp[key];
-          this.openTrialGate(t, 'Kapıyı kırdın. İçerisi sapasağlam, ama sesi çok uzağa gitti.', true);
-        } else {
-          f.doorHp[key] = left;
-          this.addLog(`Kapı çatırdadı. ${left} vuruş daha gerek.`, 'info');
-        }
+      if (this.canChopDoor()) {
+        if (this.chopDoor(x, y) <= 0) this.openTrialGate(t, 'Kapıyı kırdın. İçerisi sapasağlam, ama sesi çok uzağa gitti.', true);
         return true;
       }
     }
@@ -3466,11 +3546,50 @@ export class GameEngine {
     if (x < 0 || y < 0 || x >= f.width || y >= f.height) return;
     const i = y * f.width + x, old = f.tiles[i];
     f.tiles[i] = tile;
+    if (old !== tile) this.dropBolt(x, y);
     if (old === tile || (old !== Tile.DoorLocked && old !== Tile.Rubble)) return;
     const b = this.blockAt(x, y);
     f.blocks = (f.blocks ?? []).filter((o) => o !== b);
     // Kapı yanınca ya da yarılınca anahtar yere düşer.
     if (b?.key) this.state.groundItems.push(Object.assign(b.key, { x, y }));
+  }
+
+  /** Yanan ya da parçalanan kapının sürgüsü de gider, yol açılır */
+  private dropBolt(x: number, y: number): void {
+    const f = this.state.floor, t = this.getTile(x, y);
+    if (t === Tile.DoorClosed || t === Tile.DoorFrozen || t === Tile.DoorLocked) return;
+    for (const d of f.oneWayDoors ?? []) if (d.x === x && d.y === y && !d.unlocked) {
+      d.unlocked = true;
+      if (f.doorHp) delete f.doorHp[`${x},${y}`];
+    }
+  }
+
+  /** Önünde durduğun tıkanmış kapı: sürgüsü öbür yanda */
+  private jammedDoor(x: number, y: number): OneWayDoor | undefined {
+    const h = this.state.hero;
+    if (this.getTile(x, y) !== Tile.DoorClosed) return undefined;
+    return (this.state.floor.oneWayDoors ?? []).find((d) => !d.unlocked && d.x === x && d.y === y && (h.x - d.x) * d.openDx + (h.y - d.y) * d.openDy <= 0);
+  }
+
+  private canChopDoor(): boolean {
+    const h = this.state.hero;
+    return !!h.golemForm || getWeaponFamily(this.getItemById(h.equipment.weapon)?.visual) === 'axe';
+  }
+
+  /** Odun kapıya bir darbe; kalan darbe sayısını döner. Golem tek vuruşta kırar. */
+  private chopDoor(x: number, y: number): number {
+    const h = this.state.hero, f = this.state.floor, key = `${x},${y}`;
+    const w = h.golemForm ? undefined : this.getItemById(h.equipment.weapon);
+    const left = h.golemForm ? 0 : (f.doorHp[key] ?? DOOR_CHOPS) - 1;
+    if (x !== h.x) h.facing = x > h.x ? 1 : -1;
+    this.emit({ type: 'hero_attack', phase: 'hero', x, y, fromX: h.x, fromY: h.y, targetX: x, targetY: y, dmgType: h.golemForm ? 'crush' : 'slash', weaponVisual: w?.visual, weaponGrip: w ? computeWeaponGrip(w.visual, w.weight ?? 6, w.ranged) : undefined, value: 0, text: '' });
+    this.emitNoise(x, y, 8);
+    if (left > 0) {
+      f.doorHp[key] = left;
+      this.emit({ type: 'door_bash', phase: 'hero', x, y, fromX: h.x, fromY: h.y, left: left / DOOR_CHOPS, good: true });
+      this.addLog(`Kapı çatırdadı. ${left} vuruş daha gerek.`, 'info');
+    } else delete f.doorHp[key];
+    return left;
   }
 
   private blockAt(x: number, y: number): FloorBlock | undefined {
@@ -3562,6 +3681,7 @@ export class GameEngine {
 
   /** Sütunu öteki yana devirir: altında kalan ezilir, yol molozla kapanır. */
   pushPillar(x: number, y: number): boolean {
+    if (this.masterCalm) return this.withMaster(() => this.pushPillar(x, y));
     const h = this.state.hero;
     if (!this.getEscapeMoves().some((m) => m.kind === 'pillar' && m.x === x && m.y === y)) return false;
     const key = `${x},${y}`, dx = x - h.x, dy = y - h.y;
@@ -3704,6 +3824,7 @@ export class GameEngine {
     ) {
       return true;
     }
+    if (this.jammedDoor(x, y)?.tried) return true;
     if (this.floorRule() === 'dark' && f.torches.some((q) => q.out && q.x === x && q.y === y)) return true;
     const g = this.getItemAt(x, y);
     if (g && g.kind === 'chest') return true;
@@ -4223,6 +4344,7 @@ export class GameEngine {
    *  - Any item landing on a trap triggers it safely!
    */
   throwItem(itemId: number, gx: number, gy: number): boolean {
+    if (this.masterCalm) return this.withMaster(() => this.throwItem(itemId, gx, gy));
     if (!this.state.alive) return false;
     const h = this.state.hero;
     if (h.frozenTurns > 0) {
@@ -4454,9 +4576,10 @@ export class GameEngine {
 
   private addOrRefreshHazard(
     x: number, y: number, kind: 'fire' | 'frost' | 'heal' | 'mana' | 'poison', turns: number,
-    extra: Partial<Pick<TileHazard, 'spell' | 'fresh' | 'power' | 'litIds'>> = {}
+    extra: Partial<Pick<TileHazard, 'spell' | 'fresh' | 'power' | 'litIds' | 'hero'>> = {}
   ): boolean {
     const f = this.state.floor;
+    if (this.eventStage !== 'world') extra = { ...extra, hero: true };
     if (x < 0 || y < 0 || x >= f.width || y >= f.height) return false;
     if (kind === 'fire' || kind === 'frost') this.reactGate(x, y, kind);
     const t = this.getTile(x, y);
@@ -4471,7 +4594,7 @@ export class GameEngine {
       if (t === Tile.DoorClosed || t === Tile.DoorFrozen) return false;
       const existing = f.hazards.find((hz) => hz.x === x && hz.y === y && hz.kind === 'poison');
       if (existing) existing.turns = Math.max(existing.turns, turns);
-      else f.hazards.push({ x, y, kind: 'poison', turns });
+      else f.hazards.push({ x, y, kind: 'poison', turns, ...extra });
       return true;
     }
 
@@ -4514,6 +4637,7 @@ export class GameEngine {
       if (existing) {
         existing.turns = Math.max(existing.turns, dur);
         existing.spell = existing.spell && extra.spell;
+        existing.hero ||= extra.hero;
         existing.power = Math.max(existing.power ?? 0, extra.power ?? 0) || undefined;
         if (extra.litIds) existing.litIds = [...(existing.litIds ?? []), ...extra.litIds];
       } else f.hazards.push({ x, y, kind: 'fire', turns: dur, ...extra });
@@ -5650,7 +5774,7 @@ export class GameEngine {
         const tx = cx + dx;
         const ty = cy + dy;
         if (d > 0.5 && !this.hasClearShotTilePath(cx, cy, tx, ty)) continue;
-        if (this.addOrRefreshHazard(tx, ty, 'fire', turns)) {
+        if (this.addOrRefreshHazard(tx, ty, 'fire', turns, { hero: true })) {
           if (h.x === tx && h.y === ty && !isWaterMaterial(this.getTile(tx, ty))) this.igniteHero(2);
           const en = this.getEnemyAt(tx, ty);
           if (en && !isWaterMaterial(this.getTile(tx, ty))) {
@@ -5820,6 +5944,7 @@ export class GameEngine {
   }
 
   private activateArtifact(art: Item): boolean {
+    if (this.masterCalm) return this.withMaster(() => this.activateArtifact(art));
     const h = this.state.hero;
     const maxCh = art.maxCharge ?? 1;
     const curCh = art.charge ?? 0;
@@ -6438,19 +6563,33 @@ export class GameEngine {
     const hadEnemyVisibleBefore = this.hasVisibleEnemy();
 
     // #30 Kestirme kapı (One-Way Shortcut Door): yalnızca arka tarafından açılır!
-    const owd = (this.state.floor.oneWayDoors ?? []).find((d) => !d.unlocked && d.x === nx && d.y === ny);
-    if (owd) {
-      // Yol bulucu kapıya çaprazdan da girer: sürgünün tarafında olmak yeter
-      if ((h.x - owd.x) * owd.openDx + (h.y - owd.y) * owd.openDy > 0) {
-        owd.unlocked = true;
-        this.emit({ type: 'spark', phase: 'hero', x: nx, y: ny, text: 'KESTİRME AÇILDI!' });
-        this.addLog('Kestirme kapının demir sürgüsünü çektin — kalıcı kısayol açıldı!', 'good');
-      } else {
-        owd.tried = true;
-        this.emit({ type: 'door_locked', phase: 'hero', x: h.x, y: h.y, targetX: nx, targetY: ny, text: 'Tıkanmış olmalı...' });
-        this.addLog('Kapı kıpırdamadı — arkadan sürgülenmiş olmalı!', 'warn');
-        return { acted: false, stopAutoWalk: true };
+    const jam = this.jammedDoor(nx, ny);
+    if (jam) {
+      if (jam.tried && this.canChopDoor()) {
+        if (this.chopDoor(nx, ny) <= 0) {
+          this.setTile(nx, ny, Tile.Floor);
+          this.emit({ type: 'door_break', phase: 'hero', x: nx, y: ny, fromX: h.x, fromY: h.y });
+          this.addLog('Tıkanmış kapıyı kırıp yolu açtın. Sesi uzağa gitti.', 'good');
+          this.refreshVisionAndEchoes();
+        }
+        this.endHeroTurn();
+        return { acted: true, stopAutoWalk: true };
       }
+      jam.tried = true;
+      const burning = this.getHazardAt(nx, ny)?.kind === 'fire';
+      this.emit({ type: 'door_locked', phase: 'hero', x: h.x, y: h.y, targetX: nx, targetY: ny, text: burning ? 'Kapı yanıyor!' : 'Tıkanmış olmalı...' });
+      this.addLog(burning ? 'Kapı yanıyor, birazdan çöker.'
+        : this.canChopDoor() ? 'Kapı arkadan sürgülenmiş. Bir daha dokun, kırmaya başla.'
+        : 'Kapı arkadan sürgülenmiş. Baltayla kırılır, ateşle yanar.', 'warn');
+      return { acted: false, stopAutoWalk: true };
+    }
+    // Yol bulucu kapıya çaprazdan da girer: sürgünün tarafında olmak yeter
+    const bolt = tile === Tile.DoorClosed && (this.state.floor.oneWayDoors ?? []).find((d) => !d.unlocked && d.x === nx && d.y === ny);
+    if (bolt) {
+      bolt.unlocked = true;
+      if (this.state.floor.doorHp) delete this.state.floor.doorHp[`${nx},${ny}`];
+      this.emit({ type: 'spark', phase: 'hero', x: nx, y: ny, text: 'KESTİRME AÇILDI!' });
+      this.addLog('Kestirme kapının demir sürgüsünü çektin — kalıcı kısayol açıldı!', 'good');
     }
 
     if (tile === Tile.DoorClosed) {
@@ -6738,6 +6877,7 @@ export class GameEngine {
    *  - Returns { fired, hitEnemyId } so the UI knows whether to keep target-lock or reset targeting!
    */
   fireRangedWeaponAtTile(weaponId: number, gx: number, gy: number): { fired: boolean; hitEnemyId: number | null } {
+    if (this.masterCalm) return this.withMaster(() => this.fireRangedWeaponAtTile(weaponId, gx, gy));
     if (!this.state.alive) return { fired: false, hitEnemyId: null };
     const h = this.state.hero;
     if (h.frozenTurns > 0) {
@@ -6951,6 +7091,7 @@ export class GameEngine {
    * Returns { needsModal } for targeted scrolls (Identify / Upgrade Trinket / Remove Curse).
    */
   readScroll(itemId: number): { acted: boolean; needsModal?: 'trinket' | 'identify' | 'remove_curse' | 'transmute'; scrollId?: number; wasUnidentified?: boolean } {
+    if (this.masterCalm) return this.withMaster(() => this.readScroll(itemId));
     if (!this.state.alive) return { acted: false };
     const h = this.state.hero;
     const idx = h.inventory.findIndex((i) => i.id === itemId);
@@ -7627,6 +7768,7 @@ export class GameEngine {
   }
 
   private resolveCompletedCast(cast: HeroCastingState): void {
+    if (this.masterCalm) return this.withMaster(() => this.resolveCompletedCast(cast));
     const h = this.state.hero;
     const f = this.state.floor;
     const sp = this.getLearnedSpellById(cast.learnedId);
@@ -8611,6 +8753,7 @@ export class GameEngine {
     gy: number,
     pushDir?: { dx: number; dy: number }
   ): { cast: boolean; hitEnemyId: number | null; startedCasting?: boolean } {
+    if (this.masterCalm) return this.withMaster(() => this.castSpellAtTile(spellIdOrItemId, gx, gy, pushDir));
     const h = this.state.hero;
     if (this.hushed(h.x, h.y) && !h.casting) {
       this.emit({ type: 'hush_cast', phase: 'hero', x: h.x, y: h.y });
@@ -10568,11 +10711,15 @@ export class GameEngine {
       enemy.lastSeenX = h.x;
       enemy.lastSeenY = h.y;
       enemy.sawHeroLastTurn = true;
+      enemy.lookDx = Math.sign(h.x - enemy.x);
+      enemy.lookDy = Math.sign(h.y - enemy.y);
       if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
       if (enemy.kind === 'duelist') {
         this.addLog(`${enemy.name} kılıcını çekti: "Düello kabul edildi!"`, 'danger');
       } else if (enemy.kind === 'duelist_archer') {
         this.addLog(`${enemy.name} yayını gerdi: "Bizi hafife alma!"`, 'danger');
+      } else if (enemy.kind === 'weapon_master') {
+        this.angerMaster(enemy);
       } else {
         this.addLog(`${enemy.name} canlandı ve saldırıya geçti!`, 'danger');
       }
@@ -11474,6 +11621,7 @@ export class GameEngine {
   }
 
   private endHeroTurn(inCombat = false): void {
+    if (this.masterCalm && this.masterInReach()) return this.withMaster(() => this.endHeroTurn(inCombat));
     const prev = this.eventStage;
     this.eventStage = 'world';
     try {
@@ -11710,7 +11858,7 @@ export class GameEngine {
     f.fireWaves = nextWaves;
 
     // 2. Burning Flammable Materials (Grass, Trampled Grass, Wooden Bridges!) spread fire to adjacent flammable tiles!
-    const newFlammableFires: Array<[number, number]> = [];
+    const newFlammableFires: Array<[number, number, boolean?]> = [];
     for (const hz of f.hazards) {
       if (hz.kind !== 'fire') continue;
       const ht = this.getTile(hz.x, hz.y);
@@ -11720,13 +11868,13 @@ export class GameEngine {
         const ny = hz.y + dy;
         const nt = this.getTile(nx, ny);
         if (isFlammableMaterial(nt) && !this.getHazardAt(nx, ny)) {
-          newFlammableFires.push([nx, ny]);
+          newFlammableFires.push([nx, ny, hz.hero]);
         }
       }
     }
-    for (const [gx, gy] of newFlammableFires) {
+    for (const [gx, gy, hero] of newFlammableFires) {
       const mat = getTileMaterial(this.getTile(gx, gy));
-      this.addOrRefreshHazard(gx, gy, 'fire', mat.burnDuration ?? 3);
+      this.addOrRefreshHazard(gx, gy, 'fire', mat.burnDuration ?? 3, { hero });
     }
 
     this.igniteOil();
@@ -12028,6 +12176,7 @@ export class GameEngine {
         if (hz.kind === 'fire') {
           const mat = getTileMaterial(curT);
           if (mat.flammable && mat.burnResult !== undefined) {
+            if (curT === Tile.DoorClosed || curT === Tile.DoorLocked) this.emit({ type: 'door_burnt', phase: 'hero', x: hz.x, y: hz.y });
             this.setTile(hz.x, hz.y, mat.burnResult);
             if (mat.leavesAsh) this.setDecal(hz.x, hz.y, 'ash');
             if (mat.burnCompleteLog && this.isVisible(hz.x, hz.y)) {
@@ -12099,6 +12248,8 @@ export class GameEngine {
     for (const e of this.state.enemies) {
       if (e.hp <= 0 || e.passiveUntilHit || e.kind === 'dummy' || (e.frozenTurns ?? 0) > 0 || this.isHeroAlly(e)) continue;
       const dist = Math.hypot(e.x - nx, e.y - ny);
+      // Usta: üstünde patlayan darbenin sesi, kimin vurduğunu unutturmaz
+      if (e.kind === 'weapon_master' && dist < 1 && e.state === 'hunting') continue;
       const earBonus = Math.max(0, (e.hearingRange ?? 5) - 4);
       if (dist > noiseRadius + earBonus + 0.35) continue;
       // Duvar ve kapalı kapı sesi keser
@@ -12255,6 +12406,7 @@ export class GameEngine {
         continue;
       }
       // Passive Forge Statues & Duelists stay harmless until provoked — EXCEPT angry Duelist counting down over a stolen key!
+      if (enemy === this.masterBody && enemy.passiveUntilHit && this.masterTouched(enemy)) this.provokeEnemy(enemy, false);
       if (enemy.passiveUntilHit) {
         if (enemy.kind === 'duelist' && (enemy.angryTurns ?? 0) > 0) {
           if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
@@ -12949,6 +13101,7 @@ export class GameEngine {
       }
 
       if (enemy.clan && this.clanMove(enemy, seesHero, distCheb)) continue;
+      if (enemy.kind === 'weapon_master' && this.masterMove(enemy, distCheb)) continue;
 
       // Void Warden heavy-axe telegraph resolution
       if (enemy.kind === 'warden' && enemy.charging) {
@@ -13057,7 +13210,7 @@ export class GameEngine {
           }
         }
         // 6.4 Swift Elite & 6.5 Phase 3 Chain Warden extra chase step every 2nd turn!
-        if (enemy.eliteMod === 'swift' || (enemy.kind === 'chain_warden' && enemy.bossPhase === 3) || (enemy.kind === 'memory_self' && enemy.bossPhase === 2)) {
+        if (enemy.eliteMod === 'swift' || enemy.kind === 'weapon_master' || (enemy.kind === 'chain_warden' && enemy.bossPhase === 3) || (enemy.kind === 'memory_self' && enemy.bossPhase === 2)) {
           enemy.moveCounter = (enemy.moveCounter ?? 0) + 1;
           if (enemy.moveCounter % 2 === 1 && Math.max(Math.abs(enemy.x - h.x), Math.abs(enemy.y - h.y)) > 1) {
             this.moveEnemyOneStepToward(enemy, enemy.lastSeenX, enemy.lastSeenY);
@@ -13187,7 +13340,7 @@ export class GameEngine {
   /** Ağır yaralı hayvan ve insanlar bir kez yardım çağırıp birkaç adım kaçar. */
   private woundedRetreat(enemy: Enemy, seesHero: boolean): boolean {
     const h = this.state.hero, fam = KIND_SPECS[enemy.kind].family;
-    if (seesHero && !enemy.calledHelp && !enemy.isBoss && (fam === 'beast' || fam === 'human') && enemy.hp <= enemy.maxHp * 0.35) {
+    if (seesHero && !enemy.calledHelp && !enemy.isBoss && (fam === 'beast' || (fam === 'human' && enemy.kind !== 'weapon_master')) && enemy.hp <= enemy.maxHp * 0.35) {
       enemy.calledHelp = true;
       const mates = this.state.enemies
         .filter((o) => o.id !== enemy.id && o.hp > 0 && o.state !== 'hunting' && !o.passiveUntilHit && !o.isBoss && o.kind !== 'deer' && o.kind !== 'dummy' && !this.isHeroAlly(o) && Math.hypot(o.x - enemy.x, o.y - enemy.y) <= 11)

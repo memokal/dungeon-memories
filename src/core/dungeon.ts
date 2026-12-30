@@ -394,6 +394,18 @@ function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: numbe
       visionRange: 6, sleepNoticeDist: 2, hearingRange: 5, lookDx: 0, lookDy: 1, facing: 1,
     };
   }
+  if (kind === 'weapon_master') {
+    const hp = Math.round(56 * scale);
+    return {
+      id, kind, name: 'Savaşçı Usta', x, y, hp, maxHp: hp,
+      dmg: Math.round(9 * scale), dmgType: 'crush',
+      prot: 3, xpValue: 26, state: 'wandering',
+      lastSeenX: x, lastSeenY: y, echoX: null, echoY: null,
+      charging: false, hitFlash: 0, sawHeroLastTurn: false,
+      passiveUntilHit: true, immuneToSurprise: true,
+      visionRange: 7, sleepNoticeDist: 3, hearingRange: 7, lookDx: 0, lookDy: 1, facing: 1,
+    };
+  }
   if (kind === 'dummy') {
     return {
       id, kind, name: 'Eğitim Kuklası', x, y, hp: 999, maxHp: 999,
@@ -1976,6 +1988,7 @@ export const ENEMY_DROP_MULTIPLIER: Record<EnemyKind, number> = {
   statue: 1.0,
   duelist: 1.0,
   duelist_archer: 1.0,
+  weapon_master: 1.0,
   deer: 0,
   shadow_servant: 0,
   dummy: 0,

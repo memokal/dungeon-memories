@@ -67,6 +67,7 @@ export const ALL_ENEMY_KINDS: Array<{ kind: EnemyKind; name: string; rare?: Rare
   { kind: 'statue', name: 'Taş Heykel' },
   { kind: 'duelist', name: 'Kızıl Düellocu' },
   { kind: 'duelist_archer', name: 'Düellocu Nişancısı' },
+  { kind: 'weapon_master', name: 'Savaşçı Usta' },
   { kind: 'deer', name: 'Orman Geyiği' },
   { kind: 'crypt_archer', name: 'Mahzen Okçusu' },
   { kind: 'spore_sac', name: 'Spor Kesesi' },

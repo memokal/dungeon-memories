@@ -27,23 +27,31 @@ export interface LateView {
   wait: number;
   /** Kel Rıza */
   bald?: boolean;
+  /** Savaşçı Usta: dövüş duruşu, dönüşü (-1..1) ve sopasının elden düşmesi */
+  guard?: number;
+  turn?: number;
+  bare?: boolean;
 }
 export const makeLateView = (): LateView => ({ charge: 0, torn: 0, hot: 0, stone: 0, act: 0, web: 0, wait: 0 });
 
-export function easeLate(v: LateView, want: { charge: boolean; torn: boolean; hot: boolean; stone: boolean; web: boolean }, dt: number): void {
+export function easeLate(v: LateView, want: { charge: boolean; torn: boolean; hot: boolean; stone: boolean; web: boolean; guard?: number }, dt: number): void {
   v.act = Math.max(0, v.act - dt / 0.42);
   if (v.wait > 0) { v.wait -= dt; return; }
   const go = (k: 'charge' | 'torn' | 'hot' | 'stone' | 'web', up: number, down: number) => { v[k] = c01(v[k] + (want[k] ? dt / up : -dt / down)); };
   go('charge', 0.38, 0.13);
   go('torn', 0.12, 0.3);
   go('hot', 0.5, 0.7);
+  if (want.guard !== undefined) {
+    v.guard = Math.min(1, (v.guard ?? 1) + dt / 0.3);
+    v.turn = Math.max(-1, Math.min(1, (v.turn ?? want.guard) + want.guard * dt / 0.06));
+  }
   go('stone', 0.2, 0.26);
   go('web', 0.18, 0.24);
 }
 
 /** Haritada ve kartta: geçişsiz, şu anki hâl */
-export const lateStill = (e: { rare?: string; charging?: boolean; torn?: boolean; hotTurns?: number; stoneTurns?: number }): LateView =>
-  ({ ...makeLateView(), charge: e.charging ? 1 : 0, torn: e.torn ? 1 : 0, hot: e.hotTurns ? 1 : 0, stone: e.stoneTurns ? 1 : 0, bald: e.rare === 'kel_riza' });
+export const lateStill = (e: { rare?: string; kind?: EnemyKind; passiveUntilHit?: boolean; charging?: boolean; torn?: boolean; hotTurns?: number; stoneTurns?: number }): LateView =>
+  ({ ...makeLateView(), charge: e.charging ? 1 : 0, torn: e.torn ? 1 : 0, hot: e.hotTurns ? 1 : 0, stone: e.stoneTurns ? 1 : 0, bald: e.rare === 'kel_riza', guard: e.kind === 'weapon_master' && !e.passiveUntilHit ? 1 : 0 });
 
 const LATE = new Set<EnemyKind>(['bellows_man', 'lode_anvil', 'silver_weaver', 'marble_maiden']);
 export const isLateMonster = (k: EnemyKind): boolean => LATE.has(k);

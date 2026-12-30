@@ -49,6 +49,30 @@ export function drawDoorCracks(ctx: Ctx, x: number, y: number, ts: number, left:
   });
 }
 
+/** Kapı karosunda ahşap kanadın yeri (24'lük karede); gerisi taş çerçeve */
+export const doorLeaf = (side: boolean): { x: number; y: number; w: number; h: number } => side ? { x: 8, y: 3, w: 8, h: 18 } : { x: 4, y: 5, w: 16, h: 18 };
+
+/** Baltanın kapıda açtığı yarıklar. n: vuruş, k: son yarığın açılışı (0-1), side: yandan görünen dar kapı */
+export function drawDoorGashes(ctx: Ctx, x: number, y: number, ts: number, n: number, k: number, side: boolean): void {
+  const cuts: Array<[number, number, number, number]> = side ? [[24, 17, 11, 0.9], [23, 30, 12, -0.7], [25, 24, 13, 0.5]] : [[18, 21, 15, 0.75], [30, 30, 16, -0.65], [23, 27, 17, 0.35]];
+  unit(ctx, x, y, ts, () => {
+    cuts.slice(0, n).forEach(([cx, cy, len, a], i) => {
+      const u = i === n - 1 ? k : 1, l = len * (0.35 + 0.65 * u), w = (side ? 3.4 : 5) * u;
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a);
+      // Açık renk taze odun, ortasında baltanın izi
+      for (const [col, s] of [['#170c06', 1.25], ['#e2b473', 1]] as const) {
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.moveTo(-l / 2 * s, 0); ctx.quadraticCurveTo(-l * 0.1, -w * s, l / 2 * s, -w * 0.12); ctx.quadraticCurveTo(l * 0.1, w * 0.9 * s, -l / 2 * s, 0); ctx.closePath(); ctx.fill();
+      }
+      ctx.strokeStyle = '#170c06'; ctx.lineWidth = 1.7;
+      ctx.beginPath(); ctx.moveTo(-l * 0.36, 0); ctx.lineTo(l * 0.34, -w * 0.06); ctx.stroke();
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(l * 0.5, 0); ctx.lineTo(l * (0.5 + 0.28 * u), side ? 2 : 3.5); ctx.moveTo(-l * 0.5, 0); ctx.lineTo(-l * (0.5 + 0.2 * u), -3); ctx.stroke();
+      ctx.restore();
+    });
+  });
+}
+
 /** Yıkık sütun parçaları. k: 0 yok, 1 yerleşmiş; left: kalan dayanım */
 export function drawRubble(ctx: Ctx, x: number, y: number, ts: number, k: number, left: number, seed: number): void {
   if (k <= 0) return;

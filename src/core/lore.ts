@@ -85,6 +85,7 @@ export const KIND_LORE: Partial<Record<EnemyKind, KindLore>> = {
   statue: { name: 'Taş Heykel', acc: 'Taş Heykeli', text: 'Ezen darbe taşını kırar, elektrik işler. Kesen ve delen silah sıyırır.' },
   duelist: { name: 'Kızıl Düellocu', acc: 'Kızıl Düellocuyu', text: 'Her büyüye karşı savunmasızdır. Zehir de işler.' },
   duelist_archer: { name: 'Düellocu Nişancısı', acc: 'Düellocu Nişancısını', text: 'Kesik ve zehir işler.' },
+  weapon_master: { name: 'Savaşçı Usta', acc: 'Savaşçı Ustayı', text: 'Zehir işler. Kılıç oyununu bilir, kesik ona düz gelir. Gafil avlanmaz.' },
   deer: { name: 'Orman Geyiği', acc: 'Orman Geyiğini', text: 'Delen silah, ateş ve zehir iyi işler. Ateşte ölürse eti pişmiş düşer.' },
 };
 
@@ -96,7 +97,7 @@ export const LORE_REGIONS: Array<{ title: string; kinds: EnemyKind[]; rare?: Rar
   { title: 'Ay Tapınağı', kinds: ['moon_monk', 'mirror_wraith', 'moon_moth', 'silver_weaver', 'marble_maiden', 'eclipsed_priestess'], rare: 'suskun' },
   { title: 'Hatıra Sarayı', kinds: ['memory_echo', 'memory_self'], rare: 'dun' },
   { title: 'Klanlar', kinds: ['clan_guard', 'clan_adept', 'clan_shade'] },
-  { title: 'Özel odalar', kinds: ['deer', 'duelist', 'duelist_archer', 'statue'] },
+  { title: 'Özel odalar', kinds: ['deer', 'duelist', 'duelist_archer', 'weapon_master', 'statue'] },
 ];
 
 /** Zaafı duruma göre değişenler; tablodaki değerleri tek başına bir şey söylemez */

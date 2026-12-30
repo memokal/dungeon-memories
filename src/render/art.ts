@@ -3317,7 +3317,11 @@ export function drawMonsterCraft(
   if (opts?.echo) {
     ctx.globalAlpha = 0.42 + 0.1 * Math.sin(t * 3);
   }
-  if (opts?.facing === -1) {
+  if (kind === 'weapon_master' && opts?.late?.turn !== undefined) {
+    // Dönerken bir an incelir, birden ters yüz olmaz
+    const q = opts.late.turn;
+    ctx.translate(50, 0); ctx.scale((q < 0 ? -1 : 1) * (0.3 + 0.7 * Math.abs(q)), 1); ctx.translate(-50, 0);
+  } else if (opts?.facing === -1) {
     ctx.translate(100, 0);
     ctx.scale(-1, 1);
   }
@@ -3388,14 +3392,14 @@ export function drawMonsterCraft(
   ctx.strokeStyle = INK;
   ctx.lineWidth = 4.2;
 
-  if (!opts?.echo) {
+  if (!opts?.echo && kind !== 'weapon_master') {
     const sh = ctx.createRadialGradient(50, 90, 4, 50, 90, 28);
     sh.addColorStop(0, 'rgba(3,4,10,0.72)'); sh.addColorStop(1, 'rgba(3,4,10,0)');
     ctx.fillStyle = sh; ctx.beginPath(); ctx.ellipse(50, 90, 28, 7, 0, 0, Math.PI * 2); ctx.fill();
   }
 
   // Crimson charge telegraph aura for Void Warden!
-  if (opts?.charging && !opts?.echo && kind !== 'cinder_hound' && !isLateMonster(kind) && !clanOfKind(kind)) {
+  if (opts?.charging && !opts?.echo && kind !== 'cinder_hound' && kind !== 'weapon_master' && !isLateMonster(kind) && !clanOfKind(kind)) {
     const pulse = 0.5 + 0.5 * Math.sin(t * 14);
     const cg = ctx.createRadialGradient(50, 52, 8, 50, 52, 48);
     cg.addColorStop(0, `rgba(255, 42, 90, ${(0.35 + pulse * 0.25).toFixed(2)})`);
@@ -3509,7 +3513,10 @@ export function drawMonsterCraft(
     return;
   }
 
-  if (kind === 'rat') {
+  if (kind === 'weapon_master') {
+    const pose = (c: CanvasRenderingContext2D) => drawWeaponMasterCraft(c, t, undefined, { guard: opts?.late?.guard ?? 1, raise: opts?.late?.charge ?? 0, p: opts?.echo ? 0 : mAtk, bare: opts?.late?.bare });
+    if (opts?.echo) drawWithSilhouetteTint(ctx, pose, '58, 170, 205', 0.72); else pose(ctx);
+  } else if (kind === 'rat') {
     const asleep = !!opts?.sleeping && !opts?.echo;
     // Rat-specific 3-stage bite attack: crouch low (0..0.34) -> spring forward snapping jaws (0.34..0.64) -> settle!
     let ratSquashX = 1, ratSquashY = 1, ratJumpY = 0, ratLungeX = 0, ratPitch = 0, jawOpen = 0;
@@ -8308,6 +8315,7 @@ export function drawMonsterDeath(
         rare: opts?.rare,
         remembered: opts?.remembered,
         awakened: kind === 'statue' || kind === 'duelist' || kind === 'duelist_archer',
+        late: kind === 'weapon_master' ? { ...makeLateView(), guard: 1, bare: p > 0.02 } : undefined,
       });
     if (burned) {
       drawWithSilhouetteTint(c, drawBase, '18, 13, 10', Math.min(0.78, 0.28 + p * 0.65));
@@ -8519,7 +8527,7 @@ export function drawMonsterDeath(
       }
       ctx.restore();
     }
-  } else if (kind === 'duelist' || kind === 'duelist_archer') {
+  } else if (kind === 'duelist' || kind === 'duelist_archer' || kind === 'weapon_master') {
     // Drops to knee, pitches forward, weapon slips out of hand onto floor
     const kneelP = eo(Math.min(1, p / 0.42));
     const fallP = eo(Math.max(0, (p - 0.38) / 0.62));
@@ -8533,8 +8541,21 @@ export function drawMonsterDeath(
     ctx.translate(-50, -88);
     bodyDraw(ctx);
     ctx.restore();
+    if (kind === 'weapon_master') {
+      // Sopası elinden kayıp yere yatar
+      const k = eo(Math.min(1, p / 0.5));
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - fadeP);
+      ctx.translate(50 + facing * (5 + k * 20), 57 + k * k * 32);
+      ctx.rotate(facing * (-0.92 + k * 1.02));
+      for (const [w, c] of [[5.4, '#0c0806'], [2.8, '#9e6b3b']] as Array<[number, string]>) {
+        ctx.strokeStyle = c; ctx.lineWidth = w;
+        ctx.beginPath(); ctx.moveTo(-23, 0); ctx.lineTo(31, 0); ctx.stroke();
+      }
+      ctx.restore();
+    }
     // Dropped rapier or bow sliding free beside them
-    if (fallP > 0) {
+    if (fallP > 0 && kind !== 'weapon_master') {
       ctx.save();
       ctx.globalAlpha = Math.max(0, 1 - fadeP);
       const wx = 50 + facing * (12 + fallP * 18);
@@ -8718,10 +8739,10 @@ export function drawDeathRemnant(
       ctx.fillRect(rx, ry, rw, rh);
       ctx.strokeRect(rx, ry, rw, rh);
     }
-  } else if (kind === 'duelist' || kind === 'duelist_archer') {
+  } else if (kind === 'duelist' || kind === 'duelist_archer' || kind === 'weapon_master') {
     ctx.fillStyle = 'rgba(138, 24, 46, 0.65)';
     ctx.beginPath(); ctx.ellipse(-3, 3, 10, 4.5, 0.2, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = kind === 'duelist' ? '#d8e3f2' : '#9c6632';
+    ctx.strokeStyle = kind === 'duelist' ? '#d8e3f2' : kind === 'weapon_master' ? '#9e6b3b' : '#9c6632';
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(-6, 5); ctx.lineTo(11, -1); ctx.stroke();
   } else if (kind === 'crypt_archer') {
@@ -9540,15 +9561,22 @@ export function drawSpellIcon(
 }
 
 /** Savaşçı Usta (Weapon Master NPC in Master Hut): seasoned bearded master in steel-trimmed leather & crimson sash! */
-export function drawWeaponMasterCraft(ctx: CanvasRenderingContext2D, t: number, drill?: { id: string; p: number; facing: 1 | -1 }): void {
+export function drawWeaponMasterCraft(ctx: CanvasRenderingContext2D, t: number, drill?: { id: string; p: number; facing: 1 | -1 }, fight?: { guard: number; raise: number; p: number; bare?: boolean }): void {
   const bob = drill ? 0 : Math.sin(t * 2.2) * 1.1;
   // Öğrettiği hareketi sopasıyla kendisi yapar: gerilir, indirir, toplanır
   const s3 = (u: number) => { const c = Math.max(0, Math.min(1, u)); return c * c * (3 - 2 * c); };
   const wind = !drill ? 0 : drill.p < 0.34 ? s3(drill.p / 0.34) : 1 - s3((drill.p - 0.34) / 0.12);
   const hit = !drill ? 0 : drill.p < 0.34 ? 0 : drill.p < 0.48 ? s3((drill.p - 0.34) / 0.14) : drill.p < 0.68 ? 1 : 1 - s3((drill.p - 0.68) / 0.32);
   const spin = drill?.id === 'whirl' ? s3(drill.p) * Math.PI * 2 : 0;
+  // Dövüş: sopa yandan göğse gelir (guard), başın üstüne kalkar (up), öne iner (down)
+  const fp = fight?.p ?? 0, gd = s3(fight?.guard ?? 0);
+  const up = !fight ? 0 : Math.max(s3(fight.raise) * (fp <= 0.30 ? 1 : 1 - s3((fp - 0.30) / 0.13)), fp <= 0 ? 0 : fp < 0.30 ? s3(fp / 0.30) : 1 - s3((fp - 0.30) / 0.13));
+  const down = fp <= 0.30 ? 0 : fp < 0.43 ? s3((fp - 0.30) / 0.13) : fp < 0.62 ? 1 : 1 - s3((fp - 0.62) / 0.38);
   ctx.save();
-  ctx.translate(50, 52 + bob);
+  ctx.translate(50, 52 + bob * (1 - 0.5 * gd));
+  if (fight) {
+    ctx.translate(9 * down - 4 * up, 32); ctx.rotate(0.17 * down - 0.11 * up); ctx.scale(1, 1 - 0.035 * gd - 0.03 * down); ctx.translate(0, -32);
+  }
   if (drill) {
     ctx.scale(drill.facing, 1);
     ctx.translate((drill.id === 'dagger' || drill.id === 'spear' ? 16 : 8) * hit - 4 * wind, 0);
@@ -9625,8 +9653,23 @@ export function drawWeaponMasterCraft(ctx: CanvasRenderingContext2D, t: number, 
   ctx.fillStyle = '#12151f';
   ctx.fillRect(-5.5, -23, 2.8, 2.5);
   ctx.fillRect(2.7, -23, 2.8, 2.5);
+  if (gd > 0) {
+    // Kaşlar çatılır
+    ctx.strokeStyle = `rgba(226, 233, 245, ${gd.toFixed(2)})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-7, -26.4); ctx.lineTo(-1.6, -24.4 + 0.6 * gd); ctx.moveTo(7, -26.4); ctx.lineTo(1.6, -24.4 + 0.6 * gd); ctx.stroke();
+  }
 
-  if (drill?.id === 'whirl') {
+  if (fight && gd > 0) {
+    const w = Math.max(0, 1 - up - down), n = w + up + down, sway = Math.sin(t * 2.6) * 0.03 * w;
+    const mix = (rest: number, ready: number, high: number, low: number) => ((rest + (ready - rest) * gd) * w + high * up + low * down) / n;
+    const hx = mix(20, 5, 1, 23), hy = mix(2, 5, -33, 3), a = mix(-Math.PI / 2 + 0.036, -0.92, -0.52, 0.36) + sway, front = mix(28, 31, 31, 33), back = mix(28, 23, 24, 17);
+    const near = mix(11, 11, 15, 11), far = mix(7, 7, 15, 7);
+    if (!fight.bare) staff(hx, hy, a, front, back);
+    ctx.globalAlpha *= Math.min(1, gd * 2.4);
+    const drop = fight.bare ? 1 : 0;
+    arm(-14, -3, drop ? -17 : (-16 + (hx - Math.cos(a) * near + 16) * gd), drop ? 11 : 8 + (hy - Math.sin(a) * near - 8) * gd);
+    arm(14, -3, drop ? 17 : hx + Math.cos(a) * far * gd, drop ? 11 : hy + Math.sin(a) * far * gd);
+  } else if (drill?.id === 'whirl') {
     ctx.scale(1 / (0.62 + 0.38 * Math.abs(Math.cos(spin))), 1);
     if (Math.sin(spin) >= 0) staff(orbitX, orbitY, Math.atan2(Math.sin(spin) * 0.45, Math.cos(spin)), 26, 8);
     arm(9, -3, orbitX * 0.8, orbitY); arm(-9, -3, orbitX * 0.5, orbitY + 2);

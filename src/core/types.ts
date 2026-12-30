@@ -237,6 +237,7 @@ export type EnemyKind =
   | 'statue'
   | 'duelist'
   | 'duelist_archer'
+  | 'weapon_master'
   | 'deer'
   | 'crypt_archer'
   | 'spore_sac'
@@ -349,6 +350,8 @@ export interface FloorWeaponMaster {
   carrierEnemyId?: number;
   swordItemId?: number;
   taughtSkillId?: WeaponSkillId;
+  /** Dövüşürse alacağı kimlik */
+  bodyId?: number;
 }
 
 export interface FloorRaidSchedule {
@@ -389,6 +392,8 @@ export interface Enemy {
   solidUntil?: number;
   /** If true (e.g. Forge Statue), stays dormant & harmless until the hero attacks it! */
   passiveUntilHit?: boolean;
+  /** Savaşçı Usta: ağır darbeden bu yana kaç kez vurdu */
+  blows?: number;
   /** Optional guaranteed item dropped on death (e.g. hidden Whetstone inside a Forge Statue) */
   guaranteedDrop?: Item;
   /** Optional pack/group tag (e.g. 'duelist_hall') so provoking one wakes their partner too! */
@@ -702,6 +707,8 @@ export interface TileHazard {
   turns: number;
   /** Büyüden doğdu: büyü yemeyen muhafızlara işlemez */
   spell?: boolean;
+  /** Senin yüzünden çıktı: Usta'ya değerse kızar */
+  hero?: boolean;
   /** Bu tur bırakıldı: üstündekine ancak gelecek tur işler */
   fresh?: boolean;
   /** Bu ateşin tur başına yakma gücü (yoksa sıradan ateş) */
@@ -1279,6 +1286,7 @@ export interface GameEvent {
     | 'door_lock'
     | 'door_bash'
     | 'door_break'
+    | 'door_burnt'
     | 'pillar_push'
     | 'pillar_fall'
     | 'rubble_clear'

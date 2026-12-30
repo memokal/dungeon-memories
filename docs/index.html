@@ -4278,6 +4278,18 @@
       this.tone("triangle", 180, 70, 0.16, 0.24);
       for (let i = 0; i < 4; i++) this.sweep(1500 + i * 220, 700, 0.05, 0.08, 0.07 + i * 0.05, 2);
     }
+    /** Kömürleşmiş tahtalar yere yığılır */
+    woodCollapse() {
+      for (let i = 0; i < 5; i++) this.sweep(1300 - i * 150, 520, 0.05, 0.07, i * 0.07, 2);
+      this.tone("triangle", 130, 52, 0.2, 0.22, 0.3);
+      this.sweep(700, 180, 0.3, 0.16, 0.28, 0.8, "lowpass");
+    }
+    /** Ağır sopa yere iner */
+    staffSlam() {
+      this.tone("sine", 104, 36, 0.2, 0.3);
+      this.tone("triangle", 330, 120, 0.08, 0.16);
+      this.sweep(1500, 300, 0.16, 0.16, 0, 0.9, "lowpass");
+    }
     manaPull() {
       this.tone("sine", 420, 980, 0.3, 0.07);
       this.sweep(700, 2200, 0.28, 0.04, 0.02, 3);
@@ -4937,6 +4949,20 @@
             this.blip("triangle", 220, 82, 0.3, 0.06);
           }
           return true;
+        case "weapon_master":
+          if (act === "attack") {
+            this.sweep(420, 1500, 0.16, 0.13, 0, 1);
+            this.tone("triangle", 210, 96, 0.1, 0.12, 0.05);
+          } else if (act === "alert") {
+            this.tone("sawtooth", 104, 150, 0.22, 0.07);
+            this.tone("triangle", 300, 210, 0.07, 0.12, 0.2);
+          } else if (act === "hurt") this.tone("sawtooth", 168, 108, 0.14, 0.08);
+          else {
+            this.tone("sawtooth", 150, 62, 0.42, 0.08);
+            for (const at2 of [0.36, 0.47, 0.55]) this.tone("triangle", 420, 240, 0.05, 0.1, at2);
+            this.sweep(1200, 260, 0.26, 0.1, 0.34, 0.8);
+          }
+          return true;
         case "moon_moth":
           if (act === "attack") {
             this.hiss(500, 1500, 0.14, 0.1, 1);
@@ -5375,7 +5401,7 @@
     }
     /** Sesin kalınlığı bedenin büyüklüğünden gelir */
     voicePitch(kind) {
-      return { rat: 880, crypt_bat: 1320, cinder_hound: 300, ember_beetle: 620, cistern_stalker: 340, clan_guard: 190, clan_adept: 260, clan_shade: 250, moon_monk: 230, bellows_man: 170, silver_weaver: 760, duelist: 220, duelist_archer: 280, deer: 520 }[kind] ?? 320;
+      return { rat: 880, crypt_bat: 1320, cinder_hound: 300, ember_beetle: 620, cistern_stalker: 340, clan_guard: 190, clan_adept: 260, clan_shade: 250, moon_monk: 230, bellows_man: 170, silver_weaver: 760, duelist: 220, duelist_archer: 280, weapon_master: 180, deer: 520 }[kind] ?? 320;
     }
     /** Arkadaşı ölünce: korkan inler, öfkelenen böğürüp yere basar */
     monsterMood(kind, rage) {
@@ -6216,6 +6242,7 @@
     statue: { family: "construct", threat: 2.6, str: 10, int: 4, agi: 1 },
     duelist: { family: "human", threat: 3.6, str: 10, int: 7, agi: 9, affinity: { slash: 1, fire: 2, water: 2, earth: 2, air: 2, electric: 2, light: 2, dark: 2 }, temper: "rage" },
     duelist_archer: { family: "human", threat: 1.8, str: 6, int: 6, agi: 8, temper: "fear" },
+    weapon_master: { family: "human", threat: 4.2, str: 12, int: 8, agi: 10, affinity: { slash: 1 } },
     deer: { family: "beast", threat: 0, str: 3, int: 1, agi: 6 },
     shadow_servant: { family: "spirit", threat: 2.2, str: 7, int: 4, agi: 6, affinity: { dark: 0.5, light: 1.5, poison: 0 } },
     dummy: { family: null, threat: 0, str: 0, int: 0, agi: 0 }
@@ -6245,6 +6272,7 @@
     moon_moth: "Ay G\xFCvesi: her dokunu\u015Fu 3 mana g\xF6t\xFCr\xFCr.",
     mirror_wraith: "Ayna Tayf\u0131: son yapt\u0131\u011F\u0131n b\xFCy\xFCy\xFC sana geri yollar.",
     memory_echo: "Unutulmu\u015F Yank\u0131: son yedi\u011Fi vuru\u015Fa direnir.",
+    weapon_master: "Sava\u015F\xE7\u0131 Usta: sopas\u0131n\u0131 ba\u015F\u0131n\u0131n \xFCst\xFCne kald\u0131rd\u0131ysa sonraki darbesi a\u011F\u0131r iner. Dibinden \xE7ekil.",
     duelist: "K\u0131z\u0131l D\xFCellocu: sen vurmad\u0131k\xE7a ya da anahtar\u0131n\u0131 almad\u0131k\xE7a sald\u0131rmaz."
   };
   function isUndeadOrSpirit(kind) {
@@ -8381,6 +8409,38 @@
         visionRange: 6,
         sleepNoticeDist: 2,
         hearingRange: 5,
+        lookDx: 0,
+        lookDy: 1,
+        facing: 1
+      };
+    }
+    if (kind === "weapon_master") {
+      const hp2 = Math.round(56 * scale);
+      return {
+        id,
+        kind,
+        name: "Sava\u015F\xE7\u0131 Usta",
+        x,
+        y,
+        hp: hp2,
+        maxHp: hp2,
+        dmg: Math.round(9 * scale),
+        dmgType: "crush",
+        prot: 3,
+        xpValue: 26,
+        state: "wandering",
+        lastSeenX: x,
+        lastSeenY: y,
+        echoX: null,
+        echoY: null,
+        charging: false,
+        hitFlash: 0,
+        sawHeroLastTurn: false,
+        passiveUntilHit: true,
+        immuneToSurprise: true,
+        visionRange: 7,
+        sleepNoticeDist: 3,
+        hearingRange: 7,
         lookDx: 0,
         lookDy: 1,
         facing: 1
@@ -10616,6 +10676,7 @@
     statue: 1,
     duelist: 1,
     duelist_archer: 1,
+    weapon_master: 1,
     deer: 0,
     shadow_servant: 0,
     dummy: 0
@@ -17685,10 +17746,14 @@
     go("charge", 0.38, 0.13);
     go("torn", 0.12, 0.3);
     go("hot", 0.5, 0.7);
+    if (want.guard !== void 0) {
+      v.guard = Math.min(1, (v.guard ?? 1) + dt / 0.3);
+      v.turn = Math.max(-1, Math.min(1, (v.turn ?? want.guard) + want.guard * dt / 0.06));
+    }
     go("stone", 0.2, 0.26);
     go("web", 0.18, 0.24);
   }
-  var lateStill = (e) => ({ ...makeLateView(), charge: e.charging ? 1 : 0, torn: e.torn ? 1 : 0, hot: e.hotTurns ? 1 : 0, stone: e.stoneTurns ? 1 : 0, bald: e.rare === "kel_riza" });
+  var lateStill = (e) => ({ ...makeLateView(), charge: e.charging ? 1 : 0, torn: e.torn ? 1 : 0, hot: e.hotTurns ? 1 : 0, stone: e.stoneTurns ? 1 : 0, bald: e.rare === "kel_riza", guard: e.kind === "weapon_master" && !e.passiveUntilHit ? 1 : 0 });
   var LATE = /* @__PURE__ */ new Set(["bellows_man", "lode_anvil", "silver_weaver", "marble_maiden"]);
   var isLateMonster = (k) => LATE.has(k);
   function mix2(a, b, k) {
@@ -25494,7 +25559,12 @@
     if (opts?.echo) {
       ctx.globalAlpha = 0.42 + 0.1 * Math.sin(t * 3);
     }
-    if (opts?.facing === -1) {
+    if (kind === "weapon_master" && opts?.late?.turn !== void 0) {
+      const q = opts.late.turn;
+      ctx.translate(50, 0);
+      ctx.scale((q < 0 ? -1 : 1) * (0.3 + 0.7 * Math.abs(q)), 1);
+      ctx.translate(-50, 0);
+    } else if (opts?.facing === -1) {
       ctx.translate(100, 0);
       ctx.scale(-1, 1);
     }
@@ -25573,7 +25643,7 @@
     const INK2 = opts?.echo ? "#3ad8f5" : "#0a0b12";
     ctx.strokeStyle = INK2;
     ctx.lineWidth = 4.2;
-    if (!opts?.echo) {
+    if (!opts?.echo && kind !== "weapon_master") {
       const sh = ctx.createRadialGradient(50, 90, 4, 50, 90, 28);
       sh.addColorStop(0, "rgba(3,4,10,0.72)");
       sh.addColorStop(1, "rgba(3,4,10,0)");
@@ -25582,7 +25652,7 @@
       ctx.ellipse(50, 90, 28, 7, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (opts?.charging && !opts?.echo && kind !== "cinder_hound" && !isLateMonster(kind) && !clanOfKind(kind)) {
+    if (opts?.charging && !opts?.echo && kind !== "cinder_hound" && kind !== "weapon_master" && !isLateMonster(kind) && !clanOfKind(kind)) {
       const pulse = 0.5 + 0.5 * Math.sin(t * 14);
       const cg = ctx.createRadialGradient(50, 52, 8, 50, 52, 48);
       cg.addColorStop(0, `rgba(255, 42, 90, ${(0.35 + pulse * 0.25).toFixed(2)})`);
@@ -25733,7 +25803,11 @@
       ctx.restore();
       return;
     }
-    if (kind === "rat") {
+    if (kind === "weapon_master") {
+      const pose = (c) => drawWeaponMasterCraft(c, t, void 0, { guard: opts?.late?.guard ?? 1, raise: opts?.late?.charge ?? 0, p: opts?.echo ? 0 : mAtk, bare: opts?.late?.bare });
+      if (opts?.echo) drawWithSilhouetteTint(ctx, pose, "58, 170, 205", 0.72);
+      else pose(ctx);
+    } else if (kind === "rat") {
       const asleep = !!opts?.sleeping && !opts?.echo;
       let ratSquashX = 1, ratSquashY = 1, ratJumpY = 0, ratLungeX = 0, ratPitch = 0, jawOpen = 0;
       if (mAtk > 0 && !opts?.echo) {
@@ -33497,7 +33571,8 @@
         facing,
         rare: opts?.rare,
         remembered: opts?.remembered,
-        awakened: kind === "statue" || kind === "duelist" || kind === "duelist_archer"
+        awakened: kind === "statue" || kind === "duelist" || kind === "duelist_archer",
+        late: kind === "weapon_master" ? { ...makeLateView(), guard: 1, bare: p > 0.02 } : void 0
       });
       if (burned) {
         drawWithSilhouetteTint(c, drawBase, "18, 13, 10", Math.min(0.78, 0.28 + p * 0.65));
@@ -33731,7 +33806,7 @@
         }
         ctx.restore();
       }
-    } else if (kind === "duelist" || kind === "duelist_archer") {
+    } else if (kind === "duelist" || kind === "duelist_archer" || kind === "weapon_master") {
       const kneelP = eo5(Math.min(1, p / 0.42));
       const fallP = eo5(Math.max(0, (p - 0.38) / 0.62));
       const fadeP = Math.max(0, (p - 0.8) / 0.2);
@@ -33744,7 +33819,23 @@
       ctx.translate(-50, -88);
       bodyDraw(ctx);
       ctx.restore();
-      if (fallP > 0) {
+      if (kind === "weapon_master") {
+        const k = eo5(Math.min(1, p / 0.5));
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - fadeP);
+        ctx.translate(50 + facing * (5 + k * 20), 57 + k * k * 32);
+        ctx.rotate(facing * (-0.92 + k * 1.02));
+        for (const [w, c] of [[5.4, "#0c0806"], [2.8, "#9e6b3b"]]) {
+          ctx.strokeStyle = c;
+          ctx.lineWidth = w;
+          ctx.beginPath();
+          ctx.moveTo(-23, 0);
+          ctx.lineTo(31, 0);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (fallP > 0 && kind !== "weapon_master") {
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - fadeP);
         const wx = 50 + facing * (12 + fallP * 18);
@@ -33949,12 +34040,12 @@
         ctx.fillRect(rx, ry, rw, rh);
         ctx.strokeRect(rx, ry, rw, rh);
       }
-    } else if (kind === "duelist" || kind === "duelist_archer") {
+    } else if (kind === "duelist" || kind === "duelist_archer" || kind === "weapon_master") {
       ctx.fillStyle = "rgba(138, 24, 46, 0.65)";
       ctx.beginPath();
       ctx.ellipse(-3, 3, 10, 4.5, 0.2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = kind === "duelist" ? "#d8e3f2" : "#9c6632";
+      ctx.strokeStyle = kind === "duelist" ? "#d8e3f2" : kind === "weapon_master" ? "#9e6b3b" : "#9c6632";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(-6, 5);
@@ -35252,7 +35343,7 @@
     }
     ctx.restore();
   }
-  function drawWeaponMasterCraft(ctx, t, drill) {
+  function drawWeaponMasterCraft(ctx, t, drill, fight) {
     const bob = drill ? 0 : Math.sin(t * 2.2) * 1.1;
     const s3 = (u) => {
       const c = Math.max(0, Math.min(1, u));
@@ -35261,8 +35352,17 @@
     const wind = !drill ? 0 : drill.p < 0.34 ? s3(drill.p / 0.34) : 1 - s3((drill.p - 0.34) / 0.12);
     const hit = !drill ? 0 : drill.p < 0.34 ? 0 : drill.p < 0.48 ? s3((drill.p - 0.34) / 0.14) : drill.p < 0.68 ? 1 : 1 - s3((drill.p - 0.68) / 0.32);
     const spin = drill?.id === "whirl" ? s3(drill.p) * Math.PI * 2 : 0;
+    const fp = fight?.p ?? 0, gd = s3(fight?.guard ?? 0);
+    const up = !fight ? 0 : Math.max(s3(fight.raise) * (fp <= 0.3 ? 1 : 1 - s3((fp - 0.3) / 0.13)), fp <= 0 ? 0 : fp < 0.3 ? s3(fp / 0.3) : 1 - s3((fp - 0.3) / 0.13));
+    const down = fp <= 0.3 ? 0 : fp < 0.43 ? s3((fp - 0.3) / 0.13) : fp < 0.62 ? 1 : 1 - s3((fp - 0.62) / 0.38);
     ctx.save();
-    ctx.translate(50, 52 + bob);
+    ctx.translate(50, 52 + bob * (1 - 0.5 * gd));
+    if (fight) {
+      ctx.translate(9 * down - 4 * up, 32);
+      ctx.rotate(0.17 * down - 0.11 * up);
+      ctx.scale(1, 1 - 0.035 * gd - 0.03 * down);
+      ctx.translate(0, -32);
+    }
     if (drill) {
       ctx.scale(drill.facing, 1);
       ctx.translate((drill.id === "dagger" || drill.id === "spear" ? 16 : 8) * hit - 4 * wind, 0);
@@ -35369,7 +35469,27 @@
     ctx.fillStyle = "#12151f";
     ctx.fillRect(-5.5, -23, 2.8, 2.5);
     ctx.fillRect(2.7, -23, 2.8, 2.5);
-    if (drill?.id === "whirl") {
+    if (gd > 0) {
+      ctx.strokeStyle = `rgba(226, 233, 245, ${gd.toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-7, -26.4);
+      ctx.lineTo(-1.6, -24.4 + 0.6 * gd);
+      ctx.moveTo(7, -26.4);
+      ctx.lineTo(1.6, -24.4 + 0.6 * gd);
+      ctx.stroke();
+    }
+    if (fight && gd > 0) {
+      const w = Math.max(0, 1 - up - down), n = w + up + down, sway = Math.sin(t * 2.6) * 0.03 * w;
+      const mix6 = (rest, ready, high, low) => ((rest + (ready - rest) * gd) * w + high * up + low * down) / n;
+      const hx = mix6(20, 5, 1, 23), hy = mix6(2, 5, -33, 3), a = mix6(-Math.PI / 2 + 0.036, -0.92, -0.52, 0.36) + sway, front = mix6(28, 31, 31, 33), back = mix6(28, 23, 24, 17);
+      const near = mix6(11, 11, 15, 11), far = mix6(7, 7, 15, 7);
+      if (!fight.bare) staff(hx, hy, a, front, back);
+      ctx.globalAlpha *= Math.min(1, gd * 2.4);
+      const drop2 = fight.bare ? 1 : 0;
+      arm(-14, -3, drop2 ? -17 : -16 + (hx - Math.cos(a) * near + 16) * gd, drop2 ? 11 : 8 + (hy - Math.sin(a) * near - 8) * gd);
+      arm(14, -3, drop2 ? 17 : hx + Math.cos(a) * far * gd, drop2 ? 11 : hy + Math.sin(a) * far * gd);
+    } else if (drill?.id === "whirl") {
       ctx.scale(1 / (0.62 + 0.38 * Math.abs(Math.cos(spin))), 1);
       if (Math.sin(spin) >= 0) staff(orbitX, orbitY, Math.atan2(Math.sin(spin) * 0.45, Math.cos(spin)), 26, 8);
       arm(9, -3, orbitX * 0.8, orbitY);
@@ -36222,6 +36342,41 @@
       });
     });
   }
+  var doorLeaf = (side) => side ? { x: 8, y: 3, w: 8, h: 18 } : { x: 4, y: 5, w: 16, h: 18 };
+  function drawDoorGashes(ctx, x, y, ts, n, k, side) {
+    const cuts = side ? [[24, 17, 11, 0.9], [23, 30, 12, -0.7], [25, 24, 13, 0.5]] : [[18, 21, 15, 0.75], [30, 30, 16, -0.65], [23, 27, 17, 0.35]];
+    unit2(ctx, x, y, ts, () => {
+      cuts.slice(0, n).forEach(([cx, cy, len, a], i) => {
+        const u = i === n - 1 ? k : 1, l = len * (0.35 + 0.65 * u), w = (side ? 3.4 : 5) * u;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(a);
+        for (const [col, s] of [["#170c06", 1.25], ["#e2b473", 1]]) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(-l / 2 * s, 0);
+          ctx.quadraticCurveTo(-l * 0.1, -w * s, l / 2 * s, -w * 0.12);
+          ctx.quadraticCurveTo(l * 0.1, w * 0.9 * s, -l / 2 * s, 0);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.strokeStyle = "#170c06";
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.moveTo(-l * 0.36, 0);
+        ctx.lineTo(l * 0.34, -w * 0.06);
+        ctx.stroke();
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(l * 0.5, 0);
+        ctx.lineTo(l * (0.5 + 0.28 * u), side ? 2 : 3.5);
+        ctx.moveTo(-l * 0.5, 0);
+        ctx.lineTo(-l * (0.5 + 0.2 * u), -3);
+        ctx.stroke();
+        ctx.restore();
+      });
+    });
+  }
   function drawRubble(ctx, x, y, ts, k, left, seed) {
     if (k <= 0) return;
     const n = left > 0.67 ? 7 : left > 0.34 ? 5 : 3;
@@ -36484,6 +36639,7 @@
     statue: { name: "Ta\u015F Heykel", acc: "Ta\u015F Heykeli", text: "Ezen darbe ta\u015F\u0131n\u0131 k\u0131rar, elektrik i\u015Fler. Kesen ve delen silah s\u0131y\u0131r\u0131r." },
     duelist: { name: "K\u0131z\u0131l D\xFCellocu", acc: "K\u0131z\u0131l D\xFCellocuyu", text: "Her b\xFCy\xFCye kar\u015F\u0131 savunmas\u0131zd\u0131r. Zehir de i\u015Fler." },
     duelist_archer: { name: "D\xFCellocu Ni\u015Fanc\u0131s\u0131", acc: "D\xFCellocu Ni\u015Fanc\u0131s\u0131n\u0131", text: "Kesik ve zehir i\u015Fler." },
+    weapon_master: { name: "Sava\u015F\xE7\u0131 Usta", acc: "Sava\u015F\xE7\u0131 Ustay\u0131", text: "Zehir i\u015Fler. K\u0131l\u0131\xE7 oyununu bilir, kesik ona d\xFCz gelir. Gafil avlanmaz." },
     deer: { name: "Orman Geyi\u011Fi", acc: "Orman Geyi\u011Fini", text: "Delen silah, ate\u015F ve zehir iyi i\u015Fler. Ate\u015Fte \xF6l\xFCrse eti pi\u015Fmi\u015F d\xFC\u015Fer." }
   };
   var LORE_REGIONS = [
@@ -36493,7 +36649,7 @@
     { title: "Ay Tap\u0131na\u011F\u0131", kinds: ["moon_monk", "mirror_wraith", "moon_moth", "silver_weaver", "marble_maiden", "eclipsed_priestess"], rare: "suskun" },
     { title: "Hat\u0131ra Saray\u0131", kinds: ["memory_echo", "memory_self"], rare: "dun" },
     { title: "Klanlar", kinds: ["clan_guard", "clan_adept", "clan_shade"] },
-    { title: "\xD6zel odalar", kinds: ["deer", "duelist", "duelist_archer", "statue"] }
+    { title: "\xD6zel odalar", kinds: ["deer", "duelist", "duelist_archer", "weapon_master", "statue"] }
   ];
   var SHIFTING = /* @__PURE__ */ new Set(["memory_echo", "eclipsed_priestess"]);
   function fullAffinity(kind) {
@@ -36840,6 +36996,7 @@
     { kind: "statue", name: "Ta\u015F Heykel" },
     { kind: "duelist", name: "K\u0131z\u0131l D\xFCellocu" },
     { kind: "duelist_archer", name: "D\xFCellocu Ni\u015Fanc\u0131s\u0131" },
+    { kind: "weapon_master", name: "Sava\u015F\xE7\u0131 Usta" },
     { kind: "deer", name: "Orman Geyi\u011Fi" },
     { kind: "crypt_archer", name: "Mahzen Ok\xE7usu" },
     { kind: "spore_sac", name: "Spor Kesesi" },
@@ -37455,6 +37612,7 @@
 
   // src/core/game.ts
   var DOOR_HP = 24;
+  var DOOR_CHOPS = 3;
   var RUBBLE_HP = 18;
   var RAMPART_HP = 24;
   var RAMPART_GROUND = /* @__PURE__ */ new Set([
@@ -37654,6 +37812,8 @@
       __publicField(this, "wellSeen", 0);
       /** Boşluğun kenarında ilk dokunuş sorar, ikincisi atlar */
       __publicField(this, "pitAsk", "");
+      /** Saldırı sürerken Usta'nın dövüşen bedeni */
+      __publicField(this, "masterBody");
       /** Çizim, aynı turun olaylarını sıraya koyarken bunu okur (kahraman → dünya → büyü sonucu). */
       __publicField(this, "eventStage");
       /** Kahramana gelen dolaylı hasarın çıktığı yer (ör. patlayan iskelet) */
@@ -37669,6 +37829,8 @@
       if (existingState && existingState.alive) {
         this.state = existingState;
         this.adoptOldKnowledge();
+        for (const d of this.state.floor.oneWayDoors ?? []) this.dropBolt(d.x, d.y);
+        if (this.state.floor.weaponMaster) this.state.enemies = this.state.enemies.filter((q) => q.kind !== "weapon_master");
         if (!this.state.hero.learnedSpells) this.state.hero.learnedSpells = [];
         if (!this.state.scrollTable || !this.state.activeScrollGlyphs) {
           const s = createShuffledScrollSession();
@@ -38120,7 +38282,7 @@
       if (this.getGameMode() !== "dungeon") return;
       let met = false, named = false;
       for (const en of this.state.enemies) {
-        if (en.hp <= 0 || en.submerged || !KIND_LORE[en.kind] || this.lore.met.includes(en.kind) || !this.isVisible(en.x, en.y)) continue;
+        if (en.hp <= 0 || en.submerged || en === this.masterBody && en.passiveUntilHit || !KIND_LORE[en.kind] || this.lore.met.includes(en.kind) || !this.isVisible(en.x, en.y)) continue;
         this.lore.met.push(en.kind);
         met = true;
       }
@@ -38341,6 +38503,81 @@
       if (!wm) return false;
       const h = this.state.hero;
       return Math.max(Math.abs(h.x - wm.x), Math.abs(h.y - wm.y)) <= 1;
+    }
+    get masterCalm() {
+      return !!this.state.floor.weaponMaster && !this.masterBody;
+    }
+    /** Usta bir canavar değildir; yalnız senin saldırın sürerken vurulabilir. Dokunulmadıysa yerine döner. */
+    withMaster(act) {
+      const floor = this.state.floor, wm = floor.weaponMaster;
+      wm.bodyId ?? (wm.bodyId = this.state.nextEntityId++);
+      const body = createEnemyForDepth("weapon_master", Math.max(1, floor.depth), wm.bodyId, wm.x, wm.y);
+      this.masterBody = body;
+      this.state.enemies.push(body);
+      try {
+        return act();
+      } finally {
+        this.masterBody = void 0;
+        if (this.state.floor !== floor) this.state.enemies = this.state.enemies.filter((e) => e !== body);
+        else if (floor.weaponMaster === wm) {
+          if (!this.masterTouched(body)) this.state.enemies = this.state.enemies.filter((e) => e !== body);
+          else if (body.hp > 0) this.provokeEnemy(body, false);
+          else this.angerMaster(body);
+        }
+      }
+    }
+    masterTouched(b) {
+      const wm = this.state.floor.weaponMaster;
+      return !b.passiveUntilHit || b.hp < b.maxHp || !wm || b.x !== wm.x || b.y !== wm.y || [b.burnTurns, b.frozenTurns, b.chillTurns, b.stunTurns, b.poisonTurns, b.bleedTurns, b.confusedTurns, b.blindTurns, b.waterPrisonTurns, b.pinTurns, b.sunderTurns, b.floatTurns].some((n) => (n ?? 0) > 0);
+    }
+    /** Senden kalan alev, dalga ya da hortum Usta'ya uzanabilir mi */
+    masterInReach() {
+      const f = this.state.floor, wm = f.weaponMaster, by = (x, y, r) => Math.max(Math.abs(x - wm.x), Math.abs(y - wm.y)) <= r;
+      return (f.hazards ?? []).some((z) => z.hero && by(z.x, z.y, 2)) || (f.fireWaves ?? []).some((w) => by(w.cx, w.cy, 3)) || (f.vortices ?? []).some((v) => by(v.cx, v.cy, 4)) || !!f.tsunamis?.length || !!f.rods?.length;
+    }
+    /** Saldırıya uğrayan Usta: görev iptal, artık karşında */
+    angerMaster(en) {
+      const f = this.state.floor, wm = f.weaponMaster;
+      this.addLog(en.hp > 0 ? `${en.name} sopas\u0131n\u0131 kavrad\u0131: "Bunu \xF6deyeceksin!"` : `${en.name} yere y\u0131k\u0131ld\u0131.`, "danger");
+      if (!wm) return;
+      f.weaponMaster = void 0;
+      if (!wm.taughtSkillId) this.addLog("G\xF6revi iptal oldu, sana art\u0131k bir \u015Fey \xF6\u011Fretmez.", "warn");
+      const sword = [...this.state.hero.inventory, ...this.state.groundItems, ...this.state.enemies.map((e) => e.guaranteedDrop)].find((i) => i?.isQuestMithrilSword);
+      if (sword) {
+        sword.isQuestMithrilSword = void 0;
+        sword.desc = "Sava\u015F\xE7\u0131 Usta\u2019n\u0131n kaybetti\u011Fi kadim Mitril k\u0131l\u0131c\u0131. Onu bekleyen kimse kalmad\u0131.";
+      }
+    }
+    /** Usta: iki vuruştan sonra sopasını kaldırır, sonraki tur dibindeysen ağır iner. true: turunu harcadı */
+    masterMove(en, d) {
+      const h = this.state.hero, near = d <= 1 && h.invisibleTurns <= 0;
+      if (en.charging) {
+        en.charging = false;
+        en.blows = 0;
+        const x = en.aimTargetX ?? h.x, y = en.aimTargetY ?? h.y;
+        en.aimTargetX = en.aimTargetY = void 0;
+        if (near) {
+          if (h.x !== en.x) en.facing = h.x > en.x ? 1 : -1;
+          this.applyPhysicalDamageToHero(Math.round(en.dmg * 1.7), en.dmgType, `${en.name} (A\u011F\u0131r Darbe)`, false, en);
+        } else {
+          this.emit({ type: "enemy_attack", phase: "enemy", x, y, fromX: en.x, fromY: en.y, targetX: x, targetY: y, actorId: en.id, enemyKind: en.kind, dmgType: en.dmgType, value: 0, zeroReason: "miss", text: "BO\u015EA G\u0130TT\u0130" });
+          this.addLog(`${en.name} a\u011F\u0131r darbesini bo\u015Fa indirdi.`, "good");
+        }
+        return true;
+      }
+      if (!near) return false;
+      if ((en.blows ?? 0) >= 2) {
+        en.charging = true;
+        en.aimTargetX = h.x;
+        en.aimTargetY = h.y;
+        if (h.x !== en.x) en.facing = h.x > en.x ? 1 : -1;
+        this.emitTipOnce("heavy_attack");
+        this.emit({ type: "telegraph", phase: "enemy", x: en.x, y: en.y, actorId: en.id, text: "A\u011EIR DARBE!" });
+        this.addLog(`${en.name} sopas\u0131n\u0131 ba\u015F\u0131n\u0131n \xFCst\xFCne kald\u0131rd\u0131! Dibinden \xE7ekil.`, "warn");
+        return true;
+      }
+      en.blows = (en.blows ?? 0) + 1;
+      return false;
     }
     hasQuestMithrilSword() {
       return this.state.hero.inventory.find((i) => !!i.isQuestMithrilSword);
@@ -38700,6 +38937,7 @@
       return hitAny;
     }
     useWeaponSkill(skillId, gx, gy) {
+      if (this.masterCalm) return this.withMaster(() => this.useWeaponSkill(skillId, gx, gy));
       if (!this.state.alive) return false;
       const h = this.state.hero;
       if (h.frozenTurns > 0 || (h.stunTurns ?? 0) > 0) {
@@ -39233,20 +39471,8 @@
         }
       }
       if (tile2 === 39 /* Barricade */) {
-        const axe = getWeaponFamily(this.getItemById(h.equipment.weapon)?.visual) === "axe";
-        if (axe || h.golemForm) {
-          const key = `${x},${y}`;
-          const f = this.state.floor;
-          const left = (f.doorHp[key] ?? (h.golemForm ? 1 : 3)) - 1;
-          this.emit({ type: "hero_attack", phase: "hero", x, y, fromX: h.x, fromY: h.y, targetX: x, targetY: y, dmgType: h.golemForm ? "crush" : "slash", value: 0, text: "" });
-          this.emitNoise(x, y, 8);
-          if (left <= 0) {
-            delete f.doorHp[key];
-            this.openTrialGate(t, "Kap\u0131y\u0131 k\u0131rd\u0131n. \u0130\xE7erisi sapasa\u011Flam, ama sesi \xE7ok uza\u011Fa gitti.", true);
-          } else {
-            f.doorHp[key] = left;
-            this.addLog(`Kap\u0131 \xE7at\u0131rdad\u0131. ${left} vuru\u015F daha gerek.`, "info");
-          }
+        if (this.canChopDoor()) {
+          if (this.chopDoor(x, y) <= 0) this.openTrialGate(t, "Kap\u0131y\u0131 k\u0131rd\u0131n. \u0130\xE7erisi sapasa\u011Flam, ama sesi \xE7ok uza\u011Fa gitti.", true);
           return true;
         }
       }
@@ -40705,10 +40931,45 @@
       if (x < 0 || y < 0 || x >= f.width || y >= f.height) return;
       const i = y * f.width + x, old = f.tiles[i];
       f.tiles[i] = tile2;
+      if (old !== tile2) this.dropBolt(x, y);
       if (old === tile2 || old !== 43 /* DoorLocked */ && old !== 44 /* Rubble */) return;
       const b = this.blockAt(x, y);
       f.blocks = (f.blocks ?? []).filter((o) => o !== b);
       if (b?.key) this.state.groundItems.push(Object.assign(b.key, { x, y }));
+    }
+    /** Yanan ya da parçalanan kapının sürgüsü de gider, yol açılır */
+    dropBolt(x, y) {
+      const f = this.state.floor, t = this.getTile(x, y);
+      if (t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */ || t === 43 /* DoorLocked */) return;
+      for (const d of f.oneWayDoors ?? []) if (d.x === x && d.y === y && !d.unlocked) {
+        d.unlocked = true;
+        if (f.doorHp) delete f.doorHp[`${x},${y}`];
+      }
+    }
+    /** Önünde durduğun tıkanmış kapı: sürgüsü öbür yanda */
+    jammedDoor(x, y) {
+      const h = this.state.hero;
+      if (this.getTile(x, y) !== 4 /* DoorClosed */) return void 0;
+      return (this.state.floor.oneWayDoors ?? []).find((d) => !d.unlocked && d.x === x && d.y === y && (h.x - d.x) * d.openDx + (h.y - d.y) * d.openDy <= 0);
+    }
+    canChopDoor() {
+      const h = this.state.hero;
+      return !!h.golemForm || getWeaponFamily(this.getItemById(h.equipment.weapon)?.visual) === "axe";
+    }
+    /** Odun kapıya bir darbe; kalan darbe sayısını döner. Golem tek vuruşta kırar. */
+    chopDoor(x, y) {
+      const h = this.state.hero, f = this.state.floor, key = `${x},${y}`;
+      const w = h.golemForm ? void 0 : this.getItemById(h.equipment.weapon);
+      const left = h.golemForm ? 0 : (f.doorHp[key] ?? DOOR_CHOPS) - 1;
+      if (x !== h.x) h.facing = x > h.x ? 1 : -1;
+      this.emit({ type: "hero_attack", phase: "hero", x, y, fromX: h.x, fromY: h.y, targetX: x, targetY: y, dmgType: h.golemForm ? "crush" : "slash", weaponVisual: w?.visual, weaponGrip: w ? computeWeaponGrip(w.visual, w.weight ?? 6, w.ranged) : void 0, value: 0, text: "" });
+      this.emitNoise(x, y, 8);
+      if (left > 0) {
+        f.doorHp[key] = left;
+        this.emit({ type: "door_bash", phase: "hero", x, y, fromX: h.x, fromY: h.y, left: left / DOOR_CHOPS, good: true });
+        this.addLog(`Kap\u0131 \xE7at\u0131rdad\u0131. ${left} vuru\u015F daha gerek.`, "info");
+      } else delete f.doorHp[key];
+      return left;
     }
     blockAt(x, y) {
       return this.state.floor.blocks?.find((b) => b.x === x && b.y === y);
@@ -40793,6 +41054,7 @@
     }
     /** Sütunu öteki yana devirir: altında kalan ezilir, yol molozla kapanır. */
     pushPillar(x, y) {
+      if (this.masterCalm) return this.withMaster(() => this.pushPillar(x, y));
       const h = this.state.hero;
       if (!this.getEscapeMoves().some((m) => m.kind === "pillar" && m.x === x && m.y === y)) return false;
       const key = `${x},${y}`, dx = x - h.x, dy = y - h.y;
@@ -40903,6 +41165,7 @@
       if (t === 14 /* ForgeAnvil */ || t === 24 /* ArmorBench */ || t === 38 /* CoatBasin */ || t === 39 /* Barricade */ || t === 40 /* FlameGate */ || t === 41 /* IronGate */ || t === 46 /* EyeGate */ || (t === 45 /* Chasm */ || t === 47 /* DeepWater */) && !this.isFloating() || t === 42 /* TrialStone */ || t === 43 /* DoorLocked */ || t === 44 /* Rubble */ || t === 25 /* ArmorRack */ || t === 28 /* ArmoryCrate */ || t === 29 /* ArmoryShields */ || t === 17 /* StatueInert */ || t === 22 /* DoorFrozen */) {
         return true;
       }
+      if (this.jammedDoor(x, y)?.tried) return true;
       if (this.floorRule() === "dark" && f.torches.some((q) => q.out && q.x === x && q.y === y)) return true;
       const g = this.getItemAt(x, y);
       if (g && g.kind === "chest") return true;
@@ -41405,6 +41668,7 @@
      *  - Any item landing on a trap triggers it safely!
      */
     throwItem(itemId, gx, gy) {
+      if (this.masterCalm) return this.withMaster(() => this.throwItem(itemId, gx, gy));
       if (!this.state.alive) return false;
       const h = this.state.hero;
       if (h.frozenTurns > 0) {
@@ -41610,6 +41874,7 @@
     }
     addOrRefreshHazard(x, y, kind, turns, extra = {}) {
       const f = this.state.floor;
+      if (this.eventStage !== "world") extra = { ...extra, hero: true };
       if (x < 0 || y < 0 || x >= f.width || y >= f.height) return false;
       if (kind === "fire" || kind === "frost") this.reactGate(x, y, kind);
       const t = this.getTile(x, y);
@@ -41622,7 +41887,7 @@
         if (t === 4 /* DoorClosed */ || t === 22 /* DoorFrozen */) return false;
         const existing2 = f.hazards.find((hz) => hz.x === x && hz.y === y && hz.kind === "poison");
         if (existing2) existing2.turns = Math.max(existing2.turns, turns);
-        else f.hazards.push({ x, y, kind: "poison", turns });
+        else f.hazards.push({ x, y, kind: "poison", turns, ...extra });
         return true;
       }
       if (kind === "heal" || kind === "mana") {
@@ -41659,6 +41924,7 @@
         if (existing2) {
           existing2.turns = Math.max(existing2.turns, dur);
           existing2.spell = existing2.spell && extra.spell;
+          existing2.hero || (existing2.hero = extra.hero);
           existing2.power = Math.max(existing2.power ?? 0, extra.power ?? 0) || void 0;
           if (extra.litIds) existing2.litIds = [...existing2.litIds ?? [], ...extra.litIds];
         } else f.hazards.push({ x, y, kind: "fire", turns: dur, ...extra });
@@ -42776,7 +43042,7 @@
           const tx = cx + dx;
           const ty = cy + dy;
           if (d > 0.5 && !this.hasClearShotTilePath(cx, cy, tx, ty)) continue;
-          if (this.addOrRefreshHazard(tx, ty, "fire", turns)) {
+          if (this.addOrRefreshHazard(tx, ty, "fire", turns, { hero: true })) {
             if (h.x === tx && h.y === ty && !isWaterMaterial(this.getTile(tx, ty))) this.igniteHero(2);
             const en = this.getEnemyAt(tx, ty);
             if (en && !isWaterMaterial(this.getTile(tx, ty))) {
@@ -42921,6 +43187,7 @@
       h.recentDmgLog[0] = (h.recentDmgLog[0] ?? 0) + dmg;
     }
     activateArtifact(art) {
+      if (this.masterCalm) return this.withMaster(() => this.activateArtifact(art));
       const h = this.state.hero;
       const maxCh = art.maxCharge ?? 1;
       const curCh = art.charge ?? 0;
@@ -43526,18 +43793,30 @@
         }
       }
       const hadEnemyVisibleBefore = this.hasVisibleEnemy();
-      const owd = (this.state.floor.oneWayDoors ?? []).find((d) => !d.unlocked && d.x === nx && d.y === ny);
-      if (owd) {
-        if ((h.x - owd.x) * owd.openDx + (h.y - owd.y) * owd.openDy > 0) {
-          owd.unlocked = true;
-          this.emit({ type: "spark", phase: "hero", x: nx, y: ny, text: "KEST\u0130RME A\xC7ILDI!" });
-          this.addLog("Kestirme kap\u0131n\u0131n demir s\xFCrg\xFCs\xFCn\xFC \xE7ektin \u2014 kal\u0131c\u0131 k\u0131sayol a\xE7\u0131ld\u0131!", "good");
-        } else {
-          owd.tried = true;
-          this.emit({ type: "door_locked", phase: "hero", x: h.x, y: h.y, targetX: nx, targetY: ny, text: "T\u0131kanm\u0131\u015F olmal\u0131..." });
-          this.addLog("Kap\u0131 k\u0131p\u0131rdamad\u0131 \u2014 arkadan s\xFCrg\xFClenmi\u015F olmal\u0131!", "warn");
-          return { acted: false, stopAutoWalk: true };
+      const jam = this.jammedDoor(nx, ny);
+      if (jam) {
+        if (jam.tried && this.canChopDoor()) {
+          if (this.chopDoor(nx, ny) <= 0) {
+            this.setTile(nx, ny, 2 /* Floor */);
+            this.emit({ type: "door_break", phase: "hero", x: nx, y: ny, fromX: h.x, fromY: h.y });
+            this.addLog("T\u0131kanm\u0131\u015F kap\u0131y\u0131 k\u0131r\u0131p yolu a\xE7t\u0131n. Sesi uza\u011Fa gitti.", "good");
+            this.refreshVisionAndEchoes();
+          }
+          this.endHeroTurn();
+          return { acted: true, stopAutoWalk: true };
         }
+        jam.tried = true;
+        const burning = this.getHazardAt(nx, ny)?.kind === "fire";
+        this.emit({ type: "door_locked", phase: "hero", x: h.x, y: h.y, targetX: nx, targetY: ny, text: burning ? "Kap\u0131 yan\u0131yor!" : "T\u0131kanm\u0131\u015F olmal\u0131..." });
+        this.addLog(burning ? "Kap\u0131 yan\u0131yor, birazdan \xE7\xF6ker." : this.canChopDoor() ? "Kap\u0131 arkadan s\xFCrg\xFClenmi\u015F. Bir daha dokun, k\u0131rmaya ba\u015Fla." : "Kap\u0131 arkadan s\xFCrg\xFClenmi\u015F. Baltayla k\u0131r\u0131l\u0131r, ate\u015Fle yanar.", "warn");
+        return { acted: false, stopAutoWalk: true };
+      }
+      const bolt = tile2 === 4 /* DoorClosed */ && (this.state.floor.oneWayDoors ?? []).find((d) => !d.unlocked && d.x === nx && d.y === ny);
+      if (bolt) {
+        bolt.unlocked = true;
+        if (this.state.floor.doorHp) delete this.state.floor.doorHp[`${nx},${ny}`];
+        this.emit({ type: "spark", phase: "hero", x: nx, y: ny, text: "KEST\u0130RME A\xC7ILDI!" });
+        this.addLog("Kestirme kap\u0131n\u0131n demir s\xFCrg\xFCs\xFCn\xFC \xE7ektin \u2014 kal\u0131c\u0131 k\u0131sayol a\xE7\u0131ld\u0131!", "good");
       }
       if (tile2 === 4 /* DoorClosed */) {
         this.setTile(nx, ny, 5 /* DoorOpen */);
@@ -43800,6 +44079,7 @@
      *  - Returns { fired, hitEnemyId } so the UI knows whether to keep target-lock or reset targeting!
      */
     fireRangedWeaponAtTile(weaponId, gx, gy) {
+      if (this.masterCalm) return this.withMaster(() => this.fireRangedWeaponAtTile(weaponId, gx, gy));
       if (!this.state.alive) return { fired: false, hitEnemyId: null };
       const h = this.state.hero;
       if (h.frozenTurns > 0) {
@@ -44015,6 +44295,7 @@
      * Returns { needsModal } for targeted scrolls (Identify / Upgrade Trinket / Remove Curse).
      */
     readScroll(itemId) {
+      if (this.masterCalm) return this.withMaster(() => this.readScroll(itemId));
       if (!this.state.alive) return { acted: false };
       const h = this.state.hero;
       const idx = h.inventory.findIndex((i) => i.id === itemId);
@@ -44700,6 +44981,7 @@
       return { landed: true, dmg, killed, aff };
     }
     resolveCompletedCast(cast2) {
+      if (this.masterCalm) return this.withMaster(() => this.resolveCompletedCast(cast2));
       const h = this.state.hero;
       const f = this.state.floor;
       const sp = this.getLearnedSpellById(cast2.learnedId);
@@ -45676,6 +45958,7 @@
      * Supports instant spells, unstoppable multi-turn Casting spells, self-buffs, and directional pushes!
      */
     castSpellAtTile(spellIdOrItemId, gx, gy, pushDir) {
+      if (this.masterCalm) return this.withMaster(() => this.castSpellAtTile(spellIdOrItemId, gx, gy, pushDir));
       const h = this.state.hero;
       if (this.hushed(h.x, h.y) && !h.casting) {
         this.emit({ type: "hush_cast", phase: "hero", x: h.x, y: h.y });
@@ -47504,11 +47787,15 @@
         enemy.lastSeenX = h.x;
         enemy.lastSeenY = h.y;
         enemy.sawHeroLastTurn = true;
+        enemy.lookDx = Math.sign(h.x - enemy.x);
+        enemy.lookDy = Math.sign(h.y - enemy.y);
         if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
         if (enemy.kind === "duelist") {
           this.addLog(`${enemy.name} k\u0131l\u0131c\u0131n\u0131 \xE7ekti: "D\xFCello kabul edildi!"`, "danger");
         } else if (enemy.kind === "duelist_archer") {
           this.addLog(`${enemy.name} yay\u0131n\u0131 gerdi: "Bizi hafife alma!"`, "danger");
+        } else if (enemy.kind === "weapon_master") {
+          this.angerMaster(enemy);
         } else {
           this.addLog(`${enemy.name} canland\u0131 ve sald\u0131r\u0131ya ge\xE7ti!`, "danger");
         }
@@ -48395,6 +48682,7 @@
       }
     }
     endHeroTurn(inCombat = false) {
+      if (this.masterCalm && this.masterInReach()) return this.withMaster(() => this.endHeroTurn(inCombat));
       const prev = this.eventStage;
       this.eventStage = "world";
       try {
@@ -48615,13 +48903,13 @@
           const ny = hz.y + dy;
           const nt = this.getTile(nx, ny);
           if (isFlammableMaterial(nt) && !this.getHazardAt(nx, ny)) {
-            newFlammableFires.push([nx, ny]);
+            newFlammableFires.push([nx, ny, hz.hero]);
           }
         }
       }
-      for (const [gx, gy] of newFlammableFires) {
+      for (const [gx, gy, hero2] of newFlammableFires) {
         const mat = getTileMaterial(this.getTile(gx, gy));
-        this.addOrRefreshHazard(gx, gy, "fire", mat.burnDuration ?? 3);
+        this.addOrRefreshHazard(gx, gy, "fire", mat.burnDuration ?? 3, { hero: hero2 });
       }
       this.igniteOil();
       this.burnWebs();
@@ -48894,6 +49182,7 @@
           if (hz.kind === "fire") {
             const mat = getTileMaterial(curT);
             if (mat.flammable && mat.burnResult !== void 0) {
+              if (curT === 4 /* DoorClosed */ || curT === 43 /* DoorLocked */) this.emit({ type: "door_burnt", phase: "hero", x: hz.x, y: hz.y });
               this.setTile(hz.x, hz.y, mat.burnResult);
               if (mat.leavesAsh) this.setDecal(hz.x, hz.y, "ash");
               if (mat.burnCompleteLog && this.isVisible(hz.x, hz.y)) {
@@ -48962,6 +49251,7 @@
       for (const e of this.state.enemies) {
         if (e.hp <= 0 || e.passiveUntilHit || e.kind === "dummy" || (e.frozenTurns ?? 0) > 0 || this.isHeroAlly(e)) continue;
         const dist = Math.hypot(e.x - nx, e.y - ny);
+        if (e.kind === "weapon_master" && dist < 1 && e.state === "hunting") continue;
         const earBonus = Math.max(0, (e.hearingRange ?? 5) - 4);
         if (dist > noiseRadius + earBonus + 0.35) continue;
         const effectiveHear = (noiseRadius + earBonus) * (hasLineOfSight(this.state.floor, nx, ny, e.x, e.y) ? 1 : WALL_MUFFLE);
@@ -49106,6 +49396,7 @@
           if ((enemy.blindTurns ?? 0) > 0) enemy.blindTurns--;
           continue;
         }
+        if (enemy === this.masterBody && enemy.passiveUntilHit && this.masterTouched(enemy)) this.provokeEnemy(enemy, false);
         if (enemy.passiveUntilHit) {
           if (enemy.kind === "duelist" && (enemy.angryTurns ?? 0) > 0) {
             if (h.x !== enemy.x) enemy.facing = h.x > enemy.x ? 1 : -1;
@@ -49744,6 +50035,7 @@
           continue;
         }
         if (enemy.clan && this.clanMove(enemy, seesHero, distCheb)) continue;
+        if (enemy.kind === "weapon_master" && this.masterMove(enemy, distCheb)) continue;
         if (enemy.kind === "warden" && enemy.charging) {
           enemy.charging = false;
           if (distCheb <= 1 && h.invisibleTurns <= 0) {
@@ -49831,7 +50123,7 @@
               this.moveEnemyOneStepToward(enemy, enemy.lastSeenX, enemy.lastSeenY);
             }
           }
-          if (enemy.eliteMod === "swift" || enemy.kind === "chain_warden" && enemy.bossPhase === 3 || enemy.kind === "memory_self" && enemy.bossPhase === 2) {
+          if (enemy.eliteMod === "swift" || enemy.kind === "weapon_master" || enemy.kind === "chain_warden" && enemy.bossPhase === 3 || enemy.kind === "memory_self" && enemy.bossPhase === 2) {
             enemy.moveCounter = (enemy.moveCounter ?? 0) + 1;
             if (enemy.moveCounter % 2 === 1 && Math.max(Math.abs(enemy.x - h.x), Math.abs(enemy.y - h.y)) > 1) {
               this.moveEnemyOneStepToward(enemy, enemy.lastSeenX, enemy.lastSeenY);
@@ -49954,7 +50246,7 @@
     /** Ağır yaralı hayvan ve insanlar bir kez yardım çağırıp birkaç adım kaçar. */
     woundedRetreat(enemy, seesHero) {
       const h = this.state.hero, fam = KIND_SPECS[enemy.kind].family;
-      if (seesHero && !enemy.calledHelp && !enemy.isBoss && (fam === "beast" || fam === "human") && enemy.hp <= enemy.maxHp * 0.35) {
+      if (seesHero && !enemy.calledHelp && !enemy.isBoss && (fam === "beast" || fam === "human" && enemy.kind !== "weapon_master") && enemy.hp <= enemy.maxHp * 0.35) {
         enemy.calledHelp = true;
         const mates = this.state.enemies.filter((o) => o.id !== enemy.id && o.hp > 0 && o.state !== "hunting" && !o.passiveUntilHit && !o.isBoss && o.kind !== "deer" && o.kind !== "dummy" && !this.isHeroAlly(o) && Math.hypot(o.x - enemy.x, o.y - enemy.y) <= 11).sort((a, b) => Math.hypot(a.x - enemy.x, a.y - enemy.y) - Math.hypot(b.x - enemy.x, b.y - enemy.y)).slice(0, 2);
         if (mates.length > 0) {
@@ -54866,10 +55158,13 @@
       /** Kilitteki anahtar ya da moloz: eksi değer beklemede, 1 yerleşmiş */
       __publicField(this, "blockEase", /* @__PURE__ */ new Map());
       __publicField(this, "tileShake", /* @__PURE__ */ new Map());
+      /** Baltayla vurulan kapının görünen yarıkları; hold: son vuruş varana dek kapı yerinde */
+      __publicField(this, "doorChops", /* @__PURE__ */ new Map());
       __publicField(this, "hideEase", 0);
       __publicField(this, "keyOuts", []);
       __publicField(this, "runeShake", 0);
       /** Usta hareketi önce kendisi gösterir */
+      __publicField(this, "masterAt", null);
       __publicField(this, "masterDrill", null);
       __publicField(this, "heroRecoilX", 0);
       __publicField(this, "heroRecoilY", 0);
@@ -55062,6 +55357,7 @@
       this.wellFall = null;
       this.blockEase.clear();
       this.tileShake.clear();
+      this.doorChops.clear();
       this.hideEase = 0;
       this.runeShake = 0;
       this.masterDrill = null;
@@ -55386,6 +55682,8 @@
         case "cinder_hound":
         case "memory_echo":
           return 0.74;
+        case "weapon_master":
+          return 0.95;
         case "warden":
         case "clan_guard":
           return 0.86;
@@ -55533,6 +55831,14 @@
         if (mainSpell === "deep_freeze") return mainImpact + d * FREEZE_SPREAD;
         return mainImpact;
       };
+      for (const en of state.enemies) {
+        if (en.kind !== "weapon_master" || en.passiveUntilHit || this.enemyVis.has(en.id)) continue;
+        const v = this.makeEnemyVis(en), at2 = this.masterAt ?? en;
+        Object.assign(v, { x: at2.x, y: at2.y, shownHp: en.maxHp, shownBurn: 0, shownChill: 0, shownFrozen: 0, freezeRise: 0, shownStun: 0, prison: 0, fresh: true });
+        v.mood.k.limp = 0;
+        Object.assign(v.late, { guard: 0, turn: 1, charge: 0 });
+        this.enemyVis.set(en.id, v);
+      }
       const impactDelayByActor = /* @__PURE__ */ new Map();
       let maxHeroImpactDelay = 0;
       const registerImpact = (actorId, delay) => {
@@ -55579,13 +55885,17 @@
         }
       }
       for (const ev of events) if (ev.bumpBy !== void 0) registerImpact(ev.actorId, (impactDelayByActor.get(ev.bumpBy) ?? maxHeroImpactDelay) + 0.1);
+      for (const [id, v] of this.enemyVis) if (v.fresh) {
+        v.fresh = void 0;
+        v.late.wait = (impactDelayByActor.get(id) ?? maxHeroImpactDelay) + 0.06;
+      }
       const heroBusy = castResult || !mainEv ? 0 : mainSkill ? SKILL_TIMING[mainSkill].busy : mainSpell === "shock_imbue" ? 0.42 : maxHeroImpactDelay + 0.1;
       const enemyPhaseDelay = castResult ? 0.04 : hasHeroCombat ? Math.max(0.24, maxHeroImpactDelay + 0.08, heroBusy) : 0;
       if (state.hero.bladeCharge?.element !== this.bladeShown && maxHeroImpactDelay > 0) this.bladeWait = Math.max(this.bladeWait, maxHeroImpactDelay + (state.hero.bladeCharge ? 0.22 : 0));
       const enemyAt = (ev) => enemyPhaseDelay + (slotByActor.get(ev.actorId ?? -1) ?? 0);
       for (const en of state.enemies) {
-        const v = isLateMonster(en.kind) ? this.enemyVis.get(en.id) : void 0;
-        if (v) v.late.wait = Math.max(v.late.wait, enemyPhaseDelay + (slotByActor.get(en.id) ?? 0));
+        const v = isLateMonster(en.kind) || en.kind === "weapon_master" ? this.enemyVis.get(en.id) : void 0;
+        if (v && !v.fresh) v.late.wait = Math.max(v.late.wait, enemyPhaseDelay + (slotByActor.get(en.id) ?? 0));
       }
       const worldAt = hasHeroCombat ? enemyPhaseDelay - 0.02 : castResult ? 0.1 : 0.12;
       const counterAt = /* @__PURE__ */ new Map();
@@ -55680,7 +55990,7 @@
           });
         } else if (ev.type === "gate_open" && ev.trial) {
           const id = ev.trial;
-          const at2 = ev.stage === "world" ? id === "plate" ? Math.max(0.1, shatterBaseDelay) : worldAt : events.some((q) => q.type === "throw") ? shatterBaseDelay : id === "lever" ? 0.2 : id === "mirror" ? 0.34 : id === "tomb" && !ev.broken ? SARC_OPEN + 0.38 : id === "cast" && !ev.broken ? 0.52 : id === "twin" || id === "memory" ? 0.3 : id === "flood" ? 0.55 : mainEv ? mainImpact : 0.06;
+          const at2 = ev.stage === "world" ? id === "plate" ? Math.max(0.1, shatterBaseDelay) : worldAt : events.some((q) => q.type === "throw") ? shatterBaseDelay : id === "lever" ? 0.2 : id === "mirror" ? 0.34 : id === "tomb" && !ev.broken ? SARC_OPEN + 0.38 : id === "cast" && !ev.broken ? 0.52 : id === "twin" || id === "memory" ? 0.3 : id === "flood" ? 0.55 : mainEv ? mainImpact : id === "barricade" && ev.broken && maxHeroImpactDelay > 0 ? maxHeroImpactDelay : 0.06;
           const tr = (state.floor.trials ?? []).find((q) => q.x === ev.x && q.y === ev.y);
           if (id === "flood") {
             const pool = ev.areaTiles ?? [], far = pool[pool.length - 1] ?? ev;
@@ -55721,8 +56031,10 @@
           else if (ev.itemVisual) this.keyOuts.push({ x: ev.x, y: ev.y, visual: ev.itemVisual, age: 0 });
         } else if (ev.type === "door_bash" || ev.type === "door_break" || ev.type === "rubble_clear") {
           const byHero = ev.phase === "hero", dx = ev.x - (ev.fromX ?? ev.x), dy = ev.y - (ev.fromY ?? ev.y);
-          const at2 = byHero ? 0.12 : enemyAt(ev), hit = byHero ? at2 : at2 + 0.16;
-          if (byHero) this.heroInteractTimer = 0.24;
+          const swung = byHero && events.some((q) => q.type === "hero_attack" && q.x === ev.x && q.y === ev.y);
+          const at2 = swung ? maxHeroImpactDelay : byHero ? 0.12 : enemyAt(ev), hit = byHero ? at2 : at2 + 0.16;
+          if (swung) this.chopSeen(`${ev.x},${ev.y}`, ev.type === "door_break" ? 0 : Math.round((1 - (ev.left ?? 0)) * 3), hit);
+          else if (byHero) this.heroInteractTimer = 0.24;
           else this.schedule(at2, () => {
             const evis = this.enemyVis.get(ev.actorId ?? -1);
             if (evis) evis.lunge = { dx: dx * 0.36, dy: dy * 0.36, age: 0, duration: 0.32 };
@@ -55747,6 +56059,16 @@
               }
             }
             this.addFx(fxDust(ev.x + 0.5, ev.y + 0.85, dx, dy, ev.type === "door_break" ? 8 : 3, 1.1));
+          });
+        } else if (ev.type === "door_burnt") {
+          const at2 = Math.max(0.05, worldAt);
+          if (state.floor.visible[ev.y * state.floor.width + ev.x] !== 1) continue;
+          this.coverTiles("burnt", state, [{ x: ev.x, y: ev.y }], ev.x, ev.y, at2, 0.5);
+          this.schedule(at2 + 0.22, () => sfx.woodCollapse());
+          this.schedule(at2 + 0.55, () => {
+            this.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.75, "ash", 12);
+            this.addFx(fxDust(ev.x + 0.5, ev.y + 0.85, 0, 0, 7, 1.1));
+            this.triggerShake(0, 1, 1.4, 0.14);
           });
         } else if (ev.type === "well_push" || ev.type === "well_drop") {
           const fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y, dx = ev.x - fx, dy = ev.y - fy;
@@ -56731,7 +57053,8 @@
               if (onBeatComplete) onBeatComplete();
               return;
             }
-            const hitMat = this.getEnemyMaterial(ev.enemyKind, false);
+            const plank2 = ev.actorId === void 0, chips = plank2 ? ev.value ? "#cdeefc" : "#a8713c" : void 0;
+            const hitMat = plank2 ? ev.value ? "stone" : "bone" : this.getEnemyMaterial(ev.enemyKind, false);
             sfx.hitImpact(!!ev.crit || isTwoHanded, dmgKind, hitMat);
             if ((ev.affinity ?? 1) !== 1) sfx.affinityAccent((ev.affinity ?? 1) > 1);
             this.pushFloat({
@@ -56749,8 +57072,8 @@
             const shakeDur = ev.crit || ev.surprise ? 0.12 : isTwoHanded ? 0.1 : 0.055;
             this.triggerShake(dx, dy, shakeStrength, shakeDur);
             const aff = ev.affinity ?? 1;
-            const matKind = this.getEnemyMaterial(ev.enemyKind, false);
-            const customCol = ev.enemyKind === "dummy" ? "#d6b28a" : void 0;
+            const matKind = hitMat;
+            const customCol = chips ?? (ev.enemyKind === "dummy" ? "#d6b28a" : void 0);
             if (aff > 1) {
               const weakCount = ev.crit || ev.surprise ? 12 : isTwoHanded ? 11 : 9;
               this.spawnMaterialBurst(tx + 0.5, ty + 0.5, matKind, weakCount, customCol, dx, dy, 1.55);
@@ -56884,6 +57207,7 @@
             statue: { dur: 0.44, imp: 0.24 },
             duelist: { dur: 0.36, imp: 0.15 },
             duelist_archer: { dur: 0.38, imp: 0.24 },
+            weapon_master: { dur: 0.5, imp: 0.2 },
             crypt_archer: { dur: 0.42, imp: 0.34 },
             spore_sac: { dur: 0.34, imp: 0.17 },
             grave_priest: { dur: 0.34, imp: 0.16 },
@@ -56912,6 +57236,17 @@
             memory_self: { dur: 0.34, imp: 0.18 }
           };
           const spec = atkSpec[ek ?? "rat"] ?? { dur: 0.3, imp: 0.14 };
+          if (ek === "weapon_master") {
+            const v = this.enemyVis.get(ev.actorId ?? -1), heavy = !!v && (v.late.charge > 0.4 || ev.zeroReason === "miss");
+            if (heavy) {
+              v.late.wait = enemyAt(ev) + spec.dur * 0.3;
+              this.schedule(enemyAt(ev) + spec.imp, () => {
+                sfx.staffSlam();
+                this.addFx(fxDust(tx + 0.5, ty + 0.86, dx, dy, 7, 1.1));
+                this.triggerShake(dx, dy, 3.2, 0.14);
+              });
+            }
+          }
           this.schedule(enemyAt(ev), () => {
             if (ev.actorId !== void 0) {
               const evis = this.enemyVis.get(ev.actorId);
@@ -58386,10 +58721,17 @@
         this.hazardFadeIn.set(key, -delay / 0.22);
       }
     }
+    /** Yarık, balta değince açılır. n 0: son vuruş, kapı o ana dek yarıklarıyla durur */
+    chopSeen(key, n, at2) {
+      const c = this.doorChops.get(key) ?? { n: n ? n - 1 : 0, age: 9 };
+      this.doorChops.set(key, c);
+      if (!n) c.hold = at2;
+      else this.schedule(at2, () => this.doorChops.set(key, { n, age: 0 }));
+    }
     coverTiles(kind, state, all, cx, cy, delay, span = 0) {
       const f = state.floor, shown = this.shownTiles;
       if (!shown || shown.length !== f.tiles.length) return;
-      const tiles = all.filter((p) => shown[p.y * f.width + p.x] !== f.tiles[p.y * f.width + p.x] && (kind === "door" || shown[p.y * f.width + p.x] === 47 /* DeepWater */ || isWalkableTile(shown[p.y * f.width + p.x])));
+      const tiles = all.filter((p) => shown[p.y * f.width + p.x] !== f.tiles[p.y * f.width + p.x] && (kind === "door" || kind === "burnt" || shown[p.y * f.width + p.x] === 47 /* DeepWater */ || isWalkableTile(shown[p.y * f.width + p.x])));
       if (tiles.length === 0) return;
       const img = document.createElement("canvas");
       img.width = tiles.length * PIX_TILE;
@@ -58401,7 +58743,8 @@
         g.drawImage(this.floorCacheCanvas, p.x * PIX_TILE, p.y * PIX_TILE, PIX_TILE, PIX_TILE, i * PIX_TILE, 0, PIX_TILE, PIX_TILE);
         map.set(`${p.x},${p.y}`, { i, d: Math.hypot(p.x - cx, p.y - cy) });
       });
-      this.tileCovers.push({ kind, delay, age: 0, cx, cy, span, img, tiles: map });
+      const side = kind === "burnt" && !(f.tiles[cy * f.width + cx - 1] === 1 /* Wall */ && f.tiles[cy * f.width + cx + 1] === 1 /* Wall */);
+      this.tileCovers.push({ kind, delay, age: 0, cx, cy, span, side, img, tiles: map });
     }
     /** Taşın at'inci kareye varana dek döndüğü yönler */
     wellRolls(f, at2) {
@@ -58698,6 +59041,33 @@
       if (!e) return;
       if (lv.kind === "door") {
         if (lv.delay > 0) ctx.drawImage(lv.img, e.i * PIX_TILE, 0, PIX_TILE, PIX_TILE, px, py, PIX_TILE, PIX_TILE);
+        return;
+      }
+      if (lv.kind === "burnt") {
+        const u2 = lv.delay > 0 ? 0 : lv.age / 1.02, T = PIX_TILE, L = doorLeaf(!!lv.side), sm5 = (k) => {
+          const q = Math.max(0, Math.min(1, k));
+          return q * q * (3 - 2 * q);
+        };
+        const part = (x, y, w, h, dy = 0, dh = h) => {
+          if (w > 0 && h > 0) ctx.drawImage(lv.img, e.i * T + x, y, w, h, px + x, py + y + dy, w, dh);
+        };
+        ctx.save();
+        ctx.globalAlpha = 1 - sm5((u2 - 0.3) / 0.5);
+        part(0, 0, T, L.y);
+        part(0, L.y + L.h, T, T - L.y - L.h);
+        part(0, L.y, L.x, L.h);
+        part(L.x + L.w, L.y, T - L.x - L.w, L.h);
+        ctx.restore();
+        for (let i = 0; i < 4; i++) {
+          const w = L.w / 4, k = Math.max(0, Math.min(1, (u2 - 0.22 - i * 3 % 4 * 0.075) / 0.42)), hh = L.h * (1 - 0.84 * k * k), x = L.x + i * w;
+          ctx.save();
+          ctx.globalAlpha = 1 - sm5((k - 0.72) / 0.28);
+          part(x, L.y, w, L.h, L.h - hh, hh);
+          ctx.globalAlpha *= 0.82 * sm5(u2 / 0.24);
+          ctx.fillStyle = "#120c0a";
+          ctx.fillRect(px + x, py + L.y + L.h - hh, w, hh);
+          ctx.restore();
+        }
         return;
       }
       if (lv.kind === "water") {
@@ -59213,7 +59583,7 @@
             if (f0.visible[e.y * f0.width + e.x] === 1) sfx.limpDrag();
           }
           easeMood(cur.mood, { limp: limps && live, fear: e.mood === "fear" && live, rage: e.mood === "rage" && live, stalk: !!e.stalking && live, cower: !!e.cowed && e.mood !== "fear" && live }, dt);
-          easeLate(cur.late, { charge: !!e.charging, torn: !!e.torn, hot: (e.hotTurns ?? 0) > 0, stone: (e.stoneTurns ?? 0) > 0, web: !!e.webbed && (e.pinTurns ?? 0) > 0 }, dt);
+          easeLate(cur.late, { charge: !!e.charging, torn: !!e.torn, hot: (e.hotTurns ?? 0) > 0, stone: (e.stoneTurns ?? 0) > 0, web: !!e.webbed && (e.pinTurns ?? 0) > 0, guard: e.kind === "weapon_master" && !e.passiveUntilHit ? e.facing ?? 1 : void 0 }, dt);
           cur.late.bald = e.rare === "kel_riza";
           cur.rare = e.rare;
           cur.skull = !!e.skullTurns;
@@ -60472,8 +60842,10 @@
         const [px, py] = tileToCss(tr.x, tr.y), ts = this.tileCssPx;
         ctx.save();
         if (f.visible[idx] !== 1) ctx.globalAlpha = 0.42;
-        if (tl === 39 /* Barricade */) drawWoodDoor(ctx, px, py, ts, 3 - (f.doorHp?.[`${tr.x},${tr.y}`] ?? 3));
-        else if (tl === 40 /* FlameGate */) drawFlameGate(ctx, px, py, ts, t);
+        if (tl === 39 /* Barricade */) {
+          const at2 = `${tr.x},${tr.y}`, sh = this.tileShake.get(at2), push = sh && sh.age > 0 ? Math.sin(sh.age * 62) * Math.exp(-sh.age * 13) * ts * 0.09 : 0;
+          drawWoodDoor(ctx, px + push * (sh?.dx || 0), py + push * (sh?.dy || 0), ts, this.doorChops.get(at2)?.n ?? 3 - (f.doorHp?.[at2] ?? 3));
+        } else if (tl === 40 /* FlameGate */) drawFlameGate(ctx, px, py, ts, t);
         else if (tl === 46 /* EyeGate */) {
           const ex = this.heroVisX - tr.x, ey = this.heroVisY - tr.y, d = Math.hypot(ex, ey) || 1;
           drawEyeGate(ctx, px, py, ts, up * up, Math.min(1, up * 2.5), ex / d, ey / d, t);
@@ -60501,6 +60873,26 @@
         } else if (b.turns !== void 0) drawRampart(ctx, px + ox, py + oy, this.tileCssPx, k <= 1e-3 ? 0 : 1 - (1 - k) * (1 - k), b.hp / b.max, b.x * 3.1 + b.y * 7.3, b.turns <= 3);
         else drawRubble(ctx, px + ox, py + oy, this.tileCssPx, Math.max(0, k), b.hp / b.max, b.x * 3.1 + b.y * 7.3);
         ctx.restore();
+      }
+      for (const d of f.oneWayDoors ?? []) {
+        const idx = d.y * f.width + d.x, key = `${d.x},${d.y}`, c = this.doorChops.get(key), shut = f.tiles[idx] === 4 /* DoorClosed */;
+        if (f.tiles[idx] === 22 /* DoorFrozen */) this.doorChops.delete(key);
+        if (f.explored[idx] !== 1 || !shut && !c?.hold) continue;
+        const n = c ? c.n : 3 - Math.min(3, f.doorHp?.[key] ?? 3);
+        if (n <= 0 && !this.tileShake.has(key)) continue;
+        if (!c && n > 0) this.doorChops.set(key, { n, age: 9 });
+        const [px, py] = tileToCss(d.x, d.y), sh = this.tileShake.get(key), ts = this.tileCssPx;
+        const push = sh && sh.age > 0 ? Math.sin(sh.age * 62) * Math.exp(-sh.age * 13) * ts * 0.09 : 0, ox = push * (sh?.dx || 0), oy = push * (sh?.dy || 0);
+        ctx.save();
+        if (f.visible[idx] !== 1) ctx.globalAlpha = 0.42;
+        const side = !(f.tiles[idx - 1] === 1 /* Wall */ && f.tiles[idx + 1] === 1 /* Wall */), L = doorLeaf(side), q = ts / PIX_TILE;
+        if (push && shut) ctx.drawImage(this.floorCacheCanvas, d.x * PIX_TILE + L.x, d.y * PIX_TILE + L.y, L.w, L.h, px + ox + L.x * q, py + oy + L.y * q, L.w * q, L.h * q);
+        drawDoorGashes(ctx, px + ox, py + oy, ts, n, c ? Math.min(1, c.age / 0.09) : 1, side);
+        ctx.restore();
+      }
+      for (const [key, c] of this.doorChops) {
+        c.age += dt;
+        if (c.hold !== void 0 && (c.hold -= dt) <= 0) this.doorChops.delete(key);
       }
       for (const [key, sh] of this.tileShake) if ((sh.age += dt) > 0.4) this.tileShake.delete(key);
       if (state.hero.pillarPush) {
@@ -60905,6 +61297,7 @@
         if (!wVis) ctx.globalAlpha = 0.45;
         if (this.masterDrill && (this.masterDrill.age += dt) >= SKILL_TIMING[this.masterDrill.id].dur) this.masterDrill = null;
         const drill = this.masterDrill;
+        this.masterAt = { x: wm.x, y: wm.y };
         drawEntityAt(wm.x, wm.y, (c) => drawWeaponMasterCraft(c, t, drill ? { id: drill.id, p: drill.age / SKILL_TIMING[drill.id].dur, facing: drill.facing } : void 0));
         if (wVis) {
           const [wx, wy] = tileToCss(wm.x + 0.5, wm.y - 0.14);
@@ -64857,6 +65250,7 @@
         c.restore();
       }, title: "\u0130zini kaybettir", text: "G\xF6zden kaybolursan seni son g\xF6rd\xFCkleri yerde ararlar. Birka\xE7 tur g\xF6r\xFCnmezsen vazge\xE7erler." },
       { pic: grass, title: "Saklan", text: "Uzun \xE7imenlerin aras\u0131nda bekle. 2 kareden uzaktakiler seni g\xF6remez." },
+      { pic: item("axe"), title: "T\u0131kanm\u0131\u015F kap\u0131", text: "S\xFCrg\xFCs\xFC \xF6b\xFCr yandad\u0131r, oradan a\xE7\u0131l\u0131r. Beklemek istemezsen baltayla \xFC\xE7 vuru\u015Fta k\u0131r ya da yak. Balta sesi uza\u011Fa gider." },
       { pic: item("key_rusty"), title: "Kap\u0131y\u0131 kilitle", text: "Her anahtar kap\u0131 da kilitler ve kilitte kal\u0131r. Kap\u0131ya dokununca geri al\u0131rs\u0131n. Canavar kap\u0131y\u0131 k\u0131rarsa anahtar da gider." },
       { pic: (c, s) => drawRubble(c, 0, 0, s, 1, 1, 4), title: "S\xFCtunu devir", text: "Yan\u0131ndaki s\xFCtuna dokun, iki kez it. Alt\u0131nda kalan ezilir, moloz yolu kapat\u0131r." },
       { pic: (c, s) => paintChasm(c, 0, 0, s, { n: false, s: false, w: false, e: false }), title: "Bo\u015Fluk", text: "\u0130tti\u011Fin d\xFC\u015Fman alt kata d\xFC\u015Fer. \xD6lmezse yaral\u0131 h\xE2lde orada bekler. \u0130ki kez dokunursan sen de atlars\u0131n, can\u0131n yanar." },
@@ -64942,7 +65336,7 @@
       { pic: foe("skeleton"), title: "Dostlar", text: "Yan\u0131nda sava\u015Fan her yarat\u0131k manan\u0131n bir k\u0131sm\u0131n\u0131 tutar." }
     ] },
     { id: "beceri", title: "Beceriler", rows: [
-      { pic: item("runeblade", 0), title: "Sava\u015F\xE7\u0131 Usta", text: "Kay\u0131p k\u0131l\u0131c\u0131n\u0131 getirirsen sana silah becerisi \xF6\u011Fretir." },
+      { pic: item("runeblade", 0), title: "Sava\u015F\xE7\u0131 Usta", text: "Kay\u0131p k\u0131l\u0131c\u0131n\u0131 getirirsen sana silah becerisi \xF6\u011Fretir. Ona sald\u0131r\u0131rsan g\xF6rev biter, sopas\u0131yla kar\u015F\u0131l\u0131k verir." },
       { pic: sign("star"), title: "Her silah\u0131n iki becerisi", text: "Beceri yaln\u0131z kendi t\xFCr\xFCndeki silahla \xE7al\u0131\u015F\u0131r." },
       { pic: basin("venom"), title: "Zehir Kazan\u0131", text: "Vurdu\u011Funu zehirler. Etten olmayana i\u015Flemez." },
       { pic: basin("ember"), title: "K\xF6z Yala\u011F\u0131", text: "Ate\u015Fe zay\u0131f olan\u0131 yakar. Suda s\xF6ner." },

@@ -116,6 +116,7 @@ const pages = (recipes: readonly MealId[]): Page[] => [
   { id: 'kacis', title: 'Kaçış', rows: [
     { pic: (c, s) => { c.save(); c.translate(s / 2, s * 0.8); c.scale(s / 20, s / 20); drawSearchMark(c, 0, 0, 1, 0); c.restore(); }, title: 'İzini kaybettir', text: 'Gözden kaybolursan seni son gördükleri yerde ararlar. Birkaç tur görünmezsen vazgeçerler.' },
     { pic: grass, title: 'Saklan', text: 'Uzun çimenlerin arasında bekle. 2 kareden uzaktakiler seni göremez.' },
+    { pic: item('axe'), title: 'Tıkanmış kapı', text: 'Sürgüsü öbür yandadır, oradan açılır. Beklemek istemezsen baltayla üç vuruşta kır ya da yak. Balta sesi uzağa gider.' },
     { pic: item('key_rusty'), title: 'Kapıyı kilitle', text: 'Her anahtar kapı da kilitler ve kilitte kalır. Kapıya dokununca geri alırsın. Canavar kapıyı kırarsa anahtar da gider.' },
     { pic: (c, s) => drawRubble(c, 0, 0, s, 1, 1, 4), title: 'Sütunu devir', text: 'Yanındaki sütuna dokun, iki kez it. Altında kalan ezilir, moloz yolu kapatır.' },
     { pic: (c, s) => paintChasm(c, 0, 0, s, { n: false, s: false, w: false, e: false }), title: 'Boşluk', text: 'İttiğin düşman alt kata düşer. Ölmezse yaralı hâlde orada bekler. İki kez dokunursan sen de atlarsın, canın yanar.' },
@@ -200,7 +201,7 @@ const pages = (recipes: readonly MealId[]): Page[] => [
     { pic: foe('skeleton'), title: 'Dostlar', text: 'Yanında savaşan her yaratık mananın bir kısmını tutar.' },
   ] },
   { id: 'beceri', title: 'Beceriler', rows: [
-    { pic: item('runeblade', 0), title: 'Savaşçı Usta', text: 'Kayıp kılıcını getirirsen sana silah becerisi öğretir.' },
+    { pic: item('runeblade', 0), title: 'Savaşçı Usta', text: 'Kayıp kılıcını getirirsen sana silah becerisi öğretir. Ona saldırırsan görev biter, sopasıyla karşılık verir.' },
     { pic: sign('star'), title: 'Her silahın iki becerisi', text: 'Beceri yalnız kendi türündeki silahla çalışır.' },
     { pic: basin('venom'), title: 'Zehir Kazanı', text: 'Vurduğunu zehirler. Etten olmayana işlemez.' },
     { pic: basin('ember'), title: 'Köz Yalağı', text: 'Ateşe zayıf olanı yakar. Suda söner.' },
