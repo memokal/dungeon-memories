@@ -406,6 +406,18 @@ function buildEnemyForDepth(kind: EnemyKind, depth: number, id: number, x: numbe
       visionRange: 7, sleepNoticeDist: 3, hearingRange: 7, lookDx: 0, lookDy: 1, facing: 1,
     };
   }
+  if (kind === 'merchant' || kind === 'prisoner') {
+    const seller = kind === 'merchant', hp = Math.round((seller ? 64 : 46) * scale);
+    return {
+      id, kind, name: seller ? 'Gezgin Tüccar' : 'Zincirli Esir', x, y, hp, maxHp: hp,
+      dmg: Math.round((seller ? 10 : 11) * scale), dmgType: 'crush',
+      prot: seller ? 2 : 0, xpValue: seller ? 22 : 16, state: 'wandering',
+      lastSeenX: x, lastSeenY: y, echoX: null, echoY: null,
+      charging: false, hitFlash: 0, sawHeroLastTurn: false,
+      passiveUntilHit: true, immuneToSurprise: true, flask: seller ? 'fire' : undefined,
+      visionRange: 7, sleepNoticeDist: 3, hearingRange: 7, lookDx: 0, lookDy: 1, facing: 1,
+    };
+  }
   if (kind === 'dummy') {
     return {
       id, kind, name: 'Eğitim Kuklası', x, y, hp: 999, maxHp: 999,
@@ -1989,6 +2001,8 @@ export const ENEMY_DROP_MULTIPLIER: Record<EnemyKind, number> = {
   duelist: 1.0,
   duelist_archer: 1.0,
   weapon_master: 1.0,
+  merchant: 1.0,
+  prisoner: 1.0,
   deer: 0,
   shadow_servant: 0,
   dummy: 0,

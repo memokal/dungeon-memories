@@ -215,6 +215,8 @@ export interface FloorRoomProp {
   /** Klan nesnesi: kimin, altında hangi kare vardı */
   clan?: ClanId;
   under?: Tile;
+  /** Esir ya da elçi dövüşürse alacağı kimlik */
+  bodyId?: number;
 }
 
 export interface RoomPlacementMeta {
@@ -238,6 +240,8 @@ export type EnemyKind =
   | 'duelist'
   | 'duelist_archer'
   | 'weapon_master'
+  | 'merchant'
+  | 'prisoner'
   | 'deer'
   | 'crypt_archer'
   | 'spore_sac'
@@ -281,6 +285,14 @@ export type RareId = 'harun' | 'dipsiz' | 'kel_riza' | 'suskun' | 'dun';
 export type TipId = 'affinity' | 'surprise' | 'noise' | 'water_crit' | 'heavy_attack' | 'search' | 'lock_door' | 'pillar' | 'hide' | 'bait' | 'wet' | 'oil' | 'smoke' | 'float' | 'pit' | 'limp' | 'mood' | 'pack' | 'dread' | 'web' | 'gaze' | 'magnet' | 'gust' | 'well' | 'rule_dark' | 'rule_flood';
 export type TrialTipId = `trial_${TrialId}`;
 
+/** Hız Adımı'nın ulaştığı kare: kaçıncı adımda, hangi kareden */
+export interface DashCell {
+  x: number;
+  y: number;
+  d: number;
+  from?: DashCell;
+}
+
 export interface MerchantOffer {
   id: string;
   price: number;
@@ -295,6 +307,16 @@ export interface FloorMerchant {
   y: number;
   offers: MerchantOffer[];
   identifyCost: number;
+  bodyId?: number;
+}
+
+/** Kızan sakinin ardında kalan: tezgâh halısı, elçi sancağı, kırık ya da açık kafes */
+export interface FloorRemain {
+  kind: 'rug' | 'banner' | 'cage';
+  x: number;
+  y: number;
+  clan?: ClanId;
+  broken?: boolean;
 }
 
 export type WeaponClassId = 'sword' | 'spear' | 'fist' | 'axe' | 'dagger' | 'mace' | 'bow' | 'staff';
@@ -504,7 +526,13 @@ export interface Enemy {
   /** Üst kattan düştü; ilk görüldüğünde söylenir */
   fallen?: boolean;
   clan?: ClanId;
-  clanRole?: 'hunter' | 'leader';
+  clanRole?: 'hunter' | 'leader' | 'envoy';
+  /** Tüccarın elindeki şişe, ölünce saçılacak altını; atışı ya da zinciri için bekleme */
+  flask?: 'fire' | 'water';
+  purse?: number;
+  folkCd?: number;
+  /** Kat sakiniyken kızdırıldı */
+  folk?: boolean;
   /** İlk vuruşu görmeden mi yedi */
   firstBlood?: boolean;
   /** Kalkanı önde */
@@ -1315,6 +1343,10 @@ export interface GameEvent {
     | 'clan_seal'
     | 'clan_box'
     | 'clan_blast'
+    | 'npc_flask'
+    | 'npc_mad'
+    | 'npc_free'
+    | 'npc_spill'
     | 'clan_blink'
     | 'clan_veil'
     | 'clan_guard'
@@ -1613,6 +1645,7 @@ export interface DungeonFloor {
   soulLink?: SoulLink;
   lightZones?: LightZone[]; // Aydınlık 2. Kitap: aktif 4x4 kutsal aydınlık alanları
   weaponMaster?: FloorWeaponMaster; // Savaşçı Usta kulübesi NPC & Mitril Kılıç görevi
+  remains?: FloorRemain[];
   trials?: FloorTrial[]; // Sınav odaları
   /** Tavandaki delikler: üst kattan buraya bir şey düştü */
   holes?: Array<{ x: number; y: number }>;

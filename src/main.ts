@@ -386,6 +386,12 @@ let isTransitioning = false;
 // Speed-step state (mobile toggle + Shift hold on PC)
 let speedArmed = false;
 let shiftHeld = false;
+/** Hız Adımı koşusu: sıradaki kareler tur harcamadan geçilir */
+const DASH_STEP = 0.085;
+let dashRun = false;
+/** Shift ile basılı tutulan yön tuşu */
+let dashKey: { code: string; dx: number; dy: number; wait: number } | null = null;
+let dashSeen = '';
 
 // Direct Blinking Quick-Belt Assignment Mode! (null = inactive)
 let beltAssignItemId: number | null = null;
@@ -586,6 +592,7 @@ let pendingInteractTarget: Point | null = null;
 
 function cancelWalk(): void {
   walkQueue = [];
+  dashRun = false;
   pendingInteractTarget = null;
   renderer.previewPath = [];
 }
@@ -623,6 +630,34 @@ function setThrowMode(itemId: number | null): void {
 
 function isSpeedStepReady(): boolean {
   return (speedArmed || shiftHeld) && engine.state.hero.speed > 0 && !engine.getHeroStats().encumbered;
+}
+
+/** Koşu bu adımda kesilmeli mi: yaralandın, savruldun ya da yeni bir düşman gördün */
+function dashStep(x: number, y: number): boolean {
+  const h = engine.state.hero, hp = h.hp;
+  const foes = () => engine.state.enemies.filter((q) => q.hp > 0 && engine.isVisible(q.x, q.y)).map((q) => q.id), known = foes();
+  if (engine.state.enemies.some((q) => q.hp > 0 && q.x === x && q.y === y && engine.isVisible(x, y))) return false;
+  const res = executeStep(x, y, true);
+  return res.acted && h.x === x && h.y === y && h.hp >= hp && engine.state.alive && foes().every((id) => known.includes(id));
+}
+
+/** Shift basılıyken nereye varabileceğini yerde gösterir */
+function updateDashCue(): void {
+  const h = engine.state.hero;
+  const on = isSpeedStepReady() && engine.state.alive && !isTransitioning && !hasOpenModal() && !dashRun && walkQueue.length === 0 && !engine.isHeroCasting()
+    && throwingItemId === null && rangedAimWeaponId === null && spellAimItemId === null && weaponSkillAimId === null
+    && h.frozenTurns <= 0 && (h.stunTurns ?? 0) <= 0 && (h.rootTurns ?? 0) <= 0 && (h.confusedTurns ?? 0) <= 0;
+  if (!on) {
+    if (dashSeen) renderer.dashCue.set(null);
+    dashSeen = '';
+    return;
+  }
+  const at = renderer.hoverTile, key = [engine.state.turn, h.x, h.y, h.speed, at?.x, at?.y].join();
+  if (key === dashSeen) return;
+  dashSeen = key;
+  const cells = engine.dashReach();
+  const path = at && (at.x !== h.x || at.y !== h.y) ? engine.dashPath(at.x, at.y, cells).path : [];
+  renderer.dashCue.set({ cells, path, speed: h.speed });
 }
 
 function updateSpeedButtonVisual(): void {
@@ -4757,6 +4792,18 @@ function handleTapTile(tile: Point): void {
     syncHUD();
     return;
   }
+  if (distCheb > 1 && isSpeedStepReady()) {
+    const { path, whole } = engine.dashPath(tile.x, tile.y);
+    if (path.length > 0) {
+      cancelWalk();
+      walkQueue = path;
+      dashRun = true;
+      if (whole && engine.isInteractableTile(tile.x, tile.y)) pendingInteractTarget = { x: tile.x, y: tile.y };
+      renderer.previewPath = [...path];
+      walkTimer = DASH_STEP;
+      return;
+    }
+  }
   if (distCheb <= 1) {
     cancelWalk();
     const res = executeStep(tile.x, tile.y, isSpeedStepReady());
@@ -5749,14 +5796,17 @@ btnRestart.addEventListener('click', () => {
 
 // Keyboard support (including Shift-hold Speed-Step & G pickup!)
 window.addEventListener('keyup', (e) => {
+  if (e.code === dashKey?.code) dashKey = null;
   if (e.key === 'Shift') {
     shiftHeld = false;
+    dashKey = null;
     updateSpeedButtonVisual();
   }
 });
 
 window.addEventListener('blur', () => {
   shiftHeld = false;
+  dashKey = null;
   updateSpeedButtonVisual();
 });
 
@@ -5866,9 +5916,12 @@ window.addEventListener('keydown', (e) => {
   };
   if (moveMap[e.key]) {
     e.preventDefault();
+    // Basılı tuşun yinelemesi: koşuyu oyun döngüsü sürdürür, hız bitince yürümeye dönmez
+    if (e.repeat && dashKey?.code === e.code) return;
     cancelWalk();
     const [dx, dy] = moveMap[e.key];
     const wantSpeed = (e.shiftKey || speedArmed) && h.speed > 0;
+    dashKey = wantSpeed && isSpeedStepReady() ? { code: e.code, dx, dy, wait: 0.17 } : null;
     executeStep(h.x + dx, h.y + dy, wantSpeed);
   } else if (e.key === ' ' || e.key === '.') {
     e.preventDefault();
@@ -5931,18 +5984,22 @@ function loop(now: number): void {
 
   if ((walkQueue.length > 0 || pendingInteractTarget !== null) && engine.state.alive && !isTransitioning && !renderer.isAnimatingCombat() && !engine.isHeroCasting()) {
     walkTimer += dt;
-    if (walkTimer >= (engine.state.hero.golemForm ? GOLEM_STEP_DUR : 0.125)) {
+    if (walkTimer >= (engine.state.hero.golemForm ? GOLEM_STEP_DUR : dashRun ? DASH_STEP : 0.125)) {
       walkTimer = 0;
       if (walkQueue.length > 0) {
         const next = walkQueue.shift()!;
         renderer.previewPath = [...walkQueue];
-        const res = executeStep(next.x, next.y, false);
-        if (!res.acted || res.stopAutoWalk) {
-          cancelWalk();
+        if (dashRun) {
+          if (!dashStep(next.x, next.y)) cancelWalk();
+          else if (walkQueue.length === 0 && pendingInteractTarget === null) dashRun = false;
+        } else {
+          const res = executeStep(next.x, next.y, false);
+          if (!res.acted || res.stopAutoWalk) cancelWalk();
         }
       } else if (pendingInteractTarget !== null) {
         const target = pendingInteractTarget;
         pendingInteractTarget = null;
+        dashRun = false;
         renderer.previewPath = [];
         const h = engine.state.hero;
         if (Math.max(Math.abs(target.x - h.x), Math.abs(target.y - h.y)) <= 1) {
@@ -5951,6 +6008,15 @@ function loop(now: number): void {
       }
     }
   }
+
+  // Shift ile basılı tutulan yön: hız bitene ya da tuş kalkana dek koşar
+  if (dashKey && (dashKey.wait -= dt) <= 0 && isSpeedStepReady() && engine.state.alive && !isTransitioning && !hasOpenModal() && !renderer.isAnimatingCombat() && !engine.isHeroCasting()) {
+    const h = engine.state.hero, x = h.x + dashKey.dx, y = h.y + dashKey.dy;
+    dashKey.wait = engine.state.hero.golemForm ? GOLEM_STEP_DUR : DASH_STEP;
+    // Koşarken vurmaz, konuşmaz: yalnız boş kareye basar
+    if (!engine.dashReach().some((c) => c.d === 1 && c.x === x && c.y === y) || !dashStep(x, y)) dashKey.wait = Infinity;
+  }
+  updateDashCue();
 
   if (mainMenuScreen.classList.contains('show')) {
     const rect = mainMenuScreen.getBoundingClientRect();

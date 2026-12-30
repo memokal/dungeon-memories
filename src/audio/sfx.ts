@@ -1678,6 +1678,29 @@ class SoundEngine {
     this.tone('triangle', 130, 52, 0.20, 0.22, 0.30);
     this.sweep(700, 180, 0.30, 0.16, 0.28, 0.8, 'lowpass');
   }
+  /** Kafes patlar: demir çubuklar savrulur */
+  cageBurst(): void {
+    this.tone('sine', 120, 42, 0.22, 0.28);
+    [1240, 860, 1560, 690, 1080].forEach((f, i) => { this.tone('triangle', f, f * 0.55, 0.16, 0.11, i * 0.055); this.tone('sine', f * 2.1, f * 1.9, 0.20, 0.04, i * 0.055 + 0.01); });
+    this.sweep(3400, 700, 0.30, 0.16, 0, 1.1);
+    for (const at of [0.36, 0.46, 0.55]) this.tone('triangle', 980 - at * 600, 430, 0.08, 0.08, at);
+  }
+  /** Kilit açılır, kafes zinciriyle tavana çekilir */
+  cageLift(): void {
+    this.tone('triangle', 1500, 900, 0.05, 0.12); this.tone('triangle', 620, 380, 0.08, 0.12, 0.06);
+    for (let i = 0; i < 9; i++) this.tone('triangle', 940 + (i % 2) * 220, 620, 0.045, 0.07, 0.14 + i * 0.075);
+    this.sweep(520, 260, 0.6, 0.05, 0.14, 5);
+  }
+  /** Sakin kızar: tüccar bağırıp çantasına davranır, esir böğürür, elçi silahını çeker */
+  folkMad(kind: string): void {
+    if (kind === 'merchant') { this.tone('sawtooth', 150, 230, 0.16, 0.08); this.tone('sawtooth', 210, 130, 0.18, 0.07, 0.14); for (const at of [0.30, 0.36, 0.43]) this.tone('sine', 1900 + at * 900, 1700, 0.06, 0.05, at); }
+    else if (kind === 'prisoner') { this.tone('sawtooth', 96, 190, 0.24, 0.10); this.tone('sawtooth', 180, 84, 0.34, 0.08, 0.2); }
+    else if (kind === 'clan_adept') { this.tone('sine', 300, 820, 0.30, 0.09); this.sweep(700, 2600, 0.30, 0.06, 0, 2); }
+    else if (kind !== 'weapon_master') { this.sweep(1500, 4600, 0.20, 0.13, 0.12, 2.2); this.tone('triangle', 2100, 2500, 0.18, 0.05, 0.16); this.tone('sawtooth', 130, 90, 0.16, 0.06); }
+  }
+  coinSpill(): void {
+    [2100, 2500, 1900, 2750, 2300, 2050].forEach((f, i) => { this.tone('triangle', f, f * 0.9, 0.09, 0.07, i * 0.045); this.tone('sine', f * 1.5, f * 1.46, 0.10, 0.03, i * 0.045); });
+  }
   /** Ağır sopa yere iner */
   staffSlam(): void {
     this.tone('sine', 104, 36, 0.20, 0.30);
@@ -2272,6 +2295,18 @@ class SoundEngine {
         else if (act === 'hurt') this.tone('sawtooth', 168, 108, 0.14, 0.08);
         else { this.tone('sawtooth', 150, 62, 0.42, 0.08); for (const at of [0.36, 0.47, 0.55]) this.tone('triangle', 420, 240, 0.05, 0.10, at); this.sweep(1200, 260, 0.26, 0.10, 0.34, 0.8); }
         return true;
+      case 'merchant':
+        if (act === 'attack') { this.sweep(500, 1400, 0.14, 0.12, 0, 1); this.tone('triangle', 1250, 900, 0.10, 0.07, 0.10); this.tone('triangle', 230, 110, 0.10, 0.10, 0.06); }
+        else if (act === 'alert') { this.tone('sawtooth', 170, 240, 0.14, 0.07); this.tone('sawtooth', 220, 150, 0.12, 0.05, 0.13); }
+        else if (act === 'hurt') { this.tone('sawtooth', 230, 140, 0.13, 0.08); this.tone('sine', 2100, 1900, 0.06, 0.04, 0.05); }
+        else { this.tone('sawtooth', 220, 84, 0.42, 0.08); this.tone('sine', 110, 46, 0.18, 0.20, 0.38); [2100, 2500, 1900, 2700].forEach((f, i) => this.tone('triangle', f, f * 0.9, 0.08, 0.06, 0.24 + i * 0.05)); }
+        return true;
+      case 'prisoner':
+        if (act === 'attack') { [900, 1250, 1600].forEach((f, i) => this.tone('triangle', f, f * 0.7, 0.07, 0.08, i * 0.03)); this.sweep(600, 1700, 0.14, 0.10, 0, 1); }
+        else if (act === 'alert') this.tone('sawtooth', 120, 200, 0.22, 0.08);
+        else if (act === 'hurt') this.tone('sawtooth', 210, 120, 0.15, 0.08);
+        else { this.tone('sawtooth', 180, 66, 0.44, 0.08); [1100, 860, 1300, 740].forEach((f, i) => this.tone('triangle', f, f * 0.6, 0.07, 0.07, 0.24 + i * 0.05)); }
+        return true;
       case 'moon_moth':
         if (act === 'attack') { this.hiss(500, 1500, 0.14, 0.1, 1); [1568, 2093, 2637].forEach((f, i) => this.blip('sine', f, f * 0.98, 0.3, 0.035, 0.08 + i * 0.03)); }
         else if (act === 'alert') this.blip('sine', 1318, 1568, 0.26, 0.04);
@@ -2580,7 +2615,7 @@ class SoundEngine {
 
   /** Sesin kalınlığı bedenin büyüklüğünden gelir */
   private voicePitch(kind: string): number {
-    return ({ rat: 880, crypt_bat: 1320, cinder_hound: 300, ember_beetle: 620, cistern_stalker: 340, clan_guard: 190, clan_adept: 260, clan_shade: 250, moon_monk: 230, bellows_man: 170, silver_weaver: 760, duelist: 220, duelist_archer: 280, weapon_master: 180, deer: 520 } as Record<string, number>)[kind] ?? 320;
+    return ({ rat: 880, crypt_bat: 1320, cinder_hound: 300, ember_beetle: 620, cistern_stalker: 340, clan_guard: 190, clan_adept: 260, clan_shade: 250, moon_monk: 230, bellows_man: 170, silver_weaver: 760, duelist: 220, duelist_archer: 280, weapon_master: 180, merchant: 210, prisoner: 200, deer: 520 } as Record<string, number>)[kind] ?? 320;
   }
   /** Arkadaşı ölünce: korkan inler, öfkelenen böğürüp yere basar */
   monsterMood(kind: string, rage: boolean): void {

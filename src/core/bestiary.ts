@@ -159,6 +159,8 @@ export const KIND_SPECS: Record<EnemyKind, KindSpec> = {
   duelist: { family: 'human', threat: 3.6, str: 10, int: 7, agi: 9, affinity: { slash: 1, fire: 2, water: 2, earth: 2, air: 2, electric: 2, light: 2, dark: 2 }, temper: 'rage' },
   duelist_archer: { family: 'human', threat: 1.8, str: 6, int: 6, agi: 8, temper: 'fear' },
   weapon_master: { family: 'human', threat: 4.2, str: 12, int: 8, agi: 10, affinity: { slash: 1 } },
+  merchant: { family: 'human', threat: 3.4, str: 8, int: 11, agi: 7 },
+  prisoner: { family: 'human', threat: 2.6, str: 10, int: 5, agi: 9 },
   deer: { family: 'beast', threat: 0, str: 3, int: 1, agi: 6 },
   shadow_servant: { family: 'spirit', threat: 2.2, str: 7, int: 4, agi: 6, affinity: { dark: 0.5, light: 1.5, poison: 0 } },
   dummy: { family: null, threat: 0, str: 0, int: 0, agi: 0 },
@@ -191,6 +193,8 @@ export const KIND_RULES: Partial<Record<EnemyKind, string>> = {
   mirror_wraith: 'Ayna Tayfı: son yaptığın büyüyü sana geri yollar.',
   memory_echo: 'Unutulmuş Yankı: son yediği vuruşa direnir.',
   weapon_master: 'Savaşçı Usta: sopasını başının üstüne kaldırdıysa sonraki darbesi ağır iner. Dibinden çekil.',
+  merchant: 'Gezgin Tüccar: şişesini havaya kaldırdıysa sonraki tur işaretlediği yere atar. Oradan çekil.',
+  prisoner: 'Zincirli Esir: zinciri iki kare öteye uzanır.',
   duelist: 'Kızıl Düellocu: sen vurmadıkça ya da anahtarını almadıkça saldırmaz.',
 };
 

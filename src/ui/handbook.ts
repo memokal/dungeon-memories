@@ -76,7 +76,7 @@ const pages = (recipes: readonly MealId[]): Page[] => [
     { pic: hero, title: 'Sen oynarsın, onlar oynar', text: 'Her adım, vuruş ya da büyü bir turdur. Sen durunca zindan da durur.' },
     { pic: hud('wait'), title: 'Bekle', text: 'Bir turu geçirir. Yakında düşman yoksa canın dolar, varsa sana gelmesini bekleyip ilk vuran sen ol.' },
     { pic: hud('search'), title: 'Ara', text: 'Yakındaki gizli tuzakları ve kapıları ortaya çıkarır.' },
-    { pic: hud('speed'), title: 'Hız Adımı', text: 'Bir hız puanı harcar. Yürürsün ama düşmanlar tur kazanmaz.' },
+    { pic: hud('speed'), title: 'Hız Adımı', text: 'Shift\'e ya da düğmesine bas: hızının yettiği alan yerde görünür. Bir kareye dokun, düşmanlar tur kazanmadan koş. Her adım bir hız puanıdır.' },
     { pic: item('food_ration'), title: 'Tokluk', text: '30\'un altında can ve mana yenilenmez, 0\'da canın azalır.' },
   ] },
   { id: 'ozellik', title: 'Özellikler', rows: [
@@ -97,6 +97,7 @@ const pages = (recipes: readonly MealId[]): Page[] => [
     { pic: item('axe'), title: 'Fırlat', text: 'Ağır eşya daha sert vurur ama Güç ister. Gücün yetmezse kısa gider ya da hiç kalkmaz.' },
     { pic: item('mace'), title: 'Çarpma', text: 'İttiğin düşman duvara ya da arkasındakine çarparsa hasar alır. Arkasındaki de biraz alır.' },
     { pic: sign('spike'), title: 'Kırmızı uyarı', text: 'Ağır darbe bir sonraki tur iner. Geri çekil.' },
+    { pic: foe('merchant'), title: 'Saldırırsan', text: 'Tüccar, usta, elçi ve esir vurulunca düşman olur. Yalnız vurduğun kızar, başka kattaki seni bilmez.' },
   ] },
   { id: 'canavar', title: 'Canavarlar', rows: [
     { pic: hud('bestiary'), title: 'Günlük', text: 'Zaafına vurduğun canavarı tanırsın. Bütün huyu günlüğüne yazılır, ölsen de silinmez.' },

@@ -6,28 +6,29 @@ import { c01, eo, INK, oval, rnd, SceneFx, sm, TAU } from './spellfx';
 
 type Ctx = CanvasRenderingContext2D;
 type P = [number, number];
+const lp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 const TINT: Record<MagicElement, [string, string]> = {
   fire: ['#ff8a3d', '#ffe0a0'], water: ['#58b4f0', '#e2f6ff'], earth: ['#b98a4c', '#f0dcb0'], air: ['#8ff0cf', '#f2fff9'],
   electric: ['#ffd84a', '#fffbe0'], light: ['#ffe9a0', '#ffffff'], dark: ['#9a5fe0', '#e6d0ff'],
 };
 
-function unit(ctx: Ctx, x: number, y: number, s: number, box: number, draw: () => void): void {
+export function unit(ctx: Ctx, x: number, y: number, s: number, box: number, draw: () => void): void {
   ctx.save();
   ctx.translate(x, y); ctx.scale(s / box, s / box);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = INK;
   draw();
   ctx.restore();
 }
-function poly(ctx: Ctx, pts: P[], fill: string | CanvasGradient, w = 3.4): void {
+export function poly(ctx: Ctx, pts: P[], fill: string | CanvasGradient, w = 3.4): void {
   ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
   ctx.fillStyle = fill; ctx.fill();
   if (w) { ctx.lineWidth = w; ctx.stroke(); }
 }
-function vg(ctx: Ctx, y0: number, y1: number, a: string, b: string): CanvasGradient {
+export function vg(ctx: Ctx, y0: number, y1: number, a: string, b: string): CanvasGradient {
   const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g;
 }
-function limb(ctx: Ctx, pts: P[], w: number, col: string): void {
+export function limb(ctx: Ctx, pts: P[], w: number, col: string): void {
   for (const [c, lw] of [[INK, w + 4.6], [col, w]] as const) {
     ctx.strokeStyle = c; ctx.lineWidth = lw;
     ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
@@ -86,7 +87,12 @@ export interface ClanPose {
   lead: boolean;
   /** Elçi: silahsız, elleri görünür */
   envoy: boolean;
+  /** Kızan elçi silahını çekiyor 0..1 */
+  arm?: number;
 }
+const armed = (p: ClanPose): number => (p.envoy ? 0 : c01(p.arm ?? 1));
+/** Konuşurken ara sıra elini kaldırır */
+const gesture = (t: number): number => { const q = (t * 0.17) % 1; return q < 0.34 ? sm(q / 0.07) * (1 - sm((q - 0.27) / 0.07)) : 0; };
 export const CALM: ClanPose = { wp: 0, coil: 0, atk: 0, cast: 0, sleeping: false, poised: false, guard: false, lead: false, envoy: false };
 
 const KINDS: Partial<Record<EnemyKind, ClanId>> = { clan_guard: 'warrior', clan_adept: 'mage', clan_shade: 'shadow' };
@@ -116,9 +122,10 @@ function guard(ctx: Ctx, t: number, p: ClanPose): void {
   legs(ctx, p, 68, 42, 57, '#5b6478', '#2c313f', 8);
   ctx.save(); ctx.translate(x, 0); ctx.translate(50, 74); ctx.rotate(hit * 0.14 - back * 0.10); ctx.translate(-50, -74);
   // Kılıç kolu arkada: geriliş omuz üstü, darbe önde
-  const a = p.envoy ? 1.35 : -0.9 - back * 1.1 + hit * 2.7 + (p.sleeping ? 1.6 : 0), hx = 36 + Math.cos(a) * 13, hy = 48 + br + Math.sin(a) * 13;
-  if (!p.envoy) {
-    ctx.save(); ctx.translate(hx, hy); ctx.rotate(a + 0.35);
+  const k = armed(p), draw = sm((k - 0.3) / 0.45), away = 1 - sm(k), reach = Math.sin(c01(k / 0.6) * Math.PI);
+  const a = lp(-0.9 - back * 1.1 + hit * 2.7 + (p.sleeping ? 1.6 : 0), 1.35, away) + reach * 1.1, hx = 36 + Math.cos(a) * 13, hy = 48 + br + Math.sin(a) * 13;
+  if (draw > 0) {
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(a + 0.35); ctx.scale(0.15 + 0.85 * draw, 1);
     poly(ctx, [[2, -3], [30, -3.4], [36, 0], [30, 3.4], [2, 3]], '#cfd8e6', 2.8);
     ctx.fillStyle = '#8f9cb4'; ctx.fillRect(4, -0.7, 26, 1.6);
     poly(ctx, [[-1, -7], [3, -7], [3, 7], [-1, 7]], '#c79a44', 2.4);
@@ -140,9 +147,10 @@ function guard(ctx: Ctx, t: number, p: ClanPose): void {
   if (p.lead) { const f = Math.sin(t * 2.2) * 2; ctx.beginPath(); ctx.moveTo(50, 10 + br); ctx.quadraticCurveTo(42, -6 + br, 26 + f, 0 + br); ctx.quadraticCurveTo(36, 4 + br, 44, 14 + br); ctx.closePath(); ctx.fillStyle = red.color; ctx.fill(); ctx.lineWidth = 2.8; ctx.stroke(); }
   // Kalkan: önde kapalı, açıkken yana iner
   const g = p.guard ? 1 : 0, sx = 62 + g * 8 + hit * 3, sy = 58 - g * 5 + (p.sleeping ? 8 : 0);
-  if (p.envoy) limb(ctx, [[64, 47 + br], [71, 57], [66, 66]], 7.4, '#7d889e');
-  else {
-    ctx.save(); ctx.translate(sx, sy); ctx.rotate(g ? 0 : 0.5);
+  const lift = sm((k - 0.35) / 0.55);
+  if (lift < 1) { const w = p.envoy ? gesture(t) : 0, wx = lp(lp(66, 80, w), sx, lift), wy = lp(lp(66, 46 + Math.sin(t * 6) * 1.6, w), sy, lift); limb(ctx, [[64, 47 + br], [lp(71, 76, w), lp(57, 56, w)], [wx, wy]], 7.4, '#7d889e'); }
+  if (lift > 0) {
+    ctx.save(); ctx.translate(lp(38, sx, lift), lp(56, sy, lift)); ctx.rotate((g ? 0 : 0.5) - (1 - lift) * 1.2); ctx.scale(0.2 + 0.8 * lift, 1);
     ctx.beginPath(); ctx.moveTo(-10, -20); ctx.quadraticCurveTo(1, -24, 12, -20); ctx.lineTo(12, 8); ctx.quadraticCurveTo(10, 20, 1, 25); ctx.quadraticCurveTo(-8, 20, -10, 8); ctx.closePath();
     ctx.fillStyle = vg(ctx, -22, 25, '#d2574c', '#6e2026'); ctx.fill(); ctx.lineWidth = 5.6; ctx.stroke(); ctx.strokeStyle = '#c9d2e2'; ctx.lineWidth = 2.2; ctx.stroke(); ctx.strokeStyle = INK;
     drawClanEmblem(ctx, 'warrior', -8, -12, 18, '#f7d9a8');
@@ -152,7 +160,7 @@ function guard(ctx: Ctx, t: number, p: ClanPose): void {
 }
 
 function adept(ctx: Ctx, t: number, p: ClanPose): void {
-  const m = CLANS.mage, hov = p.sleeping ? 0 : Math.sin(t * 2.1) * 1.6, cast = p.poised ? 1 : Math.max(0, p.coil, Math.sin(p.cast * Math.PI)), sw = p.wp > 0 ? Math.sin(p.wp * TAU) * 3 : 0;
+  const m = CLANS.mage, k = armed(p), hov = p.sleeping ? 0 : Math.sin(t * 2.1) * 1.6, cast = p.poised ? 1 : Math.max(0, p.coil, Math.sin(p.cast * Math.PI), k < 1 ? Math.sin(k * Math.PI) : 0), sw = p.wp > 0 ? Math.sin(p.wp * TAU) * 3 : 0;
   ctx.save(); ctx.translate(0, hov * 0.5);
   // Cübbe: yerde açılan etek
   ctx.beginPath(); ctx.moveTo(38, 42); ctx.quadraticCurveTo(28, 66, 24 - sw, 89); ctx.quadraticCurveTo(38, 93, 50 + sw, 89); ctx.quadraticCurveTo(64, 93, 77 - sw, 88); ctx.quadraticCurveTo(70, 64, 62, 42); ctx.closePath();
@@ -171,7 +179,7 @@ function adept(ctx: Ctx, t: number, p: ClanPose): void {
   // Ön el: açık kitap · arka el: büyü toplarken kalkar
   const up = cast * 22;
   limb(ctx, [[34, 50], [25, 62 - up * 0.6], [24 - cast * 3, 68 - up * 1.7]], 7, '#5f52c2');
-  oval(ctx, 24 - cast * 3, 68 - up * 1.7, 3.6, 3.6, '#e4bfa4', true);
+  ctx.lineWidth = 2.4; oval(ctx, 24 - cast * 3, 68 - up * 1.7, 3.8, 3.8, '#e4bfa4', true);
   if (cast > 0.02) {
     const r = 5 + cast * 3 + Math.sin(t * 16), gx = 21, gy = 60 - up * 1.75;
     const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, r * 2.6); g.addColorStop(0, `rgba(226, 212, 255, ${(0.9 * cast).toFixed(2)})`); g.addColorStop(1, 'rgba(160, 130, 255, 0)');
@@ -181,25 +189,29 @@ function adept(ctx: Ctx, t: number, p: ClanPose): void {
   const by = 57 + hov;
   poly(ctx, [[70, by], [80, by + 3], [80, by + 14], [70, by + 10]], '#f3ecd6', 2.6); poly(ctx, [[80, by + 3], [91, by - 1], [91, by + 10], [80, by + 14]], '#e2d8ba', 2.6);
   ctx.strokeStyle = '#7a6be0'; ctx.lineWidth = 1.2; ctx.beginPath(); for (let i = 0; i < 3; i++) { ctx.moveTo(72, by + 3.4 + i * 2.6); ctx.lineTo(78, by + 5.2 + i * 2.6); ctx.moveTo(82.4, by + 5 + i * 2.6); ctx.lineTo(89, by + 2.6 + i * 2.6); } ctx.stroke(); ctx.strokeStyle = INK;
+  // Sayfa çevirir
+  const pg = c01(((t * 0.21) % 1) / 0.13);
+  if (p.envoy && pg > 0 && pg < 1) { const w = Math.cos(pg * Math.PI) * 10, up = Math.sin(pg * Math.PI) * 6; poly(ctx, [[80, by + 3], [80 + w, by - 1 - up], [80 + w, by + 9 - up], [80, by + 14]], '#fff8e4', 2); }
   ctx.restore();
 }
 
 function shade(ctx: Ctx, t: number, p: ClanPose): void {
-  const g = CLANS.shadow, hit = Math.max(0, p.coil), back = Math.max(0, -p.coil), x = hit * 11 - back * 5, low = p.envoy ? 0 : 5 + back * 4, br = Math.sin(t * 2.8) * 0.8;
+  const g = CLANS.shadow, hit = Math.max(0, p.coil), back = Math.max(0, -p.coil), x = hit * 11 - back * 5, k = armed(p), low = (5 + back * 4) * sm(k), draw = sm((k - 0.35) / 0.45), reach = Math.sin(c01(k / 0.6) * Math.PI), br = Math.sin(t * 2.8) * 0.8;
   const f = Math.sin(t * 3.1) * 3;
   // Boyun atkısı geride
   ctx.beginPath(); ctx.moveTo(40 + x, 40 + low); ctx.quadraticCurveTo(24 + x - hit * 8, 38 + low + f, 10 + x - hit * 12, 48 + low - f); ctx.quadraticCurveTo(24 + x, 48 + low + f, 40 + x, 47 + low); ctx.closePath(); ctx.fillStyle = p.lead ? '#b9f5e0' : g.color; ctx.fill(); ctx.lineWidth = 2.8; ctx.stroke();
   legs(ctx, p, 66 + low * 0.5, 44 + x * 0.4, 56 + x * 0.6, '#24363a', '#10191c', 6.6);
-  ctx.save(); ctx.translate(x, low); ctx.translate(50, 70); ctx.rotate((p.envoy ? 0 : 0.14) + hit * 0.18 - back * 0.12); ctx.translate(-50, -70);
+  ctx.save(); ctx.translate(x, low); ctx.translate(50, 70); ctx.rotate(0.14 * sm(k) + hit * 0.18 - back * 0.12); ctx.translate(-50, -70);
   const arm = (sx: number, sy: number, a: number, near: boolean) => {
     const hx = sx + Math.cos(a) * 17, hy = sy + Math.sin(a) * 17;
     limb(ctx, [[sx, sy], [(sx + hx) / 2 - 2, (sy + hy) / 2 + 3], [hx, hy]], 5.6, near ? '#2f464b' : '#1c2b2f');
-    if (p.envoy) { oval(ctx, hx, hy, 3.2, 3.2, '#c9a58c', true); return; }
-    ctx.save(); ctx.translate(hx, hy); ctx.rotate(a - 0.25);
+    if (draw < 1) { ctx.lineWidth = 2.4; oval(ctx, hx, hy, 3.4, 3.4, '#c9a58c', true); }
+    if (draw <= 0) return;
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(a - 0.25); ctx.scale(0.2 + 0.8 * draw, 1);
     poly(ctx, [[1, -2.4], [15, -2], [20, 0.6], [15, 2.6], [1, 2.4]], '#dfe9ee', 2.4); poly(ctx, [[-1, -4.6], [2, -4.6], [2, 4.6], [-1, 4.6]], g.color, 1.8);
     ctx.restore();
   };
-  const rest = p.envoy ? 1.3 : 0.75;
+  const rest = lp(1.3, 0.75, sm(k)) + reach * 1.3, wave = p.envoy ? gesture(t) : 0;
   arm(42, 50 + br, rest + 0.5 - hit * 0.9 + back * 1.2, false);
   // Gövde: dar deri ceket, çapraz kuşak
   poly(ctx, [[37, 43 + br], [62, 43 + br], [60, 70], [40, 70]], vg(ctx, 42, 72, '#36525a', '#172327'));
@@ -211,7 +223,7 @@ function shade(ctx: Ctx, t: number, p: ClanPose): void {
   poly(ctx, [[45, 35 + br], [65, 34 + br], [61, 44 + br], [48, 44 + br]], p.lead ? '#b9f5e0' : '#4c6a70', 2.2);
   ctx.fillStyle = '#c4ffe9'; if (p.sleeping) { ctx.fillRect(50, 31 + br, 4, 1.2); ctx.fillRect(58, 31 + br, 4, 1.2); } else { poly(ctx, [[49, 29.6 + br], [54.6, 31.4 + br], [50, 33.4 + br]], '#c4ffe9', 0); poly(ctx, [[63.4, 29.6 + br], [58, 31.4 + br], [62.6, 33.4 + br]], '#c4ffe9', 0); }
   if (p.lead) drawClanEmblem(ctx, 'shadow', 44, 16 + br, 12, '#d8fff0');
-  arm(59, 50 + br, rest - 0.45 - hit * 0.55 + back * 1.5, true);
+  arm(59, 50 + br, rest - 0.45 - hit * 0.55 + back * 1.5 - wave * (1.35 + 0.12 * Math.sin(t * 6)), true);
   ctx.restore();
 }
 
@@ -238,12 +250,19 @@ export function drawClanRemnant(ctx: Ctx, kind: EnemyKind, burned: boolean): voi
 }
 
 // ---- Görev nesneleri -----------------------------------------------------------------------
-export function drawEnvoy(ctx: Ctx, x: number, y: number, ts: number, clan: ClanId, t: number, face: 1 | -1): void {
-  unit(ctx, x, y, ts, 100, () => {
+export function drawEnvoy(ctx: Ctx, x: number, y: number, ts: number, clan: ClanId, t: number, face: 1 | -1, turn: number = face, side: 1 | -1 = face): void {
+  drawEnvoyFlag(ctx, x, y, ts, clan, t, side);
+  unit(ctx, x - ts * 0.09, y - ts * 0.16, ts * 1.18, 100, () => {
     oval(ctx, 50, 90, 27, 7, 'rgba(3, 4, 10, 0.55)');
-    ctx.save(); ctx.translate(-face * 27, -7); drawClanBanner(ctx, clan, t, 1, 92); ctx.restore();
-    if (face < 0) { ctx.translate(100, 0); ctx.scale(-1, 1); }
+    ctx.translate(50, 0); ctx.scale((turn < 0 ? -1 : 1) * (0.3 + 0.7 * Math.abs(turn)), 1); ctx.translate(-50, 0);
     drawClanFigure(ctx, clan, t, { ...CALM, envoy: true, lead: true });
+  });
+}
+/** Elçinin yanına diktiği sancak; elçi kızsa da yerinde kalır */
+export function drawEnvoyFlag(ctx: Ctx, x: number, y: number, ts: number, clan: ClanId, t: number, side: 1 | -1): void {
+  unit(ctx, x - ts * 0.09, y - ts * 0.16, ts * 1.18, 100, () => {
+    oval(ctx, 50 - side * 27, 88, 8, 2.8, 'rgba(3, 4, 10, 0.5)');
+    ctx.translate(-side * 27, -7); drawClanBanner(ctx, clan, t, 1, 92);
   });
 }
 

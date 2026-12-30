@@ -1,3 +1,4 @@
+import { DashCue } from './dashfx';
 import { sfx } from '../audio/sfx';
 import { computeWeaponGrip } from '../core/dungeon';
 import { hasLineOfSight, isWalkableTile, Point } from '../core/fov';
@@ -6,7 +7,7 @@ import { ChestTier, Enemy, EnemyKind,
 import { getBiome, getFloorStone, StoneTone } from '../core/biomes';
 import { isWaterMaterial } from '../core/materials';
 import { hexToRgb, lift, toneImageData } from './tone';
-import { drawWithSilhouetteFlash, defaultVisualWeaponWeight, drawArrowGraphic, drawChestAnimated, drawDeathRemnant, drawHeroDeath, drawHeroModular, drawItemIcon, drawMerchantCraft, drawMonsterCraft, drawMonsterDeath, drawSpellIcon, drawWeaponMasterCraft, HeroVisualGear } from './art';
+import { drawWithSilhouetteFlash, defaultVisualWeaponWeight, drawArrowGraphic, drawChestAnimated, drawDeathRemnant, drawHeroDeath, drawHeroModular, drawItemIcon, drawMonsterCraft, drawMonsterDeath, drawSpellIcon, drawWeaponMasterCraft, HeroVisualGear } from './art';
 
 import { compactFloatText, drawFloatIcon, FloatIcon } from './floatfx';
 import { INGREDIENTS, MEALS } from '../core/cooking';
@@ -21,7 +22,8 @@ import {
   drawEmberFeet, drawLightDecoy, drawRampart, drawSoulRing, drawSoulThread, drawStormRod, drawWindWall, FREEZE_SPREAD, fxDecoyBurst, fxEmberGather, fxFrostSpread, fxMasteryOpen,
   fxRampartSink, fxSoulPain, fxWindReturn, MASTERY_MERGE, PAIN_RUN, WIND_IN, WIND_OUT, WIND_TURN,
 } from './masteryfx';
-import { drawAimSeal, drawClanBanner, drawClanBox, drawEnvoy, drawPlinth, drawSealStone, drawVeilRipple, fxClanBlast, fxClanBlink, fxClanMark, fxEnvoyLeave, fxSealWake, fxShieldClang, fxStandFast, fxVeil } from './clanfx';
+import { drawCageBase, drawCagedPrisoner, drawFlaskAim, drawMerchantFigure, drawStallRug, FREE_RUN, fxCageBurst, fxChainLash, fxFlaskToss, fxGhostReveal, fxPrisonerFree, isFolkKind, NPC_CALM } from './npcfx';
+import { drawAimSeal, drawClanBanner, drawClanBox, drawEnvoy, drawEnvoyFlag, drawPlinth, drawSealStone, drawVeilRipple, fxClanBlast, fxClanBlink, fxClanMark, fxEnvoyLeave, fxSealWake, fxShieldClang, fxStandFast, fxVeil } from './clanfx';
 import { CAST_RISE, drawDeepSwell, drawGateSign, drawLidLever, drawLidRune, drawMemoryAltar, drawMemoryPrint, drawSilverLine, drawSilverMirror, drawSmelter, drawTwinPlate, drawValve, fxCasting, fxDrainSwirl, fxKeyInLock, fxMemoryBreak, fxMemoryWalk, fxTwinGlass, MEMORY_STEP, paintDeepWater } from './biomefx';
 import { HOLD_TURNS } from '../core/clans';
 import { isLimping } from '../core/bestiary';
@@ -47,6 +49,9 @@ import {
   GOLEM_ASSEMBLE, GOLEM_PIECES, golemRevealY, GroundMark, GroundMarkKind, SceneFx,
 } from './spellfx';
 
+/** Tüccarın atışı: hareketin süresi ve şişenin elden çıktığı an */
+const FLASK_CAST = 0.5;
+const FLASK_OUT = 0.2;
 const PIX_TILE = 24;
 
 type ReactKind = 'crush' | 'slash' | 'pierce' | 'stagger' | 'blind';
@@ -329,6 +334,10 @@ interface DyingEnemyGhost {
   burned: boolean;
   remembered?: string;
   rare?: RareId;
+  lead?: boolean;
+  /** İlk vuruşta ölen sakin, vuruş inene dek sakindir */
+  calm?: { turn: number };
+  folk?: Partial<LateView>;
   /** Harun'un ezilen kafatası: gövde yok, kemikler saçılır */
   skull?: boolean;
   roll?: number;
@@ -377,6 +386,10 @@ interface EnemyVisualState {
   walkTimer: number;
   walkDuration: number;
   castTimer: number;
+  /** Kızana dek hazırlığı ve gizlenişi görünmez */
+  calmFor: number;
+  /** Klanın önde geleni: pelerini ve sorgucu ölürken de üstündedir */
+  lead?: boolean;
   castDuration: number;
   lunge: LungeAnim | null;
   recoilX: number;
@@ -619,7 +632,10 @@ export class HybridDungeonRenderer {
   private keyOuts: Array<{ x: number; y: number; visual: string; age: number }> = [];
   private runeShake = 0;
   /** Usta hareketi önce kendisi gösterir */
-  private masterAt: { x: number; y: number } | null = null;
+  private folkView = new Map<string, { turn: number; near: number }>();
+  /** Kızan sakinin ardında kalanların yaşı: halıdaki mal devrilir, çubuklar yere yayılır */
+  private remainAge = new Map<string, number>();
+  private flaskAims = new Map<number, { x: number; y: number; el: MagicElement; k: number; hold: number }>();
   private masterDrill: { id: SkillAnimId; age: number; facing: 1 | -1 } | null = null;
   private heroRecoilX = 0;
   private heroRecoilY = 0;
@@ -678,6 +694,10 @@ export class HybridDungeonRenderer {
 
   hoverTile: Point | null = null;
   previewPath: Point[] = [];
+  readonly dashCue = new DashCue();
+  /** Hız Adımı'nda geride kalan soluk izler */
+  private dashGhosts: Array<{ x: number; y: number; age: number; facing: 1 | -1; frame: 1 | 2 }> = [];
+  private dashIdle = 9;
   /** Currently locked enemy ID for Quick-Belt ranged/spell targeting reticle! */
   lockedTargetId: number | null = null;
   /** Tactical range & trajectory preview for Bow Aim, Spell Aim, and Throw modes! */
@@ -750,6 +770,9 @@ export class HybridDungeonRenderer {
     this.dyingGhosts = [];
     this.deathRemnants = [];
     this.hiddenDrops.clear();
+    this.folkView.clear();
+    this.remainAge.clear();
+    this.flaskAims.clear();
     this.itemFlights.clear();
     this.gearHold = null;
     this.plateDip.clear();
@@ -836,6 +859,11 @@ export class HybridDungeonRenderer {
     this.initialized = true;
   }
 
+  /** Elçi sancağını ateşin öte yanına diker */
+  private flagSide(f: GameState['floor'], x: number, y: number): 1 | -1 {
+    return (f.roomProps ?? []).some((q) => q.kind === 'campfire' && q.x === x - 1 && q.y === y) ? -1 : 1;
+  }
+
   private makeEnemyVis(e: Enemy): EnemyVisualState {
     const mood = makeMoodView();
     if (isLimping(e)) mood.k.limp = 1;
@@ -850,6 +878,7 @@ export class HybridDungeonRenderer {
       freezeRise: (e.frozenTurns ?? 0) > 0 ? 1 : 0,
       shownStun: e.stunTurns ?? 0,
       holdPosTimer: 0,
+      calmFor: 0,
       holdStatusTimer: 0,
       walkTimer: 0, walkDuration: 0.16,
       castTimer: 0, castDuration: 0.20,
@@ -1130,6 +1159,8 @@ export class HybridDungeonRenderer {
       case 'cistern_crab':
       case 'cinder_hound':
       case 'memory_echo': return 0.74;
+      case 'merchant': return 1.15;
+      case 'prisoner':
       case 'weapon_master': return 0.95;
       case 'warden':
       case 'clan_guard': return 0.86;
@@ -1230,7 +1261,7 @@ export class HybridDungeonRenderer {
 
     // Düşman hamleleri sırayla gelir: kimin vurduğu tek tek okunur.
     const slotByActor = new Map<number, number>();
-    const enemyActs = events.filter((e) => e.type === 'enemy_attack' || e.type === 'enemy_spell' || e.type === 'evade' || e.type === 'resist' || e.type === 'chain_whip' || e.type === 'weapon_counter' || e.type === 'decoy_hit' || e.type === 'wind_return');
+    const enemyActs = events.filter((e) => e.type === 'enemy_attack' || e.type === 'enemy_spell' || e.type === 'npc_flask' || e.type === 'evade' || e.type === 'resist' || e.type === 'chain_whip' || e.type === 'weapon_counter' || e.type === 'decoy_hit' || e.type === 'wind_return');
     const counterEvs = new Map(events.filter((e) => e.type === 'weapon_counter').map((e) => [e.actorId ?? -1, e]));
     for (const e of enemyActs) {
       const key = e.actorId ?? -1;
@@ -1293,13 +1324,14 @@ export class HybridDungeonRenderer {
       return mainImpact;
     };
 
-    // Kızan Usta, konuştuğu yerden ve sağlam hâliyle dövüşe girer
-    for (const en of state.enemies) {
-      if (en.kind !== 'weapon_master' || en.passiveUntilHit || this.enemyVis.has(en.id)) continue;
-      const v = this.makeEnemyVis(en), at = this.masterAt ?? en;
-      Object.assign(v, { x: at.x, y: at.y, shownHp: en.maxHp, shownBurn: 0, shownChill: 0, shownFrozen: 0, freezeRise: 0, shownStun: 0, prison: 0, fresh: true });
+    // Kızan sakin, konuştuğu yerden ve sağlam hâliyle dövüşe girer
+    for (const ev of events) {
+      const en = ev.type === 'npc_mad' ? state.enemies.find((q) => q.id === ev.actorId) : undefined;
+      if (!en || this.enemyVis.has(en.id)) continue;
+      const v = this.makeEnemyVis(en), turn = this.folkView.get(`${ev.x},${ev.y}`)?.turn ?? 1;
+      Object.assign(v, { x: ev.x, y: ev.y, shownHp: en.maxHp, shownBurn: 0, shownChill: 0, shownFrozen: 0, freezeRise: 0, shownStun: 0, prison: 0, fresh: true });
       v.mood.k.limp = 0;
-      Object.assign(v.late, { guard: 0, turn: 1, charge: 0 });
+      Object.assign(v.late, { guard: 0, turn, charge: 0, pace: en.kind === 'merchant' ? 0.62 : en.kind === 'prisoner' ? 0.5 : en.clan ? 0.5 : 0.3 });
       this.enemyVis.set(en.id, v);
     }
 
@@ -1367,11 +1399,18 @@ export class HybridDungeonRenderer {
     const heroBusy = castResult || !mainEv ? 0
       : mainSkill ? SKILL_TIMING[mainSkill].busy
         : mainSpell === 'shock_imbue' ? 0.42 : maxHeroImpactDelay + 0.10;
-    const enemyPhaseDelay = castResult ? 0.04 : hasHeroCombat ? Math.max(0.24, maxHeroImpactDelay + 0.08, heroBusy) : 0;
+    /** Kızan sakin önce toparlanır, düşmanların sırası ondan sonra başlar */
+    const madAt = new Map<number, number>();
+    for (const ev of events) if (ev.type === 'npc_mad' || (ev.type === 'npc_free' && ev.broken)) {
+      const id = ev.actorId ?? -1, ghost = ev.type === 'npc_free', at = ghost && !madAt.has(id) ? 0.16 : (impactDelayByActor.get(id) ?? maxHeroImpactDelay) + 0.06;
+      if (state.enemies.some((q) => q.id === id)) madAt.set(id, at + (ghost ? 0.72 : (this.enemyVis.get(id)?.late.pace ?? 0.3) + 0.06));
+    }
+    const enemyPhaseDelay = Math.max(castResult ? 0.04 : hasHeroCombat ? Math.max(0.24, maxHeroImpactDelay + 0.08, heroBusy) : 0, ...madAt.values());
     // Büyü ele geçince silah parlar, vuruş inince söner
     if (state.hero.bladeCharge?.element !== this.bladeShown && maxHeroImpactDelay > 0) this.bladeWait = Math.max(this.bladeWait, maxHeroImpactDelay + (state.hero.bladeCharge ? 0.22 : 0));
     const enemyAt = (ev: GameEvent): number => enemyPhaseDelay + (slotByActor.get(ev.actorId ?? -1) ?? 0);
-    for (const en of state.enemies) { const v = isLateMonster(en.kind) || en.kind === 'weapon_master' ? this.enemyVis.get(en.id) : undefined; if (v && !v.fresh) v.late.wait = Math.max(v.late.wait, enemyPhaseDelay + (slotByActor.get(en.id) ?? 0)); }
+    for (const en of state.enemies) { const v = this.enemyVis.get(en.id); if (!isLateMonster(en.kind) && v?.late.turn === undefined) continue; if (v && !madAt.has(en.id)) v.late.wait = Math.max(v.late.wait, enemyPhaseDelay + (slotByActor.get(en.id) ?? 0)); }
+    for (const id of madAt.keys()) { const v = this.enemyVis.get(id); if (v) { v.calmFor = enemyPhaseDelay + (slotByActor.get(id) ?? 0); v.holdPosTimer = Math.max(v.holdPosTimer, v.calmFor - 0.04); } }
     /** Dünya sırasındaki etkiler (yanma, zehir, kanama) kahramanın darbesinden sonra gelir */
     const worldAt = hasHeroCombat ? enemyPhaseDelay - 0.02 : castResult ? 0.10 : 0.12;
     const counterAt = new Map<number, number>();
@@ -1442,6 +1481,9 @@ export class HybridDungeonRenderer {
     }
     if (castResult) this.schedule(mainImpact + (mainSpell === 'golem_form' ? 0.60 : mainSpell === 'summon_servants' ? 0.42 : 0.18), () => { onBeatComplete?.(); });
     let playedFireExtSfx = false;
+    /** Tüccarın şişesi elden çıkar ve iner: kahramana etkisi inişi bekler */
+    const flaskOf = (ev: GameEvent) => events.find((q) => q.type === 'npc_flask' && (ev === q || (q.fromX === ev.fromX && q.fromY === ev.fromY && ev.x === q.x && ev.y === q.y)));
+    const flaskLand = (fl: GameEvent): number => enemyAt(fl) + FLASK_OUT + 0.14 + 0.035 * Math.hypot(fl.x - (fl.fromX ?? fl.x), fl.y - (fl.fromY ?? fl.y));
     /** Şişenin kırıldığı an: atılınca varınca, donunca çatlayınca, savrulunca yere çarpınca */
     const bottleAt = (ev: GameEvent): number => {
       const same = (q: GameEvent) => q.x === ev.x && q.y === ev.y;
@@ -1763,6 +1805,71 @@ export class HybridDungeonRenderer {
         this.schedule(0.08, () => sfx.sealWake(ev.value ?? 1));
       } else if (ev.type === 'clan_box') {
         this.schedule(0.05, () => sfx.strongbox());
+      } else if (ev.type === 'npc_flask') {
+        const at = enemyAt(ev), land = flaskLand(ev), el = ev.element ?? 'fire', fx = ev.fromX ?? ev.x, fy = ev.fromY ?? ev.y, v = this.enemyVis.get(ev.actorId ?? -1), aim = this.flaskAims.get(ev.actorId ?? -1);
+        if (v) {
+          v.late.wait = Math.max(v.late.wait, at + FLASK_OUT * 0.75);
+          this.schedule(at, () => { v.castDuration = v.castTimer = FLASK_CAST; });
+          this.schedule(at + FLASK_CAST * 0.72, () => { v.late.el = el === 'fire' ? 'water' : 'fire'; });
+        }
+        if (aim) aim.hold = land;
+        for (const hz of state.floor.hazards ?? []) {
+          const key = `${hz.x},${hz.y},${hz.kind}`;
+          if (Math.abs(hz.x - ev.x) + Math.abs(hz.y - ev.y) > 1 || this.prevHazardMap.has(key)) continue;
+          this.prevHazardMap.set(key, { x: hz.x, y: hz.y, kind: hz.kind });
+          this.hazardFadeIn.set(key, -(land + (hz.x !== ev.x || hz.y !== ev.y ? 0.08 : 0)) / 0.22);
+        }
+        this.schedule(at + FLASK_OUT, () => sfx.throwWhoosh());
+        this.addFx(fxFlaskToss(fx, fy, ev.x, ev.y, el, land - at - FLASK_OUT), at + FLASK_OUT);
+        this.schedule(land, () => {
+          sfx.potionShatter();
+          if (el === 'fire') sfx.fireBurst(); else sfx.frostBurst();
+          this.addMark(state, ev.x, ev.y, el === 'fire' ? 'scorch' : 'wet', 0.8);
+          this.spawnBurst(ev.x + 0.5, ev.y + 0.5, '#e8f7ff', 8);
+          this.spawnBurst(ev.x + 0.5, ev.y + 0.5, el === 'fire' ? '#ff8c2b' : '#7ef4ff', 14);
+          this.triggerShake(ev.x - fx, ev.y - fy, 1.6, 0.1);
+        });
+      } else if (ev.type === 'npc_mad') {
+        const at = (impactDelayByActor.get(ev.actorId ?? -1) ?? (ev.stage === 'world' ? worldAt : maxHeroImpactDelay)) + 0.06;
+        this.remainAge.set(`${ev.x},${ev.y}`, -at);
+        if (ev.enemyKind === 'prisoner') {
+          const ghost = events.some((q) => q.type === 'npc_free' && q.x === ev.x && q.y === ev.y), go = at + (state.enemies.some((q) => q.id === ev.actorId) ? 0.16 : -0.06);
+          if (!ghost) for (const front of [false, true]) this.addFx(fxCageBurst(ev.x, ev.y, go, front));
+          this.schedule(at + 0.02, () => sfx.folkMad('prisoner'));
+          if (!ghost) this.schedule(go, () => { sfx.cageBurst(); this.triggerShake(0, 1, 2.4, 0.16); this.addFx(fxDust(ev.x + 0.5, ev.y + 0.86, 0, 0, 7, 1)); });
+        } else {
+          this.schedule(at, () => sfx.folkMad(ev.enemyKind ?? ''));
+          if (ev.enemyKind === 'merchant') this.schedule(at + 0.1, () => this.addFx(fxDust(ev.x + 0.5, ev.y + 0.86, 0, 0, 5, 0.8)));
+        }
+      } else if (ev.type === 'npc_free') {
+        const key = `${ev.x},${ev.y}`, view = this.folkView.get(key), face = (view?.turn ?? 1) < 0 ? -1 : 1;
+        if (ev.broken) {
+          // Hayalet: kafes patlar, beden dumana döner, hayalet dumandan yükselir
+          const mad = events.find((q) => q.type === 'npc_mad' && q.x === ev.x && q.y === ev.y), at = mad ? (impactDelayByActor.get(mad.actorId ?? -1) ?? maxHeroImpactDelay) + 0.06 : 0.16;
+          if (!mad) { this.heroInteractTimer = 0.24; this.remainAge.set(key, -at); }
+          this.addFx(fxGhostReveal(ev.x, ev.y, face, at));
+          for (const front of [false, true]) this.addFx(fxCageBurst(ev.x, ev.y, at, front));
+          this.schedule(at, () => { sfx.cageBurst(); sfx.clanVeil(true); this.triggerShake(0, 1, 2.4, 0.16); });
+          this.schedule(at + 0.22, () => this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.1, text: ev.text ?? '', color: '#ff4d6d', age: 0, duration: 1.0 }));
+          const en = state.enemies.find((q) => q.id === ev.actorId);
+          if (en) {
+            const v = this.enemyVis.get(en.id) ?? this.makeEnemyVis(en);
+            this.enemyVis.set(en.id, v);
+            v.rise = -(at + 0.24);
+            v.holdPosTimer = Math.max(v.holdPosTimer, enemyPhaseDelay);
+          }
+        } else {
+          this.heroInteractTimer = 0.24;
+          this.remainAge.set(key, -0.2);
+          this.addFx(fxPrisonerFree(ev.x, ev.y, face, view?.near ?? 1));
+          sfx.cageLift();
+          this.schedule(1.05, () => { sfx.pickup(true); this.pushFloat({ x: ev.x + 0.5, y: ev.y - 0.1, text: ev.text ?? '', color: '#ffe082', age: 0, duration: 1.1 }); });
+          for (let i = 0; i < 4; i++) this.schedule(FREE_RUN - 0.78 + i * 0.13, () => sfx.softStep());
+        }
+      } else if (ev.type === 'npc_spill' && ev.droppedItemId !== undefined && ev.itemVisual) {
+        const at = heroHitAt(ev) + 0.24, x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y;
+        this.itemFlights.set(ev.droppedItemId, { unseen: true, x0, y0, x1: ev.x, y1: ev.y, delay: at, age: 0, dur: 0.42, slide: false, turns: ev.x >= x0 ? 1 : -1, visual: ev.itemVisual, quality: -1 });
+        this.schedule(at, () => sfx.coinSpill());
       } else if (ev.type === 'clan_blast') {
         const at = enemyAt(ev) + 0.20, bv = this.enemyVis.get(ev.actorId ?? -1);
         if (bv) this.schedule(at - 0.20, () => { bv.castDuration = bv.castTimer = 0.34; });
@@ -2046,8 +2153,12 @@ export class HybridDungeonRenderer {
           this.golemStep = { x0: this.heroVisX, y0: this.heroVisY, x1: ev.x, y1: ev.y, age: 0, fell: false };
           sfx.golemLift();
         } else if (ev.speedStep) {
-          sfx.speedDash();
-          this.spawnBurst((ev.fromX ?? ev.x) + 0.5, (ev.fromY ?? ev.y) + 0.65, '#6be4ff', 8);
+          // Koşunun ilk adımı kalkış sesi verir, sonrakiler hızlı ve hafif basar
+          const x0 = ev.fromX ?? ev.x, y0 = ev.fromY ?? ev.y, first = this.dashIdle > 0.26;
+          this.dashIdle = 0;
+          if (first) { sfx.speedDash(); this.addFx(fxDust(x0 + 0.5, y0 + 0.88, x0 - ev.x, y0 - ev.y, 6, 1)); }
+          else { sfx.softStep(); this.addFx(fxDust(x0 + 0.5, y0 + 0.9, x0 - ev.x, y0 - ev.y, 3, 0.7)); }
+          this.dashGhosts.push({ x: this.heroVisX, y: this.heroVisY, age: 0, facing: (state.hero.facing ?? 1) as 1 | -1, frame: this.heroStepToggle as 1 | 2 });
         } else {
           // 38. Biome/Floor-aware footstep acoustics (stone / water / grass / iron / marble)!
           let surf: 'stone' | 'water' | 'grass' | 'iron' | 'marble' = ev.surface ?? 'stone';
@@ -2535,7 +2646,8 @@ export class HybridDungeonRenderer {
           if (onBeatComplete) onBeatComplete();
         });
       } else if (ev.type === 'resist') {
-        this.schedule(enemyAt(ev), () => {
+        const fl = flaskOf(ev);
+        this.schedule(fl ? flaskLand(fl) : enemyAt(ev), () => {
           sfx.searchPing();
           this.rings.push({ x: ev.x + 0.5, y: ev.y + 0.5, age: 0, duration: 0.35, color: '107, 228, 255' });
           this.pushFloat({ x: ev.x + 0.5, y: ev.y, text: ev.text ?? 'DURDURULDU!', color: '#7ef4ff', age: 0, duration: 0.85 });
@@ -2556,12 +2668,12 @@ export class HybridDungeonRenderer {
           electric: { hex: '#5ee6ff', rgb: '94, 230, 255' },
         };
         const pal = elemColors[elem] ?? elemColors.dark;
-        const windupDur = 0.20;
+        const fl = flaskOf(ev), windupDur = fl ? flaskLand(fl) - enemyAt(fl) - 0.04 : 0.20;
         // Meclis büyücüsü mermi atmaz: işaretlediği kare patlar
-        const blast = events.some((q) => (q.type === 'clan_blast' || q.type === 'bellows_gust') && q.actorId === ev.actorId), projDur = blast ? 0.04 : 0.15;
+        const blast = !!fl || events.some((q) => (q.type === 'clan_blast' || q.type === 'bellows_gust') && q.actorId === ev.actorId), projDur = blast ? 0.04 : 0.15;
         this.schedule(enemyAt(ev), () => {
-          sfx.enemyCastWindup(elem === 'fire' ? 'fire' : 'dark');
-          if (ev.actorId !== undefined) {
+          if (!fl) sfx.enemyCastWindup(elem === 'fire' ? 'fire' : 'dark');
+          if (ev.actorId !== undefined && !fl) {
             const evis = this.enemyVis.get(ev.actorId);
             if (evis) {
               evis.castDuration = windupDur;
@@ -2615,6 +2727,8 @@ export class HybridDungeonRenderer {
           duelist:        { dur: 0.36, imp: 0.15 },
           duelist_archer: { dur: 0.38, imp: 0.24 },
           weapon_master:  { dur: 0.50, imp: 0.20 },
+          merchant:       { dur: 0.50, imp: 0.20 },
+          prisoner:       { dur: 0.46, imp: 0.19 },
           crypt_archer:   { dur: 0.42, imp: 0.34 },
           spore_sac:      { dur: 0.34, imp: 0.17 },
           grave_priest:   { dur: 0.34, imp: 0.16 },
@@ -2659,9 +2773,12 @@ export class HybridDungeonRenderer {
         this.schedule(enemyAt(ev), () => {
           if (ev.actorId !== undefined) {
             const evis = this.enemyVis.get(ev.actorId);
-            if (evis) evis.lunge = { dx: dx * 0.42, dy: dy * 0.42, age: 0, duration: spec.dur };
+            if (evis) evis.lunge = { dx: dx * (ek === 'prisoner' && ev.ranged ? 0.1 : 0.42), dy: dy * (ek === 'prisoner' && ev.ranged ? 0.1 : 0.42), age: 0, duration: spec.dur };
+            if (evis && ek === 'prisoner') evis.late.far = ev.ranged;
           }
-          if (ev.ranged) {
+          if (ev.ranged && ek === 'prisoner') {
+            this.schedule(0.11, () => { sfx.chainWhip(); this.addFx(fxChainLash(fx, fy, tx, ty)); });
+          } else if (ev.ranged) {
             // Archers visibly draw bowstring back (0..0.22s), then release arrow!
             const releaseAt = ek === 'duelist_archer' || ek === 'crypt_archer' ? 0.22 : 0.08;
             this.schedule(releaseAt, () => {
@@ -2690,7 +2807,7 @@ export class HybridDungeonRenderer {
               });
             });
           }
-          const finalImp = ev.ranged ? (ek === 'duelist_archer' || ek === 'crypt_archer' ? 0.34 : 0.20) : spec.imp;
+          const finalImp = ev.ranged ? (ek === 'prisoner' ? 0.25 : ek === 'duelist_archer' || ek === 'crypt_archer' ? 0.34 : 0.20) : spec.imp;
           this.schedule(finalImp, () => {
             if ((ev.value ?? 0) > 0) {
               const dmgVal = ev.value ?? 0;
@@ -3685,6 +3802,7 @@ export class HybridDungeonRenderer {
         const fy = ev.fromY ?? state.hero.y;
         const burned = ev.deathCause === 'fire';
         if (prevVis?.skull) this.addFx(fxBones(gx, gy, false), impactTime);
+        const wasCalm = !prevVis && events.some((q) => q.type === 'npc_mad' && q.actorId === ev.actorId);
         this.dyingGhosts.push({
           id: ev.actorId ?? -1,
           kind: ev.enemyKind,
@@ -3699,6 +3817,9 @@ export class HybridDungeonRenderer {
           burned,
           remembered: prevVis?.remembered,
           rare: prevVis?.rare,
+          lead: prevVis?.lead ?? wasCalm,
+          folk: prevVis && isFolkKind(ev.enemyKind) ? { charge: prevVis.late.charge, el: prevVis.late.el, guard: prevVis.late.guard } : undefined,
+          calm: wasCalm ? { turn: this.folkView.get(`${ev.x},${ev.y}`)?.turn ?? 1 } : undefined,
           skull: prevVis?.skull,
           roll: prevVis?.roll,
           pit: pitEv ? { x: pitEv.x, y: pitEv.y } : undefined,
@@ -4781,6 +4902,7 @@ export class HybridDungeonRenderer {
     this.camX += (this.heroVisX - this.camX) * Math.min(1, rawDt * 9);
     this.camY += (this.heroVisY - this.camY) * Math.min(1, rawDt * 9);
 
+    this.dashIdle += dt;
     if (this.heroWalkTimer > 0) this.heroWalkTimer = Math.max(0, this.heroWalkTimer - dt);
     if (this.heroInteractTimer > 0) this.heroInteractTimer = Math.max(0, this.heroInteractTimer - dt);
     if (this.heroBreathTimer > 0) this.heroBreathTimer = Math.max(0, this.heroBreathTimer - dt);
@@ -4846,7 +4968,10 @@ export class HybridDungeonRenderer {
           if (f0.visible[e.y * f0.width + e.x] === 1) sfx.limpDrag();
         }
         easeMood(cur.mood, { limp: limps && live, fear: e.mood === 'fear' && live, rage: e.mood === 'rage' && live, stalk: !!e.stalking && live, cower: !!e.cowed && e.mood !== 'fear' && live }, dt);
-        easeLate(cur.late, { charge: !!e.charging, torn: !!e.torn, hot: (e.hotTurns ?? 0) > 0, stone: (e.stoneTurns ?? 0) > 0, web: !!e.webbed && (e.pinTurns ?? 0) > 0, guard: e.kind === 'weapon_master' && !e.passiveUntilHit ? e.facing ?? 1 : undefined }, dt);
+        cur.calmFor = Math.max(0, cur.calmFor - dt);
+        easeLate(cur.late, { charge: !!e.charging && cur.calmFor <= 0, torn: !!e.torn, hot: (e.hotTurns ?? 0) > 0, stone: (e.stoneTurns ?? 0) > 0, web: !!e.webbed && (e.pinTurns ?? 0) > 0, guard: !e.passiveUntilHit && (e.kind === 'weapon_master' || isFolkKind(e.kind) || e.clanRole === 'envoy') ? e.facing ?? 1 : undefined }, dt);
+        if (cur.castTimer <= 0 && cur.late.wait <= 0) cur.late.el = e.flask;
+        cur.lead = !!e.clanRole;
         cur.late.bald = e.rare === 'kel_riza';
         cur.rare = e.rare;
         cur.skull = !!e.skullTurns;
@@ -5146,6 +5271,7 @@ export class HybridDungeonRenderer {
       ctx.restore();
     }
 
+    this.dashCue.draw(ctx, tileToCss, this.tileCssPx, t, dt, state.hero.x, state.hero.y);
     // Path preview & hover ring
     if (this.previewPath.length > 0) {
       for (let i = 0; i < this.previewPath.length; i++) {
@@ -5626,9 +5752,24 @@ export class HybridDungeonRenderer {
         if (f.visible[s.y * f.width + s.x] === 1 && (state.hero.x !== s.x || state.hero.y !== s.y) && Math.hypot(state.hero.x - s.x, state.hero.y - s.y) < 5.5) drawPushMark(ctx, ...tileToCss(s.x, s.y), this.tileCssPx, a.x - s.x, a.y - s.y, t, this.wellRoll.hint);
       }
     }
+    for (const r of f.remains ?? []) {
+      const key = `${r.x},${r.y}`, age = this.remainAge.get(key) ?? 9;
+      if (age < 9) this.remainAge.set(key, age + dt);
+      if (f.explored[r.y * f.width + r.x] !== 1) continue;
+      const [px, py] = tileToCss(r.x, r.y), ts = this.tileCssPx;
+      ctx.save();
+      if (f.visible[r.y * f.width + r.x] !== 1) ctx.globalAlpha = 0.42;
+      if (r.kind === 'banner' && r.clan) drawEnvoyFlag(ctx, px, py, ts, r.clan, t, this.flagSide(f, r.x, r.y));
+      else {
+        ctx.translate(px - ts * 0.09, py - ts * 0.16); ctx.scale((ts * 1.18) / 100, (ts * 1.18) / 100);
+        if (r.kind === 'rug') drawStallRug(ctx, t, Math.min(1, Math.max(0, age / 0.4)));
+        else drawCageBase(ctx, r.broken ? Math.min(1, Math.max(0, (age - 0.55) / 0.25)) : 0);
+      }
+      ctx.restore();
+    }
     for (const prop of f.roomProps ?? []) {
       const idx = prop.y * f.width + prop.x;
-      if (f.explored[idx] !== 1) continue;
+      if (f.explored[idx] !== 1 || prop.kind === 'clan_envoy' || prop.kind === 'prisoner') continue;
       const vis = f.visible[idx] === 1;
       const [px, py] = tileToCss(prop.x, prop.y);
       const ts = this.tileCssPx;
@@ -5703,17 +5844,6 @@ export class HybridDungeonRenderer {
         ctx.fillRect(px + ts * 0.36, py + ts * 0.46, ts * 0.28, ts * 0.38);
         ctx.fillStyle = prop.used ? '#424757' : '#d9a443';
         ctx.fillRect(px + ts * 0.22, py + ts * 0.28, ts * 0.56, ts * 0.22); ctx.strokeRect(px + ts * 0.22, py + ts * 0.28, ts * 0.56, ts * 0.22);
-      } else if (prop.kind === 'prisoner') {
-        if (!prop.used) {
-          ctx.fillStyle = '#6b7896'; ctx.strokeStyle = '#090b12'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(px + ts * 0.5, py + ts * 0.38, ts * 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.roundRect(px + ts * 0.32, py + ts * 0.52, ts * 0.36, ts * 0.32, 4); ctx.fill(); ctx.stroke();
-          // Iron cell bars across front!
-          ctx.strokeStyle = '#9aa8bf'; ctx.lineWidth = 2;
-          for (const bx of [0.25, 0.50, 0.75]) {
-            ctx.beginPath(); ctx.moveTo(px + ts * bx, py + ts * 0.18); ctx.lineTo(px + ts * bx, py + ts * 0.86); ctx.stroke();
-          }
-        }
       } else if (prop.kind === 'scales') {
         ctx.strokeStyle = prop.used ? '#5c6678' : '#f2be54'; ctx.lineWidth = 2.4;
         ctx.beginPath();
@@ -5739,10 +5869,7 @@ export class HybridDungeonRenderer {
       } else if (prop.clan) {
         const goal = prop.used ? 1 : 0, was = this.trialEase.get(prop.id) ?? goal, k = was + Math.min(dt / 0.55, goal - was);
         this.trialEase.set(prop.id, k);
-        if (prop.kind === 'clan_envoy') {
-          const fire = (f.roomProps ?? []).find((q) => q.kind === 'campfire' && Math.abs(q.x - prop.x) === 1 && q.y === prop.y);
-          drawEnvoy(ctx, px, py, ts, prop.clan, t + prop.id, Math.abs(state.hero.x - prop.x) <= 3 && state.hero.x !== prop.x ? (state.hero.x > prop.x ? 1 : -1) : fire && fire.x < prop.x ? -1 : 1);
-        } else if (prop.kind === 'clan_plinth') drawPlinth(ctx, px, py, ts, prop.clan, t, k, (state.clans?.task?.hold ?? 0) / HOLD_TURNS);
+        if (prop.kind === 'clan_plinth') drawPlinth(ctx, px, py, ts, prop.clan, t, k, (state.clans?.task?.hold ?? 0) / HOLD_TURNS);
         else if (prop.kind === 'clan_seal') drawSealStone(ctx, px, py, ts, t, k, prop.id);
         else if (prop.kind === 'clan_box') drawClanBox(ctx, px, py, ts, prop.clan, k);
         else { ctx.translate(px, py - ts * 0.18); ctx.scale(ts / 100, ts / 100); ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b0d14'; drawClanBanner(ctx, prop.clan, t, 1, 92); }
@@ -6202,7 +6329,8 @@ export class HybridDungeonRenderer {
           dg.skull ? drawHarunSkull(c, t, dg.roll ?? 0, 0) : drawMonsterCraft(c, dg.kind, t, {
             facing: dg.facing,
             rare: dg.rare,
-            late: { ...makeLateView(), bald: dg.rare === 'kel_riza' },
+            late: { ...makeLateView(), bald: dg.rare === 'kel_riza', guard: 1, ...dg.folk, ...(dg.calm ? { guard: 0, turn: dg.calm.turn } : {}) },
+            leader: dg.lead,
             awakened: dg.kind === 'statue' || dg.kind === 'duelist' || dg.kind === 'duelist_archer',
           })
         );
@@ -6234,7 +6362,7 @@ export class HybridDungeonRenderer {
           if (dg.skull) { c.globalAlpha *= 1 - Math.min(1, dp / 0.25); c.translate(50, 90); c.scale(1 + dp * 1.2, Math.max(0.05, 1 - dp * 3.4)); c.translate(-50, -90); drawHarunSkull(c, t, dg.roll ?? 0, 0); return; }
           if (dg.rare === 'dipsiz') { c.translate(50, 90); c.scale(1.2, 1.2); c.translate(-50, -90); }
           drawMonsterDeath(c, dg.kind, dp, {
-            facing: dg.facing, burned: dg.burned, remembered: dg.remembered, rare: dg.rare,
+            facing: dg.facing, burned: dg.burned, remembered: dg.remembered, rare: dg.rare, leader: dg.lead, calm: !!dg.calm,
             heroGear: dg.kind === 'memory_self' ? this.getHeroVisualGear(state) : undefined,
           });
         });
@@ -6502,14 +6630,36 @@ export class HybridDungeonRenderer {
       ctx.restore();
     };
 
-    // 7.1 Traveling Merchant NPC (warm lantern trader on odd floors >= 3!)
-    if (f.merchant && f.explored[f.merchant.y * f.width + f.merchant.x] === 1) {
-      const mVis = f.visible[f.merchant.y * f.width + f.merchant.x] === 1;
+    // Kat sakinleri: tüccar, usta, elçiler ve kafesteki esir. Yaklaşana yumuşakça dönerler
+    const folkAt = (x: number, y: number, rest: 1 | -1, draw: (c: CanvasRenderingContext2D, turn: number, near: number) => void): boolean => {
+      const i = y * f.width + x;
+      if (f.explored[i] !== 1) return false;
+      const seen = f.visible[i] === 1, dx = state.hero.x - x, d = Math.max(Math.abs(dx), Math.abs(state.hero.y - y)), key = `${x},${y}`;
+      const want = seen && d <= 4 && dx !== 0 ? Math.sign(dx) : 0, v = this.folkView.get(key) ?? { turn: want || rest, near: 0 };
+      const to = want || (d > 4 ? rest : Math.sign(v.turn) || rest);
+      v.turn = Math.max(-1, Math.min(1, v.turn + (to * dt) / 0.1));
+      v.near = Math.max(0, Math.min(1, v.near + (seen && d <= 1 ? dt : -dt) / 0.35));
+      this.folkView.set(key, v);
       ctx.save();
-      if (!mVis) ctx.globalAlpha = 0.45;
-      drawEntityAt(f.merchant.x, f.merchant.y, (c) => drawMerchantCraft(c, t));
+      if (!seen) ctx.globalAlpha = 0.45;
+      drawEntityAt(x, y, (c) => draw(c, v.turn, v.near));
+      ctx.restore();
+      return seen;
+    };
+    const turned = (c: CanvasRenderingContext2D, turn: number): void => { c.translate(50, 0); c.scale((turn < 0 ? -1 : 1) * (0.3 + 0.7 * Math.abs(turn)), 1); c.translate(-50, 0); };
+    for (const prop of f.roomProps ?? []) {
+      if (prop.used) continue;
+      if (prop.kind === 'prisoner') folkAt(prop.x, prop.y, 1, (c, turn, near) => drawCagedPrisoner(c, t + prop.id, near, turn));
+      else if (prop.kind === 'clan_envoy' && prop.clan) {
+        const side = this.flagSide(f, prop.x, prop.y), clan = prop.clan;
+        folkAt(prop.x, prop.y, side, (c, turn) => drawEnvoy(c, 9 / 1.18, 16 / 1.18, 100 / 1.18, clan, t + prop.id, side, turn, side));
+      }
+    }
+    if (f.merchant) {
+      const { x, y } = f.merchant;
+      const mVis = folkAt(x, y, 1, (c, turn, near) => { drawStallRug(c, t, 0); turned(c, turn); drawMerchantFigure(c, t, { ...NPC_CALM, near }); });
       if (mVis) {
-        const [mx, my] = tileToCss(f.merchant.x + 0.5, f.merchant.y - 0.14);
+        const [mx, my] = tileToCss(x + 0.5, y - 0.2);
         ctx.font = '800 9.5px -apple-system, BlinkMacSystemFont, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#090b12';
@@ -6518,21 +6668,17 @@ export class HybridDungeonRenderer {
         ctx.fillText('TÜCCAR', mx, my);
         ctx.textAlign = 'left';
       }
-      ctx.restore();
     }
 
     // Savaşçı Usta NPC (inside Weapon Master Hut!)
     if (f.weaponMaster && f.explored[f.weaponMaster.y * f.width + f.weaponMaster.x] === 1) {
       const wm = f.weaponMaster;
-      const wVis = f.visible[wm.y * f.width + wm.x] === 1;
       ctx.save();
-      if (!wVis) ctx.globalAlpha = 0.45;
       if (this.masterDrill && (this.masterDrill.age += dt) >= SKILL_TIMING[this.masterDrill.id].dur) this.masterDrill = null;
       const drill = this.masterDrill;
-      this.masterAt = { x: wm.x, y: wm.y };
-      drawEntityAt(wm.x, wm.y, (c) => drawWeaponMasterCraft(c, t, drill ? { id: drill.id, p: drill.age / SKILL_TIMING[drill.id].dur, facing: drill.facing } : undefined));
+      const wVis = folkAt(wm.x, wm.y, 1, (c, turn) => { if (!drill) turned(c, turn); drawWeaponMasterCraft(c, t, drill ? { id: drill.id, p: drill.age / SKILL_TIMING[drill.id].dur, facing: drill.facing } : undefined); });
       if (wVis) {
-        const [wx, wy] = tileToCss(wm.x + 0.5, wm.y - 0.14);
+        const [wx, wy] = tileToCss(wm.x + 0.5, wm.y - 0.2);
         const hasSword = state.hero.inventory.some((i) => !!i.isQuestMithrilSword);
         const tag = wm.questCompleted
           ? (wm.taughtSkillId ? 'USTA' : 'USTA · EĞİTİM!')
@@ -6563,7 +6709,7 @@ export class HybridDungeonRenderer {
       v.remembered = e.rememberedHit;
       if (e.kind === 'clan_shade') {
         // Duman gövdeyi örtünce fedai silinir, yerinde yalnız hafif bir titreşim kalır
-        const key = -e.id - 0.75, was = this.trialEase.get(key) ?? (e.submerged ? 1 : 0), k = e.submerged ? Math.min(1, was + dt / 0.22) : 0;
+        const key = -e.id - 0.75, under = e.submerged && v.calmFor <= 0, was = this.trialEase.get(key) ?? (under ? 1 : 0), k = under ? Math.min(1, was + dt / 0.22) : 0;
         this.trialEase.set(key, k);
         if (k >= 1) {
           drawVeilRipple(ctx, ...tileToCss(e.x, e.y), this.tileCssPx, t, Math.hypot(e.x - state.hero.x, e.y - state.hero.y) <= 3.2 ? 1 : 0.28);
@@ -6650,7 +6796,7 @@ export class HybridDungeonRenderer {
         }
         drawMonsterCraft(c, e.kind, t, {
           flash: v.flash > 0,
-          charging: e.charging,
+          charging: e.charging && v.calmFor <= 0,
           sleeping: e.state === 'sleeping' && !e.passiveUntilHit && e.kind !== 'dummy',
           awakened: ((e.kind === 'statue' || e.kind === 'duelist' || e.kind === 'duelist_archer') && !e.passiveUntilHit) || isAngryDuelist,
           facing: e.facing ?? (state.hero.x >= e.x ? 1 : -1),
@@ -6889,7 +7035,7 @@ export class HybridDungeonRenderer {
       } else if ((e.searchTurns ?? 0) > 0) {
         v.searchEase = Math.min(1, (v.searchEase ?? 0) + dt / 0.18);
         drawSearchMark(ctx, ex + this.tileCssPx / 2, ey - 6, v.searchEase, t);
-      } else if (e.charging) {
+      } else if (e.charging && v.calmFor <= 0) {
         ctx.fillStyle = '#ff4268';
         ctx.font = 'bold 13px sans-serif';
         ctx.textAlign = 'center';
@@ -6986,6 +7132,15 @@ export class HybridDungeonRenderer {
       if (stairsDescP < 0.32 && !overPit) drawDirectionalShadow(heroX, groundY, Math.max(0, 1 - stairsDescP * 3.1) * (1 - 0.35 * airK));
       if (airK > 0 && !this.heroFall) { const [ux, uy] = tileToCss(heroX + 0.5, groundY + 0.86); drawUpdraft(ctx, ux, uy, this.tileCssPx, t, airK); }
       const fallP = this.heroFall ? Math.min(1, (this.heroFall.age += dt) / this.heroFall.dur) : 0;
+      for (const g of this.dashGhosts) {
+        g.age += dt;
+        if (g.age >= 0.26 || Math.hypot(g.x - this.heroVisX, g.y - this.heroVisY) < 0.25) continue;
+        ctx.save();
+        ctx.globalAlpha = 0.24 * (1 - g.age / 0.26);
+        drawEntityAt(g.x, g.y, (c) => drawHeroModular(c, heroGear, t, { facing: g.facing, walkFrame: g.frame }));
+        ctx.restore();
+      }
+      this.dashGhosts = this.dashGhosts.filter((g) => g.age < 0.26);
       // Hızlı kaymada arkada soluk iz kalır
       if (this.heroPath?.ghosts && this.heroPath.delay <= 0) {
         const hp2 = this.heroPath;
@@ -7159,6 +7314,16 @@ export class HybridDungeonRenderer {
 
     this.drawStanding(ctx, state, tileToCss, t, false);
 
+    // Tüccarın şişesinin ineceği yer: belirir, şişe inene kadar durur, söner
+    for (const [id, m] of this.flaskAims) {
+      const dying = this.dyingGhosts.find((g) => g.id === id);
+      m.hold = dying ? dying.impactTime - dying.age : state.enemies.some((q) => q.id === id) ? m.hold - dt : 0;
+      m.k = Math.min(1, m.k + (m.hold > 0 ? dt / 0.32 : -dt / 0.16));
+      if (m.k <= 0) { this.flaskAims.delete(id); continue; }
+      const arms = m.el !== 'fire' ? [] : ([[1, 0], [-1, 0], [0, 1], [0, -1]] as Array<[number, number]>).filter(([dx, dy]) => isWalkableTile(f.tiles[(m.y + dy) * f.width + m.x + dx] as Tile));
+      drawFlaskAim(ctx, ...tileToCss(m.x, m.y), this.tileCssPx, m.el, t, m.k, arms);
+    }
+
     // 6.1, 6.3 & 6.5 Visible Tactical Telegraphs (Archer Aim Line, Grave Priest Ritual Tether, Boss Chain Track!)
     for (const e of state.enemies) {
       if (e.hp <= 0 || f.visible[e.y * f.width + e.x] !== 1) continue;
@@ -7182,12 +7347,15 @@ export class HybridDungeonRenderer {
         ctx.closePath(); ctx.stroke();
         ctx.restore();
       }
-      if (e.kind === 'clan_adept' && e.charging && e.aimTargetX !== undefined && e.aimTargetY !== undefined) {
+      if (e.kind === 'clan_adept' && e.charging && !this.enemyVis.get(e.id)?.calmFor && e.aimTargetX !== undefined && e.aimTargetY !== undefined) {
         const key = -e.id - 0.5, k = Math.min(1, (this.trialEase.get(key) ?? 0) + dt / 0.28);
         this.trialEase.set(key, k);
         const [cx, cy] = tileToCss(e.aimTargetX + 0.5, e.aimTargetY + 0.5);
         drawAimSeal(ctx, cx, cy, this.tileCssPx, t, e.magicElement ?? 'fire', k, e.clanRole === 'leader');
       } else if (e.kind === 'clan_adept') this.trialEase.delete(-e.id - 0.5);
+      if (e.kind === 'merchant' && e.charging && e.aimTargetX !== undefined && e.aimTargetY !== undefined && !this.enemyVis.get(e.id)?.calmFor && (this.enemyVis.get(e.id)?.late.wait ?? 0) <= 0) {
+        this.flaskAims.set(e.id, { x: e.aimTargetX, y: e.aimTargetY, el: e.flask ?? 'fire', k: this.flaskAims.get(e.id)?.k ?? 0, hold: 0.05 });
+      }
       // Örücü: ağın ineceği karede ipler belirir. Örs: metalden örse demir tozu akar.
       if (e.kind === 'silver_weaver') {
         const key = -e.id - 0.75, on = e.charging && e.aimTargetX !== undefined && e.aimTargetY !== undefined, k = Math.max(0, Math.min(1, (this.trialEase.get(key) ?? 0) + (on ? dt / 0.34 : -dt / 0.12)));

@@ -1,5 +1,6 @@
 import { getItemMaterialSpec, ROBE_ELEMENT_STYLES } from '../core/materials';
 import { drawBiomeBoss, drawBiomeBossDeath, drawBiomeBossRemnant, isBiomeBoss } from './biomeBosses';
+import { drawFolkDeath, drawFolkRemnant, drawMasterBody, drawMerchantFigure, drawPrisonerFigure, drawStallRug, isFolkKind, NPC_CALM } from './npcfx';
 import { clanOfKind, drawClanDeath, drawClanFigure, drawClanRemnant } from './clanfx';
 import { drawBiomeMonster, drawBiomeMonsterDeath, drawBiomeRemnant, isBiomeMonster } from './biomeMonsters';
 import { drawBelly, drawRareMark } from './rarefx';
@@ -3317,7 +3318,7 @@ export function drawMonsterCraft(
   if (opts?.echo) {
     ctx.globalAlpha = 0.42 + 0.1 * Math.sin(t * 3);
   }
-  if (kind === 'weapon_master' && opts?.late?.turn !== undefined) {
+  if (opts?.late?.turn !== undefined) {
     // Dönerken bir an incelir, birden ters yüz olmaz
     const q = opts.late.turn;
     ctx.translate(50, 0); ctx.scale((q < 0 ? -1 : 1) * (0.3 + 0.7 * Math.abs(q)), 1); ctx.translate(-50, 0);
@@ -3399,7 +3400,7 @@ export function drawMonsterCraft(
   }
 
   // Crimson charge telegraph aura for Void Warden!
-  if (opts?.charging && !opts?.echo && kind !== 'cinder_hound' && kind !== 'weapon_master' && !isLateMonster(kind) && !clanOfKind(kind)) {
+  if (opts?.charging && !opts?.echo && kind !== 'cinder_hound' && kind !== 'weapon_master' && !isFolkKind(kind) && !isLateMonster(kind) && !clanOfKind(kind)) {
     const pulse = 0.5 + 0.5 * Math.sin(t * 14);
     const cg = ctx.createRadialGradient(50, 52, 8, 50, 52, 48);
     cg.addColorStop(0, `rgba(255, 42, 90, ${(0.35 + pulse * 0.25).toFixed(2)})`);
@@ -3515,6 +3516,11 @@ export function drawMonsterCraft(
 
   if (kind === 'weapon_master') {
     const pose = (c: CanvasRenderingContext2D) => drawWeaponMasterCraft(c, t, undefined, { guard: opts?.late?.guard ?? 1, raise: opts?.late?.charge ?? 0, p: opts?.echo ? 0 : mAtk, bare: opts?.late?.bare });
+    if (opts?.echo) drawWithSilhouetteTint(ctx, pose, '58, 170, 205', 0.72); else pose(ctx);
+  } else if (isFolkKind(kind)) {
+    const v = opts?.late, pose = (c: CanvasRenderingContext2D) => (kind === 'merchant' ? drawMerchantFigure : drawPrisonerFigure)(c, t, {
+      ...NPC_CALM, wp, mad: v?.guard ?? 1, up: v?.charge ?? 0, hit: opts?.echo ? 0 : mAtk, cast: castP, bare: !!v?.bare, hatless: !!v?.bare, el: v?.el ?? 'fire', far: v?.far,
+    });
     if (opts?.echo) drawWithSilhouetteTint(ctx, pose, '58, 170, 205', 0.72); else pose(ctx);
   } else if (kind === 'rat') {
     const asleep = !!opts?.sleeping && !opts?.echo;
@@ -4651,7 +4657,7 @@ export function drawMonsterCraft(
   } else if (clanOfKind(kind)) {
     drawClanFigure(ctx, clanOfKind(kind)!, t, {
       wp, coil: mCoil, atk: opts?.echo ? 0 : mAtk, cast: castP, sleeping: !!opts?.sleeping && !opts?.echo, poised: !!opts?.charging && !opts?.echo,
-      guard: !!opts?.shell && !opts?.echo && !stunned, lead: !!opts?.leader, envoy: false,
+      guard: !!opts?.shell && !opts?.echo && !stunned, lead: !!opts?.leader, envoy: false, arm: opts?.late?.turn !== undefined ? opts.late.guard : 1,
     });
   } else if (isLateMonster(kind)) {
     drawLateMonster(ctx, kind, t, {
@@ -8302,7 +8308,7 @@ export function drawMonsterDeath(
   ctx: CanvasRenderingContext2D,
   kind: EnemyKind,
   progress: number,
-  opts?: { facing?: 1 | -1; burned?: boolean; remembered?: string; heroGear?: HeroVisualGear; rare?: RareId }
+  opts?: { facing?: 1 | -1; burned?: boolean; remembered?: string; heroGear?: HeroVisualGear; rare?: RareId; leader?: boolean; /** Kızamadan öldü */ calm?: boolean }
 ): void {
   const p = Math.max(0, Math.min(1, progress));
   const facing = opts?.facing ?? 1;
@@ -8315,7 +8321,9 @@ export function drawMonsterDeath(
         rare: opts?.rare,
         remembered: opts?.remembered,
         awakened: kind === 'statue' || kind === 'duelist' || kind === 'duelist_archer',
-        late: kind === 'weapon_master' ? { ...makeLateView(), guard: 1, bare: p > 0.02 } : undefined,
+        leader: opts?.leader,
+        late: kind === 'weapon_master' || isFolkKind(kind) ? { ...makeLateView(), guard: opts?.calm ? Math.min(1, p / 0.2) : 1, bare: p > 0.02 }
+          : opts?.calm ? { ...makeLateView(), guard: 0, turn: facing } : undefined,
       });
     if (burned) {
       drawWithSilhouetteTint(c, drawBase, '18, 13, 10', Math.min(0.78, 0.28 + p * 0.65));
@@ -8640,6 +8648,8 @@ export function drawMonsterDeath(
     ctx.translate(-50, -86);
     bodyDraw(ctx);
     ctx.restore();
+  } else if (isFolkKind(kind)) {
+    drawFolkDeath(ctx, kind, p, facing, 0, () => bodyDraw(ctx));
   } else if (clanOfKind(kind)) {
     drawClanDeath(ctx, kind, p, facing, () => bodyDraw(ctx));
   } else if (isLateMonster(kind)) {
@@ -8691,7 +8701,9 @@ export function drawDeathRemnant(
   ctx.globalAlpha = alpha * 0.78;
   ctx.lineCap = 'round';
 
-  if (clanOfKind(kind)) {
+  if (isFolkKind(kind)) {
+    drawFolkRemnant(ctx, kind, burned);
+  } else if (clanOfKind(kind)) {
     drawClanRemnant(ctx, kind, burned);
   } else if (isLateMonster(kind)) {
     drawLateRemnant(ctx, kind, burned);
@@ -8858,50 +8870,8 @@ export function drawHeroDeath(
  * overflowing supply pack & woven crimson-gold trade mat!
  */
 export function drawMerchantCraft(ctx: CanvasRenderingContext2D, t: number): void {
-  const bob = Math.sin(t * 2.6) * 1.4;
-  const INK = '#0a0b12';
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 3.6;
-
-  // Woven trade carpet mat on floor
-  ctx.fillStyle = '#5c1f30';
-  ctx.beginPath(); ctx.roundRect(14, 78, 72, 16, 4); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = '#d4ae62'; ctx.lineWidth = 1.6;
-  ctx.strokeRect(18, 81, 64, 10);
-  ctx.strokeStyle = INK; ctx.lineWidth = 3.6;
-
-  // Overflowing trader backpack behind shoulders
-  fillGradRect(ctx, 20, 34 + bob, 20, 34, '#8a5d34', '#4a2e16', 5); ctx.stroke();
-  ctx.fillStyle = '#e63956'; ctx.beginPath(); ctx.arc(25, 32 + bob, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#d8c49a'; ctx.fillRect(30, 27 + bob, 6, 9); ctx.strokeRect(30, 27 + bob, 6, 9);
-
-  // Warm emerald-brown traveler cloak
-  fillGradRect(ctx, 32, 38 + bob, 36, 46, '#2d6b5e', '#14332d', 9); ctx.stroke();
-  ctx.fillStyle = '#c9973e'; ctx.fillRect(46, 42 + bob, 8, 36);
-
-  // Hooded friendly face
-  fillGradRect(ctx, 36, 15 + bob, 28, 25, '#3b8273', '#193d35', 10); ctx.stroke();
-  ctx.fillStyle = '#181c26'; ctx.beginPath(); ctx.ellipse(50, 28 + bob, 9.5, 8, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#ffe599';
-  ctx.beginPath(); ctx.arc(46.5, 27.5 + bob, 2.0, 0, Math.PI * 2); ctx.arc(53.5, 27.5 + bob, 2.0, 0, Math.PI * 2); ctx.fill();
-
-  // Warm swaying brass lantern held in right hand!
-  const sway = Math.sin(t * 3.4) * 2.2;
-  const lx = 75 + sway;
-  const ly = 54 + bob;
-  const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, 26);
-  lg.addColorStop(0, 'rgba(255, 224, 118, 0.72)');
-  lg.addColorStop(0.5, 'rgba(255, 165, 58, 0.24)');
-  lg.addColorStop(1, 'rgba(255, 140, 30, 0)');
-  ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly, 26, 0, Math.PI * 2); ctx.fill();
-
-  ctx.fillStyle = '#ffe48a';
-  ctx.beginPath(); ctx.roundRect(lx - 5, ly - 6, 10, 12, 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#c99342'; ctx.fillRect(lx - 6.5, ly - 8, 13, 3); ctx.fillRect(lx - 6.5, ly + 5, 13, 3);
-  ctx.restore();
+  drawStallRug(ctx, t, 0);
+  drawMerchantFigure(ctx, t, NPC_CALM);
 }
 
 /**
@@ -9574,6 +9544,7 @@ export function drawWeaponMasterCraft(ctx: CanvasRenderingContext2D, t: number, 
   const down = fp <= 0.30 ? 0 : fp < 0.43 ? s3((fp - 0.30) / 0.13) : fp < 0.62 ? 1 : 1 - s3((fp - 0.62) / 0.38);
   ctx.save();
   ctx.translate(50, 52 + bob * (1 - 0.5 * gd));
+  ctx.translate(0, 32); ctx.scale(1.15, 1.15); ctx.translate(0, -32);
   if (fight) {
     ctx.translate(9 * down - 4 * up, 32); ctx.rotate(0.17 * down - 0.11 * up); ctx.scale(1, 1 - 0.035 * gd - 0.03 * down); ctx.translate(0, -32);
   }
@@ -9593,10 +9564,14 @@ export function drawWeaponMasterCraft(ctx: CanvasRenderingContext2D, t: number, 
     ctx.restore();
   };
   const arm = (sx: number, sy: number, hx: number, hy: number) => {
-    for (const [w, c] of [[9, '#0c0806'], [5.6, '#353e52']] as Array<[number, string]>) {
-      ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(hx, hy); ctx.stroke();
+    // Dirsek dışa kırılır; bilekte deri sargı
+    const dx = hx - sx, dy = hy - sy, len = Math.hypot(dx, dy) || 1, k = Math.sign(sx) * -5 * Math.max(0, 1 - len / 26), ex = (sx + hx) / 2 - (dy / len) * k, ey = (sy + hy) / 2 + (dx / len) * k;
+    for (const [w, c] of [[9.6, '#0c0806'], [6, '#46526b']] as Array<[number, string]>) {
+      ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.lineTo(hx, hy); ctx.stroke();
     }
+    ctx.strokeStyle = '#7a4a2a'; ctx.lineWidth = 6; ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.moveTo(ex + (hx - ex) * 0.35, ey + (hy - ey) * 0.35); ctx.lineTo(ex + (hx - ex) * 0.85, ey + (hy - ey) * 0.85); ctx.stroke(); ctx.lineCap = 'round';
     ctx.fillStyle = '#e5b893'; ctx.strokeStyle = '#0c0806'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(hx, hy, 4.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   };
@@ -9605,59 +9580,7 @@ export function drawWeaponMasterCraft(ctx: CanvasRenderingContext2D, t: number, 
   if (drill?.id === 'whirl' && Math.sin(spin) < 0) staff(orbitX, orbitY, Math.atan2(Math.sin(spin) * 0.45, Math.cos(spin)), 26, 8);
   if (drill?.id === 'whirl') ctx.scale(0.62 + 0.38 * Math.abs(Math.cos(spin)), 1);
 
-  // Warm grounded shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.44)';
-  ctx.beginPath();
-  ctx.ellipse(0, 32 - bob, 20, 7, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Heavy iron-studded boots
-  ctx.fillStyle = '#3b281c';
-  ctx.strokeStyle = '#0c0806';
-  ctx.lineWidth = 2.6;
-  ctx.beginPath(); ctx.roundRect(-13, 18, 10, 14, 3); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.roundRect(3, 18, 10, 14, 3); ctx.fill(); ctx.stroke();
-
-  // Deep crimson master cloak behind shoulders
-  ctx.fillStyle = '#6b1c24';
-  ctx.beginPath();
-  ctx.moveTo(-21, -8); ctx.lineTo(21, -8); ctx.lineTo(24, 24); ctx.lineTo(-24, 24);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
-
-  // Steel-trimmed leather martial tunic + gold belt
-  ctx.fillStyle = '#353e52';
-  ctx.beginPath(); ctx.roundRect(-16, -10, 32, 30, 6); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#9aa8c4';
-  ctx.beginPath(); ctx.arc(-16, -6, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.arc(16, -6, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // Golden martial sash
-  ctx.fillStyle = '#d9a441';
-  ctx.fillRect(-16, 8, 32, 5);
-  ctx.strokeRect(-16, 8, 32, 5);
-
-  // Weathered head + stern eyes + silver-white master beard
-  ctx.fillStyle = '#e5b893';
-  ctx.beginPath(); ctx.arc(0, -21, 12.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // Silver hair & headband
-  ctx.fillStyle = '#cfd8e8';
-  ctx.beginPath(); ctx.arc(0, -24, 12.5, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
-  ctx.fillStyle = '#a82332';
-  ctx.fillRect(-12.5, -28, 25, 4);
-  // White beard
-  ctx.fillStyle = '#dce4f2';
-  ctx.beginPath();
-  ctx.moveTo(-10, -16); ctx.quadraticCurveTo(0, -2, 10, -16);
-  ctx.lineTo(7, -19); ctx.lineTo(-7, -19);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
-  // Determined eyes
-  ctx.fillStyle = '#12151f';
-  ctx.fillRect(-5.5, -23, 2.8, 2.5);
-  ctx.fillRect(2.7, -23, 2.8, 2.5);
-  if (gd > 0) {
-    // Kaşlar çatılır
-    ctx.strokeStyle = `rgba(226, 233, 245, ${gd.toFixed(2)})`; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(-7, -26.4); ctx.lineTo(-1.6, -24.4 + 0.6 * gd); ctx.moveTo(7, -26.4); ctx.lineTo(1.6, -24.4 + 0.6 * gd); ctx.stroke();
-  }
+  drawMasterBody(ctx, t, { bob, gd, up, down, hit, wind, stroke: !fight && !drill });
 
   if (fight && gd > 0) {
     const w = Math.max(0, 1 - up - down), n = w + up + down, sway = Math.sin(t * 2.6) * 0.03 * w;
@@ -9688,8 +9611,11 @@ export function drawWeaponMasterCraft(ctx: CanvasRenderingContext2D, t: number, 
     staff(hx, hy, a, 34, 16);
     arm(-14, -3, hx - Math.cos(a) * 9, hy - Math.sin(a) * 9); arm(14, -3, hx + Math.cos(a) * 5, hy + Math.sin(a) * 5);
   } else {
-    // Eğitim sopası sağ yanında dik durur
+    // Eğitim sopası sağ yanında dik durur; öteki eliyle ara sıra sakalını sıvazlar
+    const q = (t * 0.13) % 1, k = q < 0.3 ? s3(q / 0.06) * (1 - s3((q - 0.24) / 0.06)) : 0, pet = Math.sin(t * 5.2) * 2.4 * k;
     staff(20, 2, Math.PI / 2 + 0.036, 28, 28);
+    arm(14, -3, 20, 1);
+    arm(-14, -3, -17 + 14 * k, 9 - 16 * k + pet);
   }
 
   ctx.restore();
